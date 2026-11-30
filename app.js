@@ -1455,7 +1455,7 @@ async function conferirNota(d) {
       const sz = await consultarCompraSefaz(n.access_key);
       const quando = new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).slice(0, 17);
       if (sz.cStat === '138' && sz.sit) {
-        add(sz.sit === 'autorizada' ? 'ok' : 'erro', `SEFAZ (consulta oficial em ${quando}): NF-e ${sz.sit.toUpperCase()}${sz.protocolo ? ' · protocolo ' + sz.protocolo : ''}.`);
+        add(sz.sit === 'autorizada' ? 'ok' : 'erro', `SEFAZ (consulta oficial em ${quando}): NF-e ${sz.sit.toUpperCase()}${sz.protocolo ? ' · protocolo ' + sz.protocolo : ''}.${sz.sit !== 'autorizada' ? ' Esta nota NÃO pode dar entrada no estoque.' : ''}`); if (sz.sit !== 'autorizada') r[r.length - 1].bloqueia = true;
         if (sz.cnpj) add(soDig(sz.cnpj) === soDig(n.supplier_cnpj) || !soDig(n.supplier_cnpj) ? 'ok' : 'erro', `Emitente na SEFAZ: ${sz.nome || ''} (${formatarDoc(sz.cnpj)})${soDig(n.supplier_cnpj) && soDig(sz.cnpj) !== soDig(n.supplier_cnpj) ? ' — DIFERENTE do fornecedor lido na nota' : ''}.`);
         if (sz.vNF) { if (!(Number(n.total) > 0)) n.total = sz.vNF; add(Math.abs(sz.vNF - Number(n.total)) < 0.05 ? 'ok' : 'erro', `Valor na SEFAZ: ${brl(sz.vNF)}${Math.abs(sz.vNF - Number(n.total)) < 0.05 ? ' (confere com a nota)' : ' — NÃO confere com o valor da nota (' + brl(n.total) + ')'}.`); }
         if (sz.dhEmi) { const de = sz.dhEmi.slice(0, 10); if (!n.issue_date) n.issue_date = de; add(de === n.issue_date ? 'ok' : 'aviso', `Emissão na SEFAZ: ${dataBR(de)}${de === n.issue_date ? '' : ' (na nota: ' + dataBR(n.issue_date) + ')'}.`); }
@@ -1463,7 +1463,7 @@ async function conferirNota(d) {
         if (sz.xmlCompleto) d.xmlSefaz = sz.xmlCompleto;
       } else {
         const msg = { '137': 'a SEFAZ ainda não tem esta nota disponível para a HIGIVARO (tente de novo mais tarde).', '217': 'NF-e INEXISTENTE na SEFAZ para esta chave.', '640': 'a HIGIVARO não é destinatária desta nota (a SEFAZ não libera a consulta).', '641': 'a HIGIVARO não é destinatária desta nota (a SEFAZ não libera a consulta).', '632': 'nota com mais de 90 dias: a SEFAZ não libera mais a consulta por aqui.', '656': 'consultas demais em pouco tempo: a SEFAZ pediu para esperar 1 hora.' }[sz.cStat];
-        add(sz.cStat === '217' || sz.cStat === '640' || sz.cStat === '641' ? 'erro' : 'aviso', `SEFAZ (consulta oficial): ${msg || sz.cStat + ' – ' + sz.motivo}`);
+        add(sz.cStat === '217' || sz.cStat === '640' || sz.cStat === '641' ? 'erro' : 'aviso', `SEFAZ (consulta oficial): ${msg || sz.cStat + ' – ' + sz.motivo}`); if (sz.cStat === '217') r[r.length - 1].bloqueia = true;
       }
     } catch (e) { add('aviso', 'Não deu para consultar a SEFAZ agora: ' + e.message); }
   }
@@ -1756,6 +1756,7 @@ async function revisarNota(dados) {
       if (it.acao === 'novo') { if (!String(it.novoDesc ?? it.description).trim()) faltas.push(nome + ': descrição'); if (!String(it.novoMarca || '').trim()) faltas.push(nome + ': marca'); if (!String(it.novoUnid || '').trim()) faltas.push(nome + ': unidade'); } });
     if (!$('#nForn').value.trim()) faltas.push('nota: fornecedor'); if (!$('#nNum').value.trim()) faltas.push('nota: número'); if (!$('#nData').value) faltas.push('nota: data de emissão'); if (!num($('#nTotal').value)) faltas.push('nota: valor total');
     if (faltas.length) { desenharItens(); return aviso('Preencha antes de dar entrada: ' + faltas.slice(0, 6).join('; ') + (faltas.length > 6 ? ` (e mais ${faltas.length - 6})` : ''), true); }
+    const bloq = conferencia.find((c) => c.bloqueia); if (bloq) return aviso('Entrada bloqueada: ' + bloq.txt, true);
     if (conferencia.some((c) => c.st === 'erro') && !confirm('A conferência encontrou problemas (❌) nesta nota. Dar entrada mesmo assim?')) return;
     const payload = {
       nota: { ...n, supplier_name: $('#nForn').value.trim().toUpperCase(), supplier_cnpj: $('#nCnpj').value.trim(), number: $('#nNum').value.trim(), series: $('#nSerie').value.trim(), issue_date: $('#nData').value, total: num($('#nTotal').value) },
