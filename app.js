@@ -1157,21 +1157,22 @@ async function telaFinanceiro() {
       f.querySelectorAll('tr[data-venda]').forEach((tr) => (tr.onclick = () => { f._fechar(); location.hash = '#/venda/' + tr.dataset.venda; }));
       f.querySelectorAll('a[href^="#"]').forEach((a) => a.addEventListener('click', () => f._fechar()));
     });
+    const qv = (n) => `${n} ${n === 1 ? 'venda' : 'vendas'}`;
     const soma = (l, k = 'total') => brl(l.reduce((s, x) => s + Number(x[k] || 0), 0));
     const det = {
-      fat: () => janela(`Faturamento de ${nomeMes}: ${brl(fat)}`, `Soma do <b>total</b> das ${doMes.length} vendas <b>confirmadas</b> com data em ${nomeMes} (vendas devolvidas ou canceladas não entram). Clique numa venda para abrir.`, tabVendas(doMes), ['#/vendas/lista', 'Abrir Vendas do mês']),
+      fat: () => janela(`Faturamento de ${nomeMes}: ${brl(fat)}`, `Soma do <b>total</b> de ${qv(doMes.length)} <b>${doMes.length === 1 ? 'confirmada' : 'confirmadas'}</b> com data em ${nomeMes} (vendas devolvidas ou canceladas não entram). Clique numa venda para abrir.`, tabVendas(doMes), ['#/vendas/lista', 'Abrir Vendas do mês']),
       vendas: () => janela(`Vendas de ${nomeMes}: ${doMes.length}`, `Quantidade de vendas <b>confirmadas</b> com data em ${nomeMes}. Clique numa venda para abrir.`, tabVendas(doMes), ['#/vendas/lista', 'Abrir Vendas do mês']),
       ticket: () => janela(`Ticket médio de ${nomeMes}: ${brl(doMes.length ? fat / doMes.length : 0)}`, `Faturamento (${brl(fat)}) ÷ número de vendas (${doMes.length}). Vendas usadas no cálculo:`, tabVendas(doMes)),
       desc: () => { const l = doMes.filter((v) => Number(v.discount_total) > 0); return janela(`Descontos dados em ${nomeMes}: ${brl(desc)}`, `Soma dos descontos das vendas confirmadas do mês. ${l.length} ${l.length === 1 ? 'venda teve' : 'vendas tiveram'} desconto:`, tabVendas(l, 'desc')); },
       pagas: () => janela(`Despesas pagas em ${nomeMes}: ${brl(pagasMes)}`, `Despesas com situação <b>paga</b> e data de pagamento em ${nomeMes} (${pagas.length}).`, tabDesp(pagas, 'paid_at'), ['#/financeiro/quitadas', 'Abrir Quitadas']),
       apagar: () => janela(`Despesas a pagar em ${nomeMes}: ${brl(aPagar)}`, `Despesas <b>em aberto</b> com vencimento em ${nomeMes} (${abertas.length}).`, tabDesp(abertas, 'due_date'), ['#/financeiro/despesas', 'Abrir Despesas (a pagar)']),
       res: () => janela(`Resultado de ${nomeMes}: ${brl(fat - pagasMes)}`, 'Faturamento do mês menos as despesas pagas no mês (despesas ainda em aberto não entram).',
-        `<div class="tabela"><table><tbody><tr><td>➕ Faturamento (${doMes.length} vendas)</td><td class="num"><b>${brl(fat)}</b></td></tr><tr><td>➖ Despesas pagas (${pagas.length})</td><td class="num" style="color:var(--red)"><b>${brl(pagasMes)}</b></td></tr><tr><td><b>= Resultado</b></td><td class="num"><b>${brl(fat - pagasMes)}</b></td></tr></tbody></table></div>
+        `<div class="tabela"><table><tbody><tr><td>➕ Faturamento (${qv(doMes.length)})</td><td class="num"><b>${brl(fat)}</b></td></tr><tr><td>➖ Despesas pagas (${pagas.length})</td><td class="num" style="color:var(--red)"><b>${brl(pagasMes)}</b></td></tr><tr><td><b>= Resultado</b></td><td class="num"><b>${brl(fat - pagasMes)}</b></td></tr></tbody></table></div>
          <h3>Vendas</h3>${tabVendas(doMes)}<h3>Despesas pagas</h3>${tabDesp(pagas, 'paid_at')}`),
     };
     $$('#fin [data-det]').forEach((k) => (k.onclick = () => det[k.dataset.det]()));
-    $$('#fin [data-barra]').forEach((b) => (b.onclick = () => { const x = meses[b.dataset.barra]; janela(`Vendas de ${x.nome}: ${brl(x.v)}`, `${x.l.length} vendas confirmadas em ${x.nome}. Clique numa venda para abrir.`, tabVendas(x.l)); }));
-    $$('#fin tr[data-func]').forEach((tr) => (tr.onclick = () => { const l = doMes.filter((v) => (v.employee_name || '—') === tr.dataset.func); janela(`${esc(tr.dataset.func)} · ${nomeMes}: ${soma(l)}`, `${l.length} vendas confirmadas deste vendedor no mês.`, tabVendas(l)); }));
+    $$('#fin [data-barra]').forEach((b) => (b.onclick = () => { const x = meses[b.dataset.barra]; janela(`Vendas de ${x.nome}: ${brl(x.v)}`, `${qv(x.l.length)} ${x.l.length === 1 ? 'confirmada' : 'confirmadas'} em ${x.nome}. Clique numa venda para abrir.`, tabVendas(x.l)); }));
+    $$('#fin tr[data-func]').forEach((tr) => (tr.onclick = () => { const l = doMes.filter((v) => (v.employee_name || '—') === tr.dataset.func); janela(`${esc(tr.dataset.func)} · ${nomeMes}: ${soma(l)}`, `${qv(l.length)} ${l.length === 1 ? 'confirmada' : 'confirmadas'} deste vendedor no mês.`, tabVendas(l)); }));
   };
   $('#mes').onchange = carregar; carregar().catch(falhou);
 }
