@@ -1405,7 +1405,25 @@ function cnpjValido(c) {
   const dv = (base) => { let s = 0, p = base.length - 7; for (let i = 0; i < base.length; i++) { s += Number(base[i]) * p--; if (p < 2) p = 9; } const r = s % 11; return r < 2 ? 0 : 11 - r; };
   return dv(c.slice(0, 12)) === Number(c[12]) && dv(c.slice(0, 13)) === Number(c[13]);
 }
-// Conferência da nota (tudo o que dá para checar sem o certificado). A consulta oficial na SEFAZ (situação atual, cancelamento) entra na etapa 2.
+// Consulta oficial da nota de compra na SEFAZ nacional (NFeDistribuicaoDFe), pela chave, com o certificado da HIGIVARO.
+// Devolve a situação (autorizada / cancelada / denegada), os dados que a SEFAZ tem (emitente, valor, emissão) e,
+// quando a SEFAZ já libera, o XML completo da nota.
+async function consultarCompraSefaz(chave) {
+  const r = await assinadorNFe('/nfe/distribuicao', { chave });
+  const out = { cStat: String(r.cStat || ''), motivo: r.xMotivo || '', docs: r.docs || [] };
+  const ler = (x) => new DOMParser().parseFromString(x, 'text/xml'), t = (d, k) => d.getElementsByTagNameNS('*', k)[0]?.textContent || '';
+  for (const z of out.docs) {
+    const d = ler(z.xml), sch = String(z.schema || '');
+    if (/^resNFe/.test(sch)) Object.assign(out, { sit: { 1: 'autorizada', 2: 'denegada', 3: 'cancelada' }[t(d, 'cSitNFe')] || out.sit, cnpj: t(d, 'CNPJ') || t(d, 'CPF'), nome: t(d, 'xNome'), vNF: Number(t(d, 'vNF')) || 0, dhEmi: t(d, 'dhEmi'), protocolo: t(d, 'nProt') });
+    else if (/^procNFe/.test(sch)) {
+      const st = t(d.getElementsByTagNameNS('*', 'protNFe')[0] || d, 'cStat');
+      Object.assign(out, { xmlCompleto: z.xml, sit: out.sit || (['100', '150'].includes(st) ? 'autorizada' : ['110', '301', '302', '303'].includes(st) ? 'denegada' : out.sit), cnpj: t(d.getElementsByTagNameNS('*', 'emit')[0], 'CNPJ'), nome: t(d.getElementsByTagNameNS('*', 'emit')[0], 'xNome'), vNF: Number(t(d.getElementsByTagNameNS('*', 'ICMSTot')[0], 'vNF')) || 0, dhEmi: t(d, 'dhEmi'), protocolo: t(d, 'nProt') });
+    } else if (/^(resEvento|procEventoNFe)/.test(sch) && ['110111', '110112'].includes(t(d, 'tpEvento'))) out.cancelada = true;
+  }
+  if (out.cancelada) out.sit = 'cancelada';
+  return out;
+}
+// Conferência da nota: dígitos, Receita e, com o programa do PC aberto, a consulta oficial na SEFAZ.
 async function conferirNota(d) {
   const n = d.nota, x = d.xmlInfo || {}, r = [];
   const add = (st, txt) => r.push({ st, txt });
@@ -1431,7 +1449,24 @@ async function conferirNota(d) {
     const somaParc = d.parcelas.reduce((s, p) => s + p.amount, 0);
     if (d.parcelas.length) add(Math.abs(somaParc - n.total) < 0.05 ? 'ok' : 'aviso', `Parcelas somam ${brl(somaParc)} (total da nota ${brl(n.total)}).`);
   }
-  add('info', 'Situação atual na SEFAZ (cancelada, denegada): consulta oficial com o certificado A1 — etapa 2.');
+  // Consulta oficial na SEFAZ (situação atual e valores)
+  if (n.access_key && chaveValida(n.access_key)) {
+    try {
+      const sz = await consultarCompraSefaz(n.access_key);
+      const quando = new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).slice(0, 17);
+      if (sz.cStat === '138' && sz.sit) {
+        add(sz.sit === 'autorizada' ? 'ok' : 'erro', `SEFAZ (consulta oficial em ${quando}): NF-e ${sz.sit.toUpperCase()}${sz.protocolo ? ' · protocolo ' + sz.protocolo : ''}.`);
+        if (sz.cnpj) add(soDig(sz.cnpj) === soDig(n.supplier_cnpj) || !soDig(n.supplier_cnpj) ? 'ok' : 'erro', `Emitente na SEFAZ: ${sz.nome || ''} (${formatarDoc(sz.cnpj)})${soDig(n.supplier_cnpj) && soDig(sz.cnpj) !== soDig(n.supplier_cnpj) ? ' — DIFERENTE do fornecedor lido na nota' : ''}.`);
+        if (sz.vNF) { if (!(Number(n.total) > 0)) n.total = sz.vNF; add(Math.abs(sz.vNF - Number(n.total)) < 0.05 ? 'ok' : 'erro', `Valor na SEFAZ: ${brl(sz.vNF)}${Math.abs(sz.vNF - Number(n.total)) < 0.05 ? ' (confere com a nota)' : ' — NÃO confere com o valor da nota (' + brl(n.total) + ')'}.`); }
+        if (sz.dhEmi) { const de = sz.dhEmi.slice(0, 10); if (!n.issue_date) n.issue_date = de; add(de === n.issue_date ? 'ok' : 'aviso', `Emissão na SEFAZ: ${dataBR(de)}${de === n.issue_date ? '' : ' (na nota: ' + dataBR(n.issue_date) + ')'}.`); }
+        if (!n.supplier_name && sz.nome) n.supplier_name = sz.nome;
+        if (sz.xmlCompleto) d.xmlSefaz = sz.xmlCompleto;
+      } else {
+        const msg = { '137': 'a SEFAZ ainda não tem esta nota disponível para a HIGIVARO (tente de novo mais tarde).', '217': 'NF-e INEXISTENTE na SEFAZ para esta chave.', '640': 'a HIGIVARO não é destinatária desta nota (a SEFAZ não libera a consulta).', '641': 'a HIGIVARO não é destinatária desta nota (a SEFAZ não libera a consulta).', '632': 'nota com mais de 90 dias: a SEFAZ não libera mais a consulta por aqui.', '656': 'consultas demais em pouco tempo: a SEFAZ pediu para esperar 1 hora.' }[sz.cStat];
+        add(sz.cStat === '217' || sz.cStat === '640' || sz.cStat === '641' ? 'erro' : 'aviso', `SEFAZ (consulta oficial): ${msg || sz.cStat + ' – ' + sz.motivo}`);
+      }
+    } catch (e) { add('aviso', 'Não deu para consultar a SEFAZ agora: ' + e.message); }
+  }
   return r;
 }
 // PDF do DANFE: lê o texto e procura a chave, o fornecedor ("Recebemos de ..."), a data e o valor total. Os itens são conferidos na revisão.
@@ -1631,6 +1666,7 @@ async function revisarNota(dados) {
     aplicarPercentuais(it);
   }
   const conferencia = await conferirNota(dados); n.checks = conferencia;
+  if (dados.xmlSefaz && n.source !== 'xml') { try { const dx = lerXmlNfe(dados.xmlSefaz); if (confirm('A SEFAZ entregou o XML oficial completo desta nota (itens, valores e parcelas). Preencher a entrada com ele?')) return revisarNota(dx); } catch { /* segue com o que tem */ } }
   S.sujo = true; // nota carregada e ainda não lançada: sair pede confirmação
   const fonte = { xml: 'XML', pdf: 'PDF', foto: 'foto', manual: 'chave digitada' }[n.source] || n.source;
   const icone_ = { ok: '✅', erro: '❌', aviso: '⚠️', info: 'ℹ️' };
