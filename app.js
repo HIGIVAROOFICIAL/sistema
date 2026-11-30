@@ -1114,39 +1114,66 @@ async function telaDevolucoes(origem) {
 const abasFinanceiro = (atual) => secao('financeiro', '#/financeiro/' + atual);
 async function telaFinanceiro() {
   const mesAtual = hoje().slice(0, 7);
-  app.innerHTML = `${abasFinanceiro('resumo')}<div class="linha"><input id="mes" type="month" value="${mesAtual}" style="flex:0 1 200px"></div><div id="fin"></div>`;
+  app.innerHTML = `${abasFinanceiro('resumo')}<div class="linha"><input id="mes" type="month" value="${mesAtual}" style="flex:0 1 200px"></div><p class="dica" style="margin-top:6px">👆 Clique em qualquer número, barra do gráfico ou vendedor para ver <b>de onde veio</b> o valor.</p><div id="fin"></div>`;
   const carregar = async () => {
     const m = $('#mes').value || mesAtual; const [y, mm] = m.split('-').map(Number);
     const ini6 = new Date(y, mm - 6, 1).toLocaleDateString('sv-SE'); const fim = m + '-' + new Date(y, mm, 0).getDate();
-    const vs = await ok(sb.from('sales').select('date,total,gross_total,discount_total,employee_name').eq('status', 'confirmada').gte('date', ini6).lte('date', fim).limit(10000));
+    const vs = await ok(sb.from('sales').select('id,number,client_name,date,total,gross_total,discount_total,employee_name,payment_method,payment_status').eq('status', 'confirmada').gte('date', ini6).lte('date', fim).order('date').limit(10000));
     const doMes = vs.filter((v) => v.date.startsWith(m));
     const fat = doMes.reduce((s, v) => s + Number(v.total), 0), desc = doMes.reduce((s, v) => s + Number(v.discount_total), 0);
     const metaV = Number(S.empresa?.monthly_goal || 0), pctMeta = metaV ? Math.min(100, (fat / metaV) * 100) : 0;
-    const meses = [...Array(6)].map((_, i) => { const d = new Date(y, mm - 6 + i, 1); const k = d.toLocaleDateString('sv-SE').slice(0, 7); return { k, rot: d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''), v: vs.filter((x) => x.date.startsWith(k)).reduce((s, x) => s + Number(x.total), 0) }; });
+    const meses = [...Array(6)].map((_, i) => { const d = new Date(y, mm - 6 + i, 1); const k = d.toLocaleDateString('sv-SE').slice(0, 7); const l = vs.filter((x) => x.date.startsWith(k)); return { k, rot: d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''), nome: d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }), l, v: l.reduce((s, x) => s + Number(x.total), 0) }; });
     const maior = Math.max(1, ...meses.map((x) => x.v));
     const porFunc = {}; doMes.forEach((v) => { const k = v.employee_name || '—'; porFunc[k] = porFunc[k] || { n: 0, t: 0 }; porFunc[k].n++; porFunc[k].t += Number(v.total); });
+    const nomeMes = new Date(y, mm - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
     // Despesas do mês (só administrador): pagas no mês, a pagar com vencimento no mês e resultado.
-    let blocoDesp = '';
+    let blocoDesp = '', pagas = [], abertas = [], pagasMes = 0, aPagar = 0;
     if (ehAdmin()) {
       const [a, b] = mesRange(m);
-      const ds = await ok(sb.from('expenses').select('amount,status,due_date,paid_at').or(`and(due_date.gte.${a},due_date.lte.${b}),and(paid_at.gte.${a},paid_at.lte.${b})`).limit(5000));
-      const pagasMes = ds.filter((d) => d.status === 'pago' && d.paid_at >= a && d.paid_at <= b).reduce((s, d) => s + Number(d.amount), 0);
-      const aPagar = ds.filter((d) => d.status === 'aberto' && d.due_date >= a && d.due_date <= b).reduce((s, d) => s + Number(d.amount), 0);
+      const ds = await ok(sb.from('expenses').select('id,description,supplier,category,amount,status,due_date,paid_at').or(`and(due_date.gte.${a},due_date.lte.${b}),and(paid_at.gte.${a},paid_at.lte.${b})`).order('due_date').limit(5000));
+      pagas = ds.filter((d) => d.status === 'pago' && d.paid_at >= a && d.paid_at <= b); abertas = ds.filter((d) => d.status === 'aberto' && d.due_date >= a && d.due_date <= b);
+      pagasMes = pagas.reduce((s, d) => s + Number(d.amount), 0); aPagar = abertas.reduce((s, d) => s + Number(d.amount), 0);
       const res = fat - pagasMes;
       blocoDesp = `<div class="grade" style="margin-top:12px">
-        <div class="kpi"><small>Despesas pagas no mês</small><strong style="color:var(--red)">${brl(pagasMes)}</strong></div>
-        <div class="kpi"><small>Despesas a pagar no mês</small><strong>${brl(aPagar)}</strong></div>
-        <a class="kpi" href="#/financeiro/despesas" style="text-decoration:none;color:inherit;grid-column:span 2"><small>Resultado do mês (faturamento − despesas pagas)</small><strong style="color:${res >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(res)}</strong></a></div>`;
+        <div class="kpi clica" data-det="pagas"><small>Despesas pagas no mês</small><strong style="color:var(--red)">${brl(pagasMes)}</strong><small class="origem">ver origem ›</small></div>
+        <div class="kpi clica" data-det="apagar"><small>Despesas a pagar no mês</small><strong>${brl(aPagar)}</strong><small class="origem">ver origem ›</small></div>
+        <div class="kpi clica" data-det="res" style="grid-column:span 2"><small>Resultado do mês (faturamento − despesas pagas)</small><strong style="color:${res >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(res)}</strong><small class="origem">ver origem ›</small></div></div>`;
     }
     $('#fin').innerHTML = `<div class="grade" style="margin-top:12px">
-      <div class="kpi"><small>Faturamento</small><strong>${brl(fat)}</strong></div><div class="kpi"><small>Vendas</small><strong>${doMes.length}</strong></div>
-      <div class="kpi"><small>Ticket médio</small><strong>${brl(doMes.length ? fat / doMes.length : 0)}</strong></div><div class="kpi"><small>Descontos dados</small><strong>${brl(desc)}</strong></div></div>${blocoDesp}
+      <div class="kpi clica" data-det="fat"><small>Faturamento</small><strong>${brl(fat)}</strong><small class="origem">ver origem ›</small></div><div class="kpi clica" data-det="vendas"><small>Vendas</small><strong>${doMes.length}</strong><small class="origem">ver origem ›</small></div>
+      <div class="kpi clica" data-det="ticket"><small>Ticket médio</small><strong>${brl(doMes.length ? fat / doMes.length : 0)}</strong><small class="origem">ver origem ›</small></div><div class="kpi clica" data-det="desc"><small>Descontos dados</small><strong>${brl(desc)}</strong><small class="origem">ver origem ›</small></div></div>${blocoDesp}
       <div class="card" style="margin-top:12px"><b>Meta do mês:</b> ${metaV ? brl(metaV) + ' · ' + pctMeta.toFixed(0) + '% atingido' : 'não definida (Admin › Empresa)'}<div class="meta" style="margin-top:8px"><i style="width:${pctMeta}%"></i></div></div>
-      <div class="card"><b>Últimos 6 meses</b><div class="barras">${meses.map((x) => `<div><small>${x.v ? brl(x.v).replace(',00', '') : ''}</small><i style="height:${(x.v / maior) * 130}px"></i>${x.rot}</div>`).join('')}</div></div>
+      <div class="card"><b>Últimos 6 meses</b> <small style="color:var(--muted)">(clique numa barra para ver as vendas do mês)</small><div class="barras">${meses.map((x, k) => `<div class="clica" data-barra="${k}" title="Ver as vendas de ${x.nome}"><small>${x.v ? brl(x.v).replace(',00', '') : ''}</small><i style="height:${(x.v / maior) * 130}px"></i>${x.rot}</div>`).join('')}</div></div>
       <h2>Desempenho por vendedor</h2><div class="tabela"><table><thead><tr><th>Vendedor</th><th class="num">Vendas</th><th class="num">Total</th></tr></thead><tbody>
-      ${Object.entries(porFunc).sort((a, b) => b[1].t - a[1].t).map(([k, x]) => `<tr><td>${esc(k)}</td><td class="num">${x.n}</td><td class="num">${brl(x.t)}</td></tr>`).join('') || '<tr><td colspan="3" class="vazio">Sem vendas no mês.</td></tr>'}</tbody></table></div>`;
+      ${Object.entries(porFunc).sort((a, b) => b[1].t - a[1].t).map(([k, x]) => `<tr class="clica" data-func="${esc(k)}"><td>${esc(k)}</td><td class="num">${x.n}</td><td class="num">${brl(x.t)}</td></tr>`).join('') || '<tr><td colspan="3" class="vazio">Sem vendas no mês.</td></tr>'}</tbody></table></div>`;
+
+    // Janelas "de onde veio": lista das vendas ou despesas que formam o número, com soma e acesso ao detalhe.
+    const tabVendas = (l, foco) => `<div class="tabela"><table><thead><tr><th>Data</th><th>Venda</th><th>Cliente</th><th class="esconde-cel">Vendedor</th><th class="esconde-cel">Forma</th>${foco === 'desc' ? '<th class="num">Bruto</th><th class="num">Desconto</th>' : ''}<th class="num">Total</th></tr></thead><tbody>
+      ${l.map((v) => `<tr class="clica" data-venda="${v.id}"><td>${dataBR(v.date)}</td><td>${esc(v.number)}</td><td>${esc(v.client_name || '')}</td><td class="esconde-cel">${esc(v.employee_name || '')}</td><td class="esconde-cel">${esc(v.payment_method || '')}${v.payment_status === 'recebido' ? '' : ' <small style="color:var(--muted)">(a receber)</small>'}</td>${foco === 'desc' ? `<td class="num">${brl(v.gross_total)}</td><td class="num">${brl(v.discount_total)}</td>` : ''}<td class="num">${brl(v.total)}</td></tr>`).join('') || '<tr><td colspan="8" class="vazio">Nenhuma venda.</td></tr>'}</tbody></table></div>`;
+    const tabDesp = (l, campoData) => `<div class="tabela"><table><thead><tr><th>${campoData === 'paid_at' ? 'Paga em' : 'Vence em'}</th><th>Descrição</th><th class="esconde-cel">Fornecedor</th><th class="esconde-cel">Categoria</th><th class="num">Valor</th></tr></thead><tbody>
+      ${l.map((d) => `<tr><td>${dataBR(d[campoData])}</td><td>${esc(d.description || '')}</td><td class="esconde-cel">${esc(d.supplier || '')}</td><td class="esconde-cel">${esc(d.category || '')}</td><td class="num">${brl(d.amount)}</td></tr>`).join('') || '<tr><td colspan="5" class="vazio">Nenhuma despesa.</td></tr>'}</tbody></table></div>`;
+    const janela = (titulo, explica, corpo, link) => dialogo(`<h2 style="margin-top:0">${titulo}</h2><p class="dica" style="margin-top:0">${explica}</p>${corpo}${link ? `<div class="acoes"><a class="btn" href="${link[0]}">${link[1]}</a></div>` : ''}`, 'Fechar', null, () => {
+      const f = $('.fundo-dialogo:last-child'); f.querySelector('.dialogo').classList.add('largo'); f.querySelector('#dCancela')?.remove();
+      f.querySelectorAll('tr[data-venda]').forEach((tr) => (tr.onclick = () => { f._fechar(); location.hash = '#/venda/' + tr.dataset.venda; }));
+      f.querySelectorAll('a[href^="#"]').forEach((a) => a.addEventListener('click', () => f._fechar()));
+    });
+    const soma = (l, k = 'total') => brl(l.reduce((s, x) => s + Number(x[k] || 0), 0));
+    const det = {
+      fat: () => janela(`Faturamento de ${nomeMes}: ${brl(fat)}`, `Soma do <b>total</b> das ${doMes.length} vendas <b>confirmadas</b> com data em ${nomeMes} (vendas devolvidas ou canceladas não entram). Clique numa venda para abrir.`, tabVendas(doMes), ['#/vendas/lista', 'Abrir Vendas do mês']),
+      vendas: () => janela(`Vendas de ${nomeMes}: ${doMes.length}`, `Quantidade de vendas <b>confirmadas</b> com data em ${nomeMes}. Clique numa venda para abrir.`, tabVendas(doMes), ['#/vendas/lista', 'Abrir Vendas do mês']),
+      ticket: () => janela(`Ticket médio de ${nomeMes}: ${brl(doMes.length ? fat / doMes.length : 0)}`, `Faturamento (${brl(fat)}) ÷ número de vendas (${doMes.length}). Vendas usadas no cálculo:`, tabVendas(doMes)),
+      desc: () => { const l = doMes.filter((v) => Number(v.discount_total) > 0); return janela(`Descontos dados em ${nomeMes}: ${brl(desc)}`, `Soma dos descontos das vendas confirmadas do mês. ${l.length} ${l.length === 1 ? 'venda teve' : 'vendas tiveram'} desconto:`, tabVendas(l, 'desc')); },
+      pagas: () => janela(`Despesas pagas em ${nomeMes}: ${brl(pagasMes)}`, `Despesas com situação <b>paga</b> e data de pagamento em ${nomeMes} (${pagas.length}).`, tabDesp(pagas, 'paid_at'), ['#/financeiro/quitadas', 'Abrir Quitadas']),
+      apagar: () => janela(`Despesas a pagar em ${nomeMes}: ${brl(aPagar)}`, `Despesas <b>em aberto</b> com vencimento em ${nomeMes} (${abertas.length}).`, tabDesp(abertas, 'due_date'), ['#/financeiro/despesas', 'Abrir Despesas (a pagar)']),
+      res: () => janela(`Resultado de ${nomeMes}: ${brl(fat - pagasMes)}`, 'Faturamento do mês menos as despesas pagas no mês (despesas ainda em aberto não entram).',
+        `<div class="tabela"><table><tbody><tr><td>➕ Faturamento (${doMes.length} vendas)</td><td class="num"><b>${brl(fat)}</b></td></tr><tr><td>➖ Despesas pagas (${pagas.length})</td><td class="num" style="color:var(--red)"><b>${brl(pagasMes)}</b></td></tr><tr><td><b>= Resultado</b></td><td class="num"><b>${brl(fat - pagasMes)}</b></td></tr></tbody></table></div>
+         <h3>Vendas</h3>${tabVendas(doMes)}<h3>Despesas pagas</h3>${tabDesp(pagas, 'paid_at')}`),
+    };
+    $$('#fin [data-det]').forEach((k) => (k.onclick = () => det[k.dataset.det]()));
+    $$('#fin [data-barra]').forEach((b) => (b.onclick = () => { const x = meses[b.dataset.barra]; janela(`Vendas de ${x.nome}: ${brl(x.v)}`, `${x.l.length} vendas confirmadas em ${x.nome}. Clique numa venda para abrir.`, tabVendas(x.l)); }));
+    $$('#fin tr[data-func]').forEach((tr) => (tr.onclick = () => { const l = doMes.filter((v) => (v.employee_name || '—') === tr.dataset.func); janela(`${esc(tr.dataset.func)} · ${nomeMes}: ${soma(l)}`, `${l.length} vendas confirmadas deste vendedor no mês.`, tabVendas(l)); }));
   };
-  $('#mes').onchange = carregar; carregar();
+  $('#mes').onchange = carregar; carregar().catch(falhou);
 }
 
 // Contas a receber: vendas confirmadas ainda não pagas, por vencimento, com relatório em PDF.

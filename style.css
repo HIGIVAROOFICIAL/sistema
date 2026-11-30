@@ -172,3 +172,10 @@ a.janela[href]:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(3,35,
 .ver-mais{display:inline-block;margin-top:10px;font-weight:700;color:var(--azul);text-decoration:none}
 /* 27/11: destaque do item recém-adicionado no orçamento */
 tr.item-novo td{background:#e9f7dd!important;transition:background .4s}
+
+/* Resumo do mês: números clicáveis ("de onde veio") */
+.kpi.clica{cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.kpi.clica:hover{border-color:var(--azul);box-shadow:0 2px 10px rgba(47,134,222,.15)}
+.kpi .origem{color:var(--azul);margin-top:4px;font-size:12px}
+.barras .clica{cursor:pointer}
+.barras .clica:hover i{filter:brightness(1.12)}
