@@ -58,6 +58,7 @@ const ROTAS = [
   [/^#\/notas\/servico\/emitir$/, telaEmitirNFSe],
   [/^#\/notas\/(xml|pdf|lista)$/, (m) => telaNotas(m)],
   [/^#\/nota\/([\w-]+)$/, telaNotaEntrada],
+  [/^#\/admin\/frete$/, telaAdminFrete],
   [/^#\/admin\/(empresa|usuarios|precos|nfe)$/, (m) => telaAdmin(m)],
 ];
 async function rotear() {
@@ -171,7 +172,7 @@ const SECOES = {
   clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados']]],
   produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
   financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
-  admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1]]],
+  admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1]]],
   notas: ['Notas fiscais', [['#/notas/emitidas', 'nota', 'NF emitidas (produtos)', 'nfe'], ['#/notas/servico', 'nota', 'NF emitidas (serviços)', 'nfe'], ['#/notas/avulsa', 'novo', 'Emitir NF-e avulsa', 'emit'], ['#/notas/servico/emitir', 'novo', 'Emitir NFS-e (serviço)', 'emit'], ['#/notas/xml', 'importar', 'Entrada por XML', 1], ['#/notas/pdf', 'foto', 'Entrada por PDF ou foto', 1], ['#/notas/lista', 'lista', 'Notas de entrada', 1]]],
 };
 // Com uma opção escolhida, mostra só o título + "← Voltar" (os outros botões somem); sem opção, mostra os botões.
@@ -550,6 +551,9 @@ async function formProduto(p, depois) {
     <p class="dica">Estes dados serão usados na emissão da NF-e. Na dúvida sobre NCM e CEST, copie da nota de compra do fornecedor ou confirme com o contador.</p>
   </div>
   <div data-painel="emb" hidden>
+    <h3 style="margin:4px 0">Peso e volume (para o cálculo de frete)</h3>
+    <div class="linha"><div style="flex:0 1 170px"><label>Peso bruto (kg)</label><input name="weight_kg" inputmode="decimal" value="${p.weight_kg != null ? String(p.weight_kg).replace('.', ',') : ''}" placeholder="estimado: ${String(estimarPesoVol(p).kg).replace('.', ',')}"></div><div style="flex:0 1 170px"><label>Volume (litros)</label><input name="volume_l" inputmode="decimal" value="${p.volume_l != null ? String(p.volume_l).replace('.', ',') : ''}" placeholder="estimado: ${String(estimarPesoVol(p).litros).replace('.', ',')}"></div></div>
+    <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Em branco = o sistema estima pela descrição (5L, 12X1L, 500ML, 2KG...). Preencha só se a estimativa estiver errada.</p>
     <h3 style="margin:4px 0">Códigos de barras (GTIN/EAN)</h3><div id="codigos"></div><div class="linha" style="margin-top:6px"><input id="novoCodigo" inputmode="numeric" placeholder="Digite ou leia o código de barras" style="flex:0 1 260px"><button type="button" class="btn" id="addCodigo" style="flex:0 0 auto">＋ Adicionar</button></div>
     <h3 style="margin:16px 0 4px">Embalagens de venda</h3><p style="color:var(--muted);font-size:13px;margin:0 0 6px">Ex.: CX com 12 unidades. O preço sugerido usa o custo × fator e a margem da embalagem.</p>
     <div class="tabela"><table><thead><tr><th>Código de barras</th><th>Un.</th><th class="num">Fator</th><th class="num">M.L. %</th><th class="num">Preço R$</th><th></th></tr></thead><tbody id="embs"></tbody></table></div>
@@ -635,7 +639,7 @@ async function formProduto(p, depois) {
       brand: d.brand.trim().toUpperCase(), group_name: d.group_name.trim().toUpperCase() || null, subgroup: d.subgroup.trim().toUpperCase() || null, class_name: d.class_name.trim().toUpperCase() || null,
       unit: d.unit.trim().toUpperCase(), unit_tax: d.unit_tax.trim().toUpperCase() || null, unit_multiple: d.unit_multiple ? num(d.unit_multiple) : null, stock: num(d.stock),
       location: d.location.trim() || null, shelf: d.shelf.trim() || null, active: !d.inativo,
-      cost: num(d.cost), price: num(d.price), price_wholesale: String(d.price_wholesale || '').trim() ? num(d.price_wholesale) : null, pricing: { ...f }, freight_pct: f.frete, tax_pct: r2((Number(f.ipi) || 0) + (Number(f.st) || 0)), other_pct: f.outros_c, margin_pct: f.margem,
+      cost: num(d.cost), price: num(d.price), price_wholesale: String(d.price_wholesale || '').trim() ? num(d.price_wholesale) : null, weight_kg: String(d.weight_kg || '').trim() ? num(d.weight_kg) : null, volume_l: String(d.volume_l || '').trim() ? num(d.volume_l) : null, pricing: { ...f }, freight_pct: f.frete, tax_pct: r2((Number(f.ipi) || 0) + (Number(f.st) || 0)), other_pct: f.outros_c, margin_pct: f.margem,
       ncm: ncm || null, cest: soDig(d.cest) || null, cfop: soDig(d.cfop) || null, origin: d.origin, cst: d.cst,
       ean: codigos[0] || null, barcodes: codigos.length ? codigos : null, packages: embalagens.length ? embalagens.map((x) => ({ ean: soDig(x.ean) || null, unit: x.unit || 'CX', factor: num(x.factor) || 1, margin: x.margin ?? f.margem, price: x.price || calcPreco(num(d.cost) * (num(x.factor) || 1), { ...f, margem: x.margin ?? f.margem }).preco })) : null,
       updated_at: new Date().toISOString(),
@@ -775,6 +779,10 @@ async function telaEditorOrcamento(id, codCliente) {
     <input id="bp" placeholder="Palavras-chave do produto (ex.: detergente 5l) • do mais barato ao mais caro"><div id="sug"></div>
     <div class="tabela" style="margin-top:12px"><table><thead><tr><th>Produto</th><th>Qtd</th><th>Preço un.</th><th class="num">Total</th><th></th></tr></thead><tbody id="carrinho"></tbody></table></div>
     <div class="linha" style="margin-top:12px"><div><label>Desconto (%)</label><input id="desc" inputmode="decimal" value="${String(q.discount_percent || 0).replace('.', ',')}"></div><div class="total" id="tot"></div></div></div>
+  <div class="card"><h2 style="margin-top:0">🚚 Frete</h2>
+    <div class="linha"><div style="flex:0 1 180px"><label>CEP de entrega</label><input id="cepEnt" inputmode="numeric" placeholder="00000-000" value="${esc(q.delivery_cep || '')}"></div><div style="flex:0 0 auto;align-self:flex-end"><button type="button" class="btn azul" id="calcFrete">Calcular frete</button></div></div>
+    <small style="color:var(--muted)">Sem CEP, o sistema usa o do CNPJ do cliente. O peso e o volume são estimados pelos produtos.</small>
+    <div id="resFrete">${q.freight_carrier ? `<p class="dica">Frete escolhido: <b>${esc(q.freight_carrier)}</b> · ${brl(q.freight_value)}${q.freight_days ? ' · prazo ' + q.freight_days + ' dia(s)' : ''}</p>` : ''}</div></div>
   <div class="acoes"><button class="btn pri grande" id="salvar">Salvar orçamento</button></div></div>`;
   // Os produtos só aparecem depois que o cliente estiver preenchido (nome com pelo menos 3 letras).
   const etapa = () => { const okCli = $('#nome').value.trim().length >= 3; const antes = $('#etapaProd').hidden; $('#etapaProd').hidden = !okCli; $('#avisoCli').hidden = okCli; if (antes && okCli && !id) setTimeout(() => $('#bp').focus(), 50); };
@@ -792,6 +800,27 @@ async function telaEditorOrcamento(id, codCliente) {
     $('#tot').innerHTML = `<small style="font-weight:400;color:var(--muted)">${itens.length} itens · bruto ${brl(bruto)}${pct ? ' · desconto ' + pct + '%' : ''}</small><br>Total ${brl(bruto * (1 - pct / 100))}`;
   };
   $('#desc').oninput = desenhar;
+  let freteEsc = q.freight_carrier ? { nome: q.freight_carrier, valor: Number(q.freight_value) || 0, dias: q.freight_days } : null;
+  $('#calcFrete').onclick = async (ev) => {
+    if (!itens.length) return aviso('Adicione os produtos antes de calcular o frete.', true);
+    let cep = soDig($('#cepEnt').value);
+    if (cep.length !== 8 && soDig($('#doc').value).length === 14) { try { const j = await (await fetch('https://brasilapi.com.br/api/cnpj/v1/' + soDig($('#doc').value))).json(); cep = soDig(j.cep); if (cep) $('#cepEnt').value = cep; } catch { /* sem CEP */ } }
+    if (cep.length !== 8) { $('#cepEnt').focus(); return aviso('Informe o CEP de entrega (8 números).', true); }
+    const b = ev.target; b.disabled = true; $('#resFrete').innerHTML = '<p class="dica">Calculando o frete…</p>';
+    try {
+      const pct = num($('#desc').value), valor = r2(itens.reduce((s, i) => s + i.quantity * i.unit_price, 0) * (1 - pct / 100));
+      const r = await cotarFrete({ cep, itens, valor }), boas = r.opcoes.filter((o) => !o.indisponivel).sort((a, x) => a.valor - x.valor);
+      $('#resFrete').innerHTML = `<p class="dica" style="margin-bottom:6px">📦 Carga: <b>${r.carga.kg.toLocaleString('pt-BR')} kg</b> · ${r.carga.m3.toLocaleString('pt-BR', { minimumFractionDigits: 3 })} m³ · ${r.carga.volumes} volume(s)${r.carga.destino ? ' · destino ' + esc(r.carga.destino) : ''}${r.carga.estimado ? '<br><small>Peso e volume estimados pela descrição dos produtos.</small>' : ''}</p>
+        <div class="tabela"><table><thead><tr><th>Opção</th><th class="num">Valor</th><th class="num">Prazo</th><th></th></tr></thead><tbody>
+        ${boas.map((o, k) => `<tr><td><b>${esc(o.nome)}</b>${o.detalhe ? '<br><small style="color:var(--muted)">' + esc(o.detalhe) + '</small>' : ''}</td><td class="num">${brl(o.valor)}</td><td class="num">${o.dias ? o.dias + ' dia(s)' : '—'}</td><td><button type="button" class="btn mini" data-of="${k}">Escolher</button></td></tr>`).join('')}
+        ${r.opcoes.filter((o) => o.indisponivel).map((o) => `<tr><td colspan="4" style="color:var(--muted)">${esc(o.nome)}: ${esc(o.indisponivel)}</td></tr>`).join('')}</tbody></table></div>
+        <p class="dica" id="freteEsc"></p>`;
+      const mostra = () => { $('#freteEsc').innerHTML = freteEsc ? `✅ Frete escolhido: <b>${esc(freteEsc.nome)}</b> · ${brl(freteEsc.valor)}${freteEsc.dias ? ' · prazo ' + freteEsc.dias + ' dia(s)' : ''} (sai no PDF do orçamento)` : 'Escolha uma opção para gravar no orçamento.'; };
+      $$('#resFrete [data-of]').forEach((bt) => (bt.onclick = () => { const o = boas[bt.dataset.of]; freteEsc = { nome: o.nome, valor: o.valor, dias: o.dias || null }; S.sujo = true; mostra(); }));
+      mostra();
+    } catch (e) { $('#resFrete').innerHTML = ''; falhou(e); }
+    b.disabled = false;
+  };
   // Tabela de preço (preços do catálogo): atacado usa o preço de atacado; se o produto não tiver, usa o de varejo.
   const precoTab = (p) => ($('#tabela').value === 'atacado' && Number(p.price_wholesale) > 0 ? Number(p.price_wholesale) : Number(p.price));
   let tabAnt = $('#tabela').value;
@@ -875,7 +904,7 @@ async function telaEditorOrcamento(id, codCliente) {
     if (!itens.length) return aviso('Adicione pelo menos um produto.', true);
     const b = $('#salvar'); b.disabled = true;
     const pct = num($('#desc').value), bruto = itens.reduce((s, i) => s + i.quantity * i.unit_price, 0);
-    const reg = { client_name: $('#nome').value.trim().toUpperCase(), client_doc: $('#doc').value.trim(), client_phone: $('#fone').value.trim(), client_email: $('#email').value.trim(), observations: $('#obs').value.trim(), discount_percent: pct, total: r2(bruto * (1 - pct / 100)), items_count: itens.length, status: 'finalizado', price_table: $('#tabela').value, freight_type: $('#frete').value };
+    const reg = { client_name: $('#nome').value.trim().toUpperCase(), client_doc: $('#doc').value.trim(), client_phone: $('#fone').value.trim(), client_email: $('#email').value.trim(), observations: $('#obs').value.trim(), discount_percent: pct, total: r2(bruto * (1 - pct / 100)), items_count: itens.length, status: 'finalizado', price_table: $('#tabela').value, freight_type: $('#frete').value, delivery_cep: soDig($('#cepEnt').value) || null, freight_value: freteEsc ? freteEsc.valor : null, freight_carrier: freteEsc ? freteEsc.nome : null, freight_days: freteEsc ? freteEsc.dias : null };
     try {
       // Garante o cadastro do cliente (cria com código novo ou atualiza os dados) antes de gravar o orçamento.
       const cli = await salvarCliente(clienteId, { name: reg.client_name, doc: reg.client_doc || null, phone: reg.client_phone || null, email: reg.client_email || null });
@@ -909,7 +938,7 @@ async function telaOrcamento(id) {
     <button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button>
     ${ehAdmin() && q.status !== 'vendido' ? '<button class="btn perigo" id="apagar">Excluir</button>' : ''}
   </div>
-  <div class="card">${q.price_table ? `<span class="selo ${q.price_table === 'atacado' ? 'aberto' : 'recebido'}">${q.price_table}</span> ` : ""}${q.freight_type ? `<span class="selo" title="${esc(FRETES[q.freight_type] || '')}">frete ${q.freight_type}</span> ` : ''}${q.client_code ? `<span class="selo">cliente ${q.client_code}</span> ` : ""}<b>${esc(q.client_name)}</b> ${q.client_doc ? '· ' + esc(q.client_doc) : ''}<br>${esc(q.client_phone || '')} ${esc(q.client_email || '')}<br><small style="color:var(--muted)">${dataBR(q.date)} ${esc(q.time)} · por ${esc(q.employee_name || '')}</small></div>
+  <div class="card">${q.price_table ? `<span class="selo ${q.price_table === 'atacado' ? 'aberto' : 'recebido'}">${q.price_table}</span> ` : ""}${q.freight_type ? `<span class="selo" title="${esc(FRETES[q.freight_type] || '')}">frete ${q.freight_type}</span> ` : ''}${q.freight_carrier ? `<span class="selo">🚚 ${esc(q.freight_carrier)} · ${brl(q.freight_value)}${q.freight_days ? ' · ' + q.freight_days + 'd' : ''}</span> ` : ''}${q.client_code ? `<span class="selo">cliente ${q.client_code}</span> ` : ""}<b>${esc(q.client_name)}</b> ${q.client_doc ? '· ' + esc(q.client_doc) : ''}<br>${esc(q.client_phone || '')} ${esc(q.client_email || '')}<br><small style="color:var(--muted)">${dataBR(q.date)} ${esc(q.time)} · por ${esc(q.employee_name || '')}</small></div>
   ${q.observations ? `<div class="card obs-doc"><b>📝 Informação adicional</b> <small>(sai no PDF)</small><p>${esc(q.observations)}</p></div>` : ''}
   ${tabelaItens(itens, q.discount_percent)}
   ${logs.length ? `<h2>Histórico de edições</h2><div class="card">${logs.map((l) => `${new Date(l.created_at).toLocaleString('pt-BR')} · ${esc(l.editor_name)} · ${brl(l.total)}`).join('<br>')}</div>` : ''}`;
@@ -987,6 +1016,92 @@ async function telaOrcamentos(modo) {
     $('#lista').innerHTML = qs.map((q) => `<tr class="clica" onclick="location.hash='#/orcamento/${q.id}'"><td>${esc(q.number)}</td><td>${q.client_code ? `<small style="color:var(--muted)">${q.client_code}</small> ` : ""}${esc(q.client_name)}</td><td class="esconde-cel">${dataBR(q.date)}</td><td class="esconde-cel">${esc(q.employee_name || '')}</td><td class="num">${brl(q.total)}</td><td>${statusSelo(q.status)}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhum orçamento.</td></tr>';
   };
   let t; $('#busca').oninput = () => { clearTimeout(t); t = setTimeout(carregar, 300); }; $('#st').onchange = carregar; carregar();
+}
+
+// ---------- Frete: peso/volume estimados pela descrição, entrega própria (distância) e cotação online ----------
+const FRETE_PADRAO = { cep_origem: '47802170', consumo: 10, combustivel: 6.5, fixo: 15, raio: 150, prazo: 1, acrescimo: 0 };
+const cfgFrete = () => ({ ...FRETE_PADRAO, ...(S.empresa?.frete_config || {}) });
+// Peso (kg) e volume (litros) de 1 unidade: o cadastrado no produto ou uma estimativa pela descrição (5L, 12X1L, 500ML, 2KG, CX C/ 12...).
+function estimarPesoVol(p, desc) {
+  const kgCad = Number(p?.weight_kg), lCad = Number(p?.volume_l);
+  if (kgCad > 0) return { kg: kgCad, litros: lCad > 0 ? lCad : r2(kgCad * 1.4), estimado: !(lCad > 0) };
+  const t = semAcento(`${desc || p?.description || ''} ${p?.unit || ''}`).toUpperCase().replace(/(\d),(\d)/g, '$1.$2');
+  const conv = (n, u) => { n = Number(n); if (u === 'ML') return (n / 1000) * 1.05; if (/^(L|LT|LTS|LITRO|LITROS)$/.test(u)) return n * 1.05; if (u === 'KG') return n * 1.03; if (/^(G|GR|GRS)$/.test(u)) return (n / 1000) * 1.03; return 0; };
+  let kg = 0, m;
+  const recipiente = /\b(SACO|SACOS|LIXEIRA|BALDE|CESTO|CONTAINER|CONTENTOR|PULVERIZADOR|BORRIFADOR|VAZIO|VAZIA)\b/.test(t); // o "L" é capacidade, não conteúdo
+  if (recipiente) kg = /\bSACOS?\b/.test(t) ? 0.5 : 1.5;
+  else if ((m = t.match(/(\d+)\s*X\s*(\d+(?:\.\d+)?)\s*(ML|LITROS|LITRO|LTS|LT|L|KG|GRS|GR|G)\b/))) kg = Number(m[1]) * conv(m[2], m[3]);
+  else if ((m = t.match(/(\d+(?:\.\d+)?)\s*(ML|LITROS|LITRO|LTS|LT|L|KG|GRS|GR|G)\b/))) {
+    kg = conv(m[1], m[2]);
+    const c = t.match(/(?:C\/|COM|CX|FD|FARDO|CAIXA|PCT|PACOTE)\s*(\d{1,3})\b/); if (c && Number(c[1]) > 1) kg *= Number(c[1]);
+  }
+  if (!(kg > 0) || kg > 60) kg = 1; // sem medida na descrição (ou leitura absurda): 1 kg
+  return { kg: r2(kg), litros: r2(kg * 1.4), estimado: true };
+}
+const geoCache = {};
+async function coordCep(cep) {
+  cep = soDig(cep); if (cep.length !== 8) throw new Error('CEP inválido (precisa de 8 números)');
+  if (geoCache[cep]) return geoCache[cep];
+  let info = null; try { const r = await fetch('https://brasilapi.com.br/api/cep/v2/' + cep); if (r.ok) info = await r.json(); } catch { /* sem dados */ }
+  if (!info) throw new Error('CEP ' + cep + ' não encontrado');
+  let lat = Number(info.location?.coordinates?.latitude), lon = Number(info.location?.coordinates?.longitude);
+  if (!lat || !lon) { // sem coordenada do CEP: usa o centro da cidade
+    try { const j = await (await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(info.city + ', ' + info.state)}`)).json(); if (j[0]) { lat = Number(j[0].lat); lon = Number(j[0].lon); } } catch { /* sem mapa */ }
+  }
+  if (!lat || !lon) throw new Error('não achei a localização do CEP ' + cep);
+  return (geoCache[cep] = { lat, lon, cidade: info.city, uf: info.state });
+}
+async function distanciaKm(a, b) {
+  try { const j = await (await fetch(`https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=false`)).json(); if (j.routes?.[0]) return { km: j.routes[0].distance / 1000, estimada: false }; } catch { /* usa a linha reta */ }
+  const rad = (x) => (x * Math.PI) / 180, h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon - a.lon) / 2) ** 2;
+  return { km: 2 * 6371 * Math.asin(Math.sqrt(h)) * 1.3, estimada: true };
+}
+// Duas frentes: entrega própria (custo do carro pela distância) e transportadoras (cotação online pela função "frete").
+async function cotarFrete({ cep, itens, valor }) {
+  const cfg = cfgFrete(), ids = [...new Set(itens.map((i) => i.product_id).filter(Boolean))];
+  const prods = ids.length ? await ok(sb.from('products').select('id,description,unit,weight_kg,volume_l').in('id', ids)) : [];
+  const pm = Object.fromEntries(prods.map((p) => [p.id, p]));
+  let kg = 0, litros = 0, estimado = false;
+  itens.forEach((i) => { const e = estimarPesoVol(pm[i.product_id] || i, i.description); kg += e.kg * Number(i.quantity || 0); litros += e.litros * Number(i.quantity || 0); estimado = estimado || e.estimado; });
+  const carga = { kg: r2(kg), m3: Math.round(litros) / 1000, estimado, volumes: Math.max(1, Math.ceil(kg / 25)) };
+  const opcoes = [];
+  try {
+    const [o, d] = await Promise.all([coordCep(cfg.cep_origem), coordCep(cep)]);
+    const dist = await distanciaKm(o, d); carga.destino = `${d.cidade}/${d.uf}`;
+    const ida = dist.km, total = ida * 2, custo = r2(((total * Number(cfg.combustivel)) / Number(cfg.consumo) + Number(cfg.fixo)) * (1 + Number(cfg.acrescimo || 0) / 100));
+    if (ida <= Number(cfg.raio)) opcoes.push({ tipo: 'propria', nome: 'Entrega própria HIGIVARO', valor: custo, dias: Number(cfg.prazo) || 1, detalhe: `${ida.toFixed(0)} km até ${d.cidade}/${d.uf} · ida e volta ${total.toFixed(0)} km${dist.estimada ? ' (distância aproximada)' : ''}` });
+    else opcoes.push({ tipo: 'propria', nome: 'Entrega própria HIGIVARO', indisponivel: `fora do raio de entrega própria (${cfg.raio} km): ${ida.toFixed(0)} km até ${d.cidade}/${d.uf}` });
+  } catch (e) { opcoes.push({ tipo: 'propria', nome: 'Entrega própria HIGIVARO', indisponivel: e.message }); }
+  try {
+    const { data, error } = await sb.functions.invoke('frete', { body: { cep_origem: soDig(cfg.cep_origem), cep_destino: soDig(cep), kg: carga.kg, m3: carga.m3, volumes: carga.volumes, valor } });
+    if (error) throw error; if (!data?.ok) throw new Error(data?.motivo || 'sem resposta da cotação online');
+    (data.opcoes || []).forEach((x) => opcoes.push({ tipo: 'online', ...x }));
+    if (!(data.opcoes || []).length) opcoes.push({ tipo: 'online', nome: 'Transportadoras (cotação online)', indisponivel: 'nenhuma transportadora atendeu este destino e peso' });
+  } catch (e) {
+    const m = String(e?.message || e);
+    opcoes.push({ tipo: 'online', nome: 'Transportadoras (cotação online)', indisponivel: /404|not found|Failed to send|FunctionsHttpError|FunctionsFetchError|non-2xx/i.test(m) ? 'ainda não ligada: falta conectar a conta da cotação online' : m });
+  }
+  return { carga, opcoes };
+}
+// Admin › Frete e entregas: parâmetros da entrega própria.
+async function telaAdminFrete() {
+  if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
+  const emp = await ok(sb.from('company_settings').select('*').eq('id', 1).single()); S.empresa = { ...S.empresa, ...emp };
+  const c = cfgFrete(), v = (k) => esc(String(c[k] ?? '').replace('.', ','));
+  app.innerHTML = `${secao('admin', '#/admin/frete')}
+  <form id="ffr" class="card"><h2 style="margin-top:0">Entrega própria (carro da HIGIVARO)</h2>
+    <p class="dica" style="margin-top:0">O custo é calculado pela distância até o CEP do cliente (ida e volta): <b>km × preço do combustível ÷ consumo + custo fixo por saída</b>, com o acréscimo em %. Fora do raio, a entrega própria não é oferecida.</p>
+    <div class="linha"><div><label>CEP de saída (HIGIVARO)</label><input name="cep_origem" inputmode="numeric" value="${esc(c.cep_origem)}"></div><div><label>Consumo do veículo (km/l)</label><input name="consumo" inputmode="decimal" value="${v('consumo')}"></div><div><label>Combustível (R$/litro)</label><input name="combustivel" inputmode="decimal" value="${v('combustivel')}"></div></div>
+    <div class="linha"><div><label>Custo fixo por saída (R$)</label><input name="fixo" inputmode="decimal" value="${v('fixo')}" title="Tempo do entregador, desgaste, etc."></div><div><label>Raio máximo (km)</label><input name="raio" inputmode="numeric" value="${v('raio')}"></div><div><label>Prazo de entrega (dias)</label><input name="prazo" inputmode="numeric" value="${v('prazo')}"></div><div><label>Acréscimo (%)</label><input name="acrescimo" inputmode="decimal" value="${v('acrescimo')}"></div></div>
+    <h2>Cotação online (transportadoras)</h2><p class="dica" style="margin-top:0">As transportadoras são cotadas pela internet com o peso e o volume estimados dos produtos. Para ligar, é preciso conectar uma conta de cotação (veja com o suporte do sistema).</p>
+    <h2>Peso e volume dos produtos</h2><p class="dica" style="margin-top:0">Ninguém precisa informar o peso no orçamento: o sistema estima pela descrição (5L, 12X1L, 500ML, 2KG...). Se um produto sair com peso errado, corrija em Produtos › editar › aba "Códigos e embalagens".</p>
+    <div class="acoes"><button class="btn pri">Salvar</button></div></form>`;
+  $('#ffr').onsubmit = async (ev) => {
+    ev.preventDefault(); const d = Object.fromEntries(new FormData(ev.target)); const fr = { cep_origem: soDig(d.cep_origem) };
+    ['consumo', 'combustivel', 'fixo', 'raio', 'prazo', 'acrescimo'].forEach((k) => (fr[k] = num(d[k])));
+    if (fr.cep_origem.length !== 8 || !(fr.consumo > 0) || !(fr.combustivel > 0)) return aviso('Informe o CEP de saída, o consumo e o preço do combustível.', true);
+    try { await ok(sb.from('company_settings').update({ frete_config: fr }).eq('id', 1)); S.empresa = { ...S.empresa, frete_config: fr }; S.sujo = false; aviso('Parâmetros de frete salvos.'); } catch (e) { falhou(e); }
+  };
 }
 
 // ---------- vendas ----------
@@ -2955,7 +3070,7 @@ async function pdfDocumento(titulo, doc, itens, empresa) {
   const lw = xT - M - 6;
   cor('setFillColor', FUNDO); cor('setDrawColor', LINHA); pdf.roundedRect(M, y, lw, 29, 2.5, 2.5, 'FD');
   rotulo('Condições', M + 4, y + 5.5);
-  const cond = ['Pagamento: Pix, cartão ou dinheiro.', 'Entrega: combinada pelo WhatsApp ' + (c.phone || '') + '.', ehVenda ? 'Confira os produtos no recebimento.' : 'Preços válidos por 7 dias a partir da emissão.'];
+  const cond = ['Pagamento: Pix, cartão ou dinheiro.', doc.freight_carrier ? `Frete${doc.freight_type ? ' ' + doc.freight_type : ''}: ${doc.freight_carrier} · ${brl(doc.freight_value)}${doc.freight_days ? ' · prazo ' + doc.freight_days + ' dia(s)' : ''}${doc.freight_type === 'FOB' ? ' (pago pelo cliente)' : doc.freight_type === 'CIF' ? ' (por conta da HIGIVARO)' : ''}.` : 'Entrega: combinada pelo WhatsApp ' + (c.phone || '') + '.', ehVenda ? 'Confira os produtos no recebimento.' : 'Preços válidos por 7 dias a partir da emissão.'];
   cond.forEach((t, k) => txt(t, M + 4, y + 11 + k * 5.2, { s: 8.3 }));
   y += 35;
 
