@@ -1104,6 +1104,27 @@ async function telaAdminFrete() {
   };
 }
 
+// CEP → endereço automático: ao completar 8 números (ou ao sair do campo), busca na BrasilAPI e preenche rua, bairro, cidade e UF.
+function autoCep(cepInput, campos, depois) {
+  if (!cepInput) return;
+  let ultimo = '';
+  const buscar = async () => {
+    const c = soDig(cepInput.value).slice(0, 8); if (c.length !== 8 || c === ultimo) return; ultimo = c;
+    cepInput.value = c.replace(/(\d{5})(\d{3})/, '$1-$2'); cepInput.style.opacity = '.6';
+    try {
+      let j = null;
+      for (const v of ['v2', 'v1']) { try { const r = await fetch(`https://brasilapi.com.br/api/cep/${v}/${c}`); if (r.ok) { j = await r.json(); break; } } catch { /* tenta a outra versão */ } }
+      if (!j) return aviso('CEP não encontrado. Confira os números ou preencha o endereço à mão.', true);
+      const por = (el, val) => { if (el && val) el.value = val; };
+      por(campos.rua, j.street); por(campos.bairro, j.neighborhood); por(campos.cidade, j.city); por(campos.uf, j.state);
+      if (!j.street) aviso('Este é o CEP geral da cidade: preencha a rua e o bairro (e, se possível, use o CEP da rua).');
+      if (campos.numero && !campos.numero.value) campos.numero.focus();
+      depois && depois(j);
+    } finally { cepInput.style.opacity = ''; }
+  };
+  cepInput.addEventListener('input', () => { if (soDig(cepInput.value).length >= 8) buscar(); });
+  cepInput.addEventListener('change', buscar);
+}
 // ---------- Envios pelo Melhor Envio (etiqueta, impressão, rastreio) ----------
 // A função "envio" (Supabase) fala com o Melhor Envio. Ambiente de TESTE por padrão; PRODUÇÃO paga com o saldo real da conta.
 async function chamarEnvio(corpo) {
@@ -1176,7 +1197,7 @@ async function prepararEnvio(v, itens, depois) {
         };
         desenhaVols();
         $('#en_maisVol').onclick = () => { volumes.push({ ...volumes[volumes.length - 1] }); desenhaVols(); };
-        $('#en_cep').onchange = async () => { const c = soDig($('#en_cep').value); if (c.length !== 8) return; try { const j = await (await fetch('https://brasilapi.com.br/api/cep/v2/' + c)).json(); if (j.street && !$('#en_rua').value) $('#en_rua').value = j.street; if (j.neighborhood && !$('#en_bairro').value) $('#en_bairro').value = j.neighborhood; if (j.city) $('#en_cidade').value = j.city; if (j.state) $('#en_uf').value = j.state; } catch { /* manual */ } };
+        autoCep($('#en_cep'), { rua: $('#en_rua'), bairro: $('#en_bairro'), cidade: $('#en_cidade'), uf: $('#en_uf'), numero: $('#en_numero') });
         $('#en_cotar').onclick = async (ev) => {
           const b = ev.target, cep = soDig($('#en_cep').value); if (cep.length !== 8) return aviso('Informe o CEP do destinatário.', true);
           b.disabled = true; $('#en_res').innerHTML = '<p class="dica">Cotando…</p>';
@@ -2648,6 +2669,7 @@ async function dadosDestinatario(v) {
       $('.fundo-dialogo:last-child .dialogo').classList.add('largo');
       const buscaIbge = async () => { if (soDig($('#dd_cMun').value).length === 7 || !$('#dd_municipio').value.trim()) return; const c = await codigoMunicipio($('#dd_municipio').value, ($('#dd_uf').value || 'BA').toUpperCase()); if (c) $('#dd_cMun').value = c; };
       $('#dd_municipio').addEventListener('change', buscaIbge); $('#dd_uf').addEventListener('change', buscaIbge); buscaIbge();
+      autoCep($('#dd_cep'), { rua: $('#dd_logradouro'), bairro: $('#dd_bairro'), cidade: $('#dd_municipio'), uf: $('#dd_uf'), numero: $('#dd_numero') }, () => { $('#dd_cMun').value = ''; buscaIbge(); });
       $('#dd_ind').onchange = () => { if ($('#dd_ind').value === '1') $('#dd_final').value = '0'; };
       // CNPJ digitado ou trocado na janela: busca o endereço e a IE sozinho (e pelo botão 🔎).
       const docBox = $('#dd_doc').parentElement; docBox.insertAdjacentHTML('beforeend', '<button type="button" class="btn mini" id="dd_busca" title="Buscar endereço pelo CNPJ" style="margin-top:4px;font-size:13px;font-weight:600">🔎 Buscar pelo CNPJ</button><small id="dd_st" style="color:var(--muted);display:block"></small>');
