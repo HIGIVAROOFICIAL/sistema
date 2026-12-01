@@ -1079,7 +1079,7 @@ async function cotarFrete({ cep, itens, valor }) {
     if (!(data.opcoes || []).length) opcoes.push({ tipo: 'online', nome: 'Transportadoras (cotação online)', indisponivel: 'nenhuma transportadora atendeu este destino e peso' });
   } catch (e) {
     const m = String(e?.message || e);
-    opcoes.push({ tipo: 'online', nome: 'Transportadoras (cotação online)', indisponivel: /404|not found|Failed to send|FunctionsHttpError|FunctionsFetchError|non-2xx/i.test(m) ? 'ainda não ligada: falta conectar a conta da cotação online' : m });
+    opcoes.push({ tipo: 'online', nome: 'Transportadoras (cotação online)', indisponivel: /404|not found|Failed to send|FunctionsHttpError|FunctionsFetchError|non-2xx/i.test(m) ? 'ainda não ligada: falta conectar a conta da cotação online' : /cep_destino|postal_code/i.test(m) ? 'a cotação online não aceitou este CEP (CEP geral da cidade). Use o CEP da rua do cliente.' : m });
   }
   return { carga, opcoes };
 }
