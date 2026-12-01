@@ -52,7 +52,8 @@ Deno.serve(async (req) => {
         await me("POST", "/shipment/checkout", { orders: [pedido.id] });
         await adm.from("envios").update({ status: "pago" }).eq("id", env!.id);
         await me("POST", "/shipment/generate", { orders: [pedido.id] });
-        await adm.from("envios").update({ status: "etiqueta gerada" }).eq("id", env!.id);
+        const agora = new Date().toISOString();
+        await adm.from("envios").update({ status: "etiqueta gerada", dados: { pedido: p.pedido, rastreio: { created_at: agora, paid_at: agora, generated_at: agora } } }).eq("id", env!.id);
       } catch (e) {
         await adm.from("envios").update({ status: "erro", erro: String((e as Error).message).slice(0, 500) }).eq("id", env!.id);
         throw e;
@@ -80,12 +81,19 @@ Deno.serve(async (req) => {
     if (p.acao === "rastrear") {
       const r = await me("POST", "/shipment/tracking", { orders: [e.me_order_id] });
       const t = r?.[e.me_order_id] || {};
-      await adm.from("envios").update({ rastreio: t.tracking || e.rastreio, status: t.status || e.status, atualizado_em: new Date().toISOString() }).eq("id", e.id);
-      return resp({ ok: true, rastreio: t.tracking || null, status: t.status || null, dados: t });
+      // Guarda os marcos (criado, pago, gerado, postado, entregue, cancelado, expirado) para a linha do tempo.
+      // Um cancelamento feito pelo sistema não é desfeito se o Melhor Envio ainda não o registrou.
+      const anterior = (e.dados && e.dados.rastreio) || {};
+      const marcos = { ...anterior, ...Object.fromEntries(Object.entries(t).filter(([, v]) => v !== null && v !== undefined)) };
+      const status = e.status === "cancelado" ? "cancelado" : (t.status || e.status);
+      const codigo = t.tracking || t.melhorenvio_tracking || e.rastreio;
+      await adm.from("envios").update({ rastreio: codigo, status, dados: { ...(e.dados || {}), rastreio: marcos }, atualizado_em: new Date().toISOString() }).eq("id", e.id);
+      return resp({ ok: true, rastreio: codigo || null, status, dados: marcos });
     }
     if (p.acao === "cancelar") {
       await me("POST", "/shipment/cancel", { order: { id: e.me_order_id, reason_id: 2, description: String(p.motivo || "Cancelado pelo sistema HIGIVARO").slice(0, 255) } });
-      await adm.from("envios").update({ status: "cancelado", atualizado_em: new Date().toISOString() }).eq("id", e.id);
+      const agora = new Date().toISOString();
+      await adm.from("envios").update({ status: "cancelado", atualizado_em: agora, dados: { ...(e.dados || {}), rastreio: { ...((e.dados && e.dados.rastreio) || {}), canceled_at: agora } } }).eq("id", e.id);
       return resp({ ok: true });
     }
     return resp({ ok: false, motivo: "ação desconhecida" });

@@ -1133,20 +1133,39 @@ async function chamarEnvio(corpo) {
   if (!data?.ok) throw new Error(data?.motivo || 'sem resposta do Melhor Envio');
   return data;
 }
-async function enviosDaVenda(v, itens) {
+const SITUACAO_ENVIO = { pending: 'pendente', released: 'etiqueta pronta (aguardando postagem)', posted: 'postado / em transporte', delivered: 'entregue', canceled: 'cancelado', undelivered: 'não entregue', expired: 'expirada', paid: 'paga', generated: 'etiqueta gerada' };
+// Data do Melhor Envio ("2026-12-01 02:53:44", em UTC) ou ISO do sistema → horário da Bahia.
+const dataEnvio = (s) => { if (!s) return ''; const d = /T|Z|[+-]\d\d:?\d\d$/.test(s) ? new Date(s) : new Date(String(s).replace(' ', 'T') + 'Z'); return isNaN(d) ? '' : d.toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).replace(',', ' ·').slice(0, 18); };
+function linhaDoTempoEnvio(e) {
+  const t = e.dados?.rastreio || {}, fim = t.canceled_at ? 'cancelado' : t.expired_at ? 'expirado' : null;
+  const marcos = [['created_at', '🧾', 'Pedido criado no Melhor Envio'], ['paid_at', '💳', 'Etiqueta paga'], ['generated_at', '🏷️', 'Etiqueta gerada'], ['posted_at', '🚚', 'Postado / coletado pela transportadora'], ['delivered_at', '📬', 'Entregue ao destinatário']];
+  const itens = marcos.filter(([k]) => !fim || t[k]).map(([k, ic, txt]) => ({ feito: !!t[k], ic, txt, quando: dataEnvio(t[k]) }));
+  if (t.canceled_at) itens.push({ feito: true, ic: '❌', txt: 'Etiqueta cancelada', quando: dataEnvio(t.canceled_at), ruim: true });
+  if (t.expired_at) itens.push({ feito: true, ic: '⌛', txt: 'Etiqueta expirada (não foi postada no prazo)', quando: dataEnvio(t.expired_at), ruim: true });
+  if (!itens.some((i) => i.feito)) return '';
+  return `<ol class="tempo-envio">${itens.map((i) => `<li class="${i.feito ? (i.ruim ? 'ruim' : 'feito') : 'falta'}"><span>${i.feito ? i.ic : '⏳'}</span><div><b>${i.txt}</b><small>${i.quando || (i.feito ? '' : 'aguardando')}</small></div></li>`).join('')}</ol>`;
+}
+async function enviosDaVenda(v, itens, jaAtualizou) {
   const box = $('#enviosVenda'); if (!box) return;
   let es = []; try { es = await ok(sb.from('envios').select('*').eq('sale_id', v.id).order('created_at', { ascending: false })); } catch { return; }
   if (!es.length) { box.innerHTML = ''; return; }
+  const ativo = (e) => !['cancelado', 'erro', 'removido do carrinho', 'delivered', 'canceled', 'expired'].includes(e.status) && !String(e.status).startsWith('carrinho');
   box.innerHTML = `<div class="card"><b>📦 Envios (Melhor Envio)</b>${es.map((e) => `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">
-    ${e.ambiente === 'teste' ? '<span class="selo devolvida">teste</span> ' : ''}<b>${esc(e.servico || '')}</b> · ${brl(e.valor)} · <span class="selo ${['cancelado', 'canceled', 'erro', 'expired'].includes(e.status) ? 'vencido' : 'recebido'}">${esc(({ pending: 'pendente', released: 'etiqueta pronta (aguardando postagem)', posted: 'postado', delivered: 'entregue', canceled: 'cancelado', undelivered: 'não entregue', expired: 'expirada', paid: 'paga', generated: 'etiqueta gerada' })[e.status] || e.status || '')}</span>
-    ${e.rastreio ? ` · rastreio <b>${esc(e.rastreio)}</b>` : ''}<br><small style="color:var(--muted)">${new Date(e.created_at).toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).slice(0, 17)} · ${esc(e.criado_por || '')}${e.erro ? ' · ' + esc(e.erro) : ''}</small>
+    ${e.ambiente === 'teste' ? '<span class="selo devolvida">teste</span> ' : ''}<b>${esc(e.servico || '')}</b> · ${brl(e.valor)} · <span class="selo ${['cancelado', 'canceled', 'erro', 'expired'].includes(e.status) ? 'vencido' : 'recebido'}">${esc(SITUACAO_ENVIO[e.status] || e.status || '')}</span>
+    ${e.rastreio ? ` · rastreio <b>${esc(e.rastreio)}</b>` : ''}<br><small style="color:var(--muted)">${dataEnvio(e.created_at)} · ${esc(e.criado_por || '')}${e.atualizado_em ? ' · atualizado ' + dataEnvio(e.atualizado_em) : ''}${e.erro ? ' · ' + esc(e.erro) : ''}</small>
+    ${linhaDoTempoEnvio(e)}
     ${String(e.status).startsWith('carrinho') ? `<div class="acoes" style="margin-top:6px"><button class="btn mini perigo" data-rem="${e.id}">Remover do carrinho</button></div>` : ''}
-    ${e.status !== 'cancelado' && e.status !== 'erro' && !String(e.status).startsWith('carrinho') && e.status !== 'removido do carrinho' ? `<div class="acoes" style="margin-top:6px"><button class="btn mini azul" data-imp="${e.id}">🖨 Etiqueta</button><button class="btn mini" data-ras="${e.id}">🔎 Rastreio</button>${pode('emitir_nfe') ? `<button class="btn mini perigo" data-can="${e.id}">Cancelar etiqueta</button>` : ''}</div>` : ''}</div>`).join('')}</div>`;
+    ${!['cancelado', 'erro', 'removido do carrinho'].includes(e.status) && !String(e.status).startsWith('carrinho') ? `<div class="acoes" style="margin-top:6px">${ativo(e) ? `<button class="btn mini azul" data-imp="${e.id}">🖨 Etiqueta</button>` : ''}<button class="btn mini" data-ras="${e.id}">🔄 Atualizar rastreio</button>${e.rastreio && e.ambiente !== 'teste' ? `<a class="btn mini" href="https://www.melhorrastreio.com.br/rastreio/${encodeURIComponent(e.rastreio)}" target="_blank" rel="noopener">🔎 Ver rastreio completo</a>` : ''}${ativo(e) && pode('emitir_nfe') ? `<button class="btn mini perigo" data-can="${e.id}">Cancelar etiqueta</button>` : ''}</div>` : ''}</div>`).join('')}</div>`;
   const teste = (id) => es.find((e) => e.id === id)?.ambiente === 'teste';
   $$('#enviosVenda [data-imp]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { const r = await chamarEnvio({ acao: 'imprimir', envio_id: b.dataset.imp, teste: teste(b.dataset.imp) }); window.open(r.url, '_blank', 'noopener'); } catch (e) { falhou(e); } b.disabled = false; }));
-  $$('#enviosVenda [data-ras]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { const r = await chamarEnvio({ acao: 'rastrear', envio_id: b.dataset.ras, teste: teste(b.dataset.ras) }); aviso(`Situação: ${r.status || '—'}${r.rastreio ? ' · rastreio ' + r.rastreio : ''}`); enviosDaVenda(v, itens); } catch (e) { falhou(e); } b.disabled = false; }));
-  $$('#enviosVenda [data-rem]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { await chamarEnvio({ acao: 'remover', envio_id: b.dataset.rem, teste: teste(b.dataset.rem) }); aviso('Removido do carrinho do Melhor Envio.'); enviosDaVenda(v, itens); } catch (e) { falhou(e); b.disabled = false; } }));
-  $$('#enviosVenda [data-can]').forEach((b) => (b.onclick = async () => { if (!confirm('Cancelar esta etiqueta no Melhor Envio? O valor volta para o saldo da conta (dentro do prazo deles).')) return; b.disabled = true; try { await chamarEnvio({ acao: 'cancelar', envio_id: b.dataset.can, teste: teste(b.dataset.can), motivo: 'Cancelado pelo sistema HIGIVARO' }); aviso('Etiqueta cancelada.'); enviosDaVenda(v, itens); } catch (e) { falhou(e); b.disabled = false; } }));
+  $$('#enviosVenda [data-ras]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { await chamarEnvio({ acao: 'rastrear', envio_id: b.dataset.ras, teste: teste(b.dataset.ras) }); aviso('Rastreio atualizado.'); enviosDaVenda(v, itens, true); } catch (e) { falhou(e); b.disabled = false; } }));
+  $$('#enviosVenda [data-rem]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { await chamarEnvio({ acao: 'remover', envio_id: b.dataset.rem, teste: teste(b.dataset.rem) }); aviso('Removido do carrinho do Melhor Envio.'); enviosDaVenda(v, itens, true); } catch (e) { falhou(e); b.disabled = false; } }));
+  $$('#enviosVenda [data-can]').forEach((b) => (b.onclick = async () => { if (!confirm('Cancelar esta etiqueta no Melhor Envio? O valor volta para o saldo da conta (dentro do prazo deles).')) return; b.disabled = true; try { await chamarEnvio({ acao: 'cancelar', envio_id: b.dataset.can, teste: teste(b.dataset.can), motivo: 'Cancelado pelo sistema HIGIVARO' }); aviso('Etiqueta cancelada.'); enviosDaVenda(v, itens, true); } catch (e) { falhou(e); b.disabled = false; } }));
+  // Atualização automática: ao abrir a venda, consulta sozinho os envios em andamento que não foram atualizados nos últimos 30 minutos.
+  if (!jaAtualizou) {
+    const velhos = es.filter((e) => ativo(e) && (!e.atualizado_em || Date.now() - new Date(e.atualizado_em).getTime() > 30 * 60e3));
+    if (velhos.length) { for (const e of velhos) { try { await chamarEnvio({ acao: 'rastrear', envio_id: e.id, teste: e.ambiente === 'teste' }); } catch { /* tenta na próxima */ } } enviosDaVenda(v, itens, true); }
+  }
 }
 async function prepararEnvio(v, itens, depois) {
   try {
