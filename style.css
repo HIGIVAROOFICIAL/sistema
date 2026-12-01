@@ -188,3 +188,23 @@ tr.item-novo td{background:#e9f7dd!important;transition:background .4s}
 .tempo-envio li small{color:var(--muted);font-size:12px}
 .tempo-envio li.falta b{color:var(--muted);font-weight:500}
 .tempo-envio li.ruim b{color:var(--red)}
+
+/* Logística › Entregas em colunas (quadro tipo CRM) */
+.kanban{display:flex;gap:12px;overflow-x:auto;padding:10px 0 6px;align-items:flex-start}
+.kcol{flex:1 0 250px;max-width:340px;background:#eaf0f7;border:1px solid var(--line);border-radius:14px;padding:10px;min-height:320px;transition:outline .1s}
+.kcol.sobre{outline:2px dashed var(--azul);background:#e2ecf8}
+.kcol-topo{display:flex;align-items:center;gap:8px;margin:2px 2px 10px}
+.kcol-topo span{width:10px;height:10px;border-radius:50%}
+.kcol-topo b{flex:1;font-size:14px}
+.kcol-topo em{font-style:normal;font-size:12px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:1px 8px;color:var(--muted)}
+.kcol-corpo{display:flex;flex-direction:column;gap:8px}
+.kvazio{color:var(--muted);text-align:center;font-size:13px;margin:30px 0}
+.kcard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;cursor:grab;display:flex;flex-direction:column;gap:4px;box-shadow:0 1px 3px rgba(3,35,68,.06)}
+.kcard:hover{border-color:var(--azul)}
+.kcard.arrastando{opacity:.5}
+.kcard.atrasada{border-left:4px solid var(--red)}
+.kcard-topo{display:flex;gap:6px;justify-content:space-between}
+.kcard b{font-size:14px;line-height:1.25}
+.kcard small{color:var(--muted);font-size:12px}
+.kcard-rodape{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--ink)}
+.kcard .kmover{margin-top:4px;padding:4px 6px;font-size:12px;height:auto}
