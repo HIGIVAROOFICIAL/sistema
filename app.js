@@ -1317,7 +1317,8 @@ function painelLogistica(d, m, recarregar) {
       ${kpi('Em andamento', abertas.length, 'abertas')}${kpi('Atrasadas (todas)', atras.length, 'atrasadas', atras.length ? 'var(--red)' : '')}</div>
     <div class="grade" style="margin-top:12px">${kpi('Custo de frete do mês', brl(custo), 'custo')}${kpi('Custo médio por entrega', brl(L.length ? custo / L.length : 0), 'custo')}
       ${kpi('Frete sobre as vendas', vendas ? ((custo / vendas) * 100).toFixed(1).replace('.', ',') + '%' : '—', 'custo')}${kpi('Km rodados (entrega própria)', `${km.toLocaleString('pt-BR')} km${km ? ` <small style="font-size:13px;color:var(--muted)">(${brl(custoProp / km)}/km)</small>` : ''}`, 'saidas')}</div>
-    ${atras.length ? `<h2>⚠️ Entregas atrasadas</h2>${tabelaEntregas(atras)}` : '<p class="dica" style="margin-top:14px">✅ Nenhuma entrega atrasada.</p>'}`;
+    ${atras.length ? `<p class="dica" style="margin-top:14px;background:#fdecea;color:var(--red)">⚠️ <b>${atras.length} entrega(s) atrasada(s)</b>: estão marcadas em vermelho no quadro abaixo.</p>` : '<p class="dica" style="margin-top:14px">✅ Nenhuma entrega atrasada.</p>'}
+    ${quadroEntregas(d)}`;
   const det = {
     todas: ['Entregas do mês', 'Entregas com previsão ou entrega neste mês (canceladas não entram).', L],
     entregues: ['Entregues no mês', `"No prazo" = entregue até a data prevista (prazo em dias úteis). ${noPrazo} de ${ent.length} no prazo.`, ent],
@@ -1331,6 +1332,7 @@ function painelLogistica(d, m, recarregar) {
     dialogo(`<h2 style="margin-top:0">${t}</h2><p class="dica" style="margin-top:0">${ex}</p>${tabelaEntregas(lista)}`, 'Fechar', null, () => { const f = $('.fundo-dialogo:last-child'); f.querySelector('.dialogo').classList.add('largo'); f.querySelector('#dCancela')?.remove(); f.querySelectorAll('tr[data-venda]').forEach((tr) => (tr.onclick = () => { f._fechar(); location.hash = '#/venda/' + tr.dataset.venda; })); });
   }));
   ligarLinhasEntrega(recarregar);
+  $$('#log .kcard[data-venda]').forEach((c) => (c.onclick = () => { location.hash = '#/venda/' + c.dataset.venda; }));
 }
 
 function tabelaEntregas(lista, comAcoes) {
@@ -1369,45 +1371,28 @@ function ligarLinhasEntrega(recarregar) {
 
 // Quadro em colunas (como um CRM): arraste o cartão para mudar a situação. Também dá para ver em lista.
 const COLUNAS_ENTREGA = [['a entregar', '📦 A entregar', '#2f86de'], ['em rota', '🚚 Em rota', '#e3a008'], ['entregue', '✅ Entregue (no mês)', '#4f9a1f'], ['nao entregue', '⚠️ Não entregue', '#d64545']];
-function entregasLogistica(d, recarregar) {
-  let vista = 'quadro'; try { vista = localStorage.getItem('higivaro_vista_entregas') || 'quadro'; } catch { /* sem armazenamento */ }
-  const sit = $('#sit'); if (sit) sit.parentElement.hidden = vista === 'quadro';
+// Resumo dos pedidos em colunas (só para ver: não arrasta). Clicar no cartão abre a venda.
+function quadroEntregas(d) {
   const abertas = d.ents.filter((e) => ['a entregar', 'em rota', 'nao entregue'].includes(e.status)), entreguesMes = d.doMes.filter((e) => e.status === 'entregue');
-  const valorAberto = abertas.reduce((s, e) => s + Number(e.sales?.total || 0), 0), atras = abertas.filter((e) => e.atrasada).length;
-  const topo = `<div class="linha" style="margin-top:8px;align-items:center"><div style="flex:1 1 300px"><b style="font-size:18px">Entregas</b><br><small style="color:var(--muted)">${abertas.length} em aberto · ${entreguesMes.length} entregues no mês · ${brl(valorAberto)} em mercadoria a entregar${atras ? ` · <b style="color:var(--red)">${atras} atrasada(s)</b>` : ''}</small></div>
-    <div style="flex:0 0 auto" class="acoes"><button class="btn ${vista === 'quadro' ? 'pri' : ''}" data-vista="quadro">▦ Quadro</button><button class="btn ${vista === 'lista' ? 'pri' : ''}" data-vista="lista">☰ Lista</button><button class="btn azul" id="incluirVenda">＋ Incluir venda</button></div></div>`;
-  if (vista === 'lista') {
-    const s = sit?.value || '';
-    const L = s === 'todas' ? d.doMes : s === 'entregue' ? entreguesMes : s === 'atrasadas' ? d.ents.filter((e) => e.atrasada) : abertas;
-    $('#log').innerHTML = `${topo}${tabelaEntregas(L, true)}`;
-    ligarLinhasEntrega(recarregar);
-  } else {
-    const porColuna = { 'a entregar': [], 'em rota': [], entregue: entreguesMes, 'nao entregue': [] };
-    abertas.forEach((e) => porColuna[e.status].push(e));
-    const cartao = (e) => `<div class="kcard${e.atrasada ? ' atrasada' : ''}" draggable="true" data-id="${e.id}" data-venda="${e.sale_id}">
-        <div class="kcard-topo"><span class="selo">#${esc(e.sales?.number || '')}</span>${e.atrasada ? '<span class="selo vencido">atrasada</span>' : ''}</div>
-        <b>${esc(e.sales?.client_name || '')}</b>
-        <small>${e.modo === 'propria' ? '🚐 Entrega própria' : e.modo === 'retirada' ? '🏪 Cliente retira' : '🚛 ' + esc(e.sales?.freight_carrier || 'Transportadora')}${e.envio?.rastreio ? ' · ' + esc(e.envio.rastreio) : ''}</small>
-        <div class="kcard-rodape"><span>💲 ${brl(e.sales?.total)}</span><span>📅 ${e.status === 'entregue' ? quandoBR(e.entregue_em).slice(0, 5) : dataBR(e.prevista).slice(0, 5) || '—'}</span>${e.custo != null ? `<span title="custo do frete">🚚 ${brl(e.custo)}</span>` : ''}</div>
-        ${e.status === 'nao entregue' && e.obs ? `<small style="color:var(--red)">${esc(e.obs)}</small>` : ''}
-        <select class="kmover" title="Mover para"><option value="">Mover para…</option>${COLUNAS_ENTREGA.filter(([k]) => k !== e.status).map(([k, r]) => `<option value="${k}">${r.replace(' (no mês)', '')}</option>`).join('')}</select></div>`;
-    $('#log').innerHTML = `${topo}<div class="kanban">${COLUNAS_ENTREGA.map(([k, rot, cor]) => `<div class="kcol" data-col="${k}"><div class="kcol-topo"><span style="background:${cor}"></span><b>${rot}</b><em>${porColuna[k].length}</em></div>
-      <div class="kcol-corpo">${porColuna[k].map(cartao).join('') || '<p class="kvazio">Solte aqui</p>'}</div></div>`).join('')}</div>
-      <p class="dica">Arraste o cartão para outra coluna (no celular, use "Mover para…"). Clique no cartão para abrir a venda. Envios pelo Melhor Envio mudam de coluna sozinhos pelo rastreio.</p>`;
-    let arrastando = null;
-    $$('#log .kcard').forEach((c) => {
-      c.ondragstart = (ev) => { arrastando = c.dataset.id; c.classList.add('arrastando'); ev.dataTransfer.effectAllowed = 'move'; };
-      c.ondragend = () => c.classList.remove('arrastando');
-      c.onclick = (ev) => { if (ev.target.closest('select')) return; location.hash = '#/venda/' + c.dataset.venda; };
-      c.querySelector('.kmover').onchange = (ev) => { if (ev.target.value) mudarEntrega(c.dataset.id, ev.target.value, recarregar); };
-    });
-    $$('#log .kcol').forEach((col) => {
-      col.ondragover = (ev) => { ev.preventDefault(); col.classList.add('sobre'); };
-      col.ondragleave = () => col.classList.remove('sobre');
-      col.ondrop = (ev) => { ev.preventDefault(); col.classList.remove('sobre'); const id = arrastando; arrastando = null; const e = d.ents.find((x) => x.id === id); if (e && e.status !== col.dataset.col) mudarEntrega(id, col.dataset.col, recarregar); };
-    });
-  }
-  $$('#log [data-vista]').forEach((b) => (b.onclick = () => { try { localStorage.setItem('higivaro_vista_entregas', b.dataset.vista); } catch { /* sem armazenamento */ } entregasLogistica(d, recarregar); }));
+  const porColuna = { 'a entregar': [], 'em rota': [], entregue: entreguesMes, 'nao entregue': [] };
+  abertas.forEach((e) => porColuna[e.status].push(e));
+  const valorAberto = abertas.reduce((s, e) => s + Number(e.sales?.total || 0), 0);
+  const cartao = (e) => `<div class="kcard${e.atrasada ? ' atrasada' : ''}" data-venda="${e.sale_id}" title="Abrir a venda">
+      <div class="kcard-topo"><span class="selo">#${esc(e.sales?.number || '')}</span>${e.atrasada ? '<span class="selo vencido">atrasada</span>' : ''}</div>
+      <b>${esc(e.sales?.client_name || '')}</b>
+      <small>${e.modo === 'propria' ? '🚐 Entrega própria' : e.modo === 'retirada' ? '🏪 Cliente retira' : '🚛 ' + esc(e.sales?.freight_carrier || 'Transportadora')}${e.envio?.rastreio ? ' · ' + esc(e.envio.rastreio) : ''}</small>
+      <div class="kcard-rodape"><span>💲 ${brl(e.sales?.total)}</span><span>📅 ${e.status === 'entregue' ? quandoBR(e.entregue_em).slice(0, 5) : dataBR(e.prevista).slice(0, 5) || '—'}</span>${e.custo != null ? `<span title="custo do frete">🚚 ${brl(e.custo)}</span>` : ''}</div>
+      ${e.status === 'nao entregue' && e.obs ? `<small style="color:var(--red)">${esc(e.obs)}</small>` : ''}</div>`;
+  return `<h2 style="margin-bottom:2px">Pedidos por situação</h2><small style="color:var(--muted)">${abertas.length} em aberto · ${entreguesMes.length} entregues no mês · ${brl(valorAberto)} em mercadoria a entregar. Para mudar a situação, use Logística › Entregas.</small>
+    <div class="kanban">${COLUNAS_ENTREGA.map(([k, rot, cor]) => `<div class="kcol" data-col="${k}"><div class="kcol-topo"><span style="background:${cor}"></span><b>${rot}</b><em>${porColuna[k].length}</em></div>
+      <div class="kcol-corpo">${porColuna[k].map(cartao).join('') || '<p class="kvazio">Nenhum pedido</p>'}</div></div>`).join('')}</div>`;
+}
+function entregasLogistica(d, recarregar) {
+  const sit = $('#sit').value;
+  const L = sit === 'todas' ? d.doMes : sit === 'entregue' ? d.doMes.filter((e) => e.status === 'entregue') : sit === 'atrasadas' ? d.ents.filter((e) => e.atrasada) : d.ents.filter((e) => ['a entregar', 'em rota', 'nao entregue'].includes(e.status));
+  $('#log').innerHTML = `<div class="acoes" style="margin-top:8px"><button class="btn azul" id="incluirVenda">＋ Incluir venda na logística</button></div>
+    <p class="dica" style="margin-top:4px">As vendas com frete CIF ou frete escolhido no orçamento entram sozinhas. Prazo previsto em <b>dias úteis</b>. Envios pelo Melhor Envio atualizam a situação pelo rastreio.</p>${tabelaEntregas(L, true)}`;
+  ligarLinhasEntrega(recarregar);
   $('#incluirVenda').onclick = async () => {
     const r = await dialogo(`<h2 style="margin-top:0">Incluir venda na logística</h2><label>Nº da venda *</label><input id="dNum" inputmode="numeric"><label>Modo</label><select id="dModo"><option value="propria">Entrega própria (carro da HIGIVARO)</option><option value="transportadora">Transportadora</option><option value="retirada">Cliente retira</option></select><label>Prazo (dias úteis)</label><input id="dPrazo" inputmode="numeric" value="1">`, 'Incluir',
       () => ({ num: soDig($('#dNum').value), modo: $('#dModo').value, prazo: Number(soDig($('#dPrazo').value)) || 0 }));
