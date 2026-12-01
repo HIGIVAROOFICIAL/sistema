@@ -59,8 +59,19 @@ Deno.serve(async (req) => {
       }
       return resp({ ok: true, envio_id: env!.id, me_order_id: pedido.id, valor: pedido.price });
     }
+    if (p.acao === "carrinho") {
+      // Teste sem pagar: só coloca no carrinho do Melhor Envio (confere se os dados são aceitos). Nada é cobrado.
+      const pedido = await me("POST", "/cart", p.pedido);
+      const { data: env } = await adm.from("envios").insert({ sale_id: p.sale_id || null, ambiente: amb, me_order_id: pedido.id, protocolo: pedido.protocol, servico: p.servico_nome, valor: Number(pedido.price) || null, status: "carrinho (não pago)", criado_por: perfil?.full_name, criado_por_id: u.user.id, dados: { pedido: p.pedido } }).select("id").single();
+      return resp({ ok: true, envio_id: env!.id, me_order_id: pedido.id, valor: pedido.price, protocolo: pedido.protocol });
+    }
     const { data: e } = await adm.from("envios").select("*").eq("id", p.envio_id).maybeSingle();
     if (!e) return resp({ ok: false, motivo: "envio não encontrado" });
+    if (p.acao === "remover") {
+      await me("DELETE", `/cart/${encodeURIComponent(e.me_order_id)}`);
+      await adm.from("envios").update({ status: "removido do carrinho", atualizado_em: new Date().toISOString() }).eq("id", e.id);
+      return resp({ ok: true });
+    }
     if (p.acao === "imprimir") {
       const r = await me("POST", "/shipment/print", { mode: "public", orders: [e.me_order_id] });
       await adm.from("envios").update({ etiqueta_url: r.url }).eq("id", e.id);

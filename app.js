@@ -1119,10 +1119,12 @@ async function enviosDaVenda(v, itens) {
   box.innerHTML = `<div class="card"><b>📦 Envios (Melhor Envio)</b>${es.map((e) => `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">
     ${e.ambiente === 'teste' ? '<span class="selo devolvida">teste</span> ' : ''}<b>${esc(e.servico || '')}</b> · ${brl(e.valor)} · <span class="selo ${e.status === 'cancelado' || e.status === 'erro' ? 'vencido' : 'recebido'}">${esc(e.status || '')}</span>
     ${e.rastreio ? ` · rastreio <b>${esc(e.rastreio)}</b>` : ''}<br><small style="color:var(--muted)">${new Date(e.created_at).toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).slice(0, 17)} · ${esc(e.criado_por || '')}${e.erro ? ' · ' + esc(e.erro) : ''}</small>
-    ${e.status !== 'cancelado' && e.status !== 'erro' && e.status !== 'carrinho' ? `<div class="acoes" style="margin-top:6px"><button class="btn mini azul" data-imp="${e.id}">🖨 Etiqueta</button><button class="btn mini" data-ras="${e.id}">🔎 Rastreio</button>${pode('emitir_nfe') ? `<button class="btn mini perigo" data-can="${e.id}">Cancelar etiqueta</button>` : ''}</div>` : ''}</div>`).join('')}</div>`;
+    ${String(e.status).startsWith('carrinho') ? `<div class="acoes" style="margin-top:6px"><button class="btn mini perigo" data-rem="${e.id}">Remover do carrinho</button></div>` : ''}
+    ${e.status !== 'cancelado' && e.status !== 'erro' && !String(e.status).startsWith('carrinho') && e.status !== 'removido do carrinho' ? `<div class="acoes" style="margin-top:6px"><button class="btn mini azul" data-imp="${e.id}">🖨 Etiqueta</button><button class="btn mini" data-ras="${e.id}">🔎 Rastreio</button>${pode('emitir_nfe') ? `<button class="btn mini perigo" data-can="${e.id}">Cancelar etiqueta</button>` : ''}</div>` : ''}</div>`).join('')}</div>`;
   const teste = (id) => es.find((e) => e.id === id)?.ambiente === 'teste';
   $$('#enviosVenda [data-imp]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { const r = await chamarEnvio({ acao: 'imprimir', envio_id: b.dataset.imp, teste: teste(b.dataset.imp) }); window.open(r.url, '_blank', 'noopener'); } catch (e) { falhou(e); } b.disabled = false; }));
   $$('#enviosVenda [data-ras]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { const r = await chamarEnvio({ acao: 'rastrear', envio_id: b.dataset.ras, teste: teste(b.dataset.ras) }); aviso(`Situação: ${r.status || '—'}${r.rastreio ? ' · rastreio ' + r.rastreio : ''}`); enviosDaVenda(v, itens); } catch (e) { falhou(e); } b.disabled = false; }));
+  $$('#enviosVenda [data-rem]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { await chamarEnvio({ acao: 'remover', envio_id: b.dataset.rem, teste: teste(b.dataset.rem) }); aviso('Removido do carrinho do Melhor Envio.'); enviosDaVenda(v, itens); } catch (e) { falhou(e); b.disabled = false; } }));
   $$('#enviosVenda [data-can]').forEach((b) => (b.onclick = async () => { if (!confirm('Cancelar esta etiqueta no Melhor Envio? O valor volta para o saldo da conta (dentro do prazo deles).')) return; b.disabled = true; try { await chamarEnvio({ acao: 'cancelar', envio_id: b.dataset.can, teste: teste(b.dataset.can), motivo: 'Cancelado pelo sistema HIGIVARO' }); aviso('Etiqueta cancelada.'); enviosDaVenda(v, itens); } catch (e) { falhou(e); b.disabled = false; } }));
 }
 async function prepararEnvio(v, itens, depois) {
@@ -1144,7 +1146,7 @@ async function prepararEnvio(v, itens, depois) {
     const campo = (k, r, w = 1) => `<div style="flex:${w} 1 ${w * 90}px"><label>${r}</label><input id="en_${k}" value="${esc(d[k] ?? '')}"></div>`;
     let opcoes = [], escolha = null;
     const ok2 = await dialogo(`<h2 style="margin-top:0">📦 Enviar venda nº ${esc(v.number)} pelo Melhor Envio</h2>
-      <div class="linha"><div style="flex:0 1 330px"><label>Ambiente</label><select id="en_amb"><option value="teste">TESTE (não cobra nada)</option><option value="producao">PRODUÇÃO (paga com o saldo da conta)</option></select></div></div>
+      <div class="linha"><div style="flex:0 1 330px"><label>Ambiente</label><select id="en_amb"><option value="teste">TESTE (não cobra nada)</option><option value="carrinho">CONTA REAL — só testar: coloca no carrinho, NÃO paga</option><option value="producao">PRODUÇÃO (paga com o saldo da conta)</option></select></div></div>
       <h3 style="margin:10px 0 4px">Destinatário</h3>
       <div class="linha">${campo('nome', 'Nome / Razão social *', 3)}${campo('doc', 'CPF ou CNPJ *', 1)}</div>
       <div class="linha">${campo('cep', 'CEP *', 1)}${campo('rua', 'Rua *', 3)}${campo('numero', 'Número *', 1)}</div>
@@ -1191,8 +1193,8 @@ async function prepararEnvio(v, itens, depois) {
         };
       });
     if (!ok2) return;
-    const teste = ok2.amb === 'teste', f = ok2.dest;
-    if (!confirm(`${teste ? '[TESTE] ' : ''}Comprar a etiqueta ${escolha.nome} por ${brl(escolha.valor)}?\n\n${teste ? 'Ambiente de teste: nada é cobrado.' : 'O valor sai do SALDO da conta do Melhor Envio.'}`)) return;
+    const teste = ok2.amb === 'teste', soCarrinho = ok2.amb === 'carrinho', f = ok2.dest;
+    if (!confirm(soCarrinho ? `Colocar o envio ${escolha.nome} (${brl(escolha.valor)}) no CARRINHO da conta real do Melhor Envio?\n\nNÃO paga nada: serve só para conferir se os dados são aceitos.` : `${teste ? '[TESTE] ' : ''}Comprar a etiqueta ${escolha.nome} por ${brl(escolha.valor)}?\n\n${teste ? 'Ambiente de teste: nada é cobrado.' : 'O valor sai do SALDO da conta do Melhor Envio.'}`)) return;
     const pessoa = (x) => ({ ...(soDig(x.doc).length === 14 ? { company_document: soDig(x.doc) } : { document: soDig(x.doc) }) });
     const pct = Number(v.discount_percent) || 0;
     const pedido = {
@@ -1203,6 +1205,7 @@ async function prepararEnvio(v, itens, depois) {
       volumes: volumes.map((vo) => ({ height: Math.round(vo.height), width: Math.round(vo.width), length: Math.round(vo.length), weight: r2(vo.weight) })),
       options: { insurance_value: r2(v.total), receipt: false, own_hand: false, reverse: false, non_commercial: !chave, ...(chave ? { invoice: { key: chave } } : {}), platform: 'Sistema HIGIVARO', tags: [{ tag: 'Venda ' + v.number, url: null }] },
     };
+    if (soCarrinho) { const c = await chamarEnvio({ acao: 'carrinho', teste: false, sale_id: v.id, servico_nome: escolha.nome, pedido }); await dialogo(`<h2 style="margin-top:0">✅ O Melhor Envio aceitou o envio</h2><p>Ficou no <b>carrinho</b> da sua conta (protocolo ${esc(c.protocolo || '')}, valor ${brl(c.valor)}). <b>Nada foi pago.</b></p><p class="dica">Para tirar do carrinho, use o botão "Remover do carrinho" na venda.</p>`, 'Entendi'); depois && depois(); return; }
     aviso('Comprando a etiqueta no Melhor Envio…');
     const r = await chamarEnvio({ acao: 'comprar', teste, sale_id: v.id, servico_nome: escolha.nome, pedido });
     aviso(`Etiqueta gerada${teste ? ' (TESTE)' : ''}. Abrindo para imprimir…`);
