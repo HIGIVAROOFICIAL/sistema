@@ -1104,6 +1104,113 @@ async function telaAdminFrete() {
   };
 }
 
+// ---------- Envios pelo Melhor Envio (etiqueta, impressão, rastreio) ----------
+// A função "envio" (Supabase) fala com o Melhor Envio. Ambiente de TESTE por padrão; PRODUÇÃO paga com o saldo real da conta.
+async function chamarEnvio(corpo) {
+  const { data, error } = await sb.functions.invoke('envio', { body: corpo });
+  if (error) { let m = error.message; try { const j = await error.context?.json?.(); if (j?.motivo) m = j.motivo; } catch { /* mantém */ } throw new Error(m); }
+  if (!data?.ok) throw new Error(data?.motivo || 'sem resposta do Melhor Envio');
+  return data;
+}
+async function enviosDaVenda(v, itens) {
+  const box = $('#enviosVenda'); if (!box) return;
+  let es = []; try { es = await ok(sb.from('envios').select('*').eq('sale_id', v.id).order('created_at', { ascending: false })); } catch { return; }
+  if (!es.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="card"><b>📦 Envios (Melhor Envio)</b>${es.map((e) => `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">
+    ${e.ambiente === 'teste' ? '<span class="selo devolvida">teste</span> ' : ''}<b>${esc(e.servico || '')}</b> · ${brl(e.valor)} · <span class="selo ${e.status === 'cancelado' || e.status === 'erro' ? 'vencido' : 'recebido'}">${esc(e.status || '')}</span>
+    ${e.rastreio ? ` · rastreio <b>${esc(e.rastreio)}</b>` : ''}<br><small style="color:var(--muted)">${new Date(e.created_at).toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).slice(0, 17)} · ${esc(e.criado_por || '')}${e.erro ? ' · ' + esc(e.erro) : ''}</small>
+    ${e.status !== 'cancelado' && e.status !== 'erro' && e.status !== 'carrinho' ? `<div class="acoes" style="margin-top:6px"><button class="btn mini azul" data-imp="${e.id}">🖨 Etiqueta</button><button class="btn mini" data-ras="${e.id}">🔎 Rastreio</button>${pode('emitir_nfe') ? `<button class="btn mini perigo" data-can="${e.id}">Cancelar etiqueta</button>` : ''}</div>` : ''}</div>`).join('')}</div>`;
+  const teste = (id) => es.find((e) => e.id === id)?.ambiente === 'teste';
+  $$('#enviosVenda [data-imp]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { const r = await chamarEnvio({ acao: 'imprimir', envio_id: b.dataset.imp, teste: teste(b.dataset.imp) }); window.open(r.url, '_blank', 'noopener'); } catch (e) { falhou(e); } b.disabled = false; }));
+  $$('#enviosVenda [data-ras]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { const r = await chamarEnvio({ acao: 'rastrear', envio_id: b.dataset.ras, teste: teste(b.dataset.ras) }); aviso(`Situação: ${r.status || '—'}${r.rastreio ? ' · rastreio ' + r.rastreio : ''}`); enviosDaVenda(v, itens); } catch (e) { falhou(e); } b.disabled = false; }));
+  $$('#enviosVenda [data-can]').forEach((b) => (b.onclick = async () => { if (!confirm('Cancelar esta etiqueta no Melhor Envio? O valor volta para o saldo da conta (dentro do prazo deles).')) return; b.disabled = true; try { await chamarEnvio({ acao: 'cancelar', envio_id: b.dataset.can, teste: teste(b.dataset.can), motivo: 'Cancelado pelo sistema HIGIVARO' }); aviso('Etiqueta cancelada.'); enviosDaVenda(v, itens); } catch (e) { falhou(e); b.disabled = false; } }));
+}
+async function prepararEnvio(v, itens, depois) {
+  try {
+    const emp = await ok(sb.from('company_settings').select('*').eq('id', 1).single()), cfg = emp.nfe_config || {}, cf = { ...FRETE_PADRAO, ...(emp.frete_config || {}) };
+    if (!cfg.razao || !cfg.logradouro || !cfg.cep) return aviso('Preencha os dados fiscais da HIGIVARO em Admin › NF-e (são o remetente do envio).', true);
+    // Destinatário: endereço da NF-e autorizada desta venda; senão, dados do cliente + CEP do orçamento.
+    const nfe = (await ok(sb.from('nfe').select('chave,xml,ambiente').eq('sale_id', v.id).eq('status', 'autorizada').eq('modelo', '55').order('emitida_em', { ascending: false }).limit(1)))[0];
+    const d = { nome: v.client_name || '', doc: soDig(v.client_doc), fone: soDig(v.client_phone), email: v.client_email || '', cep: soDig(v.delivery_cep), rua: '', numero: '', compl: '', bairro: '', cidade: '', uf: 'BA' };
+    if (nfe?.xml) { const x = new DOMParser().parseFromString(nfe.xml, 'text/xml'), de = x.getElementsByTagNameNS('*', 'dest')[0], t = (k) => de?.getElementsByTagNameNS('*', k)[0]?.textContent || ''; if (de) Object.assign(d, { nome: t('xNome') || d.nome, cep: t('CEP') || d.cep, rua: t('xLgr'), numero: t('nro'), compl: t('xCpl'), bairro: t('xBairro'), cidade: t('xMun'), uf: t('UF') || 'BA', fone: t('fone') || d.fone, email: t('email') || d.email }); }
+    const chave = nfe && nfe.ambiente === '1' ? nfe.chave : '';
+    // Volumes sugeridos pelo peso estimado (caixas de até ~25 kg).
+    const ids = [...new Set(itens.map((i) => i.product_id).filter(Boolean))];
+    const prods = ids.length ? await ok(sb.from('products').select('id,description,unit,weight_kg,volume_l').in('id', ids)) : [];
+    const pm = Object.fromEntries(prods.map((p) => [p.id, p]));
+    let kg = 0, litros = 0; itens.forEach((i) => { const e = estimarPesoVol(pm[i.product_id] || i, i.description); kg += e.kg * Number(i.quantity); litros += e.litros * Number(i.quantity); });
+    const n = Math.max(1, Math.ceil(kg / 25)), lado = Math.max(11, Math.round(Math.cbrt((litros / n) * 1000)));
+    let volumes = [...Array(n)].map(() => ({ weight: r2(kg / n), height: lado, width: lado, length: lado }));
+    const campo = (k, r, w = 1) => `<div style="flex:${w} 1 ${w * 90}px"><label>${r}</label><input id="en_${k}" value="${esc(d[k] ?? '')}"></div>`;
+    let opcoes = [], escolha = null;
+    const ok2 = await dialogo(`<h2 style="margin-top:0">📦 Enviar venda nº ${esc(v.number)} pelo Melhor Envio</h2>
+      <div class="linha"><div style="flex:0 1 330px"><label>Ambiente</label><select id="en_amb"><option value="teste">TESTE (não cobra nada)</option><option value="producao">PRODUÇÃO (paga com o saldo da conta)</option></select></div></div>
+      <h3 style="margin:10px 0 4px">Destinatário</h3>
+      <div class="linha">${campo('nome', 'Nome / Razão social *', 3)}${campo('doc', 'CPF ou CNPJ *', 1)}</div>
+      <div class="linha">${campo('cep', 'CEP *', 1)}${campo('rua', 'Rua *', 3)}${campo('numero', 'Número *', 1)}</div>
+      <div class="linha">${campo('compl', 'Complemento', 1)}${campo('bairro', 'Bairro *', 2)}${campo('cidade', 'Cidade *', 2)}${campo('uf', 'UF *', 1)}</div>
+      <div class="linha">${campo('fone', 'Telefone', 1)}${campo('email', 'E-mail', 2)}</div>
+      <p class="dica" style="margin:4px 0">${chave ? `🧾 NF-e da venda: <b>${chave}</b> (vai junto no envio).` : '⚠️ Esta venda não tem NF-e de produção autorizada: o envio vai como <b>declaração de conteúdo</b>. Para empresas, emita a NF-e antes.'}</p>
+      <h3 style="margin:10px 0 4px">Volumes (caixas) <small style="font-weight:400;color:var(--muted)">— sugeridos pelo peso estimado (${kg.toFixed(1).replace('.', ',')} kg). Confira com as caixas reais.</small></h3>
+      <div class="tabela"><table><thead><tr><th>#</th><th>Peso (kg)</th><th>Altura (cm)</th><th>Largura (cm)</th><th>Compr. (cm)</th><th></th></tr></thead><tbody id="en_vols"></tbody></table></div>
+      <button type="button" class="btn mini" id="en_maisVol" style="margin-top:6px">＋ Caixa</button>
+      <div class="acoes"><button type="button" class="btn azul" id="en_cotar">💲 Cotar transportadoras</button></div>
+      <div id="en_res"></div>`, '🛒 Comprar etiqueta',
+      () => {
+        if (!escolha) { aviso('Cote e escolha uma transportadora.', true); return undefined; }
+        const f = {}; ['nome', 'doc', 'cep', 'rua', 'numero', 'compl', 'bairro', 'cidade', 'uf', 'fone', 'email'].forEach((k) => (f[k] = $('#en_' + k).value.trim()));
+        f.doc = soDig(f.doc); f.cep = soDig(f.cep); f.fone = soDig(f.fone); f.uf = f.uf.toUpperCase();
+        const falta = [['nome', 'nome'], ['cep', 'CEP'], ['rua', 'rua'], ['numero', 'número'], ['bairro', 'bairro'], ['cidade', 'cidade'], ['uf', 'UF']].filter(([k]) => !f[k]).map((x) => x[1]);
+        if (![11, 14].includes(f.doc.length)) falta.push('CPF/CNPJ');
+        if (falta.length) { aviso('Falta: ' + falta.join(', '), true); return undefined; }
+        return { amb: $('#en_amb').value, dest: f, agencia: $('#en_agencia')?.value || '' };
+      },
+      () => {
+        $('.fundo-dialogo:last-child .dialogo').classList.add('largo');
+        const desenhaVols = () => {
+          $('#en_vols').innerHTML = volumes.map((vo, k) => `<tr><td>${k + 1}</td>${['weight', 'height', 'width', 'length'].map((c) => `<td><input data-vk="${k}" data-vc="${c}" inputmode="decimal" value="${String(vo[c]).replace('.', ',')}" style="width:80px"></td>`).join('')}<td>${volumes.length > 1 ? `<button type="button" class="btn mini perigo" data-vx="${k}">✕</button>` : ''}</td></tr>`).join('');
+          $$('#en_vols [data-vk]').forEach((i) => (i.onchange = () => { volumes[i.dataset.vk][i.dataset.vc] = num(i.value); escolha = null; $('#en_res').innerHTML = '<p class="dica">Volumes mudaram: cote de novo.</p>'; }));
+          $$('#en_vols [data-vx]').forEach((b) => (b.onclick = () => { volumes.splice(b.dataset.vx, 1); desenhaVols(); }));
+        };
+        desenhaVols();
+        $('#en_maisVol').onclick = () => { volumes.push({ ...volumes[volumes.length - 1] }); desenhaVols(); };
+        $('#en_cep').onchange = async () => { const c = soDig($('#en_cep').value); if (c.length !== 8) return; try { const j = await (await fetch('https://brasilapi.com.br/api/cep/v2/' + c)).json(); if (j.street && !$('#en_rua').value) $('#en_rua').value = j.street; if (j.neighborhood && !$('#en_bairro').value) $('#en_bairro').value = j.neighborhood; if (j.city) $('#en_cidade').value = j.city; if (j.state) $('#en_uf').value = j.state; } catch { /* manual */ } };
+        $('#en_cotar').onclick = async (ev) => {
+          const b = ev.target, cep = soDig($('#en_cep').value); if (cep.length !== 8) return aviso('Informe o CEP do destinatário.', true);
+          b.disabled = true; $('#en_res').innerHTML = '<p class="dica">Cotando…</p>';
+          try {
+            const r = await chamarEnvio({ acao: 'cotar', teste: $('#en_amb').value === 'teste', de: soDig(cfg.cep || cf.cep_origem), para: cep, volumes, valor: Number(v.total) });
+            opcoes = r.opcoes.sort((a, x) => a.valor - x.valor); escolha = null;
+            $('#en_res').innerHTML = opcoes.length ? `<div class="tabela"><table><tbody>${opcoes.map((o, k) => `<tr class="clica" data-op="${k}"><td><input type="radio" name="en_op" style="width:auto"> <b>${esc(o.nome)}</b></td><td class="num">${brl(o.valor)}</td><td class="num">${o.dias ? o.dias + ' dia(s)' : ''}</td></tr>`).join('')}</tbody></table></div><div id="en_ag"></div>` : '<p class="dica">Nenhuma transportadora atendeu (veja peso e medidas das caixas).</p>';
+            $$('#en_res [data-op]').forEach((tr) => (tr.onclick = async () => {
+              tr.querySelector('input').checked = true; escolha = opcoes[tr.dataset.op]; $('#en_ag').innerHTML = '';
+              try { const a = await chamarEnvio({ acao: 'agencias', teste: $('#en_amb').value === 'teste', empresa_id: escolha.empresa_id, cidade: cfg.municipio || 'Barreiras', uf: 'BA' }); if (a.agencias.length) $('#en_ag').innerHTML = `<label>Agência de postagem / coleta ${esc(escolha.nome)} (se a transportadora exigir)</label><select id="en_agencia"><option value="">— nenhuma —</option>${a.agencias.map((g) => `<option value="${g.id}">${esc(g.nome)} · ${esc(g.endereco)}</option>`).join('')}</select>`; } catch { /* sem agências */ }
+            }));
+          } catch (e) { $('#en_res').innerHTML = '<p class="dica" style="color:var(--red)">❌ ' + esc(e.message) + '</p>'; }
+          b.disabled = false;
+        };
+      });
+    if (!ok2) return;
+    const teste = ok2.amb === 'teste', f = ok2.dest;
+    if (!confirm(`${teste ? '[TESTE] ' : ''}Comprar a etiqueta ${escolha.nome} por ${brl(escolha.valor)}?\n\n${teste ? 'Ambiente de teste: nada é cobrado.' : 'O valor sai do SALDO da conta do Melhor Envio.'}`)) return;
+    const pessoa = (x) => ({ ...(soDig(x.doc).length === 14 ? { company_document: soDig(x.doc) } : { document: soDig(x.doc) }) });
+    const pct = Number(v.discount_percent) || 0;
+    const pedido = {
+      service: escolha.id, ...(ok2.agencia ? { agency: Number(ok2.agencia) } : {}),
+      from: { name: cfg.razao, phone: soDig(cfg.fone), email: emp.email || '', company_document: '69959700000104', state_register: cfg.ie || '', address: cfg.logradouro, complement: cfg.complemento || '', number: cfg.numero || 'S/N', district: cfg.bairro || '', city: cfg.municipio || 'Barreiras', state_abbr: 'BA', country_id: 'BR', postal_code: soDig(cfg.cep) },
+      to: { name: f.nome, phone: f.fone, email: f.email, ...pessoa(f), address: f.rua, complement: f.compl, number: f.numero, district: f.bairro, city: f.cidade, state_abbr: f.uf, country_id: 'BR', postal_code: f.cep, note: 'Venda ' + v.number },
+      products: itens.map((i) => ({ name: String(i.description).slice(0, 100), quantity: Number(i.quantity), unitary_value: r2(Number(i.unit_price) * (1 - pct / 100)) })),
+      volumes: volumes.map((vo) => ({ height: Math.round(vo.height), width: Math.round(vo.width), length: Math.round(vo.length), weight: r2(vo.weight) })),
+      options: { insurance_value: r2(v.total), receipt: false, own_hand: false, reverse: false, non_commercial: !chave, ...(chave ? { invoice: { key: chave } } : {}), platform: 'Sistema HIGIVARO', tags: [{ tag: 'Venda ' + v.number, url: null }] },
+    };
+    aviso('Comprando a etiqueta no Melhor Envio…');
+    const r = await chamarEnvio({ acao: 'comprar', teste, sale_id: v.id, servico_nome: escolha.nome, pedido });
+    aviso(`Etiqueta gerada${teste ? ' (TESTE)' : ''}. Abrindo para imprimir…`);
+    try { const p = await chamarEnvio({ acao: 'imprimir', teste, envio_id: r.envio_id }); window.open(p.url, '_blank', 'noopener'); } catch (e) { aviso('Etiqueta gerada, mas não abriu a impressão agora: use o botão "Etiqueta" na venda. (' + e.message + ')', true); }
+    depois && depois();
+  } catch (e) { falhou(e); }
+}
+
 // ---------- vendas ----------
 async function telaVendas(modo) {
   app.innerHTML = `${secao('vendas', '#/vendas/' + modo)}<div class="linha"><input id="busca" placeholder="Buscar cliente ou número"><input id="mes" type="month" value="${modo === 'devolvidas' ? '' : hoje().slice(0, 7)}" style="flex:0 1 180px"></div>
@@ -1122,8 +1229,8 @@ async function telaVendas(modo) {
 async function telaVenda(id) {
   const [v, itens] = await Promise.all([ok(sb.from('sales').select('*').eq('id', id).single()), ok(sb.from('sale_items').select('*').eq('sale_id', id).order('description'))]);
   app.innerHTML = `${barraVoltar('Venda nº ' + esc(v.number) + ' ' + statusSelo(v.status), '#/vendas')}
-  <div class="acoes topo"><button class="btn azul" id="pdf">PDF da venda</button><button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button>${v.status === 'confirmada' && pode('emitir_nfe') ? '<button class="btn azul" id="emitirNfe">🧾 Emitir NF-e</button>' : ''}${v.status === 'confirmada' ? '<button class="btn perigo" id="devolver">Registrar devolução</button>' : ''}</div>
-  <div id="nfesVenda"></div>
+  <div class="acoes topo"><button class="btn azul" id="pdf">PDF da venda</button><button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button>${v.status === 'confirmada' && pode('emitir_nfe') ? '<button class="btn azul" id="emitirNfe">🧾 Emitir NF-e</button><button class="btn azul" id="enviarME">📦 Enviar pelo Melhor Envio</button>' : ''}${v.status === 'confirmada' ? '<button class="btn perigo" id="devolver">Registrar devolução</button>' : ''}</div>
+  <div id="nfesVenda"></div><div id="enviosVenda"></div>
   <div class="card">${v.client_code ? `<span class="selo">cliente ${v.client_code}</span> ` : ""}${v.freight_type ? `<span class="selo" title="${esc(FRETES[v.freight_type] || '')}">frete ${v.freight_type}</span> ` : ''}<b>${esc(v.client_name)}</b> ${v.client_doc ? '· ' + esc(v.client_doc) : ''}<br>${esc(v.client_phone || '')} ${esc(v.client_email || '')}<br><small style="color:var(--muted)">${dataBR(v.date)} ${esc(v.time)} · por ${esc(v.employee_name || '')} · orçamento nº <a href="#/orcamento/${v.quote_id}">${esc(v.quote_number)}</a></small>
   ${v.status === 'devolvida' ? `<p style="color:#9a6700">Devolvida em ${dataBR(v.returned_date)} por ${esc(v.returned_by_name || '')}${v.return_reason ? `<br>Motivo: <b>${esc(v.return_reason)}</b>` : ''}</p>` : ''}</div>
   ${v.observations ? `<div class="card obs-doc"><b>📝 Informação adicional</b> <small>(sai no PDF)</small><p>${esc(v.observations)}</p></div>` : ''}
@@ -1132,6 +1239,8 @@ async function telaVenda(id) {
     <div class="acoes">${v.payment_status === 'aberto' ? '<button class="btn pri" id="receber">Marcar como recebido</button><button class="btn" id="vencimento">Mudar vencimento</button>' : '<button class="btn" id="reabrir">Voltar para "a receber"</button>'}</div></div>` : ''}
   ${tabelaItens(itens, v.discount_percent)}`;
   $('#pdf').onclick = () => pdfDocumento('PEDIDO DE VENDA', v, itens).catch(falhou);
+  enviosDaVenda(v, itens);
+  if ($('#enviarME')) $('#enviarME').onclick = () => prepararEnvio(v, itens, () => enviosDaVenda(v, itens));
   const atualizar = async (dados, msg) => { try { await ok(sb.from('sales').update(dados).eq('id', id)); aviso(msg); telaVenda(id); } catch (e) { falhou(e); } };
   if ($('#receber')) $('#receber').onclick = async () => {
     const r = await dialogo(`<h2 style="margin-top:0">Receber venda nº ${esc(v.number)}</h2><p>${esc(v.client_name)} · <b>${brl(v.total)}</b></p>
