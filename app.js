@@ -770,7 +770,8 @@ async function telaEditorOrcamento(id, codCliente) {
   <p class="vazio card" id="avisoCli">👆 Preencha o cliente (código, busca ou nome) para adicionar os produtos.</p>
   <div id="etapaProd" hidden>
   <div class="card"><h2 style="margin-top:0">Produtos</h2>
-    <div class="linha" style="margin-bottom:8px"><div style="flex:0 1 300px"><label>Tabela de preço *</label><select id="tabela"><option value="">— escolha atacado ou varejo —</option><option value="varejo" ${q.price_table === 'varejo' ? 'selected' : ''}>Varejo</option><option value="atacado" ${q.price_table === 'atacado' ? 'selected' : ''}>Atacado</option></select></div></div>
+    <div class="linha" style="margin-bottom:8px"><div style="flex:0 1 300px"><label>Tabela de preço *</label><select id="tabela"><option value="">— escolha atacado ou varejo —</option><option value="varejo" ${q.price_table === 'varejo' ? 'selected' : ''}>Varejo</option><option value="atacado" ${q.price_table === 'atacado' ? 'selected' : ''}>Atacado</option></select></div>
+      <div style="flex:0 1 340px"><label>Frete *</label><select id="frete"><option value="">— escolha CIF ou FOB —</option>${Object.entries(FRETES).map(([k, r]) => `<option value="${k}" ${q.freight_type === k ? 'selected' : ''}>${r}</option>`).join('')}</select></div></div>
     <input id="bp" placeholder="Palavras-chave do produto (ex.: detergente 5l) • do mais barato ao mais caro"><div id="sug"></div>
     <div class="tabela" style="margin-top:12px"><table><thead><tr><th>Produto</th><th>Qtd</th><th>Preço un.</th><th class="num">Total</th><th></th></tr></thead><tbody id="carrinho"></tbody></table></div>
     <div class="linha" style="margin-top:12px"><div><label>Desconto (%)</label><input id="desc" inputmode="decimal" value="${String(q.discount_percent || 0).replace('.', ',')}"></div><div class="total" id="tot"></div></div></div>
@@ -870,10 +871,11 @@ async function telaEditorOrcamento(id, codCliente) {
   $('#salvar').onclick = async () => {
     if (!$('#nome').value.trim()) return aviso('Informe o nome do cliente.', true);
     if (!$('#tabela').value) return aviso('Escolha a tabela de preço: atacado ou varejo.', true);
+    if (!$('#frete').value) { $('#frete').focus(); return aviso('Escolha o frete: CIF (por conta da HIGIVARO) ou FOB (por conta do cliente).', true); }
     if (!itens.length) return aviso('Adicione pelo menos um produto.', true);
     const b = $('#salvar'); b.disabled = true;
     const pct = num($('#desc').value), bruto = itens.reduce((s, i) => s + i.quantity * i.unit_price, 0);
-    const reg = { client_name: $('#nome').value.trim().toUpperCase(), client_doc: $('#doc').value.trim(), client_phone: $('#fone').value.trim(), client_email: $('#email').value.trim(), observations: $('#obs').value.trim(), discount_percent: pct, total: r2(bruto * (1 - pct / 100)), items_count: itens.length, status: 'finalizado', price_table: $('#tabela').value };
+    const reg = { client_name: $('#nome').value.trim().toUpperCase(), client_doc: $('#doc').value.trim(), client_phone: $('#fone').value.trim(), client_email: $('#email').value.trim(), observations: $('#obs').value.trim(), discount_percent: pct, total: r2(bruto * (1 - pct / 100)), items_count: itens.length, status: 'finalizado', price_table: $('#tabela').value, freight_type: $('#frete').value };
     try {
       // Garante o cadastro do cliente (cria com código novo ou atualiza os dados) antes de gravar o orçamento.
       const cli = await salvarCliente(clienteId, { name: reg.client_name, doc: reg.client_doc || null, phone: reg.client_phone || null, email: reg.client_email || null });
@@ -907,7 +909,7 @@ async function telaOrcamento(id) {
     <button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button>
     ${ehAdmin() && q.status !== 'vendido' ? '<button class="btn perigo" id="apagar">Excluir</button>' : ''}
   </div>
-  <div class="card">${q.price_table ? `<span class="selo ${q.price_table === 'atacado' ? 'aberto' : 'recebido'}">${q.price_table}</span> ` : ""}${q.client_code ? `<span class="selo">cliente ${q.client_code}</span> ` : ""}<b>${esc(q.client_name)}</b> ${q.client_doc ? '· ' + esc(q.client_doc) : ''}<br>${esc(q.client_phone || '')} ${esc(q.client_email || '')}<br><small style="color:var(--muted)">${dataBR(q.date)} ${esc(q.time)} · por ${esc(q.employee_name || '')}</small></div>
+  <div class="card">${q.price_table ? `<span class="selo ${q.price_table === 'atacado' ? 'aberto' : 'recebido'}">${q.price_table}</span> ` : ""}${q.freight_type ? `<span class="selo" title="${esc(FRETES[q.freight_type] || '')}">frete ${q.freight_type}</span> ` : ''}${q.client_code ? `<span class="selo">cliente ${q.client_code}</span> ` : ""}<b>${esc(q.client_name)}</b> ${q.client_doc ? '· ' + esc(q.client_doc) : ''}<br>${esc(q.client_phone || '')} ${esc(q.client_email || '')}<br><small style="color:var(--muted)">${dataBR(q.date)} ${esc(q.time)} · por ${esc(q.employee_name || '')}</small></div>
   ${q.observations ? `<div class="card obs-doc"><b>📝 Informação adicional</b> <small>(sai no PDF)</small><p>${esc(q.observations)}</p></div>` : ''}
   ${tabelaItens(itens, q.discount_percent)}
   ${logs.length ? `<h2>Histórico de edições</h2><div class="card">${logs.map((l) => `${new Date(l.created_at).toLocaleString('pt-BR')} · ${esc(l.editor_name)} · ${brl(l.total)}`).join('<br>')}</div>` : ''}`;
@@ -967,6 +969,9 @@ document.addEventListener('keydown', (e) => {
   const b = jan.querySelector('[data-r="continuar"], #fecharAvisos, #dCancela'); if (b) return b.click();
   jan.remove();
 });
+// Frete: CIF = por conta da HIGIVARO (remetente); FOB = por conta do cliente (destinatário). Na NF-e: modFrete 0 (CIF) / 1 (FOB).
+const FRETES = { CIF: 'CIF - frete por conta da HIGIVARO (entrega inclusa)', FOB: 'FOB - frete por conta do cliente' };
+const freteCurto = (f) => (f === 'CIF' ? 'CIF (por conta do vendedor)' : f === 'FOB' ? 'FOB (por conta do cliente)' : '');
 const diasAtraso = (venc) => Math.floor((new Date(hoje()) - new Date(String(venc).slice(0, 10))) / 864e5);
 // Texto claro do prazo: "Vencida há 3 dias", "Vence hoje" ou "Faltam 34 dias".
 const textoPrazo = (venc) => { const d = diasAtraso(venc); return d > 0 ? `Vencida há ${d} ${d === 1 ? 'dia' : 'dias'}` : d === 0 ? 'Vence hoje' : `Faltam ${-d} ${d === -1 ? 'dia' : 'dias'}`; };
@@ -1004,7 +1009,7 @@ async function telaVenda(id) {
   app.innerHTML = `${barraVoltar('Venda nº ' + esc(v.number) + ' ' + statusSelo(v.status), '#/vendas')}
   <div class="acoes topo"><button class="btn azul" id="pdf">PDF da venda</button><button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button>${v.status === 'confirmada' && pode('emitir_nfe') ? '<button class="btn azul" id="emitirNfe">🧾 Emitir NF-e</button>' : ''}${v.status === 'confirmada' ? '<button class="btn perigo" id="devolver">Registrar devolução</button>' : ''}</div>
   <div id="nfesVenda"></div>
-  <div class="card">${v.client_code ? `<span class="selo">cliente ${v.client_code}</span> ` : ""}<b>${esc(v.client_name)}</b> ${v.client_doc ? '· ' + esc(v.client_doc) : ''}<br>${esc(v.client_phone || '')} ${esc(v.client_email || '')}<br><small style="color:var(--muted)">${dataBR(v.date)} ${esc(v.time)} · por ${esc(v.employee_name || '')} · orçamento nº <a href="#/orcamento/${v.quote_id}">${esc(v.quote_number)}</a></small>
+  <div class="card">${v.client_code ? `<span class="selo">cliente ${v.client_code}</span> ` : ""}${v.freight_type ? `<span class="selo" title="${esc(FRETES[v.freight_type] || '')}">frete ${v.freight_type}</span> ` : ''}<b>${esc(v.client_name)}</b> ${v.client_doc ? '· ' + esc(v.client_doc) : ''}<br>${esc(v.client_phone || '')} ${esc(v.client_email || '')}<br><small style="color:var(--muted)">${dataBR(v.date)} ${esc(v.time)} · por ${esc(v.employee_name || '')} · orçamento nº <a href="#/orcamento/${v.quote_id}">${esc(v.quote_number)}</a></small>
   ${v.status === 'devolvida' ? `<p style="color:#9a6700">Devolvida em ${dataBR(v.returned_date)} por ${esc(v.returned_by_name || '')}${v.return_reason ? `<br>Motivo: <b>${esc(v.return_reason)}</b>` : ''}</p>` : ''}</div>
   ${v.observations ? `<div class="card obs-doc"><b>📝 Informação adicional</b> <small>(sai no PDF)</small><p>${esc(v.observations)}</p></div>` : ''}
   ${v.status === 'confirmada' ? `<div class="card"><b>Pagamento</b> ${seloPagamento(v)}<br>
@@ -2463,7 +2468,7 @@ function montarXmlNFe({ cfg, emp, v, itens, pm, dest, numero, amb, obsNFe = '' }
     + `<autXML><CNPJ>${soDig(cfg.contador) .length === 14 ? soDig(cfg.contador) : '13937073000156'}</CNPJ></autXML>`
     + dets.join('')
     + `<total><ICMSTot><vBC>0.00</vBC><vICMS>0.00</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>${nf2(vProd)}</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>${nf2(vDesc)}</vDesc><vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>${nf2(vNF)}</vNF></ICMSTot></total>`
-    + `<transp><modFrete>9</modFrete></transp>`
+    + `<transp><modFrete>${v.freight_type === 'CIF' ? '0' : v.freight_type === 'FOB' ? '1' : '9'}</modFrete></transp>`
     + (prazo ? `<cobr><fat><nFat>${numero}</nFat><vOrig>${nf2(vProd)}</vOrig><vDesc>${nf2(vDesc)}</vDesc><vLiq>${nf2(vNF)}</vLiq></fat><dup><nDup>001</nDup><dVenc>${String(v.due_date).slice(0, 10)}</dVenc><vDup>${nf2(vNF)}</vDup></dup></cobr>` : '')
     + `<pag><detPag><indPag>${prazo ? 1 : 0}</indPag><tPag>${tPag}</tPag>${tPag === '99' ? '<xPag>OUTROS</xPag>' : ''}<vPag>${nf2(vNF)}</vPag>${['03', '04'].includes(tPag) ? '<card><tpIntegra>2</tpIntegra></card>' : ''}</detPag></pag>`
     + `<infAdic><infCpl>${xmlTxt('DOCUMENTO EMITIDO POR MEI - NAO GERA DIREITO A CREDITO FISCAL DE ICMS E IPI.' + (v.number ? ' VENDA N ' + v.number + '.' : '') + (obsNFe ? ' ' + obsNFe : ''), 2000)}</infCpl></infAdic>`
@@ -2909,8 +2914,8 @@ async function pdfDocumento(titulo, doc, itens, empresa) {
   rotulo('CPF / CNPJ', col[0], y + 18); txt(doc.client_doc || '—', col[0], y + 22.5, { s: 9 });
   rotulo('Telefone', col[1], y + 18); txt(doc.client_phone || '—', col[1], y + 22.5, { s: 9 });
   rotulo('E-mail', col[2], y + 18); txt(pdf.splitTextToSize(String(doc.client_email || '—').toLowerCase(), 62)[0], col[2], y + 22.5, { s: 9 });
-  const extra = ehVenda ? [['Vendedor', doc.employee_name || '—'], ['Orçamento de origem', doc.quote_number ? 'Nº ' + doc.quote_number : '—'], ['Situação', doc.status === 'devolvida' ? 'Devolvida' : 'Confirmada']]
-    : [['Vendedor', doc.employee_name || '—'], ['Validade da proposta', '7 dias'], doc.price_table ? ['Tabela de preço', doc.price_table === 'atacado' ? 'Atacado' : 'Varejo'] : ['Itens', String(itens.length)]];
+  const extra = ehVenda ? [['Vendedor', doc.employee_name || '—'], ['Orçamento de origem', doc.quote_number ? 'Nº ' + doc.quote_number : '—'], doc.freight_type ? ['Frete', freteCurto(doc.freight_type)] : ['Situação', doc.status === 'devolvida' ? 'Devolvida' : 'Confirmada']]
+    : [['Vendedor', doc.employee_name || '—'], doc.freight_type ? ['Frete', freteCurto(doc.freight_type)] : ['Validade da proposta', '7 dias'], doc.price_table ? ['Tabela de preço', doc.price_table === 'atacado' ? 'Atacado' : 'Varejo'] : ['Itens', String(itens.length)]];
   extra.forEach(([r, v], k) => {
     rotulo(r, col[k], y + 27.5);
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(6.5); const w = pdf.getTextWidth(r.toUpperCase());
