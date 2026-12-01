@@ -52,6 +52,8 @@ const ROTAS = [
   [/^#\/financeiro\/despesas\/nova$/, () => telaDespesas('nova')],
   [/^#\/admin$/, () => telaSecao('admin')],
   [/^#\/notas$/, () => telaSecao('notas')],
+  [/^#\/logistica$/, () => telaSecao('logistica')],
+  [/^#\/logistica\/(painel|entregas|saidas)$/, telaLogistica],
   [/^#\/notas\/emitidas$/, telaNFeEmitidas],
   [/^#\/notas\/avulsa$/, telaNFeAvulsa],
   [/^#\/notas\/servico$/, telaNFSe],
@@ -139,6 +141,7 @@ const barraVoltar = (titulo, base) => `<div class="topo-secao"><button class="bt
 
 // Barra de botões grandes com ícone (estilo sistema de balcão): um clique para cada área.
 const ICONES = {
+  caminhao: '<path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
   inicio: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
   novo: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 8v8M8 12h8"/>',
   orcamentos: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
@@ -173,6 +176,7 @@ const SECOES = {
   produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
   financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
   admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1]]],
+  logistica: ['Logística', [['#/logistica/painel', 'grafico', 'Painel de entregas'], ['#/logistica/entregas', 'caminhao', 'Entregas'], ['#/logistica/saidas', 'calendario', 'Saídas do carro'], ['#/admin/frete', 'preco', 'Frete e entregas (parâmetros)', 1]]],
   notas: ['Notas fiscais', [['#/notas/emitidas', 'nota', 'NF emitidas (produtos)', 'nfe'], ['#/notas/servico', 'nota', 'NF emitidas (serviços)', 'nfe'], ['#/notas/avulsa', 'novo', 'Emitir NF-e avulsa', 'emit'], ['#/notas/servico/emitir', 'novo', 'Emitir NFS-e (serviço)', 'emit'], ['#/notas/xml', 'importar', 'Entrada por XML', 1], ['#/notas/pdf', 'foto', 'Entrada por PDF ou foto', 1], ['#/notas/lista', 'lista', 'Notas de entrada', 1]]],
 };
 // Com uma opção escolhida, mostra só o título + "← Voltar" (os outros botões somem); sem opção, mostra os botões.
@@ -182,6 +186,7 @@ function montarMenu(h) {
   $('#topo').hidden = false;
   $('#quem').textContent = (S.perfil?.full_name || '') + (ehAdmin() ? ' · administrador' : '');
   const itens = [['#/', 'Início', 'inicio'], ['#/orcamentos', 'Orçamentos', 'orcamentos'], ['#/vendas', 'Vendas', 'vendas'], ['#/clientes', 'Clientes', 'clientes'], ['#/produtos', 'Produtos', 'produtos'], ['#/financeiro', 'Financeiro', 'financeiro']];
+  if (pode('vendas')) itens.push(['#/logistica', 'Logística', 'caminhao']);
   if (ehAdmin() || pode('emitir_nfe')) itens.push(['#/notas', 'Notas fiscais', 'nota']);
   if (ehAdmin()) itens.push(['#/admin', 'Admin', 'admin']);
   for (let k = itens.length - 1; k > 0; k--) { const area = itens[k][0].slice(2); if (AREAS.some(([a]) => a === area) && !pode(area)) itens.splice(k, 1); }
@@ -782,7 +787,7 @@ async function telaEditorOrcamento(id, codCliente) {
   <div class="card"><h2 style="margin-top:0">🚚 Frete</h2>
     <div class="linha"><div style="flex:0 1 180px"><label>CEP de entrega</label><input id="cepEnt" inputmode="numeric" placeholder="00000-000" value="${esc(q.delivery_cep || '')}"></div><div style="flex:0 0 auto;align-self:flex-end"><button type="button" class="btn azul" id="calcFrete">Calcular frete</button></div></div>
     <small style="color:var(--muted)">Sem CEP, o sistema usa o do CNPJ do cliente. O peso e o volume são estimados pelos produtos.</small>
-    <div id="resFrete">${q.freight_carrier ? `<p class="dica">Frete escolhido: <b>${esc(q.freight_carrier)}</b> · ${brl(q.freight_value)}${q.freight_days ? ' · prazo ' + q.freight_days + ' dia(s)' : ''}</p>` : ''}</div></div>
+    <div id="resFrete">${q.freight_carrier ? `<p class="dica">Frete escolhido: <b>${esc(q.freight_carrier)}</b> · ${brl(q.freight_value)}${q.freight_days ? ' · prazo ' + diasUteis(q.freight_days) : ''}</p>` : ''}</div></div>
   <div class="acoes"><button class="btn pri grande" id="salvar">Salvar orçamento</button></div></div>`;
   // Os produtos só aparecem depois que o cliente estiver preenchido (nome com pelo menos 3 letras).
   const etapa = () => { const okCli = $('#nome').value.trim().length >= 3; const antes = $('#etapaProd').hidden; $('#etapaProd').hidden = !okCli; $('#avisoCli').hidden = okCli; if (antes && okCli && !id) setTimeout(() => $('#bp').focus(), 50); };
@@ -812,10 +817,10 @@ async function telaEditorOrcamento(id, codCliente) {
       const r = await cotarFrete({ cep, itens, valor }), boas = r.opcoes.filter((o) => !o.indisponivel).sort((a, x) => a.valor - x.valor);
       $('#resFrete').innerHTML = `<p class="dica" style="margin-bottom:6px">📦 Carga: <b>${r.carga.kg.toLocaleString('pt-BR')} kg</b> · ${r.carga.m3.toLocaleString('pt-BR', { minimumFractionDigits: 3 })} m³ · ${r.carga.volumes} volume(s)${r.carga.destino ? ' · destino ' + esc(r.carga.destino) : ''}${r.carga.estimado ? '<br><small>Peso e volume estimados pela descrição dos produtos.</small>' : ''}</p>
         <div class="tabela"><table><thead><tr><th>Opção</th><th class="num">Valor</th><th class="num">Prazo</th><th></th></tr></thead><tbody>
-        ${boas.map((o, k) => `<tr><td><b>${esc(o.nome)}</b>${o.detalhe ? '<br><small style="color:var(--muted)">' + esc(o.detalhe) + '</small>' : ''}</td><td class="num">${brl(o.valor)}</td><td class="num">${o.dias ? o.dias + ' dia(s)' : '—'}</td><td><button type="button" class="btn mini" data-of="${k}">Escolher</button></td></tr>`).join('')}
+        ${boas.map((o, k) => `<tr><td><b>${esc(o.nome)}</b>${o.detalhe ? '<br><small style="color:var(--muted)">' + esc(o.detalhe) + '</small>' : ''}</td><td class="num">${brl(o.valor)}</td><td class="num">${o.dias ? diasUteis(o.dias) : '—'}</td><td><button type="button" class="btn mini" data-of="${k}">Escolher</button></td></tr>`).join('')}
         ${r.opcoes.filter((o) => o.indisponivel).map((o) => `<tr><td colspan="4" style="color:var(--muted)">${esc(o.nome)}: ${esc(o.indisponivel)}</td></tr>`).join('')}</tbody></table></div>
         <p class="dica" id="freteEsc"></p>`;
-      const mostra = () => { $('#freteEsc').innerHTML = freteEsc ? `✅ Frete escolhido: <b>${esc(freteEsc.nome)}</b> · ${brl(freteEsc.valor)}${freteEsc.dias ? ' · prazo ' + freteEsc.dias + ' dia(s)' : ''} (sai no PDF do orçamento)` : 'Escolha uma opção para gravar no orçamento.'; };
+      const mostra = () => { $('#freteEsc').innerHTML = freteEsc ? `✅ Frete escolhido: <b>${esc(freteEsc.nome)}</b> · ${brl(freteEsc.valor)}${freteEsc.dias ? ' · prazo ' + diasUteis(freteEsc.dias) : ''} (sai no PDF do orçamento)` : 'Escolha uma opção para gravar no orçamento.'; };
       $$('#resFrete [data-of]').forEach((bt) => (bt.onclick = () => { const o = boas[bt.dataset.of]; freteEsc = { nome: o.nome, valor: o.valor, dias: o.dias || null }; S.sujo = true; mostra(); }));
       mostra();
     } catch (e) { $('#resFrete').innerHTML = ''; falhou(e); }
@@ -938,7 +943,7 @@ async function telaOrcamento(id) {
     <button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button>
     ${ehAdmin() && q.status !== 'vendido' ? '<button class="btn perigo" id="apagar">Excluir</button>' : ''}
   </div>
-  <div class="card">${q.price_table ? `<span class="selo ${q.price_table === 'atacado' ? 'aberto' : 'recebido'}">${q.price_table}</span> ` : ""}${q.freight_type ? `<span class="selo" title="${esc(FRETES[q.freight_type] || '')}">frete ${q.freight_type}</span> ` : ''}${q.freight_carrier ? `<span class="selo">🚚 ${esc(q.freight_carrier)} · ${brl(q.freight_value)}${q.freight_days ? ' · ' + q.freight_days + 'd' : ''}</span> ` : ''}${q.client_code ? `<span class="selo">cliente ${q.client_code}</span> ` : ""}<b>${esc(q.client_name)}</b> ${q.client_doc ? '· ' + esc(q.client_doc) : ''}<br>${esc(q.client_phone || '')} ${esc(q.client_email || '')}<br><small style="color:var(--muted)">${dataBR(q.date)} ${esc(q.time)} · por ${esc(q.employee_name || '')}</small></div>
+  <div class="card">${q.price_table ? `<span class="selo ${q.price_table === 'atacado' ? 'aberto' : 'recebido'}">${q.price_table}</span> ` : ""}${q.freight_type ? `<span class="selo" title="${esc(FRETES[q.freight_type] || '')}">frete ${q.freight_type}</span> ` : ''}${q.freight_carrier ? `<span class="selo">🚚 ${esc(q.freight_carrier)} · ${brl(q.freight_value)}${q.freight_days ? ' · ' + diasUteis(q.freight_days) : ''}</span> ` : ''}${q.client_code ? `<span class="selo">cliente ${q.client_code}</span> ` : ""}<b>${esc(q.client_name)}</b> ${q.client_doc ? '· ' + esc(q.client_doc) : ''}<br>${esc(q.client_phone || '')} ${esc(q.client_email || '')}<br><small style="color:var(--muted)">${dataBR(q.date)} ${esc(q.time)} · por ${esc(q.employee_name || '')}</small></div>
   ${q.observations ? `<div class="card obs-doc"><b>📝 Informação adicional</b> <small>(sai no PDF)</small><p>${esc(q.observations)}</p></div>` : ''}
   ${tabelaItens(itens, q.discount_percent)}
   ${logs.length ? `<h2>Histórico de edições</h2><div class="card">${logs.map((l) => `${new Date(l.created_at).toLocaleString('pt-BR')} · ${esc(l.editor_name)} · ${brl(l.total)}`).join('<br>')}</div>` : ''}`;
@@ -1000,6 +1005,7 @@ document.addEventListener('keydown', (e) => {
 });
 // Frete: CIF = por conta da HIGIVARO (remetente); FOB = por conta do cliente (destinatário). Na NF-e: modFrete 0 (CIF) / 1 (FOB).
 const FRETES = { CIF: 'CIF - frete por conta da HIGIVARO (entrega inclusa)', FOB: 'FOB - frete por conta do cliente' };
+const diasUteis = (n) => { n = Number(n) || 0; return `${n} ${n === 1 ? 'dia útil' : 'dias úteis'}`; };
 const freteCurto = (f) => (f === 'CIF' ? 'CIF (por conta do vendedor)' : f === 'FOB' ? 'FOB (por conta do cliente)' : '');
 const diasAtraso = (venc) => Math.floor((new Date(hoje()) - new Date(String(venc).slice(0, 10))) / 864e5);
 // Texto claro do prazo: "Vencida há 3 dias", "Vence hoje" ou "Faltam 34 dias".
@@ -1092,7 +1098,7 @@ async function telaAdminFrete() {
   <form id="ffr" class="card"><h2 style="margin-top:0">Entrega própria (carro da HIGIVARO)</h2>
     <p class="dica" style="margin-top:0">O custo é calculado pela distância até o CEP do cliente (ida e volta): <b>km × preço do combustível ÷ consumo + custo fixo por saída</b>, com o acréscimo em %. Fora do raio, a entrega própria não é oferecida.</p>
     <div class="linha"><div><label>CEP de saída (HIGIVARO)</label><input name="cep_origem" inputmode="numeric" value="${esc(c.cep_origem)}"></div><div><label>Consumo do veículo (km/l)</label><input name="consumo" inputmode="decimal" value="${v('consumo')}"></div><div><label>Combustível (R$/litro)</label><input name="combustivel" inputmode="decimal" value="${v('combustivel')}"></div></div>
-    <div class="linha"><div><label>Custo fixo por saída (R$)</label><input name="fixo" inputmode="decimal" value="${v('fixo')}" title="Tempo do entregador, desgaste, etc."></div><div><label>Raio máximo (km)</label><input name="raio" inputmode="numeric" value="${v('raio')}"></div><div><label>Prazo de entrega (dias)</label><input name="prazo" inputmode="numeric" value="${v('prazo')}"></div><div><label>Acréscimo (%)</label><input name="acrescimo" inputmode="decimal" value="${v('acrescimo')}"></div></div>
+    <div class="linha"><div><label>Custo fixo por saída (R$)</label><input name="fixo" inputmode="decimal" value="${v('fixo')}" title="Tempo do entregador, desgaste, etc."></div><div><label>Raio máximo (km)</label><input name="raio" inputmode="numeric" value="${v('raio')}"></div><div><label>Prazo de entrega (dias úteis)</label><input name="prazo" inputmode="numeric" value="${v('prazo')}"></div><div><label>Acréscimo (%)</label><input name="acrescimo" inputmode="decimal" value="${v('acrescimo')}"></div></div>
     <h2>Cotação online (transportadoras)</h2><p class="dica" style="margin-top:0">As transportadoras são cotadas pela internet com o peso e o volume estimados dos produtos. Para ligar, é preciso conectar uma conta de cotação (veja com o suporte do sistema).</p>
     <h2>Peso e volume dos produtos</h2><p class="dica" style="margin-top:0">Ninguém precisa informar o peso no orçamento: o sistema estima pela descrição (5L, 12X1L, 500ML, 2KG...). Se um produto sair com peso errado, corrija em Produtos › editar › aba "Códigos e embalagens".</p>
     <div class="acoes"><button class="btn pri">Salvar</button></div></form>`;
@@ -1223,7 +1229,7 @@ async function prepararEnvio(v, itens, depois) {
           try {
             const r = await chamarEnvio({ acao: 'cotar', teste: $('#en_amb').value === 'teste', de: soDig(cfg.cep || cf.cep_origem), para: cep, volumes, valor: Number(v.total) });
             opcoes = r.opcoes.sort((a, x) => a.valor - x.valor); escolha = null;
-            $('#en_res').innerHTML = opcoes.length ? `<div class="tabela"><table><tbody>${opcoes.map((o, k) => `<tr class="clica" data-op="${k}"><td><input type="radio" name="en_op" style="width:auto"> <b>${esc(o.nome)}</b></td><td class="num">${brl(o.valor)}</td><td class="num">${o.dias ? o.dias + ' dia(s)' : ''}</td></tr>`).join('')}</tbody></table></div><div id="en_ag"></div>` : '<p class="dica">Nenhuma transportadora atendeu (veja peso e medidas das caixas).</p>';
+            $('#en_res').innerHTML = opcoes.length ? `<div class="tabela"><table><tbody>${opcoes.map((o, k) => `<tr class="clica" data-op="${k}"><td><input type="radio" name="en_op" style="width:auto"> <b>${esc(o.nome)}</b></td><td class="num">${brl(o.valor)}</td><td class="num">${o.dias ? diasUteis(o.dias) : ''}</td></tr>`).join('')}</tbody></table></div><div id="en_ag"></div>` : '<p class="dica">Nenhuma transportadora atendeu (veja peso e medidas das caixas).</p>';
             $$('#en_res [data-op]').forEach((tr) => (tr.onclick = async () => {
               tr.querySelector('input').checked = true; escolha = opcoes[tr.dataset.op]; $('#en_ag').innerHTML = '';
               try { const a = await chamarEnvio({ acao: 'agencias', teste: $('#en_amb').value === 'teste', empresa_id: escolha.empresa_id, cidade: cfg.municipio || 'Barreiras', uf: 'BA' }); if (a.agencias.length) $('#en_ag').innerHTML = `<label>Agência de postagem / coleta ${esc(escolha.nome)} (se a transportadora exigir)</label><select id="en_agencia"><option value="">— nenhuma —</option>${a.agencias.map((g) => `<option value="${g.id}">${esc(g.nome)} · ${esc(g.endereco)}</option>`).join('')}</select>`; } catch { /* sem agências */ }
@@ -1252,6 +1258,155 @@ async function prepararEnvio(v, itens, depois) {
     try { const p = await chamarEnvio({ acao: 'imprimir', teste, envio_id: r.envio_id }); window.open(p.url, '_blank', 'noopener'); } catch (e) { aviso('Etiqueta gerada, mas não abriu a impressão agora: use o botão "Etiqueta" na venda. (' + e.message + ')', true); }
     depois && depois();
   } catch (e) { falhou(e); }
+}
+
+// ---------- Logística: painel, entregas e saídas do carro ----------
+// Entrega = uma por venda com frete (criada pelo banco). Própria: o custo vem das saídas do carro (rateado entre as entregas da saída).
+// Transportadora: o custo é a etiqueta do Melhor Envio (ou o frete escolhido) e a situação vem do rastreio.
+const SIT_ENTREGA = { 'a entregar': ['aberto', 'a entregar'], 'em rota': ['aberto', 'em rota'], entregue: ['recebido', 'entregue'], 'nao entregue': ['vencido', 'não entregue'], cancelada: ['devolvida', 'cancelada'] };
+const custoSaida = (s) => r2(Number(s.combustivel || 0) + Number(s.pedagio || 0) + Number(s.outras || 0));
+const agoraLocal = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 16);
+async function dadosLogistica(mes) {
+  const [a, b] = mesRange(mes);
+  const ents = await ok(sb.from('entregas').select('*, sales(id,number,client_name,total,date,status,freight_type,freight_value,freight_carrier,freight_days,delivery_cep)').order('prevista', { ascending: true }).limit(2000));
+  const ids = ents.map((e) => e.sale_id);
+  const envs = ids.length ? await ok(sb.from('envios').select('sale_id,status,valor,rastreio,dados,ambiente,created_at').in('sale_id', ids).eq('ambiente', 'producao')) : [];
+  const said = await ok(sb.from('saidas_entrega').select('*').order('data', { ascending: false }).limit(500));
+  const porSaida = {}; ents.forEach((e) => { if (e.saida_id) porSaida[e.saida_id] = (porSaida[e.saida_id] || 0) + 1; });
+  const saidaMap = Object.fromEntries(said.map((s) => [s.id, s]));
+  // custo de cada entrega e sincronização com o rastreio do Melhor Envio
+  for (const e of ents) {
+    const env = envs.filter((x) => x.sale_id === e.sale_id && !['cancelado', 'erro', 'removido do carrinho'].includes(x.status) && !String(x.status).startsWith('carrinho')).sort((x, y) => (x.created_at < y.created_at ? 1 : -1))[0];
+    e.envio = env || null;
+    e.custo = e.modo === 'propria' ? (e.saida_id && saidaMap[e.saida_id] ? r2(custoSaida(saidaMap[e.saida_id]) / (porSaida[e.saida_id] || 1)) : null) : env ? Number(env.valor) : e.sales?.freight_value != null ? Number(e.sales.freight_value) : null;
+    const t = env?.dados?.rastreio || {};
+    const muda = t.delivered_at && e.status !== 'entregue' ? { status: 'entregue', entregue_em: dataUtc(t.delivered_at), recebido_por: e.recebido_por || 'transportadora (rastreio)' } : t.posted_at && e.status === 'a entregar' ? { status: 'em rota', saiu_em: dataUtc(t.posted_at) } : null;
+    if (muda && e.status !== 'cancelada') { try { await ok(sb.from('entregas').update({ ...muda, updated_at: new Date().toISOString(), atualizado_por: 'rastreio Melhor Envio' }).eq('id', e.id)); Object.assign(e, muda); } catch { /* segue */ } }
+    e.atrasada = !['entregue', 'cancelada'].includes(e.status) && e.prevista && e.prevista < hoje();
+    e.noPrazo = e.status === 'entregue' && e.prevista && e.entregue_em ? String(e.entregue_em).slice(0, 10) <= e.prevista : null;
+  }
+  const doMes = ents.filter((e) => (e.prevista && e.prevista >= a && e.prevista <= b) || (e.entregue_em && String(e.entregue_em).slice(0, 10) >= a && String(e.entregue_em).slice(0, 10) <= b));
+  return { ents, doMes, saidas: said, saidasMes: said.filter((s) => s.data >= a && s.data <= b), saidaMap, porSaida, a, b };
+}
+const dataUtc = (s) => { const d = /T|Z/.test(s) ? new Date(s) : new Date(String(s).replace(' ', 'T') + 'Z'); return isNaN(d) ? null : d.toISOString(); };
+const quandoBR = (s) => (s ? new Date(s).toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).replace(',', '').slice(0, 16) : '');
+
+async function telaLogistica(modo) {
+  if (!pode('vendas')) { app.innerHTML = '<p class="vazio">Sem acesso à logística.</p>'; return; }
+  const mesAtual = hoje().slice(0, 7);
+  app.innerHTML = `${secao('logistica', '#/logistica/' + modo)}<div class="linha"><div style="flex:0 1 200px"><label>Mês</label><input id="mes" type="month" value="${mesAtual}"></div>${modo === 'entregas' ? '<div style="flex:0 1 220px"><label>Situação</label><select id="sit"><option value="">Em aberto (a entregar e em rota)</option><option value="atrasadas">Só atrasadas</option><option value="entregue">Entregues</option><option value="todas">Todas</option></select></div>' : ''}</div>
+    <div id="log"><p class="dica">Carregando…</p></div>`;
+  const carregar = async () => {
+    const m = $('#mes').value || mesAtual, d = await dadosLogistica(m);
+    if (modo === 'painel') return painelLogistica(d, m, carregar);
+    if (modo === 'saidas') return saidasLogistica(d, carregar);
+    return entregasLogistica(d, carregar);
+  };
+  $('#mes').onchange = () => carregar().catch(falhou); if ($('#sit')) $('#sit').onchange = () => carregar().catch(falhou);
+  carregar().catch(falhou);
+}
+
+function painelLogistica(d, m, recarregar) {
+  const L = d.doMes.filter((e) => e.status !== 'cancelada'), ent = L.filter((e) => e.status === 'entregue'), abertas = L.filter((e) => ['a entregar', 'em rota'].includes(e.status));
+  const atras = d.ents.filter((e) => e.atrasada), noPrazo = ent.filter((e) => e.noPrazo).length;
+  const custoProp = d.saidasMes.reduce((s, x) => s + custoSaida(x), 0), custoTransp = L.filter((e) => e.modo === 'transportadora').reduce((s, e) => s + (Number(e.custo) || 0), 0);
+  const custo = r2(custoProp + custoTransp), vendas = L.reduce((s, e) => s + Number(e.sales?.total || 0), 0);
+  const km = d.saidasMes.reduce((s, x) => s + Math.max(0, Number(x.km_final || 0) - Number(x.km_inicial || 0)), 0);
+  const kpi = (rot, val, det, cor) => `<div class="kpi clica" data-det="${det}"><small>${rot}</small><strong${cor ? ` style="color:${cor}"` : ''}>${val}</strong><small class="origem">ver origem ›</small></div>`;
+  $('#log').innerHTML = `<div class="grade" style="margin-top:12px">${kpi('Entregas do mês', L.length, 'todas')}${kpi('Entregues', `${ent.length}${ent.length ? ` <small style="font-size:13px;color:var(--muted)">(${Math.round((noPrazo / ent.length) * 100)}% no prazo)</small>` : ''}`, 'entregues', 'var(--green-d)')}
+      ${kpi('Em andamento', abertas.length, 'abertas')}${kpi('Atrasadas (todas)', atras.length, 'atrasadas', atras.length ? 'var(--red)' : '')}</div>
+    <div class="grade" style="margin-top:12px">${kpi('Custo de frete do mês', brl(custo), 'custo')}${kpi('Custo médio por entrega', brl(L.length ? custo / L.length : 0), 'custo')}
+      ${kpi('Frete sobre as vendas', vendas ? ((custo / vendas) * 100).toFixed(1).replace('.', ',') + '%' : '—', 'custo')}${kpi('Km rodados (entrega própria)', `${km.toLocaleString('pt-BR')} km${km ? ` <small style="font-size:13px;color:var(--muted)">(${brl(custoProp / km)}/km)</small>` : ''}`, 'saidas')}</div>
+    ${atras.length ? `<h2>⚠️ Entregas atrasadas</h2>${tabelaEntregas(atras)}` : '<p class="dica" style="margin-top:14px">✅ Nenhuma entrega atrasada.</p>'}`;
+  const det = {
+    todas: ['Entregas do mês', 'Entregas com previsão ou entrega neste mês (canceladas não entram).', L],
+    entregues: ['Entregues no mês', `"No prazo" = entregue até a data prevista (prazo em dias úteis). ${noPrazo} de ${ent.length} no prazo.`, ent],
+    abertas: ['Em andamento', 'A entregar ou em rota, com previsão neste mês.', abertas],
+    atrasadas: ['Atrasadas', 'Ainda não entregues e com a data prevista já vencida (de qualquer mês).', atras],
+    custo: ['Custo de frete do mês', `Entrega própria: soma das saídas do carro no mês (${brl(custoProp)}). Transportadora: valor das etiquetas/frete das entregas do mês (${brl(custoTransp)}). Vendas dessas entregas: ${brl(vendas)}.`, L],
+  };
+  $$('#log [data-det]').forEach((k) => (k.onclick = () => {
+    if (k.dataset.det === 'saidas') { location.hash = '#/logistica/saidas'; return; }
+    const [t, ex, lista] = det[k.dataset.det];
+    dialogo(`<h2 style="margin-top:0">${t}</h2><p class="dica" style="margin-top:0">${ex}</p>${tabelaEntregas(lista)}`, 'Fechar', null, () => { const f = $('.fundo-dialogo:last-child'); f.querySelector('.dialogo').classList.add('largo'); f.querySelector('#dCancela')?.remove(); f.querySelectorAll('tr[data-venda]').forEach((tr) => (tr.onclick = () => { f._fechar(); location.hash = '#/venda/' + tr.dataset.venda; })); });
+  }));
+  ligarLinhasEntrega(recarregar);
+}
+
+function tabelaEntregas(lista, comAcoes) {
+  return `<div class="tabela"><table><thead><tr><th>Venda</th><th>Cliente</th><th class="esconde-cel">Modo</th><th>Prevista</th><th>Situação</th><th class="num esconde-cel">Custo</th>${comAcoes ? '<th></th>' : ''}</tr></thead><tbody>
+    ${lista.map((e) => { const [cls, rot] = SIT_ENTREGA[e.status] || ['', e.status]; return `<tr class="clica" data-venda="${e.sale_id}"${e.atrasada ? ' style="background:#fdecea"' : ''}><td>${esc(e.sales?.number || '')}</td><td>${esc(e.sales?.client_name || '')}</td>
+      <td class="esconde-cel">${e.modo === 'propria' ? '🚐 Própria' : e.modo === 'retirada' ? '🏪 Retirada' : '🚛 ' + esc(e.sales?.freight_carrier || 'Transportadora')}${e.envio?.rastreio ? `<br><small style="color:var(--muted)">${esc(e.envio.rastreio)}</small>` : ''}</td>
+      <td>${dataBR(e.prevista) || '—'}${e.atrasada ? ' <span class="selo vencido">atrasada</span>' : ''}</td>
+      <td><span class="selo ${cls}">${rot}</span>${e.entregue_em ? `<br><small style="color:var(--muted)">${quandoBR(e.entregue_em)}${e.recebido_por ? ' · ' + esc(e.recebido_por) : ''}</small>` : e.saiu_em ? `<br><small style="color:var(--muted)">saiu ${quandoBR(e.saiu_em)}</small>` : ''}</td>
+      <td class="num esconde-cel">${e.custo != null ? brl(e.custo) : '—'}</td>
+      ${comAcoes ? `<td style="white-space:nowrap">${e.status === 'a entregar' ? `<button class="btn mini" data-rota="${e.id}">🚚 Saiu</button>` : ''}${['a entregar', 'em rota'].includes(e.status) ? `<button class="btn mini pri" data-entregue="${e.id}">✅ Entregue</button><button class="btn mini perigo" data-falhou="${e.id}">Não entregue</button>` : ''}${e.status === 'nao entregue' ? `<button class="btn mini" data-reabre="${e.id}">Tentar de novo</button>` : ''}</td>` : ''}</tr>`; }).join('') || `<tr><td colspan="${comAcoes ? 7 : 6}" class="vazio">Nenhuma entrega.</td></tr>`}</tbody></table></div>`;
+}
+function ligarLinhasEntrega(recarregar) {
+  $$('#log tr[data-venda]').forEach((tr) => (tr.onclick = (ev) => { if (ev.target.closest('button')) return; location.hash = '#/venda/' + tr.dataset.venda; }));
+  const upd = async (id, dados, msg) => { try { await ok(sb.from('entregas').update({ ...dados, updated_at: new Date().toISOString(), atualizado_por: S.perfil.full_name }).eq('id', id)); aviso(msg); recarregar(); } catch (e) { falhou(e); } };
+  $$('#log [data-rota]').forEach((b) => (b.onclick = () => upd(b.dataset.rota, { status: 'em rota', saiu_em: new Date().toISOString() }, 'Marcada como saiu para entrega.')));
+  $$('#log [data-reabre]').forEach((b) => (b.onclick = () => upd(b.dataset.reabre, { status: 'a entregar' }, 'Entrega reaberta.')));
+  $$('#log [data-entregue]').forEach((b) => (b.onclick = async () => {
+    const r = await dialogo(`<h2 style="margin-top:0">Confirmar entrega</h2><label>Data e hora da entrega</label><input type="datetime-local" id="dQuando" value="${agoraLocal()}"><label>Recebido por</label><input id="dQuem" placeholder="Nome de quem recebeu"><label>Observação</label><input id="dObsE">`, 'Confirmar entregue',
+      () => ({ quando: $('#dQuando').value, quem: $('#dQuem').value.trim(), obs: $('#dObsE').value.trim() }));
+    if (r) upd(b.dataset.entregue, { status: 'entregue', entregue_em: r.quando ? new Date(r.quando + ':00-03:00').toISOString() : new Date().toISOString(), recebido_por: r.quem || null, obs: r.obs || null }, 'Entrega confirmada.');
+  }));
+  $$('#log [data-falhou]').forEach((b) => (b.onclick = async () => {
+    const r = await dialogo('<h2 style="margin-top:0">Entrega não realizada</h2><label>Motivo *</label><input id="dMot" placeholder="Ex.: cliente ausente, endereço não encontrado">', 'Registrar', () => { const m = $('#dMot').value.trim(); if (m.length < 3) { aviso('Informe o motivo.', true); return undefined; } return m; });
+    if (r) upd(b.dataset.falhou, { status: 'nao entregue', obs: r }, 'Registrado: não entregue.');
+  }));
+}
+
+function entregasLogistica(d, recarregar) {
+  const sit = $('#sit').value;
+  let L = sit === 'todas' ? d.doMes : sit === 'entregue' ? d.doMes.filter((e) => e.status === 'entregue') : sit === 'atrasadas' ? d.ents.filter((e) => e.atrasada) : d.ents.filter((e) => ['a entregar', 'em rota', 'nao entregue'].includes(e.status));
+  $('#log').innerHTML = `<div class="acoes" style="margin-top:8px"><button class="btn azul" id="incluirVenda">＋ Incluir venda na logística</button></div>
+    <p class="dica" style="margin-top:4px">As vendas com frete CIF ou frete escolhido no orçamento entram sozinhas. Prazo previsto em <b>dias úteis</b>. Envios pelo Melhor Envio atualizam a situação pelo rastreio.</p>${tabelaEntregas(L, true)}`;
+  ligarLinhasEntrega(recarregar);
+  $('#incluirVenda').onclick = async () => {
+    const r = await dialogo(`<h2 style="margin-top:0">Incluir venda na logística</h2><label>Nº da venda *</label><input id="dNum" inputmode="numeric"><label>Modo</label><select id="dModo"><option value="propria">Entrega própria (carro da HIGIVARO)</option><option value="transportadora">Transportadora</option><option value="retirada">Cliente retira</option></select><label>Prazo (dias úteis)</label><input id="dPrazo" inputmode="numeric" value="1">`, 'Incluir',
+      () => ({ num: soDig($('#dNum').value), modo: $('#dModo').value, prazo: Number(soDig($('#dPrazo').value)) || 0 }));
+    if (!r || !r.num) return;
+    try {
+      const v = (await ok(sb.from('sales').select('id,date,status').eq('number', r.num.padStart(6, '0'))))[0];
+      if (!v) return aviso('Venda não encontrada.', true); if (v.status !== 'confirmada') return aviso('Só vendas confirmadas.', true);
+      let prev = new Date(String(v.date).slice(0, 10) + 'T12:00:00'), n = 0; while (n < r.prazo) { prev.setDate(prev.getDate() + 1); if (prev.getDay() % 6) n++; }
+      await ok(sb.from('entregas').insert({ sale_id: v.id, modo: r.modo, prevista: prev.toLocaleDateString('sv-SE'), atualizado_por: S.perfil.full_name }));
+      aviso('Venda incluída na logística.'); recarregar();
+    } catch (e) { falhou(/duplicate|unique/i.test(e.message) ? new Error('Esta venda já está na logística.') : e); }
+  };
+}
+
+function saidasLogistica(d, recarregar) {
+  const sm = d.saidasMes;
+  $('#log').innerHTML = `<div class="acoes" style="margin-top:8px"><button class="btn pri" id="novaSaida">＋ Registrar saída do carro</button></div>
+    <p class="dica" style="margin-top:4px">Cada saída guarda km, combustível, pedágio e outras despesas, e as entregas feitas nela. O custo da saída é dividido entre essas entregas.</p>
+    <div class="tabela"><table><thead><tr><th>Data</th><th>Motorista</th><th class="num">Km</th><th class="num">Custo</th><th class="num">Entregas</th><th class="num">Custo/entrega</th></tr></thead><tbody>
+    ${sm.map((s) => { const km = Math.max(0, Number(s.km_final || 0) - Number(s.km_inicial || 0)), n = d.porSaida[s.id] || 0; return `<tr class="clica" data-saida="${s.id}"><td>${dataBR(s.data)}</td><td>${esc(s.motorista || '')}${s.veiculo ? ' · ' + esc(s.veiculo) : ''}</td><td class="num">${km || '—'}</td><td class="num">${brl(custoSaida(s))}</td><td class="num">${n}</td><td class="num">${n ? brl(custoSaida(s) / n) : '—'}</td></tr>`; }).join('') || '<tr><td colspan="6" class="vazio">Nenhuma saída no mês.</td></tr>'}</tbody></table></div>`;
+  $$('#log tr[data-saida]').forEach((tr) => (tr.onclick = () => {
+    const s = d.saidaMap[tr.dataset.saida], ents = d.ents.filter((e) => e.saida_id === s.id);
+    dialogo(`<h2 style="margin-top:0">Saída de ${dataBR(s.data)}</h2><p>${esc(s.motorista || '')}${s.veiculo ? ' · ' + esc(s.veiculo) : ''} · km ${s.km_inicial ?? '—'} → ${s.km_final ?? '—'}<br>Combustível ${brl(s.combustivel)} · pedágio ${brl(s.pedagio)} · outras ${brl(s.outras)} · <b>total ${brl(custoSaida(s))}</b>${s.obs ? '<br>' + esc(s.obs) : ''}</p>${tabelaEntregas(ents)}`, 'Fechar', null, () => { const f = $('.fundo-dialogo:last-child'); f.querySelector('.dialogo').classList.add('largo'); f.querySelector('#dCancela')?.remove(); });
+  }));
+  $('#novaSaida').onclick = async () => {
+    const pend = d.ents.filter((e) => e.modo === 'propria' && ['a entregar', 'em rota', 'nao entregue'].includes(e.status));
+    const r = await dialogo(`<h2 style="margin-top:0">Registrar saída do carro</h2>
+      <div class="linha"><div><label>Data</label><input type="date" id="sData" value="${hoje()}"></div><div><label>Motorista</label><input id="sMot" value="${esc(S.perfil?.full_name || '')}"></div><div><label>Veículo</label><input id="sVei" placeholder="Ex.: Strada"></div></div>
+      <div class="linha"><div><label>Km inicial</label><input id="sKi" inputmode="numeric"></div><div><label>Km final</label><input id="sKf" inputmode="numeric"></div><div><label>Combustível (R$)</label><input id="sCo" inputmode="decimal"></div><div><label>Pedágio (R$)</label><input id="sPe" inputmode="decimal"></div><div><label>Outras (R$)</label><input id="sOu" inputmode="decimal"></div></div>
+      <label>Observação</label><input id="sObs">
+      <h3 style="margin:12px 0 4px">Entregas feitas nesta saída</h3>
+      ${pend.length ? pend.map((e) => `<label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:4px 0"><input type="checkbox" class="sEnt" value="${e.id}" style="width:auto"> Venda ${esc(e.sales?.number || '')} · ${esc(e.sales?.client_name || '')} · prevista ${dataBR(e.prevista)}</label>`).join('') : '<p class="dica">Nenhuma entrega própria em aberto.</p>'}
+      <p class="dica">As entregas marcadas ficam "em rota" e ligadas a esta saída. Depois, confirme cada uma como entregue em Logística › Entregas.</p>`, 'Salvar saída',
+      () => ({ data: $('#sData').value || hoje(), motorista: $('#sMot').value.trim() || null, veiculo: $('#sVei').value.trim() || null, km_inicial: $('#sKi').value ? num($('#sKi').value) : null, km_final: $('#sKf').value ? num($('#sKf').value) : null, combustivel: num($('#sCo').value), pedagio: num($('#sPe').value), outras: num($('#sOu').value), obs: $('#sObs').value.trim() || null, ents: $$('.sEnt').filter((c) => c.checked).map((c) => c.value) }),
+      () => $('.fundo-dialogo:last-child .dialogo').classList.add('largo'));
+    if (!r) return;
+    try {
+      const { ents, ...dados } = r;
+      const s = await ok(sb.from('saidas_entrega').insert({ ...dados, criado_por: S.perfil.full_name, criado_por_id: S.perfil.id }).select('id').single());
+      if (ents.length) await ok(sb.from('entregas').update({ saida_id: s.id, status: 'em rota', saiu_em: new Date(dados.data + 'T08:00:00-03:00').toISOString(), updated_at: new Date().toISOString(), atualizado_por: S.perfil.full_name }).in('id', ents));
+      aviso('Saída registrada.'); recarregar();
+    } catch (e) { falhou(e); }
+  };
 }
 
 // ---------- vendas ----------
@@ -3221,11 +3376,14 @@ async function pdfDocumento(titulo, doc, itens, empresa) {
   txt(brl(bruto * (1 - pct / 100)), 210 - M - 4, y + 24.2, { s: 15, b: true, c: VERDE, a: 'right' });
 
   const lw = xT - M - 6;
-  cor('setFillColor', FUNDO); cor('setDrawColor', LINHA); pdf.roundedRect(M, y, lw, 29, 2.5, 2.5, 'FD');
+  const cond = ['Pagamento: Pix, cartão ou dinheiro.', doc.freight_carrier ? `Frete${doc.freight_type ? ' ' + doc.freight_type : ''}: ${doc.freight_carrier} · ${brl(doc.freight_value)}${doc.freight_days ? ' · prazo ' + diasUteis(doc.freight_days) : ''}${doc.freight_type === 'FOB' ? ' (pago pelo cliente)' : doc.freight_type === 'CIF' ? ' (por conta da HIGIVARO)' : ''}.` : 'Entrega: combinada pelo WhatsApp ' + (c.phone || '') + '.', ehVenda ? 'Confira os produtos no recebimento.' : 'Preços válidos por 7 dias a partir da emissão.'];
+  // Cada condição quebra em linhas dentro do quadro (nada passa da borda); o quadro cresce se precisar.
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.3);
+  const linhasCond = cond.map((t) => pdf.splitTextToSize(t, lw - 8)), nLin = linhasCond.reduce((s, l) => s + l.length, 0), hCond = Math.max(29, 9 + nLin * 4.4 + 2);
+  cor('setFillColor', FUNDO); cor('setDrawColor', LINHA); pdf.roundedRect(M, y, lw, hCond, 2.5, 2.5, 'FD');
   rotulo('Condições', M + 4, y + 5.5);
-  const cond = ['Pagamento: Pix, cartão ou dinheiro.', doc.freight_carrier ? `Frete${doc.freight_type ? ' ' + doc.freight_type : ''}: ${doc.freight_carrier} · ${brl(doc.freight_value)}${doc.freight_days ? ' · prazo ' + doc.freight_days + ' dia(s)' : ''}${doc.freight_type === 'FOB' ? ' (pago pelo cliente)' : doc.freight_type === 'CIF' ? ' (por conta da HIGIVARO)' : ''}.` : 'Entrega: combinada pelo WhatsApp ' + (c.phone || '') + '.', ehVenda ? 'Confira os produtos no recebimento.' : 'Preços válidos por 7 dias a partir da emissão.'];
-  cond.forEach((t, k) => txt(t, M + 4, y + 11 + k * 5.2, { s: 8.3 }));
-  y += 35;
+  let yc = y + 11; linhasCond.forEach((ls) => ls.forEach((l) => { txt(l, M + 4, yc, { s: 8.3 }); yc += 4.4; }));
+  y += Math.max(35, hCond + 6);
 
   const obs = [doc.observations, c.observations_text].filter(Boolean).join('\n');
   if (obs) {
