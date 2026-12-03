@@ -561,7 +561,7 @@ async function formProduto(p, depois) {
   const opClasse = () => uniq([...CLASSES_SUGERIDAS, ...listas.class_name]);
   const combo = (nome, valor, ops) => { const v = String(valor || '').toUpperCase(); const l = v && !ops.includes(v) ? [v, ...ops] : ops; return `<select name="${nome}" data-combo="${nome}"><option value="">— escolha —</option>${l.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}<option value="__novo">＋ Cadastrar novo…</option></select>`; };
   $('#form').innerHTML = `<div class="card ficha"><h2 style="margin-top:0">${p.id ? 'Editar produto ' + esc(p.code) : 'Novo produto'} <small style="color:var(--muted);font-weight:400">(campos com * são obrigatórios)</small></h2>
-  <div class="abas-ficha"><button type="button" data-aba="dados" class="ativa">Dados do produto</button><button type="button" data-aba="preco">Formação de preço</button><button type="button" data-aba="trib">Tributos</button><button type="button" data-aba="emb">Códigos e embalagens</button></div>
+  <div class="abas-ficha"><button type="button" data-aba="dados" class="ativa">Dados do produto</button><button type="button" data-aba="preco">Formação de preço</button><button type="button" data-aba="trib">Tributos</button><button type="button" data-aba="emb">Códigos e embalagens</button>${p.id ? '<button type="button" data-aba="lotes">Lotes</button>' : ''}</div>
   <form id="fp" novalidate>
   <div data-painel="dados">
     <div class="linha"><div style="flex:0 1 160px"><label>Código interno</label><input name="code" value="${esc(p.code || '')}" readonly tabindex="-1" class="auto" placeholder="${esc(proxCodigo)}" title="Gerado pelo sistema"></div><div style="flex:0 1 170px"><label>Cód. fabricante</label><input name="mfr_code" value="${esc(p.mfr_code)}"></div><div><label>Fabricante / marca *</label><input name="brand" list="dlMarca" value="${esc(p.brand)}"></div></div>
@@ -604,6 +604,22 @@ async function formProduto(p, depois) {
   const fp = $('#fp');
   const abrir = (aba) => { $$('[data-aba]').forEach((b) => b.classList.toggle('ativa', b.dataset.aba === aba)); $$('[data-painel]').forEach((d) => (d.hidden = d.dataset.painel !== aba)); };
   $$('[data-aba]').forEach((b) => (b.onclick = () => abrir(b.dataset.aba)));
+  if (p.id) {
+    const painel = document.createElement('div'); painel.dataset.painel = 'lotes'; painel.hidden = true; $('#fp').insertBefore(painel, $('#fp .acoes'));
+    const desenharLotes = async () => {
+      const ls = await ok(sb.from('lotes').select('*').eq('product_id', p.id).order('validade', { ascending: true, nullsFirst: false }).order('created_at').limit(200));
+      const pode2 = podeEditarProdutos(), comSaldo = ls.filter((l) => Number(l.saldo) > 0);
+      painel.innerHTML = `<p style="color:var(--muted);font-size:13px;margin:4px 0 8px">Cada nota de entrada cria um lote com custo e preço próprios. Na venda sai primeiro o lote que <b>vence primeiro</b>; se a quantidade pegar dois lotes, vale o preço do lote mais novo. O preço do produto (catálogo) é o <b>maior</b> entre os lotes com saldo.</p>
+        <div class="tabela"><table><thead><tr><th>Lote</th><th>Validade</th><th class="num">Saldo</th><th class="num">Custo</th><th class="num">Varejo</th><th class="num">Atacado</th><th>Entrada</th></tr></thead><tbody>
+        ${ls.map((l, k) => `<tr${Number(l.saldo) > 0 ? '' : ' style="color:var(--muted)"'}><td>${k === ls.indexOf(comSaldo[0]) ? '▶ ' : ''}${esc(l.lote || 's/ nº')}</td><td>${l.validade ? dataBR(l.validade) : '—'}</td><td class="num">${String(l.saldo).replace('.', ',')} / ${String(l.qtd_inicial).replace('.', ',')}</td><td class="num">${brl(l.custo)}</td>
+          <td class="num">${pode2 && Number(l.saldo) > 0 ? `<input data-lote="${l.id}" data-campo="preco" inputmode="decimal" style="width:90px" value="${dec(l.preco)}">` : brl(l.preco)}</td>
+          <td class="num">${pode2 && Number(l.saldo) > 0 ? `<input data-lote="${l.id}" data-campo="preco_atacado" inputmode="decimal" style="width:90px" value="${dec(l.preco_atacado)}">` : (l.preco_atacado != null ? brl(l.preco_atacado) : '—')}</td>
+          <td><small>${dataBR(String(l.created_at).slice(0, 10))}</small></td></tr>`).join('') || '<tr><td colspan="7" class="vazio">Nenhum lote ainda. Os lotes nascem na entrada de nota fiscal.</td></tr>'}</tbody></table></div>
+        ${comSaldo.length ? '<p class="dica">▶ = lote que sai primeiro na próxima venda.</p>' : ''}`;
+      painel.querySelectorAll('[data-lote]').forEach((inp) => (inp.onchange = async () => { try { await ok(sb.from('lotes').update({ [inp.dataset.campo]: inp.value.trim() ? num(inp.value) : null }).eq('id', inp.dataset.lote)); aviso('Preço do lote salvo. O preço do produto passa a ser o maior entre os lotes com saldo.'); } catch (e) { falhou(e); } }));
+    };
+    desenharLotes().catch(() => {});
+  }
   const lerPr = () => { $$('[data-pr]').forEach((i) => (f[i.dataset.pr] = num(i.value))); return f; };
   const calc = () => {
     const c = calcPreco(num(fp.cost.value), lerPr());
@@ -794,13 +810,33 @@ function formCliente(c, depois, aoCancelar) {
 
 // Preço automático por item: até 5 unidades = varejo; a partir de 6 unidades = atacado (se o produto tiver preço de atacado).
 const ATACADO_MIN = 6;
-const precoAutomatico = (i) => (Number(i.quantity) >= ATACADO_MIN && Number(i._atacado) > 0 ? Number(i._atacado) : Number(i._varejo ?? i.unit_price));
-const ehAtacado = (i) => Number(i.quantity) >= ATACADO_MIN && Number(i._atacado) > 0 && Math.abs(Number(i.unit_price) - Number(i._atacado)) < 0.005;
+// Lotes com saldo do produto, na ordem em que saem (o que vence primeiro sai primeiro; sem validade por último).
+async function lotesDosProdutos(ids) {
+  ids = [...new Set(ids.filter(Boolean))]; if (!ids.length) return {};
+  const ls = await ok(sb.from('lotes').select('id,product_id,lote,validade,saldo,custo,preco,preco_atacado,created_at').in('product_id', ids).gt('saldo', 0).order('validade', { ascending: true, nullsFirst: false }).order('created_at'));
+  const m = {}; ls.forEach((l) => (m[l.product_id] = m[l.product_id] || []).push(l)); return m;
+}
+// Lote que dá o preço: a quantidade vai consumindo os lotes na ordem de saída; se passar para outro lote,
+// vale o preço do lote mais novo que ela alcança (regra do dono: dois lotes = tudo pelo preço do lote novo).
+const lotesAtingidos = (i) => { const ls = i._lotes || [], out = []; let falta = Number(i.quantity) || 0; for (const l of ls) { if (falta <= 0 && out.length) break; const tira = Math.min(Number(l.saldo), Math.max(falta, 0)); out.push({ l, tira }); falta -= Number(l.saldo); } return out; };
+const loteDoPreco = (i) => { const at = lotesAtingidos(i); if (!at.length) return null; return at.reduce((m, x) => (String(x.l.created_at) > String(m.created_at) ? x.l : m), at[0].l); }; // entre os lotes atingidos, o de entrada mais recente
+const lotesUsados = (i) => lotesAtingidos(i).filter((x) => x.tira > 0).length;
+const precosDoItem = (i) => { const l = loteDoPreco(i), at = lotesAtingidos(i).filter((x) => x.tira > 0), q = at.reduce((s2, x) => s2 + x.tira, 0); const cm = q ? at.reduce((s2, x) => s2 + x.tira * Number(x.l.custo || 0), 0) / q : null; return { v: l && l.preco != null ? Number(l.preco) : Number(i._varejo ?? i.unit_price), a: l ? Number(l.preco_atacado) || 0 : Number(i._atacado) || 0, c: cm != null ? cm : l && l.custo != null ? Number(l.custo) : Number(i._custo) || 0 }; };
+const precoAutomatico = (i) => { const p = precosDoItem(i); return Number(i.quantity) >= ATACADO_MIN && p.a > 0 ? p.a : p.v; };
+const ehAtacado = (i) => { const p = precosDoItem(i); return Number(i.quantity) >= ATACADO_MIN && p.a > 0 && Math.abs(Number(i.unit_price) - p.a) < 0.005; };
 // Custo interno (só na tela do sistema; nunca vai para PDF): custo do cadastro × quantidade, lucro e margem.
-async function custosDosItens(itens) {
+async function custosDosItens(itens, saleId) {
   const ids = [...new Set(itens.map((i) => i.product_id).filter(Boolean))];
   const ps = ids.length ? await ok(sb.from('products').select('id,cost,price,price_wholesale').in('id', ids)) : [];
-  return Object.fromEntries(ps.map((p) => [p.id, p]));
+  const pm = Object.fromEntries(ps.map((p) => [p.id, { ...p }]));
+  if (saleId) { // custo médio dos lotes que realmente saíram nesta venda
+    try { const vl = await ok(sb.from('venda_lotes').select('product_id,quantidade,lotes(custo)').eq('sale_id', saleId)); const ag = {};
+      vl.forEach((x) => { if (x.lotes?.custo == null) return; const a = (ag[x.product_id] = ag[x.product_id] || { q: 0, v: 0 }); a.q += Number(x.quantidade); a.v += Number(x.quantidade) * Number(x.lotes.custo); });
+      Object.entries(ag).forEach(([pid, a]) => { if (pm[pid] && a.q) pm[pid].cost = a.v / a.q; }); } catch { /* usa o custo do cadastro */ }
+  } else { // orçamento: custo do lote que dá o preço
+    try { const lm = await lotesDosProdutos(ids); itens.forEach((i) => { if (pm[i.product_id] && lm[i.product_id]) { const l = loteDoPreco({ ...i, _lotes: lm[i.product_id] }); if (l?.custo != null) pm[i.product_id].cost = Number(l.custo); } }); } catch { /* usa o custo do cadastro */ }
+  }
+  return pm;
 }
 function quadroCustoInterno(itens, pct, pm) {
   const linhas = itens.map((i) => { const c = Number(pm[i.product_id]?.cost) || 0, venda = Number(i.quantity) * Number(i.unit_price) * (1 - (Number(pct) || 0) / 100); return { i, c, ct: c * Number(i.quantity), venda }; });
@@ -851,13 +887,16 @@ async function telaEditorOrcamento(id, codCliente) {
 
   // Preço de varejo/atacado e custo de cada item (para o preço automático e o lucro na tela).
   const pmIni = await custosDosItens(itens);
-  itens.forEach((i) => { const p = pmIni[i.product_id]; if (p) { i._varejo = Number(p.price); i._atacado = Number(p.price_wholesale) || 0; i._custo = Number(p.cost) || 0; i._manual = Math.abs(Number(i.unit_price) - precoAutomatico(i)) > 0.005; } });
+  const lmIni = await lotesDosProdutos(itens.map((i) => i.product_id)).catch(() => ({}));
+  itens.forEach((i) => { const p = pmIni[i.product_id]; if (p) { i._varejo = Number(p.price); i._atacado = Number(p.price_wholesale) || 0; i._custo = Number(p.cost) || 0; i._lotes = lmIni[i.product_id] || []; i._manual = Math.abs(Number(i.unit_price) - precoAutomatico(i)) > 0.005; } });
   const desenhar = () => {
     $('#carrinho').innerHTML = itens.map((i, n) => `<tr><td>${esc(i.description)}<br><small style="color:var(--muted)">${esc(i.code)} · ${esc(i.brand || '')} · ${esc(i.unit || '')}</small>
         ${i._manual ? '<br><small class="selo" title="Preço digitado à mão: não muda com a quantidade">preço manual</small>' : ehAtacado(i) ? '<br><small class="selo aberto">atacado</small>' : i._varejo != null ? `<br><small class="selo recebido">varejo</small>${Number(i._atacado) > 0 ? ` <small style="color:var(--muted)">atacado ${brl(i._atacado)} a partir de ${ATACADO_MIN} un.</small>` : ''}` : ''}</td>
       <td><input class="qtd" data-n="${n}" data-c="quantity" inputmode="decimal" value="${String(i.quantity).replace('.', ',')}"></td>
       <td><input class="preco" data-n="${n}" data-c="unit_price" inputmode="decimal" value="${String(i.unit_price).replace('.', ',')}"></td>
-      <td class="num">${brl(i.quantity * i.unit_price)}</td><td class="num custo-col">${i._custo ? brl(i._custo * i.quantity) : '—'}</td><td><button class="btn perigo" data-x="${n}" title="Remover">✕</button></td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhum produto no orçamento.</td></tr>';
+      <td class="num">${brl(i.quantity * i.unit_price)}</td><td class="num custo-col">${precosDoItem(i).c ? brl(precosDoItem(i).c * i.quantity) : '—'}</td><td><button class="btn perigo" data-x="${n}" title="Remover">✕</button></td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhum produto no orçamento.</td></tr>';
+    $$('#carrinho tr').forEach((tr, n) => { const i = itens[n]; if (!i || !(i._lotes || []).length) return; const td = tr.querySelector('td'); const usados = lotesUsados(i), l = loteDoPreco(i);
+      td.insertAdjacentHTML('beforeend', `<br><small style="color:var(--muted)">📦 ${i._lotes.length} lote(s) em estoque · sai primeiro ${esc(i._lotes[0].lote || 's/ nº')}${i._lotes[0].validade ? ' (val. ' + dataBR(i._lotes[0].validade) + ')' : ''}${usados > 1 ? ` · <b style="color:#b07800">esta quantidade pega ${usados} lotes: preço do lote mais novo (${esc(l.lote || 's/ nº')})</b>` : ''}</small>`); });
     $$('#carrinho input').forEach((inp) => (inp.onchange = () => {
       const i = itens[inp.dataset.n]; i[inp.dataset.c] = num(inp.value);
       if (inp.dataset.c === 'unit_price') i._manual = Math.abs(i.unit_price - precoAutomatico(i)) > 0.005;
@@ -866,7 +905,7 @@ async function telaEditorOrcamento(id, codCliente) {
     }));
     $$('#carrinho [data-x]').forEach((b) => (b.onclick = () => { itens.splice(b.dataset.x, 1); desenhar(); }));
     const bruto = itens.reduce((s, i) => s + i.quantity * i.unit_price, 0), pct = num($('#desc').value), liq = bruto * (1 - pct / 100);
-    const custo = itens.reduce((s, i) => s + (Number(i._custo) || 0) * i.quantity, 0);
+    const custo = itens.reduce((s, i) => s + (precosDoItem(i).c || 0) * i.quantity, 0);
     $('#tot').innerHTML = `<small style="font-weight:400;color:var(--muted)">${itens.length} itens · bruto ${brl(bruto)}${pct ? ' · desconto ' + pct + '%' : ''}</small><br>Total ${brl(liq)}
       <br><small class="custo-interno-linha" title="Só no sistema, não sai no PDF">🔒 Custo ${brl(custo)} · lucro <b style="color:${liq - custo >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(liq - custo)}</b>${liq ? ' (' + (((liq - custo) / liq) * 100).toFixed(1).replace('.', ',') + '%)' : ''}</small>`;
   };
@@ -903,7 +942,7 @@ async function telaEditorOrcamento(id, codCliente) {
       $$('#sug [data-id]').forEach((d) => (d.onclick = () => {
         const p = ps.find((x) => x.id === d.dataset.id);
         const ja = itens.find((i) => i.product_id === p.id);
-        if (ja) { ja.quantity += 1; if (!ja._manual) ja.unit_price = precoAutomatico(ja); } else itens.push({ product_id: p.id, code: p.code, description: p.description, brand: p.brand, unit: p.unit, quantity: 1, _varejo: Number(p.price), _atacado: Number(p.price_wholesale) || 0, _custo: Number(p.cost) || 0, unit_price: Number(p.price) });
+        if (ja) { ja.quantity += 1; if (!ja._manual) ja.unit_price = precoAutomatico(ja); } else { const novo = { product_id: p.id, code: p.code, description: p.description, brand: p.brand, unit: p.unit, quantity: 1, _varejo: Number(p.price), _atacado: Number(p.price_wholesale) || 0, _custo: Number(p.cost) || 0, _lotes: [], unit_price: Number(p.price) }; itens.push(novo); lotesDosProdutos([p.id]).then((lm) => { novo._lotes = lm[p.id] || []; if (!novo._manual) novo.unit_price = precoAutomatico(novo); desenhar(); }).catch(() => {}); }
         $('#bp').value = ''; $('#sug').innerHTML = ''; desenhar();
         // A tela acompanha o item adicionado: rola até ele, destaca a linha e deixa a quantidade pronta para digitar.
         const k = itens.indexOf(ja || itens[itens.length - 1]), q = $(`#carrinho input[data-n="${k}"][data-c="quantity"]`);
@@ -1520,7 +1559,7 @@ async function telaVenda(id) {
     <div class="acoes">${v.payment_status === 'aberto' ? '<button class="btn pri" id="receber">Marcar como recebido</button><button class="btn" id="vencimento">Mudar vencimento</button>' : ''}</div></div>` : ''}
   ${tabelaItens(itens, v.discount_percent)}<div id="custoInterno"></div>`;
   $('#pdf').onclick = () => pdfDocumento('PEDIDO DE VENDA', v, itens).catch(falhou);
-  custosDosItens(itens).then((pm) => { if ($('#custoInterno')) $('#custoInterno').innerHTML = quadroCustoInterno(itens, v.discount_percent, pm); }).catch(() => {});
+  custosDosItens(itens, v.id).then((pm) => { if ($('#custoInterno')) $('#custoInterno').innerHTML = quadroCustoInterno(itens, v.discount_percent, pm); }).catch(() => {});
   if ($('#clonarVenda')) $('#clonarVenda').onclick = () => { S.clonar = { itens: itens.map((i) => ({ product_id: i.product_id, code: i.code, description: i.description, brand: i.brand, unit: i.unit, quantity: Number(i.quantity), unit_price: Number(i.unit_price) })), origem: v.number, desconto: v.discount_percent, frete: v.freight_type, obs: v.observations }; location.hash = '#/orcamento/novo'; };
   enviosDaVenda(v, itens);
   if ($('#enviarME')) $('#enviarME').onclick = () => prepararEnvio(v, itens, () => enviosDaVenda(v, itens));
@@ -2221,8 +2260,10 @@ function linhaPreco(it) {
     <div style="flex:0 1 100px"><label>Imp. compra %</label><input data-c="tax_pct" inputmode="decimal" value="${dec(it.tax_pct)}"></div>
     <div style="flex:0 1 80px"><label>Outros %</label><input data-c="other_pct" inputmode="decimal" value="${dec(it.other_pct)}"></div>
     <div style="flex:0 1 90px"><label>Margem % *</label><input data-c="margin_pct" inputmode="decimal" class="${it.margin_pct === '' || it.margin_pct == null ? 'falta' : ''}" value="${dec(it.margin_pct)}"></div>
-    <div style="flex:0 1 130px"><label>Preço venda *</label><input data-c="sale_price" inputmode="decimal" class="${it.sale_price > 0 ? '' : 'falta'}" value="${dec(it.sale_price)}"></div>
+    <div style="flex:0 1 130px"><label>Preço varejo do lote *</label><input data-c="sale_price" inputmode="decimal" class="${it.sale_price > 0 ? '' : 'falta'}" value="${dec(it.sale_price)}"></div>
+    <div style="flex:0 1 130px"><label>Preço atacado do lote</label><input data-c="sale_price_wholesale" inputmode="decimal" value="${dec(it.sale_price_wholesale ?? (ligado && Number(it.produto.price) > 0 && Number(it.produto.price_wholesale) > 0 && it.sale_price ? r2(it.sale_price * it.produto.price_wholesale / it.produto.price) : ''))}" placeholder="opcional"></div>
   </div>
+  ${(it.lotesAtuais || []).length ? `<div class="dica" style="margin:4px 0"><b>📦 Lotes deste produto já em estoque</b> (continuam com o preço deles; o lote novo terá o preço acima):<br>${it.lotesAtuais.map((l) => `${esc(l.lote || 's/ nº')} · ${String(l.saldo).replace('.', ',')} un. · custo ${brl(l.custo)} · varejo ${brl(l.preco)}${Number(l.preco_atacado) > 0 ? ' · atacado ' + brl(l.preco_atacado) : ''}${l.validade ? ' · val. ' + dataBR(l.validade) : ''}${Math.abs(Number(l.custo) - (it.unit_cost || 0) / (it.factor || 1)) > 0.004 ? ' <b style="color:#b07800">(custo diferente)</b>' : ''}`).join('<br>')}</div>` : ''}
   <div class="dica" style="margin:4px 0">Preço sugerido: <b>${brl(sug)}</b> <button type="button" class="btn" data-usar="1" style="padding:2px 10px;margin-left:6px">Usar</button>
     ${ligado ? ` · preço atual do produto: <b>${brl(it.produto.price)}</b> <label style="display:inline-flex;gap:6px;align-items:center;margin:0 0 0 10px;color:var(--ink)"><input type="checkbox" data-c="update_price" style="width:auto" ${it.update_price ? 'checked' : ''}> atualizar o preço de venda</label>` : ''}</div>`;
 }
@@ -2249,6 +2290,7 @@ async function revisarNota(dados) {
     else { it.sugestoes = await sugerirProdutos(it.description); if (!it.sugestoes.length) it.acao = 'novo'; }
     aplicarPercentuais(it);
   }
+  try { const lm = await lotesDosProdutos(itens.map((i) => i.produto?.id)); itens.forEach((i) => (i.lotesAtuais = i.produto ? lm[i.produto.id] || [] : [])); } catch { /* sem lotes */ }
   const conferencia = await conferirNota(dados); n.checks = conferencia;
   if (dados.xmlSefaz && n.source !== 'xml') { try { const dx = lerXmlNfe(dados.xmlSefaz); if (confirm('A SEFAZ entregou o XML oficial completo desta nota (itens, valores e parcelas). Preencher a entrada com ele?')) return revisarNota(dx); } catch { /* segue com o que tem */ } }
   S.sujo = true; // nota carregada e ainda não lançada: sair pede confirmação
@@ -2301,14 +2343,14 @@ async function revisarNota(dados) {
         if (c === 'expiry' && el.value && !/^(19|20)\d\d-/.test(el.value)) return; // ainda digitando o ano
         el.classList.toggle('falta', !String(el.value).trim()); return;
       }
-      it[c] = el.type === 'checkbox' ? el.checked : ['quantity', 'unit_cost', 'factor', 'freight_pct', 'tax_pct', 'other_pct', 'margin_pct', 'sale_price'].includes(c) ? num(el.value) : el.value;
+      it[c] = el.type === 'checkbox' ? el.checked : ['quantity', 'unit_cost', 'factor', 'freight_pct', 'tax_pct', 'other_pct', 'margin_pct', 'sale_price', 'sale_price_wholesale'].includes(c) ? num(el.value) : el.value;
       if (['unit_cost', 'factor', 'freight_pct', 'tax_pct', 'other_pct', 'margin_pct'].includes(c) && !it.precoManual && it.acao !== 'ligar') it.sale_price = sugerido(it);
       if (c === 'sale_price') { it.precoManual = true; if (it.acao === 'ligar') it.update_price = true; }
       if (c === 'factor' && !it.factor) it.factor = 1;
       desenharItens();
     }));
     $$('#itens [data-x]').forEach((b) => (b.onclick = () => { itens.splice(b.dataset.x, 1); desenharItens(); }));
-    $$('#itens [data-sug]').forEach((b) => (b.onclick = () => { const it = itens[b.closest('[data-k]').dataset.k]; it.produto = it.sugestoes[b.dataset.sug]; it.acao = 'ligar'; aplicarPercentuais(it, true); desenharItens(); }));
+    $$('#itens [data-sug]').forEach((b) => (b.onclick = async () => { const it = itens[b.closest('[data-k]').dataset.k]; it.produto = it.sugestoes[b.dataset.sug]; it.acao = 'ligar'; aplicarPercentuais(it, true); try { it.lotesAtuais = (await lotesDosProdutos([it.produto.id]))[it.produto.id] || []; } catch { it.lotesAtuais = []; } desenharItens(); }));
     $$('#itens [data-usar]').forEach((b) => (b.onclick = () => { const it = itens[b.closest('[data-k]').dataset.k]; it.sale_price = sugerido(it); it.precoManual = false; if (it.acao === 'ligar') it.update_price = true; S.sujo = true; desenharItens(); }));
     $$('#itens .buscaProd').forEach((inp) => {
       let t; inp.oninput = () => { clearTimeout(t); t = setTimeout(async () => {
@@ -2351,7 +2393,7 @@ async function revisarNota(dados) {
       nota: { ...n, supplier_name: $('#nForn').value.trim().toUpperCase(), supplier_cnpj: $('#nCnpj').value.trim(), number: $('#nNum').value.trim(), series: $('#nSerie').value.trim(), issue_date: $('#nData').value, total: num($('#nTotal').value) },
       itens: itens.filter((it) => it.acao !== 'ignorar').map((it) => ({ product_id: it.acao === 'ligar' ? it.produto.id : null, ...(it.acao === 'novo' ? { novo: { description: it.novoDesc ?? it.description, brand: it.novoMarca || '', unit: it.novoUnid || 'UND' } } : {}),
         supplier_code: it.supplier_code || '', ean: it.ean || '', description: it.description, unit: it.unit, quantity: it.quantity, unit_cost: it.unit_cost, factor: it.factor || 1,
-        lot: it.lot || '', expiry: it.expiry || '', freight_pct: num(it.freight_pct), tax_pct: num(it.tax_pct), other_pct: num(it.other_pct), margin_pct: num(it.margin_pct), sale_price: it.sale_price, update_price: it.acao === 'ligar' ? !!it.update_price : true })),
+        lot: it.lot || '', expiry: it.expiry || '', freight_pct: num(it.freight_pct), tax_pct: num(it.tax_pct), other_pct: num(it.other_pct), margin_pct: num(it.margin_pct), sale_price: it.sale_price, sale_price_wholesale: it.sale_price_wholesale ? num(String(it.sale_price_wholesale).replace('.', ',')) : (it.acao === 'ligar' && Number(it.produto?.price) > 0 && Number(it.produto?.price_wholesale) > 0 ? r2(it.sale_price * it.produto.price_wholesale / it.produto.price) : null), update_price: it.acao === 'ligar' ? !!it.update_price : true })),
       parcelas: $('#lancar').checked ? parcelas.filter((p) => p.amount > 0 && p.due_date) : [],
     };
     const totEst = payload.itens.reduce((s, i) => s + i.quantity * i.factor, 0);
