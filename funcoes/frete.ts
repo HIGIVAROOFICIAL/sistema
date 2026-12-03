@@ -3,7 +3,10 @@
 // Segredos (cadastrados pelo dono no painel do Supabase, nunca no código):
 //   MELHOR_ENVIO_TOKEN   = token gerado no painel do Melhor Envio (permissão de cálculo de frete)
 //   MELHOR_ENVIO_CONTATO = e-mail de contato técnico (o Melhor Envio exige no User-Agent)
-// Só usuários logados no sistema chamam esta função (verificação de JWT ligada).
+// Só usuários logados e liberados no sistema usam esta função. 03/12/2026 (T.I.): a conferência agora é feita aqui
+// no código, como no envio.ts; antes ela aceitava chamada de qualquer visitante com a chave pública.
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
 const cors = {
   "Access-Control-Allow-Origin": "https://higivarooficial.github.io",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -14,6 +17,13 @@ const resp = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
+    // Quem está chamando: precisa estar logado e com o acesso liberado pelo admin.
+    const usuario = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") || "" } } });
+    const { data: u } = await usuario.auth.getUser();
+    if (!u?.user) return resp({ ok: false, motivo: "faça login no sistema" }, 401);
+    const { data: liberado } = await usuario.rpc("eh_liberado");
+    if (!liberado) return resp({ ok: false, motivo: "acesso ainda não liberado pelo administrador" }, 403);
+
     const token = Deno.env.get("MELHOR_ENVIO_TOKEN"), contato = Deno.env.get("MELHOR_ENVIO_CONTATO") || "";
     if (!token) return resp({ ok: false, motivo: "cotação online ainda não configurada (falta o token do Melhor Envio)" });
     const p = await req.json();
