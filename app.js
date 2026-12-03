@@ -2245,7 +2245,10 @@ function aplicarPercentuais(it, trocouProduto = false) {
     it.freight_pct = it.xmlFrete ?? p.freight_pct ?? pad.freight_pct; it.tax_pct = it.xmlImposto ?? p.tax_pct ?? pad.tax_pct;
     it.other_pct = p.other_pct ?? pad.other_pct; it.margin_pct = p.margin_pct ?? pad.margin_pct;
   }
-  it.precoManual = false; it.sale_price = it.acao === 'ligar' && p.price ? Number(p.price) : sugerido(it); it.update_price = false;
+  // Lote novo: se o custo for o mesmo do produto, mantém o preço atual; se mudou, o preço do lote vem da formação de preço (sugerido).
+  const custoNovo = (Number(it.unit_cost) || 0) / (Number(it.factor) || 1), mesmoCusto = p.cost != null && Math.abs(Number(p.cost) - custoNovo) < 0.005;
+  it.precoManual = false; it.sale_price = it.acao === 'ligar' && p.price && mesmoCusto ? Number(p.price) : sugerido(it); it.update_price = false;
+  it.sale_price_wholesale = it.acao === 'ligar' && Number(p.price) > 0 && Number(p.price_wholesale) > 0 ? r2(it.sale_price * p.price_wholesale / p.price) : null;
 }
 // Preço sugerido na entrada de nota: mesma formação de preço do cadastro (impostos automáticos + padrões do Admin).
 const sugerido = (it) => calcPreco((it.unit_cost || 0) / (it.factor || 1), { ...pricingPadrao(it.produto || {}), frete: it.freight_pct, ipi: it.tax_pct, st: 0, outros_c: it.other_pct, margem: it.margin_pct }).preco;
@@ -2344,7 +2347,7 @@ async function revisarNota(dados) {
         el.classList.toggle('falta', !String(el.value).trim()); return;
       }
       it[c] = el.type === 'checkbox' ? el.checked : ['quantity', 'unit_cost', 'factor', 'freight_pct', 'tax_pct', 'other_pct', 'margin_pct', 'sale_price', 'sale_price_wholesale'].includes(c) ? num(el.value) : el.value;
-      if (['unit_cost', 'factor', 'freight_pct', 'tax_pct', 'other_pct', 'margin_pct'].includes(c) && !it.precoManual && it.acao !== 'ligar') it.sale_price = sugerido(it);
+      if (['unit_cost', 'factor', 'freight_pct', 'tax_pct', 'other_pct', 'margin_pct'].includes(c) && !it.precoManual) { it.sale_price = sugerido(it); const pr = it.produto || {}; if (it.acao === 'ligar' && Number(pr.price) > 0 && Number(pr.price_wholesale) > 0) it.sale_price_wholesale = r2(it.sale_price * pr.price_wholesale / pr.price); }
       if (c === 'sale_price') { it.precoManual = true; if (it.acao === 'ligar') it.update_price = true; }
       if (c === 'factor' && !it.factor) it.factor = 1;
       desenharItens();
