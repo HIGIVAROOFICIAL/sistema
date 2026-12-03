@@ -886,7 +886,7 @@ async function telaEditorOrcamento(id, codCliente) {
         ${boas.map((o, k) => `<tr><td><b>${esc(o.nome)}</b>${o.detalhe ? '<br><small style="color:var(--muted)">' + esc(o.detalhe) + '</small>' : ''}</td><td class="num">${brl(o.valor)}</td><td class="num">${o.dias ? diasUteis(o.dias) : '—'}</td><td><button type="button" class="btn mini" data-of="${k}">Escolher</button></td></tr>`).join('')}
         ${r.opcoes.filter((o) => o.indisponivel).map((o) => `<tr><td colspan="4" style="color:var(--muted)">${esc(o.nome)}: ${esc(o.indisponivel)}</td></tr>`).join('')}</tbody></table></div>
         <p class="dica" id="freteEsc"></p>`;
-      const mostra = () => { $('#freteEsc').innerHTML = freteEsc ? `✅ Frete escolhido: <b>${esc(freteEsc.nome)}</b> · ${brl(freteEsc.valor)}${freteEsc.dias ? ' · prazo ' + diasUteis(freteEsc.dias) : ''} (sai no PDF do orçamento)` : 'Escolha uma opção para gravar no orçamento.'; };
+      const mostra = () => { $('#freteEsc').innerHTML = freteEsc ? `✅ Frete escolhido: <b>${esc(freteEsc.nome)}</b> · ${brl(freteEsc.valor)}${freteEsc.dias ? ' · prazo ' + diasUteis(freteEsc.dias) : ''} ${$('#frete').value === 'CIF' ? ' — CIF: fica só como custo interno; o PDF mostra apenas que a entrega é pela HIGIVARO' : ' (sai no PDF do orçamento)'}` : 'Escolha uma opção para gravar no orçamento.'; };
       $$('#resFrete [data-of]').forEach((bt) => (bt.onclick = () => { const o = boas[bt.dataset.of]; freteEsc = { nome: o.nome, valor: o.valor, dias: o.dias || null }; S.sujo = true; mostra(); }));
       mostra();
     } catch (e) { $('#resFrete').innerHTML = ''; falhou(e); }
@@ -996,7 +996,7 @@ async function telaOrcamento(id) {
     <button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button>
     ${ehAdmin() && q.status !== 'vendido' ? '<button class="btn perigo" id="apagar">Excluir</button>' : ''}
   </div>
-  <div class="card">${q.price_table ? `<span class="selo ${q.price_table === 'atacado' ? 'aberto' : 'recebido'}">${q.price_table}</span> ` : ""}${q.freight_type ? `<span class="selo" title="${esc(FRETES[q.freight_type] || '')}">frete ${q.freight_type}</span> ` : ''}${q.freight_carrier ? `<span class="selo">🚚 ${esc(q.freight_carrier)} · ${brl(q.freight_value)}${q.freight_days ? ' · ' + diasUteis(q.freight_days) : ''}</span> ` : ''}${q.client_code ? `<span class="selo">cliente ${q.client_code}</span> ` : ""}<b>${esc(q.client_name)}</b> ${q.client_doc ? '· ' + esc(q.client_doc) : ''}<br>${esc(q.client_phone || '')} ${esc(q.client_email || '')}<br><small style="color:var(--muted)">${dataBR(q.date)} ${esc(q.time)} · por ${esc(q.employee_name || '')}</small></div>
+  <div class="card">${q.price_table ? `<span class="selo ${q.price_table === 'atacado' ? 'aberto' : 'recebido'}">${q.price_table}</span> ` : ""}${q.freight_type ? `<span class="selo" title="${esc(FRETES[q.freight_type] || '')}">frete ${q.freight_type}</span> ` : ''}${q.freight_type === 'CIF' ? `<span class="selo">🚚 entrega pela HIGIVARO</span>${q.freight_carrier ? ` <small style="color:var(--muted)" title="Só no sistema: não sai no PDF">🔒 custo estimado ${brl(q.freight_value)} (${esc(q.freight_carrier)})</small>` : ''} ` : q.freight_carrier ? `<span class="selo">🚚 ${esc(q.freight_carrier)} · ${brl(q.freight_value)}${q.freight_days ? ' · ' + diasUteis(q.freight_days) : ''} (pago pelo cliente)</span> ` : ''}${q.client_code ? `<span class="selo">cliente ${q.client_code}</span> ` : ""}<b>${esc(q.client_name)}</b> ${q.client_doc ? '· ' + esc(q.client_doc) : ''}<br>${esc(q.client_phone || '')} ${esc(q.client_email || '')}<br><small style="color:var(--muted)">${dataBR(q.date)} ${esc(q.time)} · por ${esc(q.employee_name || '')}</small></div>
   ${q.observations ? `<div class="card obs-doc"><b>📝 Informação adicional</b> <small>(sai no PDF)</small><p>${esc(q.observations)}</p></div>` : ''}
   ${tabelaItens(itens, q.discount_percent)}<div id="custoInterno"></div>
   ${logs.length ? `<h2>Histórico de edições</h2><div class="card">${logs.map((l) => `${new Date(l.created_at).toLocaleString('pt-BR')} · ${esc(l.editor_name)} · ${brl(l.total)}`).join('<br>')}</div>` : ''}`;
@@ -3533,7 +3533,11 @@ async function pdfDocumento(titulo, doc, itens, empresa) {
   txt(brl(bruto * (1 - pct / 100)), 210 - M - 4, y + 24.2, { s: 15, b: true, c: VERDE, a: 'right' });
 
   const lw = xT - M - 6;
-  const cond = ['Pagamento: Pix, cartão ou dinheiro.', doc.freight_carrier ? `Frete${doc.freight_type ? ' ' + doc.freight_type : ''}: ${doc.freight_carrier} · ${brl(doc.freight_value)}${doc.freight_days ? ' · prazo ' + diasUteis(doc.freight_days) : ''}${doc.freight_type === 'FOB' ? ' (pago pelo cliente)' : doc.freight_type === 'CIF' ? ' (por conta da HIGIVARO)' : ''}.` : 'Entrega: combinada pelo WhatsApp ' + (c.phone || '') + '.', ehVenda ? 'Confira os produtos no recebimento.' : 'Preços válidos por 7 dias a partir da emissão.'];
+  // Frete no documento: CIF não mostra valor (a entrega é da HIGIVARO); FOB mostra transportadora, valor e prazo (pagos pelo cliente).
+  const condFrete = doc.freight_type === 'CIF' ? 'Frete CIF: entrega feita pela HIGIVARO, sem custo de frete para o cliente.'
+    : doc.freight_type === 'FOB' ? (doc.freight_carrier ? `Frete FOB (pago pelo cliente): ${doc.freight_carrier} · ${brl(doc.freight_value)}${doc.freight_days ? ' · prazo ' + diasUteis(doc.freight_days) : ''}.` : 'Frete FOB: por conta do cliente (retira ou contrata o transporte).')
+    : 'Entrega: combinada pelo WhatsApp ' + (c.phone || '') + '.';
+  const cond = ['Pagamento: Pix, cartão ou dinheiro.', condFrete, ehVenda ? 'Confira os produtos no recebimento.' : 'Preços válidos por 7 dias a partir da emissão.'];
   // Cada condição quebra em linhas dentro do quadro (nada passa da borda); o quadro cresce se precisar.
   pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.3);
   const linhasCond = cond.map((t) => pdf.splitTextToSize(t, lw - 8)), nLin = linhasCond.reduce((s, l) => s + l.length, 0), hCond = Math.max(29, 9 + nLin * 4.4 + 2);
