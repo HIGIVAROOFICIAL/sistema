@@ -426,7 +426,14 @@ async function telaProdutos(modo) {
   const estoque = modo === 'estoque';
   app.innerHTML = `${topo}
   <div class="linha"><input id="busca" placeholder="Palavras-chave (ex.: agua 5l candeias) • do mais barato ao mais caro"></div>
-  ${estoque ? '<p style="color:var(--muted);margin:8px 0 0">Produtos com estoque <b>até 5 unidades</b>, do menor estoque para o maior.</p>' : ''}
+  ${estoque ? '<p style="color:var(--muted);margin:8px 0 0">Produtos com estoque <b>até 5 unidades</b>, do menor estoque para o maior.</p>' : `<div class="linha filtros-prod">
+    <div><label>Estoque</label><select id="fEst"><option value="">Todos</option><option value="zerado">Sem estoque (zerado ou negativo)</option><option value="baixo">Estoque baixo (até 5)</option><option value="com">Com estoque</option></select></div>
+    <div><label>Marca</label><select id="fMarca"><option value="">Todas</option></select></div>
+    <div><label>Grupo</label><select id="fGrupo"><option value="">Todos</option></select></div>
+    <div><label>Validade</label><select id="fVal"><option value="">Qualquer</option><option value="0">Vencidos</option><option value="30">Vencem em até 30 dias</option><option value="60">Vencem em até 60 dias</option><option value="90">Vencem em até 90 dias</option></select></div>
+    <div><label>Situação</label><select id="fAtivo"><option value="ativos">Ativos</option><option value="inativos">Inativos</option><option value="">Todos</option></select></div>
+    <div><label>Preço de atacado</label><select id="fAtac"><option value="">Todos</option><option value="sem">Sem preço de atacado</option><option value="com">Com preço de atacado</option></select></div>
+    <div style="flex:0 0 auto;align-self:flex-end"><button type="button" class="btn" id="fLimpar">Limpar filtros</button></div></div><p id="fCont" style="color:var(--muted);margin:6px 0 0;font-size:13px"></p>`}
   ${podeEditarProdutos() ? '<p style="color:var(--muted);margin:8px 0 0;font-size:13px">✏️ Dê <b>dois cliques</b> num produto para editar.</p>' : ''}
   <div id="form"></div><div class="tabela" style="margin-top:12px"><table><thead><tr><th>Código</th><th>Descrição</th><th class="esconde-cel">Marca</th><th>Un.</th><th class="num">Estoque</th><th class="num">Varejo</th><th class="num">Atacado</th></tr></thead><tbody id="lista"></tbody></table></div>`;
   const carregar = async () => {
@@ -435,12 +442,39 @@ async function telaProdutos(modo) {
       let q = sb.from('products').select('*').lte('stock', 5).order('stock').order('description').limit(500);
       for (const p of semAcento(limpaBusca($('#busca').value)).split(/\s+/).filter(Boolean)) q = q.ilike('busca', `%${p}%`);
       ps = await ok(q);
-    } else ps = await buscarProdutos($('#busca').value, 200, true);
+    } else {
+      // Com filtro, busca no banco inteiro (até 2000); sem filtro, os 200 mais baratos que batem com a busca.
+      const est = $('#fEst').value, marca = $('#fMarca').value, grupo = $('#fGrupo').value, val = $('#fVal').value, ativo = $('#fAtivo').value, atac = $('#fAtac').value;
+      let q = sb.from('products').select('*').order('price', { ascending: true }).order('description').limit(est || marca || grupo || val || atac ? 2000 : 200);
+      for (const w of semAcento(limpaBusca($('#busca').value)).split(/\s+/).filter(Boolean)) q = q.ilike('busca', `%${w}%`);
+      if (est === 'zerado') q = q.lte('stock', 0); else if (est === 'baixo') q = q.gt('stock', 0).lte('stock', 5); else if (est === 'com') q = q.gt('stock', 0);
+      if (marca) q = q.eq('brand', marca); if (grupo) q = q.eq('group_name', grupo);
+      if (ativo === 'ativos') q = q.neq('active', false); else if (ativo === 'inativos') q = q.eq('active', false);
+      if (atac === 'sem') q = q.or('price_wholesale.is.null,price_wholesale.lte.0'); else if (atac === 'com') q = q.gt('price_wholesale', 0);
+      if (val !== '') {
+        const lim = new Date(Date.now() + Number(val) * 864e5).toLocaleDateString('sv-SE');
+        let qv2 = sb.from('purchase_items').select('product_id,expiry').not('expiry', 'is', null).not('product_id', 'is', null).limit(5000);
+        qv2 = val === '0' ? qv2.lt('expiry', hoje()) : qv2.gte('expiry', hoje()).lte('expiry', lim);
+        const ids = [...new Set((await ok(qv2)).map((x) => x.product_id))];
+        q = q.in('id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']).gt('stock', 0);
+      }
+      ps = await ok(q);
+      $('#fCont').textContent = `${ps.length} produto(s)${ps.length >= 2000 ? ' (mostrando os 2000 primeiros)' : ''}`;
+    }
     $('#lista').innerHTML = ps.map((p) => `<tr class="${podeEditarProdutos() ? 'clica' : ''}" data-id="${p.id}"><td>${esc(p.code)}</td><td>${esc(p.description)}${p.active === false ? ' <span class="selo devolvida">inativo</span>' : ''}</td><td class="esconde-cel">${esc(p.brand)}</td><td>${esc(p.unit)}</td><td class="num" style="${p.stock <= 0 ? 'color:var(--red)' : ''}">${p.stock}</td><td class="num">${brl(p.price)}</td><td class="num">${Number(p.price_wholesale) > 0 ? brl(p.price_wholesale) : '<small style="color:var(--muted)">—</small>'}</td></tr>`).join('') || '<tr><td colspan="7" class="vazio">Nenhum produto.</td></tr>';
     // Editar: dois cliques no produto (só administrador ou quem tem "Editar produtos e preços").
     if (podeEditarProdutos()) $$('#lista tr[data-id]').forEach((tr) => { tr.title = 'Dois cliques para editar'; tr.ondblclick = () => { window.getSelection()?.removeAllRanges(); formProduto(ps.find((p) => p.id === tr.dataset.id), carregar); }; });
   };
   let t; $('#busca').oninput = () => { clearTimeout(t); t = setTimeout(carregar, 300); };
+  if (!estoque) {
+    try {
+      const op = await ok(sb.from('products').select('brand,group_name').limit(5000));
+      const lista = (k) => [...new Set(op.map((x) => String(x[k] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+      $('#fMarca').innerHTML += lista('brand').map((b) => `<option>${esc(b)}</option>`).join(''); $('#fGrupo').innerHTML += lista('group_name').map((b) => `<option>${esc(b)}</option>`).join('');
+    } catch { /* sem listas */ }
+    $$('.filtros-prod select').forEach((sel) => (sel.onchange = carregar));
+    $('#fLimpar').onclick = () => { $$('.filtros-prod select').forEach((sel) => (sel.value = sel.id === 'fAtivo' ? 'ativos' : '')); carregar(); };
+  }
   carregar(); $('#busca').focus();
 }
 // ---------- Cadastro de produto completo (estilo ERP), em abas ----------
@@ -758,6 +792,25 @@ function formCliente(c, depois, aoCancelar) {
   };
 }
 
+// Preço automático por item: até 5 unidades = varejo; a partir de 6 unidades = atacado (se o produto tiver preço de atacado).
+const ATACADO_MIN = 6;
+const precoAutomatico = (i) => (Number(i.quantity) >= ATACADO_MIN && Number(i._atacado) > 0 ? Number(i._atacado) : Number(i._varejo ?? i.unit_price));
+const ehAtacado = (i) => Number(i.quantity) >= ATACADO_MIN && Number(i._atacado) > 0 && Math.abs(Number(i.unit_price) - Number(i._atacado)) < 0.005;
+// Custo interno (só na tela do sistema; nunca vai para PDF): custo do cadastro × quantidade, lucro e margem.
+async function custosDosItens(itens) {
+  const ids = [...new Set(itens.map((i) => i.product_id).filter(Boolean))];
+  const ps = ids.length ? await ok(sb.from('products').select('id,cost,price,price_wholesale').in('id', ids)) : [];
+  return Object.fromEntries(ps.map((p) => [p.id, p]));
+}
+function quadroCustoInterno(itens, pct, pm) {
+  const linhas = itens.map((i) => { const c = Number(pm[i.product_id]?.cost) || 0, venda = Number(i.quantity) * Number(i.unit_price) * (1 - (Number(pct) || 0) / 100); return { i, c, ct: c * Number(i.quantity), venda }; });
+  const custo = linhas.reduce((s, l) => s + l.ct, 0), venda = linhas.reduce((s, l) => s + l.venda, 0), semCusto = linhas.filter((l) => !l.c).length;
+  return `<div class="card custo-interno"><h2 style="margin-top:0">🔒 Custo e lucro <small style="font-weight:400;color:var(--muted)">(só aparece aqui no sistema; não sai no PDF)</small></h2>
+    <div class="tabela"><table><thead><tr><th>Produto</th><th class="num">Qtd</th><th class="num">Custo un.</th><th class="num">Custo total</th><th class="num">Venda</th><th class="num">Lucro</th></tr></thead><tbody>
+    ${linhas.map((l) => `<tr><td>${esc(l.i.description)}</td><td class="num">${String(l.i.quantity).replace('.', ',')}</td><td class="num">${l.c ? brl(l.c) : '<span style="color:#b07800">sem custo</span>'}</td><td class="num">${brl(l.ct)}</td><td class="num">${brl(l.venda)}</td><td class="num" style="color:${l.venda - l.ct >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(l.venda - l.ct)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><th>Total</th><th></th><th></th><th class="num">${brl(custo)}</th><th class="num">${brl(venda)}</th><th class="num" style="color:${venda - custo >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(venda - custo)} ${venda ? '(' + (((venda - custo) / venda) * 100).toFixed(1).replace('.', ',') + '%)' : ''}</th></tr></tfoot></table></div>
+    ${semCusto ? `<p class="dica">⚠️ ${semCusto} item(ns) sem custo no cadastro: o lucro desses itens está superestimado.</p>` : ''}</div>`;
+}
 // ---------- orçamento: editor ----------
 async function telaEditorOrcamento(id, codCliente) {
   let q = { client_name: '', client_doc: '', client_phone: '', client_email: '', observations: '', discount_percent: 0 }, itens = [];
@@ -765,8 +818,10 @@ async function telaEditorOrcamento(id, codCliente) {
     q = await ok(sb.from('quotes').select('*').eq('id', id).single());
     if (q.status === 'vendido') { aviso('Orçamento já vendido não pode ser editado.', true); location.hash = '#/orcamento/' + id; return; }
     itens = await ok(sb.from('quote_items').select('*').eq('quote_id', id).order('description'));
+  } else if (S.clonar) {
+    itens = S.clonar.itens; q.discount_percent = S.clonar.desconto || 0; q.freight_type = S.clonar.frete || null; q.observations = S.clonar.obs || ''; q._clonadoDe = S.clonar.origem; S.clonar = null;
   }
-  app.innerHTML = `${barraVoltar(id ? 'Editar orçamento nº ' + esc(q.number) : 'Novo orçamento', '#/orcamentos')}
+  app.innerHTML = `${barraVoltar(id ? 'Editar orçamento nº ' + esc(q.number) : 'Novo orçamento', '#/orcamentos')}${q._clonadoDe ? `<p class="dica">📋 Itens copiados da venda nº ${esc(q._clonadoDe)}. Escolha o cliente, confira as quantidades e salve; depois confirme a venda.</p>` : ''}
   <div class="card"><h2 style="margin-top:0">Cliente</h2>
     <div class="linha"><div style="flex:0 1 150px"><label>Cód. cliente <small id="codst"></small></label><input id="ccod" value="${q.client_code || ''}" inputmode="numeric" placeholder="Ex.: 101"></div>
     <div style="flex:3 1 300px;position:relative"><label>Buscar cliente cadastrado</label><input id="bcli" placeholder="Digite nome, código, CPF/CNPJ ou telefone"><div id="sugcli"></div></div></div>
@@ -779,10 +834,10 @@ async function telaEditorOrcamento(id, codCliente) {
   <p class="vazio card" id="avisoCli">👆 Preencha o cliente (código, busca ou nome) para adicionar os produtos.</p>
   <div id="etapaProd" hidden>
   <div class="card"><h2 style="margin-top:0">Produtos</h2>
-    <div class="linha" style="margin-bottom:8px"><div style="flex:0 1 300px"><label>Tabela de preço *</label><select id="tabela"><option value="">— escolha atacado ou varejo —</option><option value="varejo" ${q.price_table === 'varejo' ? 'selected' : ''}>Varejo</option><option value="atacado" ${q.price_table === 'atacado' ? 'selected' : ''}>Atacado</option></select></div>
+    <div class="linha" style="margin-bottom:8px"><div style="flex:0 1 300px"><label>Tabela de preço</label><div class="dica" style="margin:0">💲 <b>Automática</b>: até ${ATACADO_MIN - 1} un. = varejo · a partir de ${ATACADO_MIN} un. = atacado</div></div>
       <div style="flex:0 1 340px"><label>Frete *</label><select id="frete"><option value="">— escolha CIF ou FOB —</option>${Object.entries(FRETES).map(([k, r]) => `<option value="${k}" ${q.freight_type === k ? 'selected' : ''}>${r}</option>`).join('')}</select></div></div>
     <input id="bp" placeholder="Palavras-chave do produto (ex.: detergente 5l) • do mais barato ao mais caro"><div id="sug"></div>
-    <div class="tabela" style="margin-top:12px"><table><thead><tr><th>Produto</th><th>Qtd</th><th>Preço un.</th><th class="num">Total</th><th></th></tr></thead><tbody id="carrinho"></tbody></table></div>
+    <div class="tabela" style="margin-top:12px"><table><thead><tr><th>Produto</th><th>Qtd</th><th>Preço un.</th><th class="num">Total</th><th class="num" title="Só no sistema, não sai no PDF">🔒 Custo</th><th></th></tr></thead><tbody id="carrinho"></tbody></table></div>
     <div class="linha" style="margin-top:12px"><div><label>Desconto (%)</label><input id="desc" inputmode="decimal" value="${String(q.discount_percent || 0).replace('.', ',')}"></div><div class="total" id="tot"></div></div></div>
   <div class="card"><h2 style="margin-top:0">🚚 Frete</h2>
     <div class="linha"><div style="flex:0 1 180px"><label>CEP de entrega</label><input id="cepEnt" inputmode="numeric" placeholder="00000-000" value="${esc(q.delivery_cep || '')}"></div><div style="flex:0 0 auto;align-self:flex-end"><button type="button" class="btn azul" id="calcFrete">Calcular frete</button></div></div>
@@ -794,15 +849,26 @@ async function telaEditorOrcamento(id, codCliente) {
   $('#nome').addEventListener('input', etapa);
   $('#obsBtn').onclick = () => { $('#obsBox').hidden = !$('#obsBox').hidden; if (!$('#obsBox').hidden) $('#obs').focus(); };
 
+  // Preço de varejo/atacado e custo de cada item (para o preço automático e o lucro na tela).
+  const pmIni = await custosDosItens(itens);
+  itens.forEach((i) => { const p = pmIni[i.product_id]; if (p) { i._varejo = Number(p.price); i._atacado = Number(p.price_wholesale) || 0; i._custo = Number(p.cost) || 0; i._manual = Math.abs(Number(i.unit_price) - precoAutomatico(i)) > 0.005; } });
   const desenhar = () => {
-    $('#carrinho').innerHTML = itens.map((i, n) => `<tr><td>${esc(i.description)}<br><small style="color:var(--muted)">${esc(i.code)} · ${esc(i.brand || '')} · ${esc(i.unit || '')}</small></td>
+    $('#carrinho').innerHTML = itens.map((i, n) => `<tr><td>${esc(i.description)}<br><small style="color:var(--muted)">${esc(i.code)} · ${esc(i.brand || '')} · ${esc(i.unit || '')}</small>
+        ${i._manual ? '<br><small class="selo" title="Preço digitado à mão: não muda com a quantidade">preço manual</small>' : ehAtacado(i) ? '<br><small class="selo aberto">atacado</small>' : i._varejo != null ? `<br><small class="selo recebido">varejo</small>${Number(i._atacado) > 0 ? ` <small style="color:var(--muted)">atacado ${brl(i._atacado)} a partir de ${ATACADO_MIN} un.</small>` : ''}` : ''}</td>
       <td><input class="qtd" data-n="${n}" data-c="quantity" inputmode="decimal" value="${String(i.quantity).replace('.', ',')}"></td>
       <td><input class="preco" data-n="${n}" data-c="unit_price" inputmode="decimal" value="${String(i.unit_price).replace('.', ',')}"></td>
-      <td class="num">${brl(i.quantity * i.unit_price)}</td><td><button class="btn perigo" data-x="${n}" title="Remover">✕</button></td></tr>`).join('') || '<tr><td colspan="5" class="vazio">Nenhum produto no orçamento.</td></tr>';
-    $$('#carrinho input').forEach((inp) => (inp.onchange = () => { itens[inp.dataset.n][inp.dataset.c] = num(inp.value); desenhar(); }));
+      <td class="num">${brl(i.quantity * i.unit_price)}</td><td class="num custo-col">${i._custo ? brl(i._custo * i.quantity) : '—'}</td><td><button class="btn perigo" data-x="${n}" title="Remover">✕</button></td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhum produto no orçamento.</td></tr>';
+    $$('#carrinho input').forEach((inp) => (inp.onchange = () => {
+      const i = itens[inp.dataset.n]; i[inp.dataset.c] = num(inp.value);
+      if (inp.dataset.c === 'unit_price') i._manual = Math.abs(i.unit_price - precoAutomatico(i)) > 0.005;
+      else if (!i._manual && i._varejo != null) i.unit_price = precoAutomatico(i); // quantidade mudou: varejo ↔ atacado
+      desenhar();
+    }));
     $$('#carrinho [data-x]').forEach((b) => (b.onclick = () => { itens.splice(b.dataset.x, 1); desenhar(); }));
-    const bruto = itens.reduce((s, i) => s + i.quantity * i.unit_price, 0), pct = num($('#desc').value);
-    $('#tot').innerHTML = `<small style="font-weight:400;color:var(--muted)">${itens.length} itens · bruto ${brl(bruto)}${pct ? ' · desconto ' + pct + '%' : ''}</small><br>Total ${brl(bruto * (1 - pct / 100))}`;
+    const bruto = itens.reduce((s, i) => s + i.quantity * i.unit_price, 0), pct = num($('#desc').value), liq = bruto * (1 - pct / 100);
+    const custo = itens.reduce((s, i) => s + (Number(i._custo) || 0) * i.quantity, 0);
+    $('#tot').innerHTML = `<small style="font-weight:400;color:var(--muted)">${itens.length} itens · bruto ${brl(bruto)}${pct ? ' · desconto ' + pct + '%' : ''}</small><br>Total ${brl(liq)}
+      <br><small class="custo-interno-linha" title="Só no sistema, não sai no PDF">🔒 Custo ${brl(custo)} · lucro <b style="color:${liq - custo >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(liq - custo)}</b>${liq ? ' (' + (((liq - custo) / liq) * 100).toFixed(1).replace('.', ',') + '%)' : ''}</small>`;
   };
   $('#desc').oninput = desenhar;
   let freteEsc = q.freight_carrier ? { nome: q.freight_carrier, valor: Number(q.freight_value) || 0, dias: q.freight_days } : null;
@@ -826,30 +892,18 @@ async function telaEditorOrcamento(id, codCliente) {
     } catch (e) { $('#resFrete').innerHTML = ''; falhou(e); }
     b.disabled = false;
   };
-  // Tabela de preço (preços do catálogo): atacado usa o preço de atacado; se o produto não tiver, usa o de varejo.
-  const precoTab = (p) => ($('#tabela').value === 'atacado' && Number(p.price_wholesale) > 0 ? Number(p.price_wholesale) : Number(p.price));
-  let tabAnt = $('#tabela').value;
-  $('#tabela').onchange = async () => {
-    const t = $('#tabela').value; S.sujo = true;
-    if (itens.length && t && tabAnt && t !== tabAnt && confirm(`Atualizar os preços dos ${itens.length} itens para a tabela de ${t.toUpperCase()}?`)) {
-      const ids = itens.map((i) => i.product_id).filter(Boolean);
-      const ps = ids.length ? await ok(sb.from('products').select('id,price,price_wholesale').in('id', ids)) : [];
-      itens.forEach((i) => { const p = ps.find((x) => x.id === i.product_id); if (p) i.unit_price = precoTab(p); }); desenhar();
-    }
-    tabAnt = t; if (t) $('#bp').focus();
-  };
+  const precoTab = (p) => Number(p.price);
   let t;
   $('#bp').oninput = () => {
     clearTimeout(t);
     t = setTimeout(async () => {
       const termo = $('#bp').value; if (termo.trim().length < 2) return ($('#sug').innerHTML = '');
-      if (!$('#tabela').value) { $('#sug').innerHTML = '<p class="vazio" style="color:var(--red)">Escolha primeiro a tabela de preço: atacado ou varejo.</p>'; $('#tabela').focus(); return; }
-      const ps = await buscarProdutos(termo, 25), atac = $('#tabela').value === 'atacado';
-      $('#sug').innerHTML = ps.length ? `<div class="sugestoes">${ps.map((p) => `<div data-id="${p.id}"><b>${esc(p.description)}</b><br><small>${esc(p.code)} · ${esc(p.brand || '')} · estoque ${p.stock} · <b>${brl(precoTab(p))}</b>${atac ? (Number(p.price_wholesale) > 0 ? ' atacado · varejo ' + brl(p.price) : ' <span style="color:#b07800">(sem preço de atacado: varejo)</span>') : ''}</small></div>`).join('')}</div>` : '<p class="vazio">Nada encontrado.</p>';
+      const ps = await buscarProdutos(termo, 25), atac = false;
+      $('#sug').innerHTML = ps.length ? `<div class="sugestoes">${ps.map((p) => `<div data-id="${p.id}"><b>${esc(p.description)}</b><br><small>${esc(p.code)} · ${esc(p.brand || '')} · estoque ${p.stock} · varejo <b>${brl(p.price)}</b>${Number(p.price_wholesale) > 0 ? ` · atacado <b>${brl(p.price_wholesale)}</b> (${ATACADO_MIN}+ un.)` : ''}</small></div>`).join('')}</div>` : '<p class="vazio">Nada encontrado.</p>';
       $$('#sug [data-id]').forEach((d) => (d.onclick = () => {
         const p = ps.find((x) => x.id === d.dataset.id);
         const ja = itens.find((i) => i.product_id === p.id);
-        if (ja) ja.quantity += 1; else itens.push({ product_id: p.id, code: p.code, description: p.description, brand: p.brand, unit: p.unit, quantity: 1, unit_price: precoTab(p) });
+        if (ja) { ja.quantity += 1; if (!ja._manual) ja.unit_price = precoAutomatico(ja); } else itens.push({ product_id: p.id, code: p.code, description: p.description, brand: p.brand, unit: p.unit, quantity: 1, _varejo: Number(p.price), _atacado: Number(p.price_wholesale) || 0, _custo: Number(p.cost) || 0, unit_price: Number(p.price) });
         $('#bp').value = ''; $('#sug').innerHTML = ''; desenhar();
         // A tela acompanha o item adicionado: rola até ele, destaca a linha e deixa a quantidade pronta para digitar.
         const k = itens.indexOf(ja || itens[itens.length - 1]), q = $(`#carrinho input[data-n="${k}"][data-c="quantity"]`);
@@ -904,12 +958,11 @@ async function telaEditorOrcamento(id, codCliente) {
   if (codCliente) { const c = await ok(sb.from('clients').select('*').eq('code', Number(codCliente)).maybeSingle()); if (c) preencher(c); }
   $('#salvar').onclick = async () => {
     if (!$('#nome').value.trim()) return aviso('Informe o nome do cliente.', true);
-    if (!$('#tabela').value) return aviso('Escolha a tabela de preço: atacado ou varejo.', true);
     if (!$('#frete').value) { $('#frete').focus(); return aviso('Escolha o frete: CIF (por conta da HIGIVARO) ou FOB (por conta do cliente).', true); }
     if (!itens.length) return aviso('Adicione pelo menos um produto.', true);
     const b = $('#salvar'); b.disabled = true;
     const pct = num($('#desc').value), bruto = itens.reduce((s, i) => s + i.quantity * i.unit_price, 0);
-    const reg = { client_name: $('#nome').value.trim().toUpperCase(), client_doc: $('#doc').value.trim(), client_phone: $('#fone').value.trim(), client_email: $('#email').value.trim(), observations: $('#obs').value.trim(), discount_percent: pct, total: r2(bruto * (1 - pct / 100)), items_count: itens.length, status: 'finalizado', price_table: $('#tabela').value, freight_type: $('#frete').value, delivery_cep: soDig($('#cepEnt').value) || null, freight_value: freteEsc ? freteEsc.valor : null, freight_carrier: freteEsc ? freteEsc.nome : null, freight_days: freteEsc ? freteEsc.dias : null };
+    const reg = { client_name: $('#nome').value.trim().toUpperCase(), client_doc: $('#doc').value.trim(), client_phone: $('#fone').value.trim(), client_email: $('#email').value.trim(), observations: $('#obs').value.trim(), discount_percent: pct, total: r2(bruto * (1 - pct / 100)), items_count: itens.length, status: 'finalizado', price_table: itens.length && itens.every(ehAtacado) ? 'atacado' : itens.some(ehAtacado) ? null : 'varejo', freight_type: $('#frete').value, delivery_cep: soDig($('#cepEnt').value) || null, freight_value: freteEsc ? freteEsc.valor : null, freight_carrier: freteEsc ? freteEsc.nome : null, freight_days: freteEsc ? freteEsc.dias : null };
     try {
       // Garante o cadastro do cliente (cria com código novo ou atualiza os dados) antes de gravar o orçamento.
       const cli = await salvarCliente(clienteId, { name: reg.client_name, doc: reg.client_doc || null, phone: reg.client_phone || null, email: reg.client_email || null });
@@ -945,9 +998,10 @@ async function telaOrcamento(id) {
   </div>
   <div class="card">${q.price_table ? `<span class="selo ${q.price_table === 'atacado' ? 'aberto' : 'recebido'}">${q.price_table}</span> ` : ""}${q.freight_type ? `<span class="selo" title="${esc(FRETES[q.freight_type] || '')}">frete ${q.freight_type}</span> ` : ''}${q.freight_carrier ? `<span class="selo">🚚 ${esc(q.freight_carrier)} · ${brl(q.freight_value)}${q.freight_days ? ' · ' + diasUteis(q.freight_days) : ''}</span> ` : ''}${q.client_code ? `<span class="selo">cliente ${q.client_code}</span> ` : ""}<b>${esc(q.client_name)}</b> ${q.client_doc ? '· ' + esc(q.client_doc) : ''}<br>${esc(q.client_phone || '')} ${esc(q.client_email || '')}<br><small style="color:var(--muted)">${dataBR(q.date)} ${esc(q.time)} · por ${esc(q.employee_name || '')}</small></div>
   ${q.observations ? `<div class="card obs-doc"><b>📝 Informação adicional</b> <small>(sai no PDF)</small><p>${esc(q.observations)}</p></div>` : ''}
-  ${tabelaItens(itens, q.discount_percent)}
+  ${tabelaItens(itens, q.discount_percent)}<div id="custoInterno"></div>
   ${logs.length ? `<h2>Histórico de edições</h2><div class="card">${logs.map((l) => `${new Date(l.created_at).toLocaleString('pt-BR')} · ${esc(l.editor_name)} · ${brl(l.total)}`).join('<br>')}</div>` : ''}`;
   $('#pdf').onclick = () => pdfDocumento('ORÇAMENTO', q, itens).catch(falhou);
+  custosDosItens(itens).then((pm) => { if ($('#custoInterno')) $('#custoInterno').innerHTML = quadroCustoInterno(itens, q.discount_percent, pm); }).catch(() => {});
   $('#copiar').onclick = () => navigator.clipboard.writeText(link).then(() => aviso('Link copiado.'), () => prompt('Copie o link:', link));
   if ($('#vender')) $('#vender').onclick = () => confirmarVenda(q, itens);
   $('#obsBtn').onclick = async () => {
@@ -1456,7 +1510,7 @@ async function telaVendas(modo) {
 async function telaVenda(id) {
   const [v, itens] = await Promise.all([ok(sb.from('sales').select('*').eq('id', id).single()), ok(sb.from('sale_items').select('*').eq('sale_id', id).order('description'))]);
   app.innerHTML = `${barraVoltar('Venda nº ' + esc(v.number) + ' ' + statusSelo(v.status), '#/vendas')}
-  <div class="acoes topo"><button class="btn azul" id="pdf">PDF da venda</button><button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button>${v.status === 'confirmada' && pode('emitir_nfe') ? '<button class="btn azul" id="emitirNfe">🧾 Emitir NF-e</button><button class="btn azul" id="enviarME">📦 Enviar pelo Melhor Envio</button>' : ''}${v.status === 'confirmada' ? '<button class="btn perigo" id="devolver">Registrar devolução</button>' : ''}</div>
+  <div class="acoes topo"><button class="btn azul" id="pdf">PDF da venda</button><button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button><button class="btn" id="clonarVenda" title="Cria um orçamento novo com os mesmos itens, para outro cliente">📋 Clonar para outro cliente</button>${v.status === 'confirmada' && pode('emitir_nfe') ? '<button class="btn azul" id="emitirNfe">🧾 Emitir NF-e</button><button class="btn azul" id="enviarME">📦 Enviar pelo Melhor Envio</button>' : ''}${v.status === 'confirmada' ? '<button class="btn perigo" id="devolver">Registrar devolução</button>' : ''}</div>
   <div id="nfesVenda"></div><div id="enviosVenda"></div>
   <div class="card">${v.client_code ? `<span class="selo">cliente ${v.client_code}</span> ` : ""}${v.freight_type ? `<span class="selo" title="${esc(FRETES[v.freight_type] || '')}">frete ${v.freight_type}</span> ` : ''}<b>${esc(v.client_name)}</b> ${v.client_doc ? '· ' + esc(v.client_doc) : ''}<br>${esc(v.client_phone || '')} ${esc(v.client_email || '')}<br><small style="color:var(--muted)">${dataBR(v.date)} ${esc(v.time)} · por ${esc(v.employee_name || '')} · orçamento nº <a href="#/orcamento/${v.quote_id}">${esc(v.quote_number)}</a></small>
   ${v.status === 'devolvida' ? `<p style="color:#9a6700">Devolvida em ${dataBR(v.returned_date)} por ${esc(v.returned_by_name || '')}${v.return_reason ? `<br>Motivo: <b>${esc(v.return_reason)}</b>` : ''}<br>💸 ${v.received_at ? `Recebimento de <b>${brl(v.total)}</b> (recebido em ${dataBR(v.received_at)}) <b>devolvido ao cliente</b> automaticamente.` : 'A venda não tinha sido recebida: o valor saiu do "a receber" automaticamente.'}</p>` : ''}</div>
@@ -1464,8 +1518,10 @@ async function telaVenda(id) {
   ${v.status === 'confirmada' ? `<div class="card"><b>Pagamento</b> ${seloPagamento(v)}<br>
     ${esc(v.payment_method || 'forma não informada')} · vencimento ${dataBR(v.due_date) || '—'}${v.payment_status === 'recebido' ? ` · recebido em ${dataBR(v.received_at)}${v.received_by ? ' por ' + esc(v.received_by) : ''}` : ''}
     <div class="acoes">${v.payment_status === 'aberto' ? '<button class="btn pri" id="receber">Marcar como recebido</button><button class="btn" id="vencimento">Mudar vencimento</button>' : ''}</div></div>` : ''}
-  ${tabelaItens(itens, v.discount_percent)}`;
+  ${tabelaItens(itens, v.discount_percent)}<div id="custoInterno"></div>`;
   $('#pdf').onclick = () => pdfDocumento('PEDIDO DE VENDA', v, itens).catch(falhou);
+  custosDosItens(itens).then((pm) => { if ($('#custoInterno')) $('#custoInterno').innerHTML = quadroCustoInterno(itens, v.discount_percent, pm); }).catch(() => {});
+  if ($('#clonarVenda')) $('#clonarVenda').onclick = () => { S.clonar = { itens: itens.map((i) => ({ product_id: i.product_id, code: i.code, description: i.description, brand: i.brand, unit: i.unit, quantity: Number(i.quantity), unit_price: Number(i.unit_price) })), origem: v.number, desconto: v.discount_percent, frete: v.freight_type, obs: v.observations }; location.hash = '#/orcamento/novo'; };
   enviosDaVenda(v, itens);
   if ($('#enviarME')) $('#enviarME').onclick = () => prepararEnvio(v, itens, () => enviosDaVenda(v, itens));
   const atualizar = async (dados, msg) => { try { await ok(sb.from('sales').update(dados).eq('id', id)); aviso(msg); telaVenda(id); } catch (e) { falhou(e); } };
@@ -1582,14 +1638,23 @@ async function telaFinanceiro() {
     const porFunc = {}; doMes.forEach((v) => { const k = v.employee_name || '—'; porFunc[k] = porFunc[k] || { n: 0, t: 0 }; porFunc[k].n++; porFunc[k].t += Number(v.total); });
     const nomeMes = new Date(y, mm - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
     // Despesas do mês (só administrador): pagas no mês, a pagar com vencimento no mês e resultado.
-    let blocoDesp = '', pagas = [], abertas = [], pagasMes = 0, aPagar = 0;
+    let blocoDesp = '', pagas = [], abertas = [], pagasMes = 0, aPagar = 0, compras = [], comprasMes = 0, pagasSemNF = [], pagasSemNFMes = 0, liquido = 0;
     if (ehAdmin()) {
       const [a, b] = mesRange(m);
-      const ds = await ok(sb.from('expenses').select('id,description,supplier,category,amount,status,due_date,paid_at').or(`and(due_date.gte.${a},due_date.lte.${b}),and(paid_at.gte.${a},paid_at.lte.${b})`).order('due_date').limit(5000));
+      const ds = await ok(sb.from('expenses').select('id,description,supplier,category,amount,status,due_date,paid_at,notes').or(`and(due_date.gte.${a},due_date.lte.${b}),and(paid_at.gte.${a},paid_at.lte.${b})`).order('due_date').limit(5000));
       pagas = ds.filter((d) => d.status === 'pago' && d.paid_at >= a && d.paid_at <= b); abertas = ds.filter((d) => d.status === 'aberto' && d.due_date >= a && d.due_date <= b);
       pagasMes = pagas.reduce((s, d) => s + Number(d.amount), 0); aPagar = abertas.reduce((s, d) => s + Number(d.amount), 0);
+      // Compras = notas fiscais de entrada lançadas com emissão no mês. Para não contar duas vezes, as parcelas que a
+      // própria entrada da nota lançou em Despesas ficam fora das despesas no cálculo do valor líquido.
+      compras = await ok(sb.from('purchase_invoices').select('id,number,supplier_name,issue_date,total,created_by').gte('issue_date', a).lte('issue_date', b).order('issue_date').limit(2000));
+      comprasMes = r2(compras.reduce((s2, x) => s2 + Number(x.total || 0), 0));
+      pagasSemNF = pagas.filter((d) => d.notes !== 'Lançada pela entrada da nota fiscal'); pagasSemNFMes = r2(pagasSemNF.reduce((s2, d) => s2 + Number(d.amount), 0));
+      liquido = r2(fat - comprasMes - pagasSemNFMes);
       const res = fat - pagasMes;
       blocoDesp = `<div class="grade" style="margin-top:12px">
+        <div class="kpi clica" data-det="compras"><small>Compras do mês (NF de entrada)</small><strong style="color:var(--red)">${brl(comprasMes)}</strong><small class="origem">ver origem ›</small></div>
+        <div class="kpi clica destaque-liquido" data-det="liquido" style="grid-column:span 3"><small>💰 Valor líquido do mês (faturamento − compras − despesas pagas)</small><strong style="color:${liquido >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(liquido)}</strong><small class="origem">ver origem ›</small></div></div>
+        <div class="grade" style="margin-top:12px">
         <div class="kpi clica" data-det="pagas"><small>Despesas pagas no mês</small><strong style="color:var(--red)">${brl(pagasMes)}</strong><small class="origem">ver origem ›</small></div>
         <div class="kpi clica" data-det="apagar"><small>Despesas a pagar no mês</small><strong>${brl(aPagar)}</strong><small class="origem">ver origem ›</small></div>
         <div class="kpi clica" data-det="res" style="grid-column:span 2"><small>Resultado do mês (faturamento − despesas pagas)</small><strong style="color:${res >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(res)}</strong><small class="origem">ver origem ›</small></div></div>`;
@@ -1610,6 +1675,7 @@ async function telaFinanceiro() {
     const janela = (titulo, explica, corpo, link) => dialogo(`<h2 style="margin-top:0">${titulo}</h2><p class="dica" style="margin-top:0">${explica}</p>${corpo}${link ? `<div class="acoes"><a class="btn" href="${link[0]}">${link[1]}</a></div>` : ''}`, 'Fechar', null, () => {
       const f = $('.fundo-dialogo:last-child'); f.querySelector('.dialogo').classList.add('largo'); f.querySelector('#dCancela')?.remove();
       f.querySelectorAll('tr[data-venda]').forEach((tr) => (tr.onclick = () => { f._fechar(); location.hash = '#/venda/' + tr.dataset.venda; }));
+      f.querySelectorAll('tr[data-nota]').forEach((tr) => (tr.onclick = () => { f._fechar(); location.hash = '#/nota/' + tr.dataset.nota; }));
       f.querySelectorAll('a[href^="#"]').forEach((a) => a.addEventListener('click', () => f._fechar()));
     });
     const qv = (n) => `${n} ${n === 1 ? 'venda' : 'vendas'}`;
@@ -1621,6 +1687,11 @@ async function telaFinanceiro() {
       desc: () => { const l = doMes.filter((v) => Number(v.discount_total) > 0); return janela(`Descontos dados em ${nomeMes}: ${brl(desc)}`, `Soma dos descontos das vendas confirmadas do mês. ${l.length} ${l.length === 1 ? 'venda teve' : 'vendas tiveram'} desconto:`, tabVendas(l, 'desc')); },
       pagas: () => janela(`Despesas pagas em ${nomeMes}: ${brl(pagasMes)}`, `Despesas com situação <b>paga</b> e data de pagamento em ${nomeMes} (${pagas.length}).`, tabDesp(pagas, 'paid_at'), ['#/financeiro/quitadas', 'Abrir Quitadas']),
       apagar: () => janela(`Despesas a pagar em ${nomeMes}: ${brl(aPagar)}`, `Despesas <b>em aberto</b> com vencimento em ${nomeMes} (${abertas.length}).`, tabDesp(abertas, 'due_date'), ['#/financeiro/despesas', 'Abrir Despesas (a pagar)']),
+      compras: () => janela(`Compras de ${nomeMes}: ${brl(comprasMes)}`, `Notas fiscais de entrada com emissão em ${nomeMes} (${compras.length}). Cada nota conta como gasto da empresa no mês.`,
+        `<div class="tabela"><table><thead><tr><th>Emissão</th><th>NF</th><th>Fornecedor</th><th class="num">Total</th></tr></thead><tbody>${compras.map((x) => `<tr class="clica" data-nota="${x.id}"><td>${dataBR(x.issue_date)}</td><td>${esc(x.number || '')}</td><td>${esc(x.supplier_name || '')}</td><td class="num">${brl(x.total)}</td></tr>`).join('') || '<tr><td colspan="4" class="vazio">Nenhuma nota de entrada no mês.</td></tr>'}</tbody></table></div>`, ['#/notas/lista', 'Abrir notas de entrada']),
+      liquido: () => janela(`Valor líquido de ${nomeMes}: ${brl(liquido)}`, 'Faturamento do mês menos as compras (notas de entrada) e as despesas pagas no mês. As parcelas que a própria entrada da nota lançou em Despesas não entram de novo, para não contar duas vezes.',
+        `<div class="tabela"><table><tbody><tr><td>➕ Faturamento (${qv(doMes.length)})</td><td class="num"><b>${brl(fat)}</b></td></tr><tr><td>➖ Compras: notas fiscais de entrada (${compras.length})</td><td class="num" style="color:var(--red)"><b>${brl(comprasMes)}</b></td></tr><tr><td>➖ Despesas pagas, sem as parcelas de notas de entrada (${pagasSemNF.length})</td><td class="num" style="color:var(--red)"><b>${brl(pagasSemNFMes)}</b></td></tr><tr><td><b>= Valor líquido</b></td><td class="num"><b style="color:${liquido >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(liquido)}</b></td></tr></tbody></table></div>
+         <h3>Compras (notas de entrada)</h3><div class="tabela"><table><tbody>${compras.map((x) => `<tr class="clica" data-nota="${x.id}"><td>${dataBR(x.issue_date)}</td><td>NF ${esc(x.number || '')}</td><td>${esc(x.supplier_name || '')}</td><td class="num">${brl(x.total)}</td></tr>`).join('') || '<tr><td class="vazio">Nenhuma.</td></tr>'}</tbody></table></div><h3>Despesas pagas</h3>${tabDesp(pagasSemNF, 'paid_at')}`),
       res: () => janela(`Resultado de ${nomeMes}: ${brl(fat - pagasMes)}`, 'Faturamento do mês menos as despesas pagas no mês (despesas ainda em aberto não entram).',
         `<div class="tabela"><table><tbody><tr><td>➕ Faturamento (${qv(doMes.length)})</td><td class="num"><b>${brl(fat)}</b></td></tr><tr><td>➖ Despesas pagas (${pagas.length})</td><td class="num" style="color:var(--red)"><b>${brl(pagasMes)}</b></td></tr><tr><td><b>= Resultado</b></td><td class="num"><b>${brl(fat - pagasMes)}</b></td></tr></tbody></table></div>
          <h3>Vendas</h3>${tabVendas(doMes)}<h3>Despesas pagas</h3>${tabDesp(pagas, 'paid_at')}`),
@@ -1846,6 +1917,20 @@ async function lerTextoXml(f) {
   const cod = ((ini.match(/encoding=["']([\w-]+)/i) || [])[1] || 'utf-8').toLowerCase();
   try { return new TextDecoder(cod).decode(buf); } catch { return new TextDecoder('utf-8').decode(buf); }
 }
+// Lote e validade escritos no texto do item ("LOTE: 2410A VAL: 10/2027", "L.123 VENC 31/12/26", "FAB 01/24 VAL 01/27").
+function loteValidadeDoTexto(t) {
+  t = semAcento(t || '').toUpperCase();
+  const lote = (t.match(/\b(?:LOTE[\s.:#-]*|LT[.:#-]\s*|L[.:#]\s*)([A-Z0-9][A-Z0-9\-\/]{1,19})/) || [])[1] || '';
+  let val = '';
+  const m = t.match(/\b(?:VALIDADE|VAL|VENC(?:IMENTO)?|VCTO|VCT|DT\.?\s*VAL)[\s.:#-]*(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}|\d{1,2}[\/.\-]\d{4}|\d{1,2}[\/.\-]\d{2}\b)/);
+  if (m) {
+    const p = m[1].split(/[\/.\-]/);
+    if (p.length === 3) { const a = p[2].length === 2 ? '20' + p[2] : p[2]; val = `${a}-${p[1].padStart(2, '0')}-${p[0].padStart(2, '0')}`; }
+    else { const a = p[1].length === 2 ? '20' + p[1] : p[1]; const ult = new Date(Number(a), Number(p[0]), 0).getDate(); val = `${a}-${p[0].padStart(2, '0')}-${ult}`; } // só mês/ano: último dia do mês
+    if (!/^(19|20)\d\d-(0[1-9]|1[0-2])-\d\d$/.test(val)) val = '';
+  }
+  return { lote: lote === 'OTE' ? '' : lote, val };
+}
 function lerXmlNfe(texto) {
   const doc = new DOMParser().parseFromString(texto, 'text/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new Error('arquivo não é um XML válido');
@@ -1858,6 +1943,7 @@ function lerXmlNfe(texto) {
     const ean = um(prod, 'cEAN'); const q = Number(um(prod, 'qCom')) || 0; const vProd = Number(um(prod, 'vProd')) || 0;
     // Lote e validade (grupo <rastro>, pode ter vários lotes por item).
     const rastros = [...det.getElementsByTagNameNS('*', 'rastro')].map((r) => ({ lote: um(r, 'nLote'), val: um(r, 'dVal') }));
+    if (!rastros.length) { const lv = loteValidadeDoTexto(um(det, 'infAdProd') + ' ' + um(prod, 'xProd')); if (lv.lote || lv.val) rastros.push(lv); }
     // Frete, IPI e ICMS-ST destacados no item viram % sobre o valor dos produtos.
     const pct = (v) => (vProd ? Math.round((v / vProd) * 10000) / 100 : 0);
     const vFrete = Number(um(prod, 'vFrete')) || 0, vIPI = Number(um(det, 'vIPI')) || 0, vST = Number(um(det, 'vICMSST')) || 0;
@@ -2093,12 +2179,23 @@ async function telaNotas(modo) {
 // Sugestões do estoque para um item da nota: separa as palavras importantes da descrição (tira "de", "cx", "c/"…),
 // busca produtos que tenham qualquer uma delas e ordena pelos que têm mais palavras em comum (tamanho como "5l" vale mais).
 const PALAVRAS_FRACAS = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'c', 'com', 'cx', 'caixa', 'un', 'und', 'unid', 'pct', 'pc', 'fd', 'fardo', 'emb', 'para', 'p', 'tipo', 'novo', 'nova', 'item', 'teste']);
+// Normaliza medidas: "5 LT", "5 LITROS", "5L" → "5l"; "500 ML" → "500ml"; "1,6 KG" → "1.6kg".
+const normMedidas = (t) => semAcento(t).replace(/(\d)[,](\d)/g, '$1.$2').replace(/(\d+(?:\.\d+)?)\s*(litros?|lts?|lt|l)\b/g, '$1l').replace(/(\d+(?:\.\d+)?)\s*ml\b/g, '$1ml').replace(/(\d+(?:\.\d+)?)\s*(kgs?|kilos?|kg)\b/g, '$1kg').replace(/(\d+(?:\.\d+)?)\s*(grs?|gramas?|g)\b/g, '$1g');
 async function sugerirProdutos(desc) {
-  const palavras = [...new Set(semAcento(desc).replace(/[^a-z0-9,]+/g, ' ').split(' ').map((w) => w.replace(/,/g, '')).filter((w) => w.length >= 2 && !PALAVRAS_FRACAS.has(w)))].slice(0, 8);
+  const n = normMedidas(desc);
+  const palavras = [...new Set(n.replace(/[^a-z0-9.]+/g, ' ').split(' ').filter((w) => w.length >= 2 && !PALAVRAS_FRACAS.has(w) && !/^\d+$/.test(w)))].slice(0, 10);
   if (!palavras.length) return [];
-  const ps = await ok(sb.from('products').select('id,code,description,brand,unit,stock,price,cost,busca').or(palavras.map((w) => `busca.ilike.%${w}%`).join(',')).limit(80));
-  const medida = (w) => /\d/.test(w);
-  const pont = ps.map((p) => ({ p, s: palavras.reduce((s, w) => s + (p.busca.includes(w) ? (medida(w) ? 2 : 1) : 0), 0) }));
+  const raizes = [...new Set(palavras.map((w) => w.replace(/^(\d+(?:\.\d+)?)(l|ml|kg|g)$/, '$1')))];
+  const ps = await ok(sb.from('products').select('id,code,description,brand,unit,stock,price,cost,busca').or(raizes.slice(0, 8).map((w) => `busca.ilike.%${w}%`).join(',')).limit(150));
+  const medidasDe = (t) => (t.match(/\d+(?:\.\d+)?(?:l|ml|kg|g)\b/g) || []);
+  const mDesc = medidasDe(n);
+  const pont = ps.map((p) => {
+    const alvo = normMedidas(`${p.description} ${p.brand || ''}`), mProd = medidasDe(alvo);
+    let sc = palavras.reduce((t, w) => t + (alvo.includes(w) ? (/\d/.test(w) ? 3 : 1) : 0), 0);
+    if (p.brand && n.includes(semAcento(p.brand))) sc += 2;            // mesma marca
+    if (mDesc.length && mProd.length && !mDesc.some((x) => mProd.includes(x))) sc -= 3; // tamanho diferente
+    return { p, s: sc };
+  });
   const minimo = palavras.length >= 2 ? 2 : 1;
   return pont.filter((x) => x.s >= minimo).sort((a, b) => b.s - a.s || a.p.price - b.p.price).slice(0, 5).map((x) => x.p);
 }
@@ -2136,6 +2233,7 @@ async function revisarNota(dados) {
   if (n.access_key) { const ja = await ok(sb.from('purchase_invoices').select('id,number').eq('access_key', n.access_key).maybeSingle()); if (ja) { aviso('Esta nota já foi lançada (NF ' + ja.number + ').', true); location.hash = '#/nota/' + ja.id; return; } }
   // Liga automaticamente: 1) o mesmo item já veio deste fornecedor antes; 2) mesmo código de barras.
   const cnpj = n.supplier_cnpj || '';
+  let marcas = []; try { marcas = [...new Set((await ok(sb.from('products').select('brand').not('brand', 'is', null).limit(5000))).map((x) => String(x.brand).trim()).filter((b) => b.length >= 2))].sort((a, b) => b.length - a.length); } catch { /* sem marcas */ }
   for (const it of itens) {
     let pid = null, fator = 1;
     if (it.supplier_code && cnpj) {
@@ -2143,7 +2241,10 @@ async function revisarNota(dados) {
       if (ant[0]) { pid = ant[0].product_id; fator = Number(ant[0].factor) || 1; }
     }
     if (!pid && it.ean) { const p = await ok(sb.from('products').select('id').eq('ean', it.ean).limit(1)); if (p[0]) pid = p[0].id; }
+    if (fator === 1 && /^(CX|CAIXA|FD|FARDO|PCT|PACOTE|DZ|KIT)/i.test(it.unit || '')) { const m = semAcento(it.description).match(/(?:\b(\d{1,3})\s*x\s*\d|c\/\s*(\d{1,3})\b|\bcom\s+(\d{1,3})\b)/); const f = m && Number(m[1] || m[2] || m[3]); if (f > 1) fator = f; }
     it.factor = fator; it.acao = pid ? 'ligar' : 'escolher';
+    if (!it.novoMarca) { const d = ' ' + semAcento(it.description) + ' '; it.novoMarca = marcas.find((b) => d.includes(' ' + semAcento(b) + ' ')) || ''; }
+    if (!it.novoUnid) it.novoUnid = (it.unit || 'UND').toUpperCase();
     if (pid) it.produto = (await ok(sb.from('products').select('*').eq('id', pid).single()));
     else { it.sugestoes = await sugerirProdutos(it.description); if (!it.sugestoes.length) it.acao = 'novo'; }
     aplicarPercentuais(it);
@@ -2195,6 +2296,11 @@ async function revisarNota(dados) {
       <button class="btn perigo" data-x="${k}" style="float:right;padding:4px 10px">✕</button></div>`).join('') : '<p class="vazio">Nenhum item ainda. Use “Adicionar item” abaixo.</p>';
     $$('#itens [data-c]').forEach((el) => (el.onchange = () => {
       const it = itens[el.closest('[data-k]').dataset.k], c = el.dataset.c;
+      if (['lot', 'expiry', 'novoDesc', 'novoMarca', 'novoUnid', 'unit'].includes(c)) {
+        it[c] = el.value; S.sujo = true;
+        if (c === 'expiry' && el.value && !/^(19|20)\d\d-/.test(el.value)) return; // ainda digitando o ano
+        el.classList.toggle('falta', !String(el.value).trim()); return;
+      }
       it[c] = el.type === 'checkbox' ? el.checked : ['quantity', 'unit_cost', 'factor', 'freight_pct', 'tax_pct', 'other_pct', 'margin_pct', 'sale_price'].includes(c) ? num(el.value) : el.value;
       if (['unit_cost', 'factor', 'freight_pct', 'tax_pct', 'other_pct', 'margin_pct'].includes(c) && !it.precoManual && it.acao !== 'ligar') it.sale_price = sugerido(it);
       if (c === 'sale_price') { it.precoManual = true; if (it.acao === 'ligar') it.update_price = true; }
@@ -2406,7 +2512,7 @@ async function detalheNFe(n, depois) {
     ${linha('Emitida por', n.emitida_por)}${linha('Emitida em', new Date(n.emitida_em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' }))}${linha('Aparelho', n.dispositivo)}
     ${n.status === 'cancelada' ? linha('Cancelada por', n.cancelada_por) + linha('Cancelada em', new Date(n.cancelada_em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })) + linha('Motivo', n.motivo_cancelamento) + linha('Protocolo do cancelamento', n.protocolo_cancelamento) : ''}</table>
     ${n.status === 'rascunho' ? '<p class="dica">📝 <b>Rascunho</b>: ainda não foi enviado à SEFAZ. Veja o espelho, conclua para enviar ou exclua.</p>' : ''}
-    <div class="acoes">${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn pri" id="dConcluir">✅ Concluir e enviar à SEFAZ</button>' : ''}${n.status !== 'rejeitada' ? `<button type="button" class="btn azul" id="dDanfe">${n.status === 'rascunho' ? '👁 Espelho (PDF)' : '📄 DANFE (PDF)'}</button>` : ''}${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn perigo" id="dExcluirR">🗑 Excluir rascunho</button>' : ''}<button type="button" class="btn" id="dXml">⬇️ Baixar XML</button>${n.chave && n.status !== 'rejeitada' ? '<button type="button" class="btn" id="dConsultar">🔎 Consultar na SEFAZ</button>' : ''}${n.sale_id ? `<a class="btn" href="#/venda/${n.sale_id}">Ver a venda</a>` : ''}${podeCancelar ? '<button type="button" class="btn perigo" id="dCancelar">Cancelar NF-e</button>' : ''}</div>
+    <div class="acoes">${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn pri" id="dConcluir">✅ Concluir e enviar à SEFAZ</button>' : ''}${n.status !== 'rejeitada' ? `<button type="button" class="btn azul" id="dDanfe">${n.status === 'rascunho' ? '👁 Espelho (PDF)' : '📄 DANFE (PDF)'}</button>` : ''}${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn perigo" id="dExcluirR">🗑 Excluir rascunho</button>' : ''}<button type="button" class="btn" id="dXml">⬇️ Baixar XML</button>${pode('emitir_nfe') && n.status !== 'rascunho' ? '<button type="button" class="btn" id="dClonar" title="Abre uma NF-e avulsa com os mesmos itens e cliente, para ajustar e emitir">📋 Clonar e emitir de novo</button>' : ''}${n.chave && n.status !== 'rejeitada' ? '<button type="button" class="btn" id="dConsultar">🔎 Consultar na SEFAZ</button>' : ''}${n.sale_id ? `<a class="btn" href="#/venda/${n.sale_id}">Ver a venda</a>` : ''}${podeCancelar ? '<button type="button" class="btn perigo" id="dCancelar">Cancelar NF-e</button>' : ''}</div>
     <p id="dSefaz" class="dica" hidden></p>
     ${podeCancelar && horas > 24 ? '<p class="dica">Esta nota foi emitida há mais de 24 horas: a SEFAZ-BA pode recusar o cancelamento comum. Se recusar, fale com o contador.</p>' : ''}`,
     'Fechar', null, () => {
@@ -2424,6 +2530,18 @@ async function detalheNFe(n, depois) {
           p.innerHTML = `<b>${nomes[st] || esc(st)}</b><br>SEFAZ: ${esc(r.cStat)} – ${esc(r.xMotivo)}${r.protocolo ? '<br>Protocolo: ' + esc(r.protocolo) : ''}<br><small>Consulta feita agora, direto na SEFAZ-BA${n.ambiente === '2' ? ' (ambiente de teste)' : ''}. Também dá para conferir no <a href="${portal}" target="_blank" rel="noopener">portal nacional da NF-e</a> com a chave.</small>`;
         } catch (e) { p.innerHTML = '❌ ' + esc(e.message) + `<br><small>Você pode conferir no <a href="${portal}" target="_blank" rel="noopener">portal nacional da NF-e</a> com a chave.</small>`; }
         b.disabled = false;
+      };
+      if ($('#dClonar')) $('#dClonar').onclick = async () => {
+        try {
+          const x = await ok(sb.from('nfe').select('xml').eq('id', n.id).single()); if (!x.xml) return aviso('Esta nota não tem XML guardado para clonar.', true);
+          const doc = new DOMParser().parseFromString(x.xml, 'text/xml'), t = (p, k) => p?.getElementsByTagNameNS('*', k)[0]?.textContent || '';
+          const dest = doc.getElementsByTagNameNS('*', 'dest')[0];
+          const dets = [...doc.getElementsByTagNameNS('*', 'det')].map((d) => { const p = d.getElementsByTagNameNS('*', 'prod')[0]; return { code: t(p, 'cProd'), description: t(p, 'xProd'), unit: t(p, 'uCom'), quantity: Number(t(p, 'qCom')) || 1, unit_price: Number(t(p, 'vUnCom')) || 0, discount_value: Number(t(p, 'vDesc')) || 0 }; });
+          const ps = await ok(sb.from('products').select('id,code').in('code', dets.map((d) => d.code).filter(Boolean)));
+          dets.forEach((d) => { d.product_id = ps.find((p) => p.code === d.code)?.id || null; });
+          S.clonarNFe = { numero: n.numero, cliente: { client_doc: t(dest, 'CNPJ') || t(dest, 'CPF'), client_name: t(dest, 'xNome'), client_phone: t(dest, 'fone'), client_email: t(dest, 'email') }, itens: dets };
+          $('.fundo-dialogo:last-child')?._fechar?.(); location.hash = '#/notas/avulsa';
+        } catch (e) { falhou(e); }
       };
       $('#dXml').onclick = async () => { try { const x = await ok(sb.from('nfe').select('xml,xml_cancelamento,chave').eq('id', n.id).single()); if (!x.xml) return aviso('Esta nota não tem XML guardado.', true); baixarArquivo(`NFe${x.chave}.xml`, x.xml); if (x.xml_cancelamento) baixarArquivo(`NFe${x.chave}-cancelamento.xml`, x.xml_cancelamento); } catch (e) { falhou(e); } };
       if ($('#dCancelar')) $('#dCancelar').onclick = () => { $('.fundo-dialogo:last-child').remove(); cancelarNFe(n, depois); };
@@ -2612,7 +2730,7 @@ async function detalheNFSe(n, depois) {
     ${linha('Emitida por', n.emitida_por)}${linha('Emitida em', quando(n.emitida_em))}${linha('Aparelho', n.dispositivo)}
     ${n.status === 'cancelada' ? linha('Cancelada por', n.cancelada_por) + linha('Cancelada em', quando(n.cancelada_em)) + linha('Motivo', n.motivo_cancelamento) : ''}</table>
     ${n.status === 'rascunho' ? '<p class="dica">📝 <b>Rascunho</b>: ainda não foi enviado ao Sistema Nacional. Veja o espelho, conclua para emitir ou exclua.</p>' : ''}
-    <div class="acoes">${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn pri" id="sConcluir">✅ Concluir e emitir</button>' : ''}${n.status !== 'rejeitada' ? `<button type="button" class="btn azul" id="sPdf">${n.status === 'rascunho' ? '👁 Espelho (PDF)' : '📄 DANFSe (PDF)'}</button>` : ''}${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn perigo" id="sExcluir">🗑 Excluir rascunho</button>' : ''}<button type="button" class="btn" id="sXml">⬇️ Baixar XML</button>${n.chave ? '<button type="button" class="btn" id="sConsultar">🔎 Consultar no Sistema Nacional</button>' : ''}${podeCancelar ? '<button type="button" class="btn perigo" id="sCancelar">Cancelar NFS-e</button>' : ''}</div>
+    <div class="acoes">${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn pri" id="sConcluir">✅ Concluir e emitir</button>' : ''}${n.status !== 'rejeitada' ? `<button type="button" class="btn azul" id="sPdf">${n.status === 'rascunho' ? '👁 Espelho (PDF)' : '📄 DANFSe (PDF)'}</button>` : ''}${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn perigo" id="sExcluir">🗑 Excluir rascunho</button>' : ''}<button type="button" class="btn" id="sXml">⬇️ Baixar XML</button>${pode('emitir_nfe') && n.status !== 'rascunho' ? '<button type="button" class="btn" id="sClonar" title="Abre uma NFS-e nova com o mesmo tomador e serviço, para ajustar e emitir">📋 Clonar e emitir de novo</button>' : ''}${n.chave ? '<button type="button" class="btn" id="sConsultar">🔎 Consultar no Sistema Nacional</button>' : ''}${podeCancelar ? '<button type="button" class="btn perigo" id="sCancelar">Cancelar NFS-e</button>' : ''}</div>
     <p id="sRes" class="dica" hidden></p>`, 'Fechar', null, () => {
     $('.fundo-dialogo:last-child .dialogo').classList.add('largo'); $('.fundo-dialogo:last-child #dCancela').remove();
     const fechaEsta = () => $('.fundo-dialogo:last-child').remove();
@@ -2621,6 +2739,16 @@ async function detalheNFSe(n, depois) {
     if ($('#sPdf')) $('#sPdf').onclick = async (ev) => { const b = ev.target; b.disabled = true; try { const x = await lerNota('xml'); const tipo = await pdfNFSe({ ...n, xml: x.xml }, await cfgAtual()); if (tipo === 'proprio' && n.status !== 'rascunho') aviso('O Sistema Nacional não entregou o PDF oficial agora; foi gerado o DANFSe pelo sistema, no mesmo modelo.'); } catch (e) { falhou(e); } b.disabled = false; };
     if ($('#sConcluir')) $('#sConcluir').onclick = async () => { try { const x = await lerNota('dados'); if (!x.dados) return aviso('Rascunho sem os dados da nota.', true); fechaEsta(); emitirNFSe({ id: n.id, dados: x.dados }, depois); } catch (e) { falhou(e); } };
     if ($('#sExcluir')) $('#sExcluir').onclick = async () => { if (!confirm('Excluir este rascunho de NFS-e? (Ele nunca foi enviado.)')) return; try { await ok(sb.rpc('nfe_rascunho_excluir', { p_id: n.id })); fechaEsta(); aviso('Rascunho excluído.'); depois && depois(); } catch (e) { falhou(e); } };
+    if ($('#sClonar')) $('#sClonar').onclick = async () => {
+      try {
+        const x = await lerNota('xml,dados');
+        let d = x.dados && x.dados.descricao ? { ...x.dados } : null;
+        if (!d && x.xml) { const doc = new DOMParser().parseFromString(x.xml, 'text/xml'), t = (p, k) => p?.getElementsByTagNameNS('*', k)[0]?.textContent || '', toma = doc.getElementsByTagNameNS('*', 'toma')[0];
+          d = { doc: t(toma, 'CNPJ') || t(toma, 'CPF'), nome: t(toma, 'xNome'), email: t(toma, 'email'), fone: t(toma, 'fone'), ctrib: t(doc, 'cTribNac'), descricao: t(doc, 'xDescServ'), valor: Number(t(doc, 'vServ')) || '' }; }
+        if (!d) return aviso('Não achei os dados desta nota para clonar.', true);
+        d.competencia = hoje(); fechaEsta(); emitirNFSe({ id: null, dados: d }, depois);
+      } catch (e) { falhou(e); }
+    };
     $('#sXml').onclick = async () => { try { const x = await lerNota('xml,xml_cancelamento,chave,ndps'); if (!x.xml) return aviso('Esta nota não tem XML guardado.', true); baixarArquivo(`NFSe${x.chave || 'DPS' + x.ndps}.xml`, x.xml); if (x.xml_cancelamento) baixarArquivo(`NFSe${x.chave}-cancelamento.xml`, x.xml_cancelamento); } catch (e) { falhou(e); } };
     if ($('#sConsultar')) $('#sConsultar').onclick = async (ev) => {
       const b = ev.target, p = $('#sRes'); b.disabled = true; p.hidden = false; p.textContent = 'Consultando o Sistema Nacional…';
@@ -3035,10 +3163,11 @@ async function telaNFeAvulsa() {
     $('#aTot').textContent = itens.length ? `${itens.length} ${itens.length === 1 ? 'item' : 'itens'} · Total ${brl(tot)}` : '';
   };
   const cliente = (c) => { $('#aCod').value = c.code || c.client_code || ''; $('#aDoc').value = c.doc || c.client_doc || ''; $('#aNome').value = c.name || c.client_name || ''; $('#aFone').value = c.phone || c.client_phone || ''; $('#aEmail').value = c.email || c.client_email || ''; };
+  if (S.clonarNFe) { const c = S.clonarNFe; S.clonarNFe = null; cliente(c.cliente); itens = c.itens; S.sujo = true; desenhar(); $('#stVenda').innerHTML = `📋 Itens e cliente copiados da NF-e nº <b>${esc(c.numero ?? '')}</b>. Altere o que precisar (produtos, quantidades, preços ou o cliente) e continue para emitir.`; }
   $('#carregar').onclick = async () => {
     const n = soDig($('#nVenda').value); if (!n) return aviso('Digite o nº da venda.', true);
     try {
-      const vs = await ok(sb.from('sales').select('*').in('number', [n, n.padStart(5, '0')]).limit(1)); const v = vs[0];
+      const vs = await ok(sb.from('sales').select('*').in('number', [n, n.padStart(5, '0'), n.padStart(6, '0')]).limit(1)); const v = vs[0];
       if (!v) { $('#stVenda').textContent = 'Venda nº ' + n + ' não encontrada.'; return; }
       if (v.status !== 'confirmada') { $('#stVenda').textContent = 'A venda nº ' + v.number + ' está devolvida.'; return; }
       venda = v; cliente(v); $('#aForma').value = v.payment_method || 'Pix'; $('#aPago').value = v.payment_status === 'aberto' ? 'aberto' : 'recebido'; $('#aVencBox').hidden = $('#aPago').value !== 'aberto'; if (v.due_date) $('#aVenc').value = String(v.due_date).slice(0, 10);

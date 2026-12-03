@@ -208,3 +208,9 @@ tr.item-novo td{background:#e9f7dd!important;transition:background .4s}
 .kcard small{color:var(--muted);font-size:12px}
 .kcard-rodape{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--ink)}
 .kcard .kmover{margin-top:4px;padding:4px 6px;font-size:12px;height:auto}
+
+.kpi.destaque-liquido{background:#f2f9ec;border-color:#cfe6bd}
+.kpi.destaque-liquido strong{font-size:26px}
+
+.filtros-prod{flex-wrap:wrap;margin-top:8px}
+.filtros-prod>div{flex:1 1 170px}
