@@ -901,6 +901,7 @@ async function telaEditorOrcamento(id, codCliente) {
   // Preço de varejo/atacado e custo de cada item (para o preço automático e o lucro na tela).
   const pmIni = await custosDosItens(itens);
   const lmIni = await lotesDosProdutos(itens.map((i) => i.product_id)).catch(() => ({}));
+  if (id) await conferirPrecosOrcamento(q, itens); // preço do sistema mudou? pergunta antes de editar
   itens.forEach((i) => { const p = pmIni[i.product_id]; if (p) { i._varejo = Number(p.price); i._atacado = Number(p.price_wholesale) || 0; i._custo = Number(p.cost) || 0; i._lotes = lmIni[i.product_id] || []; i._cx = p; i._manual = Math.abs(Number(i.unit_price) - precoAutomatico(i)) > 0.005; } });
   const desenhar = () => {
     $('#carrinho').innerHTML = itens.map((i, n) => `<tr><td>${esc(i.description)}<br><small style="color:var(--muted)">${esc(i.code)} · ${esc(i.brand || '')} · ${esc(i.unit || '')}</small>${i._cx ? '<br>' + caixaHtml(i._cx) : ''}
@@ -1022,7 +1023,7 @@ async function telaEditorOrcamento(id, codCliente) {
       let qid = id;
       if (id) { await ok(sb.from('quotes').update(reg).eq('id', id)); await ok(sb.from('quote_items').delete().eq('quote_id', id)); }
       else { const n = await ok(sb.from('quotes').insert({ ...reg, employee_name: S.perfil.full_name, employee_id: S.perfil.id }).select('id').single()); qid = n.id; }
-      await ok(sb.from('quote_items').insert(itens.map((i) => ({ quote_id: qid, product_id: i.product_id, code: i.code, description: i.description, brand: i.brand, unit: i.unit, quantity: i.quantity, unit_price: i.unit_price, total: r2(i.quantity * i.unit_price) }))));
+      await ok(sb.from('quote_items').insert(itens.map((i) => ({ quote_id: qid, product_id: i.product_id, code: i.code, description: i.description, brand: i.brand, unit: i.unit, quantity: i.quantity, unit_price: i.unit_price, total: r2(i.quantity * i.unit_price), ref_price: i._varejo != null ? r2(precoAutomatico(i)) : i.unit_price }))));
       if (id) await ok(sb.from('quote_edit_logs').insert({ quote_id: id, quote_number: q.number, editor_name: S.perfil.full_name, editor_id: S.perfil.id, total: reg.total, items_count: reg.items_count }));
       aviso('Orçamento salvo.'); location.hash = '#/orcamento/' + qid;
     } catch (e) { falhou(e); b.disabled = false; }
@@ -1055,7 +1056,9 @@ async function telaOrcamento(id) {
   $('#pdf').onclick = () => pdfDocumento('ORÇAMENTO', q, itens).catch(falhou);
   custosDosItens(itens).then((pm) => { if ($('#custoInterno')) $('#custoInterno').innerHTML = quadroCustoInterno(itens, q.discount_percent, pm); }).catch(() => {});
   $('#copiar').onclick = () => navigator.clipboard.writeText(link).then(() => aviso('Link copiado.'), () => prompt('Copie o link:', link));
-  if ($('#vender')) $('#vender').onclick = () => confirmarVenda(q, itens);
+  if ($('#vender')) $('#vender').onclick = async () => { await conferirPrecosOrcamento(q, itens); confirmarVenda(q, itens); };
+  // Preço do sistema mudou desde o orçamento? Pergunta se atualiza no orçamento (e redesenha se mudou).
+  if (q.status !== 'vendido') conferirPrecosOrcamento(q, itens).then((m) => { if (m && location.hash === '#/orcamento/' + id) telaOrcamento(id); }).catch(() => {});
   $('#obsBtn').onclick = async () => {
     const r = await editarObs(q.observations, 'orçamento'); if (r === null) return;
     try { await ok(sb.from('quotes').update({ observations: r || null }).eq('id', id)); aviso('Informação salva.'); telaOrcamento(id); } catch (e) { falhou(e); }
@@ -1067,6 +1070,48 @@ function tabelaItens(itens, pct, comDesc = false) {
   return `<div class="tabela"><table><thead><tr><th class="esconde-cel">Código</th><th>Produto</th><th class="num">Qtd</th><th class="num">Preço</th><th class="num">Total</th></tr></thead><tbody>
   ${itens.map((i) => `<tr><td class="esconde-cel">${esc(i.code)}</td><td>${esc(i.description)}<br><small style="color:var(--muted)">${esc(i.brand || '')} ${esc(i.unit || '')}</small></td><td class="num">${i.quantity}</td><td class="num">${brl(i.unit_price)}</td><td class="num">${brl(Number(i.quantity) * Number(i.unit_price))}</td></tr>`).join('')}
   </tbody></table></div><p class="total">${pct ? `<small style="font-weight:400">Bruto ${brl(bruto)} · desconto ${pct}% (−${brl(bruto * pct / 100)})</small><br>` : ''}Total ${brl(bruto * (1 - (pct || 0) / 100))}</p>`;
+}
+// Preço do sistema x preço do orçamento (SQL 35, pedido do dono em 03/12/2026): quote_items.ref_price guarda o preço
+// do sistema quando o item foi orçado (ou quando o usuário respondeu a esta pergunta). Se o preço do sistema mudou desde
+// então (ex.: entrada de nota), pergunta item a item se quer atualizar NO ORÇAMENTO. O preço passado ao cliente só muda
+// nos itens marcados; nos outros, a pergunta não volta até o preço do sistema mudar de novo. Venda nunca muda.
+// Devolve true se algum preço do orçamento mudou (os objetos de `q` e `itens` já ficam atualizados).
+async function conferirPrecosOrcamento(q, itens) {
+  if (!q?.id || q.status === 'vendido' || !pode('orcamentos') || !itens.length) return false;
+  const ids = [...new Set(itens.map((i) => i.product_id).filter(Boolean))]; if (!ids.length) return false;
+  const [ps, lm] = await Promise.all([ok(sb.from('products').select('id,price,price_wholesale,cost').in('id', ids)), lotesDosProdutos(ids).catch(() => ({}))]);
+  const pm = Object.fromEntries(ps.map((p) => [p.id, p]));
+  const mudou = [];
+  itens.forEach((i) => {
+    const p = pm[i.product_id]; if (!p || !i.id) return;
+    const atual = r2(precoAutomatico({ ...i, _varejo: Number(p.price), _atacado: Number(p.price_wholesale) || 0, _custo: Number(p.cost) || 0, _lotes: lm[i.product_id] || [] }));
+    const ref = Number(i.ref_price ?? i.unit_price);
+    if (atual > 0 && Math.abs(atual - ref) > 0.005) mudou.push({ i, atual });
+  });
+  if (!mudou.length) return false;
+  let manter = false;
+  const r = await dialogo(`<h2 style="margin-top:0">💲 Preço de venda alterado no sistema</h2>
+    <p>${mudou.length === 1 ? 'Este item teve' : 'Estes itens tiveram'} o preço de venda alterado no sistema depois que o orçamento nº ${esc(q.number)} foi feito. Marque o que deve mudar <b>no orçamento</b>; o que não for marcado continua com o preço passado ao cliente.</p>
+    <div class="tabela"><table><thead><tr><th></th><th>Produto</th><th class="num">No orçamento</th><th class="num">Preço atual</th></tr></thead><tbody>
+    ${mudou.map((m, k) => `<tr><td><input type="checkbox" data-k="${k}" style="width:auto"></td><td>${esc(m.i.description)}<br><small style="color:var(--muted)">${esc(m.i.code)} · ${String(m.i.quantity).replace('.', ',')} un.</small></td><td class="num">${brl(m.i.unit_price)}</td><td class="num"><b>${brl(m.atual)}</b></td></tr>`).join('')}
+    </tbody></table></div>`, 'Atualizar marcados no orçamento',
+    () => [...[...document.querySelectorAll('.fundo-dialogo')].pop().querySelectorAll('[data-k]:checked')].map((c) => Number(c.dataset.k)),
+    () => { const b = $('#dCancela', [...document.querySelectorAll('.fundo-dialogo')].pop()); if (b) { b.textContent = 'Manter preços do orçamento'; b.addEventListener('click', () => { manter = true; }); } });
+  if (r === null && !manter) return false; // fechou (Esc / clique fora) sem responder: não grava nada e pergunta de novo da próxima vez
+  const marcados = new Set(r || []); // "Manter preços" = nenhum marcado
+  try {
+    for (const [k, m] of mudou.entries()) {
+      const novo = marcados.has(k) ? { ref_price: m.atual, unit_price: m.atual, total: r2(Number(m.i.quantity) * m.atual) } : { ref_price: m.atual };
+      await ok(sb.from('quote_items').update(novo).eq('id', m.i.id));
+      Object.assign(m.i, novo);
+    }
+    if (!marcados.size) { aviso('Preços do orçamento mantidos.'); return false; }
+    const pct = Number(q.discount_percent) || 0, bruto = itens.reduce((s, i) => s + Number(i.quantity) * Number(i.unit_price), 0), total = r2(bruto * (1 - pct / 100));
+    await ok(sb.from('quotes').update({ total }).eq('id', q.id)); q.total = total;
+    await ok(sb.from('quote_edit_logs').insert({ quote_id: q.id, quote_number: q.number, editor_name: S.perfil.full_name, editor_id: S.perfil.id, total, items_count: itens.length }));
+    aviso(`${marcados.size} preço(s) atualizado(s) no orçamento.`);
+    return true;
+  } catch (e) { falhou(e); return false; }
 }
 async function confirmarVenda(q, itens) {
   const ids = itens.map((i) => i.product_id).filter(Boolean);
