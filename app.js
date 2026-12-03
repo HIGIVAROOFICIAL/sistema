@@ -461,7 +461,7 @@ async function telaProdutos(modo) {
       ps = await ok(q);
       $('#fCont').textContent = `${ps.length} produto(s)${ps.length >= 2000 ? ' (mostrando os 2000 primeiros)' : ''}`;
     }
-    $('#lista').innerHTML = ps.map((p) => `<tr class="${podeEditarProdutos() ? 'clica' : ''}" data-id="${p.id}"><td>${esc(p.code)}</td><td>${esc(p.description)}${p.active === false ? ' <span class="selo devolvida">inativo</span>' : ''}</td><td class="esconde-cel">${esc(p.brand)}</td><td>${esc(p.unit)}</td><td class="num" style="${p.stock <= 0 ? 'color:var(--red)' : ''}">${p.stock}</td><td class="num">${brl(p.price)}</td><td class="num">${Number(p.price_wholesale) > 0 ? brl(p.price_wholesale) : '<small style="color:var(--muted)">—</small>'}</td></tr>`).join('') || '<tr><td colspan="7" class="vazio">Nenhum produto.</td></tr>';
+    $('#lista').innerHTML = ps.map((p) => `<tr class="${podeEditarProdutos() ? 'clica' : ''}" data-id="${p.id}"><td>${esc(p.code)}</td><td>${esc(p.description)}${p.active === false ? ' <span class="selo devolvida">inativo</span>' : ''}<br>${caixaHtml(p)}</td><td class="esconde-cel">${esc(p.brand)}</td><td>${esc(p.unit)}</td><td class="num" style="${p.stock <= 0 ? 'color:var(--red)' : ''}">${p.stock}</td><td class="num">${brl(p.price)}</td><td class="num">${Number(p.price_wholesale) > 0 ? brl(p.price_wholesale) : '<small style="color:var(--muted)">—</small>'}</td></tr>`).join('') || '<tr><td colspan="7" class="vazio">Nenhum produto.</td></tr>';
     // Editar: dois cliques no produto (só administrador ou quem tem "Editar produtos e preços").
     if (podeEditarProdutos()) $$('#lista tr[data-id]').forEach((tr) => { tr.title = 'Dois cliques para editar'; tr.ondblclick = () => { window.getSelection()?.removeAllRanges(); formProduto(ps.find((p) => p.id === tr.dataset.id), carregar); }; });
   };
@@ -593,6 +593,9 @@ async function formProduto(p, depois) {
     <h3 style="margin:4px 0">Peso e volume (para o cálculo de frete)</h3>
     <div class="linha"><div style="flex:0 1 170px"><label>Peso bruto (kg)</label><input name="weight_kg" inputmode="decimal" value="${p.weight_kg != null ? String(p.weight_kg).replace('.', ',') : ''}" placeholder="estimado: ${String(estimarPesoVol(p).kg).replace('.', ',')}"></div><div style="flex:0 1 170px"><label>Volume (litros)</label><input name="volume_l" inputmode="decimal" value="${p.volume_l != null ? String(p.volume_l).replace('.', ',') : ''}" placeholder="estimado: ${String(estimarPesoVol(p).litros).replace('.', ',')}"></div></div>
     <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Em branco = o sistema estima pela descrição (5L, 12X1L, 500ML, 2KG...). Preencha só se a estimativa estiver errada.</p>
+    <h3 style="margin:4px 0">Unidades por caixa <small style="font-weight:normal;color:var(--muted)">(só aparece no sistema)</small></h3>
+    <div class="linha"><div style="flex:0 1 150px"><label>Un. por caixa/fardo</label><input name="units_per_box" inputmode="numeric" value="${p.units_per_box ?? ''}" placeholder="${esc(caixaInfo({ description: p.description })?.txt.replace(/\D/g, '') || '')}"></div><div style="flex:1 1 220px"><label>Como vem</label><input name="box_info" value="${esc(p.box_info || '')}" placeholder="ex.: Caixa com 12 un. / Fardo com 6 un."></div><div style="flex:1 1 260px"><label>Fonte</label><input name="box_source" value="${esc(p.box_source || '')}" placeholder="ex.: nota do fornecedor, fabricante"></div></div>
+    <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Confira quando a mercadoria chegar e corrija aqui. Em branco = estimado pela descrição (12X1L, C/12...).</p>
     <h3 style="margin:4px 0">Códigos de barras (GTIN/EAN)</h3><div id="codigos"></div><div class="linha" style="margin-top:6px"><input id="novoCodigo" inputmode="numeric" placeholder="Digite ou leia o código de barras" style="flex:0 1 260px"><button type="button" class="btn" id="addCodigo" style="flex:0 0 auto">＋ Adicionar</button></div>
     <h3 style="margin:16px 0 4px">Embalagens de venda</h3><p style="color:var(--muted);font-size:13px;margin:0 0 6px">Ex.: CX com 12 unidades. O preço sugerido usa o custo × fator e a margem da embalagem.</p>
     <div class="tabela"><table><thead><tr><th>Código de barras</th><th>Un.</th><th class="num">Fator</th><th class="num">M.L. %</th><th class="num">Preço R$</th><th></th></tr></thead><tbody id="embs"></tbody></table></div>
@@ -694,7 +697,7 @@ async function formProduto(p, depois) {
       brand: d.brand.trim().toUpperCase(), group_name: d.group_name.trim().toUpperCase() || null, subgroup: d.subgroup.trim().toUpperCase() || null, class_name: d.class_name.trim().toUpperCase() || null,
       unit: d.unit.trim().toUpperCase(), unit_tax: d.unit_tax.trim().toUpperCase() || null, unit_multiple: d.unit_multiple ? num(d.unit_multiple) : null, stock: num(d.stock),
       location: d.location.trim() || null, shelf: d.shelf.trim() || null, active: !d.inativo,
-      cost: num(d.cost), price: num(d.price), price_wholesale: String(d.price_wholesale || '').trim() ? num(d.price_wholesale) : null, weight_kg: String(d.weight_kg || '').trim() ? num(d.weight_kg) : null, volume_l: String(d.volume_l || '').trim() ? num(d.volume_l) : null, pricing: { ...f }, freight_pct: f.frete, tax_pct: r2((Number(f.ipi) || 0) + (Number(f.st) || 0)), other_pct: f.outros_c, margin_pct: f.margem,
+      cost: num(d.cost), price: num(d.price), price_wholesale: String(d.price_wholesale || '').trim() ? num(d.price_wholesale) : null, weight_kg: String(d.weight_kg || '').trim() ? num(d.weight_kg) : null, volume_l: String(d.volume_l || '').trim() ? num(d.volume_l) : null, units_per_box: String(d.units_per_box || '').trim() ? num(d.units_per_box) : null, box_info: String(d.box_info || '').trim() || null, box_source: String(d.box_source || '').trim() || null, pricing: { ...f }, freight_pct: f.frete, tax_pct: r2((Number(f.ipi) || 0) + (Number(f.st) || 0)), other_pct: f.outros_c, margin_pct: f.margem,
       ncm: ncm || null, cest: soDig(d.cest) || null, cfop: soDig(d.cfop) || null, origin: d.origin, cst: d.cst,
       ean: codigos[0] || null, barcodes: codigos.length ? codigos : null, packages: embalagens.length ? embalagens.map((x) => ({ ean: soDig(x.ean) || null, unit: x.unit || 'CX', factor: num(x.factor) || 1, margin: x.margin ?? f.margem, price: x.price || calcPreco(num(d.cost) * (num(x.factor) || 1), { ...f, margem: x.margin ?? f.margem }).preco })) : null,
       updated_at: new Date().toISOString(),
@@ -825,9 +828,19 @@ const precosDoItem = (i) => { const l = loteDoPreco(i), at = lotesAtingidos(i).f
 const precoAutomatico = (i) => { const p = precosDoItem(i); return Number(i.quantity) >= ATACADO_MIN && p.a > 0 ? p.a : p.v; };
 const ehAtacado = (i) => { const p = precosDoItem(i); return Number(i.quantity) >= ATACADO_MIN && p.a > 0 && Math.abs(Number(i.unit_price) - p.a) < 0.005; };
 // Custo interno (só na tela do sistema; nunca vai para PDF): custo do cadastro × quantidade, lucro e margem.
+// Unidades por caixa: só para a equipe (nunca vai para PDF, orçamento ou venda impressos).
+const caixaInfo = (p) => {
+  if (!p) return null;
+  const n = Number(p.units_per_box);
+  if (n > 0) return { txt: p.box_info || `Caixa com ${n} un.`, fonte: p.box_source || 'cadastro', certo: true };
+  const d = String(p.description || ''), m = d.match(/\b(\d{1,3})\s*[xX]\s*\d/) || d.match(/\bC\/\s*(\d{1,3})\b/i);
+  if (m && Number(m[1]) > 1) return { txt: `Caixa com ${m[1]} un.`, fonte: 'estimado pela descrição do produto (confirmar)', certo: false };
+  return null;
+};
+const caixaHtml = (p) => { const c = caixaInfo(p); return c ? `<small class="caixa-info" title="Fonte: ${esc(c.fonte)} • só aparece no sistema">🗃️ ${esc(c.txt)}${c.certo ? '' : ' <i>(pela descrição)</i>'}</small>` : '<small class="caixa-info sem" title="Informe em Produtos › editar › Códigos e embalagens">🗃️ caixa: não informada</small>'; };
 async function custosDosItens(itens, saleId) {
   const ids = [...new Set(itens.map((i) => i.product_id).filter(Boolean))];
-  const ps = ids.length ? await ok(sb.from('products').select('id,cost,price,price_wholesale').in('id', ids)) : [];
+  const ps = ids.length ? await ok(sb.from('products').select('id,cost,price,price_wholesale,description,units_per_box,box_info,box_source').in('id', ids)) : [];
   const pm = Object.fromEntries(ps.map((p) => [p.id, { ...p }]));
   if (saleId) { // custo médio dos lotes que realmente saíram nesta venda
     try { const vl = await ok(sb.from('venda_lotes').select('product_id,quantidade,lotes(custo)').eq('sale_id', saleId)); const ag = {};
@@ -888,9 +901,9 @@ async function telaEditorOrcamento(id, codCliente) {
   // Preço de varejo/atacado e custo de cada item (para o preço automático e o lucro na tela).
   const pmIni = await custosDosItens(itens);
   const lmIni = await lotesDosProdutos(itens.map((i) => i.product_id)).catch(() => ({}));
-  itens.forEach((i) => { const p = pmIni[i.product_id]; if (p) { i._varejo = Number(p.price); i._atacado = Number(p.price_wholesale) || 0; i._custo = Number(p.cost) || 0; i._lotes = lmIni[i.product_id] || []; i._manual = Math.abs(Number(i.unit_price) - precoAutomatico(i)) > 0.005; } });
+  itens.forEach((i) => { const p = pmIni[i.product_id]; if (p) { i._varejo = Number(p.price); i._atacado = Number(p.price_wholesale) || 0; i._custo = Number(p.cost) || 0; i._lotes = lmIni[i.product_id] || []; i._cx = p; i._manual = Math.abs(Number(i.unit_price) - precoAutomatico(i)) > 0.005; } });
   const desenhar = () => {
-    $('#carrinho').innerHTML = itens.map((i, n) => `<tr><td>${esc(i.description)}<br><small style="color:var(--muted)">${esc(i.code)} · ${esc(i.brand || '')} · ${esc(i.unit || '')}</small>
+    $('#carrinho').innerHTML = itens.map((i, n) => `<tr><td>${esc(i.description)}<br><small style="color:var(--muted)">${esc(i.code)} · ${esc(i.brand || '')} · ${esc(i.unit || '')}</small>${i._cx ? '<br>' + caixaHtml(i._cx) : ''}
         ${i._manual ? '<br><small class="selo" title="Preço digitado à mão: não muda com a quantidade">preço manual</small>' : ehAtacado(i) ? '<br><small class="selo aberto">atacado</small>' : i._varejo != null ? `<br><small class="selo recebido">varejo</small>${precosDoItem({ ...i, quantity: ATACADO_MIN }).a > 0 ? ` <small style="color:var(--muted)">atacado ${brl(precosDoItem({ ...i, quantity: ATACADO_MIN }).a)} a partir de ${ATACADO_MIN} un.</small>` : ''}` : ''}</td>
       <td><input class="qtd" data-n="${n}" data-c="quantity" inputmode="decimal" value="${String(i.quantity).replace('.', ',')}"></td>
       <td><input class="preco" data-n="${n}" data-c="unit_price" inputmode="decimal" value="${String(i.unit_price).replace('.', ',')}"></td>
@@ -938,11 +951,11 @@ async function telaEditorOrcamento(id, codCliente) {
     t = setTimeout(async () => {
       const termo = $('#bp').value; if (termo.trim().length < 2) return ($('#sug').innerHTML = '');
       const ps = await buscarProdutos(termo, 25), atac = false;
-      $('#sug').innerHTML = ps.length ? `<div class="sugestoes">${ps.map((p) => `<div data-id="${p.id}"><b>${esc(p.description)}</b><br><small>${esc(p.code)} · ${esc(p.brand || '')} · estoque ${p.stock} · varejo <b>${brl(p.price)}</b>${Number(p.price_wholesale) > 0 ? ` · atacado <b>${brl(p.price_wholesale)}</b> (${ATACADO_MIN}+ un.)` : ''}</small></div>`).join('')}</div>` : '<p class="vazio">Nada encontrado.</p>';
+      $('#sug').innerHTML = ps.length ? `<div class="sugestoes">${ps.map((p) => `<div data-id="${p.id}"><b>${esc(p.description)}</b><br><small>${esc(p.code)} · ${esc(p.brand || '')} · estoque ${p.stock} · varejo <b>${brl(p.price)}</b>${Number(p.price_wholesale) > 0 ? ` · atacado <b>${brl(p.price_wholesale)}</b> (${ATACADO_MIN}+ un.)` : ''} · ${caixaHtml(p)}</small></div>`).join('')}</div>` : '<p class="vazio">Nada encontrado.</p>';
       $$('#sug [data-id]').forEach((d) => (d.onclick = () => {
         const p = ps.find((x) => x.id === d.dataset.id);
         const ja = itens.find((i) => i.product_id === p.id);
-        if (ja) { ja.quantity += 1; if (!ja._manual) ja.unit_price = precoAutomatico(ja); } else { const novo = { product_id: p.id, code: p.code, description: p.description, brand: p.brand, unit: p.unit, quantity: 1, _varejo: Number(p.price), _atacado: Number(p.price_wholesale) || 0, _custo: Number(p.cost) || 0, _lotes: [], unit_price: Number(p.price) }; itens.push(novo); lotesDosProdutos([p.id]).then((lm) => { novo._lotes = lm[p.id] || []; if (!novo._manual) novo.unit_price = precoAutomatico(novo); desenhar(); }).catch(() => {}); }
+        if (ja) { ja.quantity += 1; if (!ja._manual) ja.unit_price = precoAutomatico(ja); } else { const novo = { product_id: p.id, code: p.code, description: p.description, brand: p.brand, unit: p.unit, quantity: 1, _varejo: Number(p.price), _atacado: Number(p.price_wholesale) || 0, _custo: Number(p.cost) || 0, _lotes: [], _cx: p, unit_price: Number(p.price) }; itens.push(novo); lotesDosProdutos([p.id]).then((lm) => { novo._lotes = lm[p.id] || []; if (!novo._manual) novo.unit_price = precoAutomatico(novo); desenhar(); }).catch(() => {}); }
         $('#bp').value = ''; $('#sug').innerHTML = ''; desenhar();
         // A tela acompanha o item adicionado: rola até ele, destaca a linha e deixa a quantidade pronta para digitar.
         const k = itens.indexOf(ja || itens[itens.length - 1]), q = $(`#carrinho input[data-n="${k}"][data-c="quantity"]`);

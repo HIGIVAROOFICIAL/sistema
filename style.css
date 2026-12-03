@@ -214,3 +214,4 @@ tr.item-novo td{background:#e9f7dd!important;transition:background .4s}
 
 .filtros-prod{flex-wrap:wrap;margin-top:8px}
 .filtros-prod>div{flex:1 1 170px}
+.caixa-info{color:#2a6f97}.caixa-info.sem{color:var(--muted);opacity:.7}
