@@ -2536,6 +2536,9 @@ async function assinadorNFe(caminho, dados) {
   const j = await r.json(); if (!j.ok) throw new Error(j.erro || 'falha no assinador'); return j;
 }
 const dhBahia = () => { const d = new Date(Date.now() - 3 * 3600e3); return d.toISOString().slice(0, 19) + '-03:00'; };
+const NFE_DIAS_ATRAS = 30; // limite da SEFAZ para data de emissão atrasada (rejeição 228)
+const minDataNFe = () => new Date(Date.now() - 3 * 3600e3 - NFE_DIAS_ATRAS * 864e5).toISOString().slice(0, 10);
+const dhEmiNFe = (data) => { const agora = dhBahia(); return data && data < agora.slice(0, 10) && data >= minDataNFe() ? data + agora.slice(10) : agora; };
 function baixarArquivo(nome, texto, tipo = 'application/xml') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([texto], { type: tipo })); a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 async function telaNFeEmitidas() {
   if (!pode('emitir_nfe') && !pode('vendas')) { app.innerHTML = '<p class="vazio">Sem acesso às NF-e.</p>'; return; }
@@ -3074,8 +3077,8 @@ async function dadosDestinatario(v) {
     });
 }
 // Monta o XML da NF-e 4.00 (sem assinatura) e devolve a chave e os totais.
-function montarXmlNFe({ cfg, emp, v, itens, pm, dest, numero, amb, obsNFe = '' }) {
-  const serie = Number(cfg.serie) || 1, dh = dhBahia(), aamm = dh.slice(2, 4) + dh.slice(5, 7), cnpj = '69959700000104';
+function montarXmlNFe({ cfg, emp, v, itens, pm, dest, numero, amb, obsNFe = '', dataEmi = '' }) {
+  const serie = Number(cfg.serie) || 1, dh = dhEmiNFe(dataEmi), aamm = dh.slice(2, 4) + dh.slice(5, 7), cnpj = '69959700000104';
   let cNF; do { cNF = String(Math.floor(Math.random() * 1e8)).padStart(8, '0'); } while (cNF === String(numero).padStart(8, '0'));
   const base = '29' + aamm + cnpj + '55' + String(serie).padStart(3, '0') + String(numero).padStart(9, '0') + '1' + cNF;
   const cDV = dvChaveNFe(base), chave = base + cDV;
@@ -3142,36 +3145,39 @@ async function emitirNFe(v, depois, itensAvulsos, rascunho) {
     const dest = rascunho?.dados?.dest || await dadosDestinatario(v); if (!dest) return;
     const numProv = await proximoNumeroNFe(cfg), textos = textosRodape(cfg);
     let rascId = rascunho?.id || null, mudou = false;
-    const salvarRascunho = async (obs) => {
-      const m = montarXmlNFe({ cfg, emp, v, itens, pm, dest, numero: numProv, amb, obsNFe: obs });
-      rascId = await ok(sb.rpc('nfe_rascunho_salvar', { p_id: rascId, p: { ambiente: amb, serie: Number(cfg.serie) || 1, valor: m.vNF, cliente: dest.nome, cliente_doc: dest.doc, sale_id: v.id || '', xml: m.xml, dispositivo: dispositivo(), dados: { v, itens, dest, obs } } }));
+    const salvarRascunho = async (obs, dataEmi) => {
+      const m = montarXmlNFe({ cfg, emp, v, itens, pm, dest, numero: numProv, amb, obsNFe: obs, dataEmi });
+      rascId = await ok(sb.rpc('nfe_rascunho_salvar', { p_id: rascId, p: { ambiente: amb, serie: Number(cfg.serie) || 1, valor: m.vNF, cliente: dest.nome, cliente_doc: dest.doc, sale_id: v.id || '', xml: m.xml, dispositivo: dispositivo(), dados: { v, itens, dest, obs, dataEmi } } }));
       mudou = true; return m;
     };
     const previa = montarXmlNFe({ cfg, emp, v, itens, pm, dest, numero: numProv, amb });
     const obsNFe = await dialogo(`<h2 style="margin-top:0">NF-e ${rascunho ? '(rascunho)' : ''} · nº ${numProv} <small style="color:var(--muted);font-weight:400">(número confirmado ao concluir)</small></h2>
       <p><b>${esc(dest.nome)}</b> · ${esc(formatarDoc(dest.doc))}<br>${itens.length} ${itens.length === 1 ? 'item' : 'itens'} · <b>${brl(previa.vNF)}</b>${previa.vDesc ? ' (desconto ' + brl(previa.vDesc) + ')' : ''}</p>
+      <div class="linha"><div style="flex:0 1 220px"><label>Data de emissão</label><input id="dDataEmi" type="date" value="${esc(rascunho?.dados?.dataEmi || hoje())}" min="${minDataNFe()}" max="${hoje()}"></div>
+        <div style="flex:1 1 260px;align-self:flex-end"><small style="color:var(--muted)">Hoje por padrão. Para uma nota esquecida, escolha a data da venda (até ${NFE_DIAS_ATRAS} dias para trás; data futura não é aceita).</small></div></div>
       <label>Informações complementares (rodapé da NF-e)</label>
       <select id="dTxt"><option value="">＋ Inserir um texto pronto…</option>${textos.map((t, k) => `<option value="${k}">${esc(t.length > 90 ? t.slice(0, 90) + '…' : t)}</option>`).join('')}</select>
       <textarea id="dObsNfe" rows="4" maxlength="1500" placeholder="Ex.: dados do pedido, condições de entrega, observações do cliente…" style="margin-top:6px">${esc(rascunho?.dados?.obs ?? v.observations ?? '')}</textarea>
       <small style="color:var(--muted)">O aviso obrigatório do MEI sai sempre na nota${v.number ? ', junto com o nº da venda' : ''}. Os textos prontos são editados em Admin › NF-e.</small>
       <div class="acoes"><button type="button" class="btn azul" id="dPrever">👁 Prever (salvar rascunho e ver o espelho)</button></div>
       <p class="dica"><b>Prever</b> salva a nota como rascunho e gera o espelho em PDF, <b>sem enviar à SEFAZ</b>.<br><b>Concluir</b> envia a nota à SEFAZ-BA: ela passa a ter <b>valor fiscal</b>.</p>`, '✅ Concluir e enviar à SEFAZ',
-      () => $('#dObsNfe').value.trim().replace(/\s+/g, ' '),
+      () => { const de = $('#dDataEmi').value || hoje(); if (de > hoje() || de < minDataNFe()) { aviso(`Data de emissão fora do permitido: de ${dataBR(minDataNFe())} até hoje.`, true); return; } return { obs: $('#dObsNfe').value.trim().replace(/\s+/g, ' '), dataEmi: de }; },
       () => {
         $('.fundo-dialogo:last-child .dialogo').classList.add('largo');
         $('#dTxt').onchange = () => { const k = $('#dTxt').value; if (k === '') return; const ta = $('#dObsNfe'); ta.value = (ta.value.trim() ? ta.value.trim() + ' ' : '') + textos[k]; $('#dTxt').value = ''; ta.focus(); };
         $('#dPrever').onclick = async (ev) => {
           const b = ev.target; b.disabled = true;
-          try { const m = await salvarRascunho($('#dObsNfe').value.trim().replace(/\s+/g, ' ')); await danfePDF(m.xml); aviso('Rascunho salvo e espelho gerado (não foi enviado à SEFAZ).'); }
+          try { const de = $('#dDataEmi').value || hoje(); if (de > hoje() || de < minDataNFe()) throw new Error(`Data de emissão fora do permitido: de ${dataBR(minDataNFe())} até hoje.`); const m = await salvarRascunho($('#dObsNfe').value.trim().replace(/\s+/g, ' '), de); await danfePDF(m.xml); aviso('Rascunho salvo e espelho gerado (não foi enviado à SEFAZ).'); }
           catch (e) { falhou(e); }
           b.disabled = false;
         };
       });
     if (obsNFe === null) { if (mudou) depois && depois(); return; }
-    if (!confirm(`Concluir e enviar a NF-e para a SEFAZ-BA?\n\n${dest.nome} · ${brl(previa.vNF)}\n\nDepois de autorizada, a nota tem valor fiscal (cancelamento só em até 24 horas).`)) { if (mudou) depois && depois(); return; }
+    const dataEmi = obsNFe.dataEmi, atrasada = dataEmi < hoje();
+    if (!confirm(`Concluir e enviar a NF-e para a SEFAZ-BA?\n\n${dest.nome} · ${brl(previa.vNF)}\nData de emissão: ${dataBR(dataEmi)}${atrasada ? ' (anterior a hoje)' : ''}\n\nDepois de autorizada, a nota tem valor fiscal (cancelamento só em até 24 horas).`)) { if (mudou) depois && depois(); return; }
     await assinadorNFe('/status', {});
     const numero = await proximoNumeroNFe(cfg);
-    const m = montarXmlNFe({ cfg, emp, v, itens, pm, dest, numero, amb, obsNFe });
+    const m = montarXmlNFe({ cfg, emp, v, itens, pm, dest, numero, amb, obsNFe: obsNFe.obs, dataEmi });
     aviso('Enviando a NF-e para a SEFAZ-BA…');
     const r = await assinadorNFe('/nfe/enviar', { amb, xml: m.xml });
     const autorizada = ['100', '150'].includes(String(r.cStat));
