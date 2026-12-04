@@ -894,7 +894,7 @@ async function telaEditorOrcamento(id, codCliente) {
     if (q.status === 'vendido') { aviso('Orçamento já vendido não pode ser editado.', true); location.hash = '#/orcamento/' + id; return; }
     itens = await ok(sb.from('quote_items').select('*').eq('quote_id', id).order('description'));
   } else if (S.clonar) {
-    itens = S.clonar.itens; q.discount_percent = S.clonar.desconto || 0; q.freight_type = S.clonar.frete || null; q.observations = S.clonar.obs || ''; q._clonadoDe = S.clonar.origem; S.clonar = null;
+    itens = S.clonar.itens; q.discount_percent = S.clonar.desconto || 0; q.freight_type = S.clonar.frete || null; q.payment_method = S.clonar.pagto || null; q.observations = S.clonar.obs || ''; q._clonadoDe = S.clonar.origem; S.clonar = null;
   }
   app.innerHTML = `${barraVoltar(id ? 'Editar orçamento nº ' + esc(q.number) : 'Novo orçamento', '#/orcamentos')}${q._clonadoDe ? `<p class="dica">📋 Itens copiados da venda nº ${esc(q._clonadoDe)}. Escolha o cliente, confira as quantidades e salve; depois confirme a venda.</p>` : ''}
   <div class="card"><h2 style="margin-top:0">Cliente</h2>
@@ -910,7 +910,8 @@ async function telaEditorOrcamento(id, codCliente) {
   <div id="etapaProd" hidden>
   <div class="card"><h2 style="margin-top:0">Produtos</h2>
     <div class="linha" style="margin-bottom:8px"><div style="flex:0 1 300px"><label>Tabela de preço</label><div class="dica" style="margin:0">💲 <b>Automática</b>: até ${ATACADO_MIN - 1} un. = varejo · a partir de ${ATACADO_MIN} un. = atacado</div></div>
-      <div style="flex:0 1 340px"><label>Frete *</label><select id="frete"><option value="">— escolha CIF ou FOB —</option>${Object.entries(FRETES).map(([k, r]) => `<option value="${k}" ${q.freight_type === k ? 'selected' : ''}>${r}</option>`).join('')}</select></div></div>
+      <div style="flex:0 1 340px"><label>Frete *</label><select id="frete"><option value="">— escolha CIF ou FOB —</option>${Object.entries(FRETES).map(([k, r]) => `<option value="${k}" ${q.freight_type === k ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
+      <div style="flex:0 1 260px"><label>Forma de pagamento *</label><select id="pagto"><option value="">— escolha com o cliente —</option>${FORMAS.map((f) => `<option ${q.payment_method === f ? 'selected' : ''}>${f}</option>`).join('')}</select></div></div>
     <input id="bp" placeholder="Palavras-chave do produto (ex.: detergente 5l) • do mais barato ao mais caro"><div id="sug"></div>
     <div class="tabela" style="margin-top:12px"><table><thead><tr><th>Produto</th><th>Qtd</th><th>Preço un.</th><th class="num">Total</th><th class="num" title="Só no sistema, não sai no PDF">🔒 Custo</th><th></th></tr></thead><tbody id="carrinho"></tbody></table></div>
     <div class="linha" style="margin-top:12px"><div><label>Desconto (%)</label><input id="desc" inputmode="decimal" value="${String(q.discount_percent || 0).replace('.', ',')}"></div><div class="total" id="tot"></div></div></div>
@@ -1038,11 +1039,12 @@ async function telaEditorOrcamento(id, codCliente) {
   $('#salvar').onclick = async () => {
     if (!$('#nome').value.trim()) return aviso('Informe o nome do cliente.', true);
     if (!$('#frete').value) { $('#frete').focus(); return aviso('Escolha o frete: CIF (por conta da HIGIVARO) ou FOB (por conta do cliente).', true); }
+    if (!$('#pagto').value) { $('#pagto').focus(); return aviso('Escolha a forma de pagamento combinada com o cliente.', true); }
     if (!itens.length) return aviso('Adicione pelo menos um produto.', true);
     if (!(await confirmarAbaixoDoCusto(itens, 'salvar', num($('#desc').value)))) return;
     const b = $('#salvar'); b.disabled = true;
     const pct = num($('#desc').value), bruto = itens.reduce((s, i) => s + i.quantity * i.unit_price, 0);
-    const reg = { client_name: $('#nome').value.trim().toUpperCase(), client_doc: $('#doc').value.trim(), client_phone: $('#fone').value.trim(), client_email: $('#email').value.trim(), observations: $('#obs').value.trim(), discount_percent: pct, total: r2(bruto * (1 - pct / 100)), items_count: itens.length, status: 'finalizado', price_table: itens.length && itens.every(ehAtacado) ? 'atacado' : itens.some(ehAtacado) ? null : 'varejo', freight_type: $('#frete').value, delivery_cep: soDig($('#cepEnt').value) || null, freight_value: freteEsc ? freteEsc.valor : null, freight_carrier: freteEsc ? freteEsc.nome : null, freight_days: freteEsc ? freteEsc.dias : null };
+    const reg = { client_name: $('#nome').value.trim().toUpperCase(), client_doc: $('#doc').value.trim(), client_phone: $('#fone').value.trim(), client_email: $('#email').value.trim(), observations: $('#obs').value.trim(), discount_percent: pct, total: r2(bruto * (1 - pct / 100)), items_count: itens.length, status: 'finalizado', price_table: itens.length && itens.every(ehAtacado) ? 'atacado' : itens.some(ehAtacado) ? null : 'varejo', freight_type: $('#frete').value, payment_method: $('#pagto').value, delivery_cep: soDig($('#cepEnt').value) || null, freight_value: freteEsc ? freteEsc.valor : null, freight_carrier: freteEsc ? freteEsc.nome : null, freight_days: freteEsc ? freteEsc.dias : null };
     try {
       // Garante o cadastro do cliente (cria com código novo ou atualiza os dados) antes de gravar o orçamento.
       const cli = await salvarCliente(clienteId, { name: reg.client_name, doc: reg.client_doc || null, phone: reg.client_phone || null, email: reg.client_email || null });
@@ -1077,7 +1079,7 @@ async function telaOrcamento(id) {
     <button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button>
     ${ehAdmin() && q.status !== 'vendido' ? '<button class="btn perigo" id="apagar">Excluir</button>' : ''}
   </div>
-  <div class="card">${q.price_table ? `<span class="selo ${q.price_table === 'atacado' ? 'aberto' : 'recebido'}">${q.price_table}</span> ` : ""}${q.freight_type ? `<span class="selo" title="${esc(FRETES[q.freight_type] || '')}">frete ${q.freight_type}</span> ` : ''}${q.freight_type === 'CIF' ? `<span class="selo">🚚 entrega pela HIGIVARO</span>${q.freight_carrier ? ` <small style="color:var(--muted)" title="Só no sistema: não sai no PDF">🔒 custo estimado ${brl(q.freight_value)} (${esc(q.freight_carrier)})</small>` : ''} ` : q.freight_carrier ? `<span class="selo">🚚 ${esc(q.freight_carrier)} · ${brl(q.freight_value)}${q.freight_days ? ' · ' + diasUteis(q.freight_days) : ''} (pago pelo cliente)</span> ` : ''}${q.client_code ? `<span class="selo">cliente ${q.client_code}</span> ` : ""}<b>${esc(q.client_name)}</b> ${q.client_doc ? '· ' + esc(q.client_doc) : ''}<br>${esc(q.client_phone || '')} ${esc(q.client_email || '')}<br><small style="color:var(--muted)">${dataBR(q.date)} ${esc(q.time)} · por ${esc(q.employee_name || '')}</small></div>
+  <div class="card">${q.price_table ? `<span class="selo ${q.price_table === 'atacado' ? 'aberto' : 'recebido'}">${q.price_table}</span> ` : ""}${q.freight_type ? `<span class="selo" title="${esc(FRETES[q.freight_type] || '')}">frete ${q.freight_type}</span> ` : ''}${q.freight_type === 'CIF' ? `<span class="selo">🚚 entrega pela HIGIVARO</span>${q.freight_carrier ? ` <small style="color:var(--muted)" title="Só no sistema: não sai no PDF">🔒 custo estimado ${brl(q.freight_value)} (${esc(q.freight_carrier)})</small>` : ''} ` : q.freight_carrier ? `<span class="selo">🚚 ${esc(q.freight_carrier)} · ${brl(q.freight_value)}${q.freight_days ? ' · ' + diasUteis(q.freight_days) : ''} (pago pelo cliente)</span> ` : ''}${q.payment_method ? `<span class="selo">💳 ${esc(q.payment_method)}</span> ` : q.status !== 'vendido' ? '<span class="selo devolvida" title="Edite o orçamento e escolha a forma de pagamento">pagamento a combinar</span> ' : ''}${q.client_code ? `<span class="selo">cliente ${q.client_code}</span> ` : ""}<b>${esc(q.client_name)}</b> ${q.client_doc ? '· ' + esc(q.client_doc) : ''}<br>${esc(q.client_phone || '')} ${esc(q.client_email || '')}<br><small style="color:var(--muted)">${dataBR(q.date)} ${esc(q.time)} · por ${esc(q.employee_name || '')}</small></div>
   ${q.observations ? `<div class="card obs-doc"><b>📝 Informação adicional</b> <small>(sai no PDF)</small><p>${esc(q.observations)}</p></div>` : ''}
   ${tabelaItens(itens, q.discount_percent)}<div id="custoInterno"></div>
   ${logs.length ? `<h2>Histórico de edições</h2><div class="card">${logs.map((l) => `${new Date(l.created_at).toLocaleString('pt-BR')} · ${esc(l.editor_name)} · ${brl(l.total)}`).join('<br>')}</div>` : ''}`;
@@ -1155,7 +1157,7 @@ async function confirmarVenda(q, itens) {
   const r = await dialogo(`<h2 style="margin-top:0">Confirmar venda do orçamento nº ${esc(q.number)}</h2>
     <p><b>${esc(q.client_name)}</b> · total <b>${brl(q.total)}</b><br><small style="color:var(--muted)">O estoque será baixado.</small></p>
     ${falta.length ? `<p style="color:var(--red)"><b>Atenção, estoque insuficiente:</b><br>${falta.map((i) => '• ' + esc(i.description)).join('<br>')}</p>` : ''}
-    <label>Forma de pagamento</label><select id="dForma">${FORMAS.map((f) => `<option>${f}</option>`).join('')}</select>
+    <label>Forma de pagamento</label><select id="dForma">${FORMAS.map((f) => `<option ${f === q.payment_method ? 'selected' : ''}>${f}</option>`).join('')}</select>
     <label style="display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--ink)"><input type="checkbox" id="dPago" style="width:auto"> Já foi recebido (pago agora)</label>
     <div id="dVencBox"><label>Vencimento (fica em "a receber" até ser pago)</label><input type="date" id="dVenc" value="${venc30}"></div>`,
     'Confirmar venda', () => ({ forma: $('#dForma').value, pago: $('#dPago').checked, venc: $('#dVenc').value }),
@@ -1654,7 +1656,7 @@ async function telaVenda(id) {
   ${tabelaItens(itens, v.discount_percent)}<div id="custoInterno"></div>`;
   $('#pdf').onclick = () => pdfDocumento('PEDIDO DE VENDA', v, itens).catch(falhou);
   custosDosItens(itens, v.id).then((pm) => { if ($('#custoInterno')) $('#custoInterno').innerHTML = quadroCustoInterno(itens, v.discount_percent, pm); }).catch(() => {});
-  if ($('#clonarVenda')) $('#clonarVenda').onclick = () => { S.clonar = { itens: itens.map((i) => ({ product_id: i.product_id, code: i.code, description: i.description, brand: i.brand, unit: i.unit, quantity: Number(i.quantity), unit_price: Number(i.unit_price) })), origem: v.number, desconto: v.discount_percent, frete: v.freight_type, obs: v.observations }; location.hash = '#/orcamento/novo'; };
+  if ($('#clonarVenda')) $('#clonarVenda').onclick = () => { S.clonar = { itens: itens.map((i) => ({ product_id: i.product_id, code: i.code, description: i.description, brand: i.brand, unit: i.unit, quantity: Number(i.quantity), unit_price: Number(i.unit_price) })), origem: v.number, desconto: v.discount_percent, frete: v.freight_type, pagto: v.payment_method, obs: v.observations }; location.hash = '#/orcamento/novo'; };
   enviosDaVenda(v, itens);
   if ($('#enviarME')) $('#enviarME').onclick = () => prepararEnvio(v, itens, () => enviosDaVenda(v, itens));
   const atualizar = async (dados, msg) => { try { await ok(sb.from('sales').update(dados).eq('id', id)); aviso(msg); telaVenda(id); } catch (e) { falhou(e); } };
@@ -3709,7 +3711,12 @@ async function pdfDocumento(titulo, doc, itens, empresa) {
   const condFrete = doc.freight_type === 'CIF' ? 'Frete CIF: entrega feita pela HIGIVARO, sem custo de frete para o cliente.'
     : doc.freight_type === 'FOB' ? (doc.freight_carrier ? `Frete FOB (pago pelo cliente): ${doc.freight_carrier} · ${brl(doc.freight_value)}${doc.freight_days ? ' · prazo ' + diasUteis(doc.freight_days) : ''}.` : 'Frete FOB: por conta do cliente (retira ou contrata o transporte).')
     : 'Entrega: combinada pelo WhatsApp ' + (c.phone || '') + '.';
-  const cond = ['Pagamento: Pix, cartão ou dinheiro.', condFrete, ehVenda ? 'Confira os produtos no recebimento.' : 'Preços válidos por 7 dias a partir da emissão.'];
+  // Pagamento: a forma escolhida pelo cliente (venda: com vencimento ou "pago"; orçamento: a combinada no orçamento).
+  const condPag = !doc.payment_method ? 'Pagamento: a combinar.'
+    : ehVenda && doc.payment_status === 'recebido' ? `Pagamento: ${doc.payment_method} (pago${doc.received_at ? ' em ' + dataBR(doc.received_at) : ''}).`
+    : ehVenda && doc.payment_status === 'aberto' ? `Pagamento: ${doc.payment_method}${doc.due_date ? ' · vencimento ' + dataBR(doc.due_date) : ''}.`
+    : `Pagamento: ${doc.payment_method}.`;
+  const cond = [condPag, condFrete, ehVenda ? 'Confira os produtos no recebimento.' : 'Preços válidos por 7 dias a partir da emissão.'];
   // Cada condição quebra em linhas dentro do quadro (nada passa da borda); o quadro cresce se precisar.
   pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.3);
   const linhasCond = cond.map((t) => pdf.splitTextToSize(t, lw - 8)), nLin = linhasCond.reduce((s, l) => s + l.length, 0), hCond = Math.max(29, 9 + nLin * 4.4 + 2);
