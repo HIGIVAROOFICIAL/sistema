@@ -23,6 +23,13 @@ function falhou(e) { console.error(e); aviso('Erro: ' + (e?.message || e), true)
 async function ok(p) { const { data, error } = await p; if (error) throw error; return data; }
 const ehAdmin = () => S.perfil?.role === 'admin';
 const statusSelo = (s) => `<span class="selo ${esc(s)}">${esc(s)}</span>`;
+// Validade do orçamento (pedido do dono em 04/12/2026): 7 dias a partir da emissão; editar o orçamento renova a emissão e a validade.
+const VALIDADE_ORC_DIAS = 7;
+const somaDias = (d, n) => { const x = new Date(String(d).slice(0, 10) + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toLocaleDateString('sv-SE'); };
+const validadeOrc = (q) => somaDias(q.date || hoje(), VALIDADE_ORC_DIAS);
+const orcVencido = (q) => q.status !== 'vendido' && hoje() > validadeOrc(q);
+const seloOrc = (q) => orcVencido(q) ? '<span class="selo vencido">vencido</span>' : statusSelo(q.status);
+const textoValidadeOrc = (q) => { if (q.status === 'vendido') return ''; const v = validadeOrc(q), d = diasAtraso(v); return d > 0 ? `Vencido em ${dataBR(v)}` : d === 0 ? `Válido até hoje (${dataBR(v)})` : `Válido até ${dataBR(v)} (${-d === 1 ? 'falta 1 dia' : 'faltam ' + -d + ' dias'})`; };
 
 // ---------- rotas ----------
 const ROTAS = [
@@ -1041,7 +1048,7 @@ async function telaEditorOrcamento(id, codCliente) {
       const cli = await salvarCliente(clienteId, { name: reg.client_name, doc: reg.client_doc || null, phone: reg.client_phone || null, email: reg.client_email || null });
       reg.client_id = cli.id; reg.client_code = cli.code;
       let qid = id;
-      if (id) { await ok(sb.from('quotes').update(reg).eq('id', id)); await ok(sb.from('quote_items').delete().eq('quote_id', id)); }
+      if (id) { await ok(sb.from('quotes').update({ ...reg, date: hoje(), time: new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' }) }).eq('id', id)); await ok(sb.from('quote_items').delete().eq('quote_id', id)); }
       else { const n = await ok(sb.from('quotes').insert({ ...reg, employee_name: S.perfil.full_name, employee_id: S.perfil.id }).select('id').single()); qid = n.id; }
       await ok(sb.from('quote_items').insert(itens.map((i) => ({ quote_id: qid, product_id: i.product_id, code: i.code, description: i.description, brand: i.brand, unit: i.unit, quantity: i.quantity, unit_price: i.unit_price, total: r2(i.quantity * i.unit_price), ref_price: i._varejo != null ? r2(precoAutomatico(i)) : i.unit_price }))));
       if (id) await ok(sb.from('quote_edit_logs').insert({ quote_id: id, quote_number: q.number, editor_name: S.perfil.full_name, editor_id: S.perfil.id, total: reg.total, items_count: reg.items_count }));
@@ -1060,7 +1067,8 @@ async function telaOrcamento(id) {
   ]);
   const venda = q.status === 'vendido' ? await ok(sb.from('sales').select('id,number').eq('quote_id', id).eq('status', 'confirmada').maybeSingle()) : null;
   const link = location.origin + location.pathname + '#/o/' + id;
-  app.innerHTML = `${barraVoltar('Orçamento nº ' + esc(q.number) + ' ' + statusSelo(q.status), '#/orcamentos')}
+  app.innerHTML = `${barraVoltar('Orçamento nº ' + esc(q.number) + ' ' + seloOrc(q), '#/orcamentos')}
+  ${q.status !== 'vendido' ? `<p class="dica" style="margin:0 0 8px;${orcVencido(q) ? 'color:var(--red);font-weight:600' : ''}">⏳ ${textoValidadeOrc(q)}${orcVencido(q) ? ' · edite o orçamento para renovar a validade por mais ' + VALIDADE_ORC_DIAS + ' dias' : ''}</p>` : ''}
   <div class="acoes topo">
     <button class="btn azul" id="pdf">PDF do orçamento</button>
     <a class="btn" target="_blank" href="https://wa.me/${soDig(q.client_phone).length >= 10 ? '55' + soDig(q.client_phone).replace(/^55/, '') : ''}?text=${encodeURIComponent('Olá! Segue o orçamento nº ' + q.number + ' da HIGIVARO: ' + link)}">Enviar no WhatsApp</a>
@@ -1076,7 +1084,9 @@ async function telaOrcamento(id) {
   $('#pdf').onclick = () => pdfDocumento('ORÇAMENTO', q, itens).catch(falhou);
   custosDosItens(itens).then((pm) => { if ($('#custoInterno')) $('#custoInterno').innerHTML = quadroCustoInterno(itens, q.discount_percent, pm); }).catch(() => {});
   $('#copiar').onclick = () => navigator.clipboard.writeText(link).then(() => aviso('Link copiado.'), () => prompt('Copie o link:', link));
-  if ($('#vender')) $('#vender').onclick = async () => { await conferirPrecosOrcamento(q, itens); confirmarVenda(q, itens); };
+  if ($('#vender')) $('#vender').onclick = async () => {
+    if (orcVencido(q) && !(await dialogo(`<h2 style="margin-top:0">⏳ Orçamento vencido</h2><p>O orçamento nº ${esc(q.number)} venceu em <b>${dataBR(validadeOrc(q))}</b>. Confirme com o cliente os preços e as condições antes de vender.</p>`, 'Vender mesmo assim'))) return;
+    await conferirPrecosOrcamento(q, itens); confirmarVenda(q, itens); };
   // Preço do sistema mudou desde o orçamento? Pergunta se atualiza no orçamento (e redesenha se mudou).
   if (q.status !== 'vendido') conferirPrecosOrcamento(q, itens).then((m) => { if (m && location.hash === '#/orcamento/' + id) telaOrcamento(id); }).catch(() => {});
   $('#obsBtn').onclick = async () => {
@@ -1186,14 +1196,17 @@ const diasAtraso = (venc) => Math.floor((new Date(hoje()) - new Date(String(venc
 const textoPrazo = (venc) => { const d = diasAtraso(venc); return d > 0 ? `Vencida há ${d} ${d === 1 ? 'dia' : 'dias'}` : d === 0 ? 'Vence hoje' : `Faltam ${-d} ${d === -1 ? 'dia' : 'dias'}`; };
 const seloPagamento = (v) => v.status !== 'confirmada' ? '' : v.payment_status === 'recebido' ? '<span class="selo recebido">recebido</span>' : diasAtraso(v.due_date) > 0 ? `<span class="selo vencido">${textoPrazo(v.due_date).toLowerCase()}</span>` : `<span class="selo aberto">a receber · ${textoPrazo(v.due_date).toLowerCase()}</span>`;
 async function telaOrcamentos(modo) {
-  app.innerHTML = `${secao('orcamentos', '#/orcamentos/' + modo)}<div class="linha"><input id="busca" placeholder="Buscar cliente ou número"><select id="st" style="flex:0 1 180px"><option value="">Todos</option><option>finalizado</option><option>vendido</option><option>rascunho</option></select></div>
+  app.innerHTML = `${secao('orcamentos', '#/orcamentos/' + modo)}<div class="linha"><input id="busca" placeholder="Buscar cliente ou número"><select id="st" style="flex:0 1 180px"><option value="">Todos</option><option>finalizado</option><option value="vencido">vencido</option><option>vendido</option><option>rascunho</option></select></div>
   <div class="tabela" style="margin-top:12px"><table><thead><tr><th>Nº</th><th>Cliente</th><th class="esconde-cel">Data</th><th class="esconde-cel">Vendedor</th><th class="num">Total</th><th>Status</th></tr></thead><tbody id="lista"></tbody></table></div>`;
   const carregar = async () => {
     let qy = sb.from('quotes').select('*').order('created_at', { ascending: false }).limit(200);
     const t = limpaBusca($('#busca').value); if (t) qy = qy.or(`client_name.ilike.%${t}%,number.ilike.%${t}%` + (/^[0-9]{1,4}$/.test(t) ? `,client_code.eq.${t}` : ""));
-    if ($('#st').value) qy = qy.eq('status', $('#st').value); else if (modo === 'abertos') qy = qy.neq('status', 'vendido');
+    const limVal = somaDias(hoje(), -VALIDADE_ORC_DIAS); // emitido antes disso = vencido
+    if ($('#st').value === 'vencido') qy = qy.neq('status', 'vendido').lt('date', limVal);
+    else if ($('#st').value) { qy = qy.eq('status', $('#st').value); if ($('#st').value !== 'vendido') qy = qy.gte('date', limVal); }
+    else if (modo === 'abertos') qy = qy.neq('status', 'vendido');
     const qs = await ok(qy);
-    $('#lista').innerHTML = qs.map((q) => `<tr class="clica" onclick="location.hash='#/orcamento/${q.id}'"><td>${esc(q.number)}</td><td>${q.client_code ? `<small style="color:var(--muted)">${q.client_code}</small> ` : ""}${esc(q.client_name)}</td><td class="esconde-cel">${dataBR(q.date)}</td><td class="esconde-cel">${esc(q.employee_name || '')}</td><td class="num">${brl(q.total)}</td><td>${statusSelo(q.status)}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhum orçamento.</td></tr>';
+    $('#lista').innerHTML = qs.map((q) => `<tr class="clica" onclick="location.hash='#/orcamento/${q.id}'"><td>${esc(q.number)}</td><td>${q.client_code ? `<small style="color:var(--muted)">${q.client_code}</small> ` : ""}${esc(q.client_name)}</td><td class="esconde-cel">${dataBR(q.date)}</td><td class="esconde-cel">${esc(q.employee_name || '')}</td><td class="num">${brl(q.total)}</td><td>${seloOrc(q)}${q.status !== 'vendido' ? `<br><small style="color:var(--muted)">até ${dataBR(validadeOrc(q))}</small>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhum orçamento.</td></tr>';
   };
   let t; $('#busca').oninput = () => { clearTimeout(t); t = setTimeout(carregar, 300); }; $('#st').onchange = carregar; carregar();
 }
@@ -3542,7 +3555,7 @@ async function telaOrcamentoPublico(id) {
   if (!d?.quote) { app.innerHTML = '<p class="vazio">Orçamento não encontrado.</p>'; return; }
   const q = d.quote, c = d.company || {};
   app.innerHTML = `<div class="card" style="display:flex;gap:12px;align-items:center"><img src="logo.png" style="width:60px"><div><b>${esc(c.name || 'HIGIVARO')}</b><br><small>${esc(c.phone || '')} ${esc(c.email || '')}</small></div></div>
-  <h1>Orçamento nº ${esc(q.number)}</h1><div class="card"><b>${esc(q.client_name)}</b><br><small>${dataBR(q.date)} · atendido por ${esc(q.employee_name || '')}</small>${q.observations ? `<p>${esc(q.observations)}</p>` : ''}</div>
+  <h1>Orçamento nº ${esc(q.number)}</h1><div class="card"><b>${esc(q.client_name)}</b><br><small>${dataBR(q.date)} · atendido por ${esc(q.employee_name || '')} · ${hoje() > validadeOrc(q) ? '<b style="color:var(--red)">vencido em ' + dataBR(validadeOrc(q)) + '</b>' : 'válido até ' + dataBR(validadeOrc(q))}</small>${q.observations ? `<p>${esc(q.observations)}</p>` : ''}</div>
   ${tabelaItens(d.items, q.discount_percent)}
   <div class="acoes"><button class="btn azul" id="pdf">Baixar PDF</button>${c.phone ? `<a class="btn pri" target="_blank" href="https://wa.me/55${soDig(c.phone).replace(/^55/, '')}?text=${encodeURIComponent('Olá! Quero fechar o orçamento nº ' + q.number)}">Fechar pelo WhatsApp</a>` : ''}</div>
   ${c.observations_text ? `<p style="color:var(--muted)">${esc(c.observations_text)}</p>` : ''}`;
@@ -3642,7 +3655,7 @@ async function pdfDocumento(titulo, doc, itens, empresa) {
   const txt = (t, x, y, o = {}) => { pdf.setFont('helvetica', o.b ? 'bold' : 'normal'); pdf.setFontSize(o.s || 9); cor('setTextColor', o.c || TINTA); pdf.text(String(t ?? ''), x, y, o.a ? { align: o.a } : undefined); };
   const rotulo = (t, x, y) => txt(String(t).toUpperCase(), x, y, { s: 6.5, b: true, c: CINZA });
 
-  cabecalhoPdf(pdf, c, logo, ehVenda ? 'PEDIDO DE VENDA' : 'ORÇAMENTO', 'Nº ' + doc.number, `Emissão: ${dataBR(doc.date)}${doc.time ? ' às ' + doc.time : ''}`);
+  cabecalhoPdf(pdf, c, logo, ehVenda ? 'PEDIDO DE VENDA' : 'ORÇAMENTO', 'Nº ' + doc.number, `Emissão: ${dataBR(doc.date)}${doc.time ? ' às ' + doc.time : ''}${ehVenda ? '' : ' · Válido até ' + dataBR(validadeOrc(doc))}`);
 
   // Quadro do cliente
   let y = 48;
@@ -3654,7 +3667,7 @@ async function pdfDocumento(titulo, doc, itens, empresa) {
   rotulo('Telefone', col[1], y + 18); txt(doc.client_phone || '—', col[1], y + 22.5, { s: 9 });
   rotulo('E-mail', col[2], y + 18); txt(pdf.splitTextToSize(String(doc.client_email || '—').toLowerCase(), 62)[0], col[2], y + 22.5, { s: 9 });
   const extra = ehVenda ? [['Vendedor', doc.employee_name || '—'], ['Orçamento de origem', doc.quote_number ? 'Nº ' + doc.quote_number : '—'], doc.freight_type ? ['Frete', freteCurto(doc.freight_type)] : ['Situação', doc.status === 'devolvida' ? 'Devolvida' : 'Confirmada']]
-    : [['Vendedor', doc.employee_name || '—'], doc.freight_type ? ['Frete', freteCurto(doc.freight_type)] : ['Validade da proposta', '7 dias'], doc.price_table ? ['Tabela de preço', doc.price_table === 'atacado' ? 'Atacado' : 'Varejo'] : ['Itens', String(itens.length)]];
+    : [['Vendedor', doc.employee_name || '—'], doc.freight_type ? ['Frete', freteCurto(doc.freight_type)] : ['Validade da proposta', VALIDADE_ORC_DIAS + ' dias'], doc.price_table ? ['Tabela de preço', doc.price_table === 'atacado' ? 'Atacado' : 'Varejo'] : ['Itens', String(itens.length)]];
   extra.forEach(([r, v], k) => {
     rotulo(r, col[k], y + 27.5);
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(6.5); const w = pdf.getTextWidth(r.toUpperCase());
