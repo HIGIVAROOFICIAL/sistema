@@ -1367,9 +1367,9 @@ async function prepararEnvio(v, itens, depois) {
     const emp = await ok(sb.from('company_settings').select('*').eq('id', 1).single()), cfg = emp.nfe_config || {}, cf = { ...FRETE_PADRAO, ...(emp.frete_config || {}) };
     if (!cfg.razao || !cfg.logradouro || !cfg.cep) return aviso('Preencha os dados fiscais da HIGIVARO em Admin › NF-e (são o remetente do envio).', true);
     // Destinatário: endereço da NF-e autorizada desta venda; senão, dados do cliente + CEP do orçamento.
-    const nfe = (await ok(sb.from('nfe').select('chave,xml,ambiente').eq('sale_id', v.id).eq('status', 'autorizada').eq('modelo', '55').order('emitida_em', { ascending: false }).limit(1)))[0];
+    const nfe = (await ok(sb.from('nfe').select('chave,xml,ambiente').or(filtroNFeVendas([v.id])).eq('status', 'autorizada').eq('modelo', '55').order('emitida_em', { ascending: false }).limit(1)))[0];
     const d = { nome: v.client_name || '', doc: soDig(v.client_doc), fone: soDig(v.client_phone), email: v.client_email || '', cep: soDig(v.delivery_cep), rua: '', numero: '', compl: '', bairro: '', cidade: '', uf: 'BA' };
-    if (nfe?.xml) { const x = new DOMParser().parseFromString(nfe.xml, 'text/xml'), de = x.getElementsByTagNameNS('*', 'dest')[0], t = (k) => de?.getElementsByTagNameNS('*', k)[0]?.textContent || ''; if (de) Object.assign(d, { nome: t('xNome') || d.nome, cep: t('CEP') || d.cep, rua: t('xLgr'), numero: t('nro'), compl: t('xCpl'), bairro: t('xBairro'), cidade: t('xMun'), uf: t('UF') || 'BA', fone: t('fone') || d.fone, email: t('email') || d.email }); }
+    if (nfe?.xml) { const x = new DOMParser().parseFromString(nfe.xml, 'text/xml'), de = x.getElementsByTagNameNS('*', 'dest')[0], t = (k) => de?.getElementsByTagNameNS('*', k)[0]?.textContent || ''; if (de && (!d.doc || soDig(t('CNPJ') || t('CPF')) === d.doc)) Object.assign(d, { nome: t('xNome') || d.nome, cep: t('CEP') || d.cep, rua: t('xLgr'), numero: t('nro'), compl: t('xCpl'), bairro: t('xBairro'), cidade: t('xMun'), uf: t('UF') || 'BA', fone: t('fone') || d.fone, email: t('email') || d.email }); }
     const chave = nfe && nfe.ambiente === '1' ? nfe.chave : '';
     // Volumes sugeridos pelo peso estimado (caixas de até ~25 kg).
     const ids = [...new Set(itens.map((i) => i.product_id).filter(Boolean))];
@@ -1673,7 +1673,7 @@ async function telaVenda(id) {
   $('#obsBtn').onclick = async () => { const r = await editarObs(v.observations, 'venda'); if (r !== null) atualizar({ observations: r || null }, 'Informação salva.'); };
   // NF-e desta venda (emitir, ver, DANFE)
   if ($('#emitirNfe')) $('#emitirNfe').onclick = () => emitirNFe(v, () => telaVenda(id));
-  sb.from('nfe').select('id,numero,serie,status,ambiente,cstat,motivo,emitida_em').eq('sale_id', id).order('emitida_em', { ascending: false }).then(({ data }) => {
+  sb.from('nfe').select('id,numero,serie,status,ambiente,cstat,motivo,emitida_em').or(filtroNFeVendas([id])).order('emitida_em', { ascending: false }).then(({ data }) => {
     if (!data || !data.length || !$('#nfesVenda')) return;
     $('#nfesVenda').innerHTML = `<div class="card"><b>🧾 NF-e desta venda</b>${data.map((n) => `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)"><span>nº ${n.numero} ${seloNFe(n)} <small style="color:var(--muted)">${new Date(n.emitida_em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).slice(0, 17)}${n.status === 'rejeitada' ? ' · ' + esc(n.cstat + ' ' + n.motivo) : ''}</small></span>${n.status !== 'rejeitada' ? `<button class="btn" data-danfe="${n.id}" style="padding:4px 10px">📄 DANFE</button>` : ''}</div>`).join('')}</div>`;
     $$('[data-danfe]').forEach((b) => (b.onclick = async () => { try { const x = await ok(sb.from('nfe').select('xml').eq('id', b.dataset.danfe).single()); await danfePDF(x.xml); } catch (e) { falhou(e); } }));
@@ -3217,7 +3217,7 @@ function montarXmlNFe({ cfg, emp, v, itens, pm, dest, numero, amb, obsNFe = '', 
     + `<transp><modFrete>${v.freight_type === 'CIF' ? '0' : v.freight_type === 'FOB' ? '1' : '9'}</modFrete></transp>`
     + (prazo ? `<cobr><fat><nFat>${numero}</nFat><vOrig>${nf2(vProd)}</vOrig><vDesc>${nf2(vDesc)}</vDesc><vLiq>${nf2(vNF)}</vLiq></fat><dup><nDup>001</nDup><dVenc>${String(v.due_date).slice(0, 10)}</dVenc><vDup>${nf2(vNF)}</vDup></dup></cobr>` : '')
     + `<pag><detPag><indPag>${prazo ? 1 : 0}</indPag><tPag>${tPag}</tPag>${tPag === '99' ? '<xPag>OUTROS</xPag>' : ''}<vPag>${nf2(vNF)}</vPag>${['03', '04'].includes(tPag) ? '<card><tpIntegra>2</tpIntegra></card>' : ''}</detPag></pag>`
-    + `<infAdic><infCpl>${xmlTxt('DOCUMENTO EMITIDO POR MEI - NAO GERA DIREITO A CREDITO FISCAL DE ICMS E IPI.' + (v.number ? ' VENDA N ' + v.number + '.' : '') + (obsNFe ? ' ' + obsNFe : ''), 2000)}</infCpl></infAdic>`
+    + `<infAdic><infCpl>${xmlTxt('DOCUMENTO EMITIDO POR MEI - NAO GERA DIREITO A CREDITO FISCAL DE ICMS E IPI.' + (v.number ? (String(v.number).includes(',') ? ' VENDAS N ' : ' VENDA N ') + v.number + '.' : '') + (obsNFe ? ' ' + obsNFe : ''), 2000)}</infCpl></infAdic>`
     + (soDig(cfg.fone).length >= 6 ? `<infRespTec><CNPJ>${cnpj}</CNPJ><xContato>${xmlTxt(cfg.razao || 'HIGIVARO', 60)}</xContato><email>${xmlTxt(emp.email || 'higivaroadm@gmail.com', 60)}</email><fone>${soDig(cfg.fone).slice(0, 14)}</fone></infRespTec>` : '')
     + `</infNFe></NFe>`;
   return { xml, chave, vNF, vProd, vDesc };
@@ -3226,17 +3226,23 @@ function montarXmlNFe({ cfg, emp, v, itens, pm, dest, numero, amb, obsNFe = '', 
 // Textos prontos para as informações complementares (rodapé da NF-e); o administrador edita em Admin › NF-e.
 const TEXTOS_RODAPE_PADRAO = ['Mercadoria entregue conforme o pedido.', 'Pagamento via Pix.', 'Trocas somente com a apresentação desta nota, em até 7 dias.'];
 const textosRodape = (cfg) => (Array.isArray(cfg?.textos) && cfg.textos.length ? cfg.textos : TEXTOS_RODAPE_PADRAO);
+// NF-e de uma ou mais vendas: a venda principal fica em sale_id e todas as que entraram na nota em vendas (script 38).
+const filtroNFeVendas = (ids) => ids.map((x) => `sale_id.eq.${x},vendas.cs.{${x}}`).join(',');
 // v = venda (ou documento avulso); itensAvulsos = itens escolhidos na NF-e avulsa (se não vier, usa os itens da venda).
 async function emitirNFe(v, depois, itensAvulsos, rascunho) {
   try {
     const emp = await ok(sb.from('company_settings').select('*').eq('id', 1).single()), cfg = emp.nfe_config || {};
     if (!cfg.ie || !cfg.logradouro || !cfg.cMun || !cfg.razao) return aviso('Preencha e salve os dados fiscais em Admin › NF-e antes de emitir.', true);
     const amb = '1'; // só produção (nota com valor fiscal)
-    if (v.id) {
-      const ja = await ok(sb.from('nfe').select('numero').eq('sale_id', v.id).eq('status', 'autorizada').limit(1));
-      if (ja.length) return aviso(`Esta venda já tem a NF-e nº ${ja[0].numero} autorizada.`, true);
-      if (!rascunho) { const r = await ok(sb.from('nfe').select('id').eq('sale_id', v.id).eq('status', 'rascunho').limit(1)); if (r.length && !confirm('Esta venda já tem um rascunho de NF-e salvo (veja em Notas fiscais › NF-e emitidas). Criar outro mesmo assim?')) return; }
+    // Vendas da nota: a NF-e avulsa pode juntar várias (v.vendas); a da tela da venda tem só v.id.
+    const idsV = v.vendas?.length ? v.vendas : v.id ? [v.id] : [], varias = idsV.length > 1;
+    if (idsV.length) {
+      const filtro = filtroNFeVendas(idsV);
+      const ja = await ok(sb.from('nfe').select('numero').or(filtro).eq('status', 'autorizada').limit(1));
+      if (ja.length) return aviso(`${varias ? 'Uma destas vendas' : 'Esta venda'} já tem a NF-e nº ${ja[0].numero} autorizada.`, true);
+      if (!rascunho) { const r = await ok(sb.from('nfe').select('id').or(filtro).eq('status', 'rascunho').limit(1)); if (r.length && !confirm(`${varias ? 'Uma destas vendas' : 'Esta venda'} já tem um rascunho de NF-e salvo (veja em Notas fiscais › NF-e emitidas). Criar outro mesmo assim?`)) return; }
     }
+    const vincular = async (nid) => { if (nid && idsV.length) await ok(sb.rpc('nfe_vincular_vendas', { p_id: nid, p_vendas: idsV })); };
     const itens = itensAvulsos || await ok(sb.from('sale_items').select('*').eq('sale_id', v.id).order('description'));
     if (!itens.length) return aviso('Nenhum item para a nota.', true);
     const ids = [...new Set(itens.map((i) => i.product_id).filter(Boolean))];
@@ -3254,6 +3260,7 @@ async function emitirNFe(v, depois, itensAvulsos, rascunho) {
     const salvarRascunho = async (obs, dataEmi) => {
       const m = montarXmlNFe({ cfg, emp, v, itens, pm, dest, numero: numProv, amb, obsNFe: obs, dataEmi });
       rascId = await ok(sb.rpc('nfe_rascunho_salvar', { p_id: rascId, p: { ambiente: amb, serie: Number(cfg.serie) || 1, valor: m.vNF, cliente: dest.nome, cliente_doc: dest.doc, sale_id: v.id || '', xml: m.xml, dispositivo: dispositivo(), dados: { v, itens, dest, obs, dataEmi } } }));
+      await vincular(rascId);
       mudou = true; return m;
     };
     const previa = montarXmlNFe({ cfg, emp, v, itens, pm, dest, numero: numProv, amb });
@@ -3288,7 +3295,9 @@ async function emitirNFe(v, depois, itensAvulsos, rascunho) {
     const r = await assinadorNFe('/nfe/enviar', { amb, xml: m.xml });
     const autorizada = ['100', '150'].includes(String(r.cStat));
     const reg = { sale_id: v.id || null, rascunho_id: rascId || '', ambiente: amb, serie: Number(cfg.serie) || 1, numero, chave: m.chave, status: autorizada ? 'autorizada' : 'rejeitada', cstat: String(r.cStat || r.loteStat || ''), motivo: r.xMotivo || r.loteMotivo || '', protocolo: r.protocolo || null, valor: m.vNF, cliente: dest.nome, cliente_doc: dest.doc, dispositivo: dispositivo(), xml: autorizada ? r.xmlAutorizado : (r.xmlAssinado || m.xml) };
-    try { await ok(sb.rpc('registrar_nfe', { p: reg })); } catch (e) { if (autorizada) await dialogo(`<h2 style="margin-top:0">⚠️ NF-e autorizada, mas não registrada</h2><p>A SEFAZ autorizou a nota nº ${numero}, mas o sistema não conseguiu gravar o registro (${esc(e.message)}). Baixe o XML agora e me avise.</p>`, 'Baixar XML', () => baixarArquivo(`NFe${m.chave}.xml`, r.xmlAutorizado)); }
+    let nid = null;
+    try { nid = await ok(sb.rpc('registrar_nfe', { p: reg })); } catch (e) { if (autorizada) await dialogo(`<h2 style="margin-top:0">⚠️ NF-e autorizada, mas não registrada</h2><p>A SEFAZ autorizou a nota nº ${numero}, mas o sistema não conseguiu gravar o registro (${esc(e.message)}). Baixe o XML agora e me avise.</p>`, 'Baixar XML', () => baixarArquivo(`NFe${m.chave}.xml`, r.xmlAutorizado)); }
+    try { await vincular(nid); } catch (e) { aviso('A NF-e foi registrada, mas não consegui ligar todas as vendas a ela: ' + e.message, true); }
     if (autorizada) {
       aviso('NF-e autorizada e registrada.');
       const acao = await dialogo(`<h2 style="margin-top:0">✅ NF-e nº ${numero} autorizada</h2><p>Protocolo ${esc(r.protocolo || '')}<br>${esc(dest.nome)} · <b>${brl(m.vNF)}</b></p><p style="color:var(--muted)">O administrador recebeu o e-mail de aviso.</p>`, '📄 DANFE (PDF)', () => 'danfe');
@@ -3303,11 +3312,14 @@ async function emitirNFe(v, depois, itensAvulsos, rascunho) {
 // ---------- NF-e avulsa: puxa uma venda pelo número ou monta os itens à mão ----------
 async function telaNFeAvulsa() {
   if (!pode('emitir_nfe')) { app.innerHTML = '<p class="vazio">Sem permissão para emitir NF-e.</p>'; return; }
-  let itens = [], venda = null;
+  // Várias vendas na mesma nota (pedido do dono, 04/12/2026), inclusive de clientes diferentes: no fim escolhe o cliente da NF-e.
+  let itens = [], vendas = [];
+  const docCli = (v) => soDig(v.client_doc) || 'nome:' + String(v.client_name || '').trim().toUpperCase();
   app.innerHTML = `${secao('notas', '#/notas/avulsa')}
-  <div class="card"><h2 style="margin-top:0">Puxar de uma venda <small style="color:var(--muted);font-weight:400">(opcional)</small></h2>
-    <div class="linha"><div style="flex:0 1 200px"><label>Nº da venda</label><input id="nVenda" inputmode="numeric" placeholder="Ex.: 12"></div><div style="flex:0 0 auto;align-self:flex-end"><button class="btn azul" id="carregar">Carregar venda</button></div></div>
-    <p id="stVenda" style="color:var(--muted);margin:6px 0 0"></p></div>
+  <div class="card"><h2 style="margin-top:0">Puxar de vendas <small style="color:var(--muted);font-weight:400">(opcional)</small></h2>
+    <div class="linha"><div style="flex:0 1 200px"><label>Nº da venda</label><input id="nVenda" inputmode="numeric" placeholder="Ex.: 12"></div><div style="flex:0 0 auto;align-self:flex-end"><button class="btn azul" id="carregar">＋ Adicionar venda</button></div></div>
+    <div id="lVendas"></div>
+    <p id="stVenda" style="color:var(--muted);margin:6px 0 0">Pode juntar várias vendas na mesma nota, até de clientes diferentes (no final você escolhe o cliente da NF-e).</p></div>
   <div class="card"><h2 style="margin-top:0">Cliente</h2>
     <div class="linha"><div style="flex:0 1 140px"><label>Cód. cliente</label><input id="aCod" inputmode="numeric"></div><div><label>CPF ou CNPJ *</label><input id="aDoc" inputmode="numeric"></div><div style="flex:2 1 260px"><label>Nome / Razão social *</label><input id="aNome"></div></div>
     <div class="linha"><div><label>Telefone</label><input id="aFone" inputmode="tel"></div><div><label>E-mail</label><input id="aEmail" type="email"></div></div>
@@ -3322,7 +3334,7 @@ async function telaNFeAvulsa() {
       <div id="aVencBox" hidden><label>Vencimento</label><input type="date" id="aVenc" value="${new Date(Date.now() + 30 * 864e5).toLocaleDateString('sv-SE')}"></div></div></div>
   <div class="acoes"><button class="btn pri grande" id="aEmitir">🧾 Continuar para emitir</button></div>`;
   const desenhar = () => {
-    $('#aItens').innerHTML = itens.map((i, k) => `<tr><td>${esc(i.description)}<br><small style="color:var(--muted)">${esc(i.code || '')} · ${esc(i.unit || '')}</small></td>
+    $('#aItens').innerHTML = itens.map((i, k) => `<tr><td>${esc(i.description)}<br><small style="color:var(--muted)">${esc(i.code || '')} · ${esc(i.unit || '')}${i.venda ? ' · venda ' + esc(i.venda) : ''}</small></td>
       <td class="num"><input data-k="${k}" data-c="quantity" inputmode="decimal" value="${String(i.quantity).replace('.', ',')}" style="width:70px"></td>
       <td class="num"><input data-k="${k}" data-c="unit_price" inputmode="decimal" value="${String(i.unit_price).replace('.', ',')}" style="width:90px"></td>
       <td class="num"><input data-k="${k}" data-c="discount_value" inputmode="decimal" value="${String(i.discount_value || 0).replace('.', ',')}" style="width:80px"></td>
@@ -3339,11 +3351,28 @@ async function telaNFeAvulsa() {
     try {
       const vs = await ok(sb.from('sales').select('*').in('number', [n, n.padStart(5, '0'), n.padStart(6, '0')]).limit(1)); const v = vs[0];
       if (!v) { $('#stVenda').textContent = 'Venda nº ' + n + ' não encontrada.'; return; }
+      if (vendas.some((x) => x.id === v.id)) { $('#stVenda').textContent = 'A venda nº ' + v.number + ' já está na lista.'; return; }
       if (v.status !== 'confirmada') { $('#stVenda').textContent = 'A venda nº ' + v.number + ' está devolvida.'; return; }
-      venda = v; cliente(v); $('#aForma').value = v.payment_method || 'Pix'; $('#aPago').value = v.payment_status === 'aberto' ? 'aberto' : 'recebido'; $('#aVencBox').hidden = $('#aPago').value !== 'aberto'; if (v.due_date) $('#aVenc').value = String(v.due_date).slice(0, 10);
-      itens = (await ok(sb.from('sale_items').select('*').eq('sale_id', v.id).order('description'))).map((i) => ({ product_id: i.product_id, code: i.code, description: i.description, unit: i.unit, quantity: Number(i.quantity), unit_price: Number(i.unit_price), discount_value: Number(i.discount_value || 0) }));
-      $('#stVenda').innerHTML = `✅ Venda nº <b>${esc(v.number)}</b> de ${dataBR(v.date)} carregada: ${itens.length} itens, ${brl(v.total)}. Você pode ajustar os itens antes de emitir.`; S.sujo = true; desenhar();
+      const ja = await ok(sb.from('nfe').select('numero').or(filtroNFeVendas([v.id])).eq('status', 'autorizada').limit(1));
+      if (ja.length) { $('#stVenda').textContent = `A venda nº ${v.number} já tem a NF-e nº ${ja[0].numero} autorizada.`; return; }
+      const its = (await ok(sb.from('sale_items').select('*').eq('sale_id', v.id).order('description'))).map((i) => ({ product_id: i.product_id, code: i.code, description: i.description, unit: i.unit, quantity: Number(i.quantity), unit_price: Number(i.unit_price), discount_value: Number(i.discount_value || 0), venda: v.number }));
+      // A primeira venda preenche cliente e pagamento; as seguintes só somam os itens.
+      if (!vendas.length) { cliente(v); pagamentoDe(v); }
+      vendas.push(v); itens.push(...its); $('#nVenda').value = '';
+      const nCli = new Set(vendas.map(docCli)).size;
+      $('#stVenda').innerHTML = `✅ Venda nº <b>${esc(v.number)}</b> de ${dataBR(v.date)} adicionada: ${its.length} ${its.length === 1 ? 'item' : 'itens'}, ${brl(v.total)}.${nCli > 1 ? ' <b>São vendas de clientes diferentes:</b> ao continuar, você escolhe para qual cliente sai a NF-e.' : ''} Você pode ajustar os itens antes de emitir.`;
+      S.sujo = true; desenharVendas(); desenhar(); $('#nVenda').focus();
     } catch (e) { falhou(e); }
+  };
+  const pagamentoDe = (v) => { $('#aForma').value = v.payment_method || 'Pix'; $('#aPago').value = v.payment_status === 'aberto' ? 'aberto' : 'recebido'; $('#aVencBox').hidden = $('#aPago').value !== 'aberto'; if (v.due_date) $('#aVenc').value = String(v.due_date).slice(0, 10); };
+  // Lista das vendas adicionadas (✕ tira a venda e os itens dela).
+  const desenharVendas = () => {
+    $('#lVendas').innerHTML = vendas.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${vendas.map((v, k) => `<span class="selo" style="display:inline-flex;gap:6px;align-items:center;padding:5px 8px">nº ${esc(v.number)} · ${esc(v.client_name || 'sem cliente')} · ${brl(v.total)} <button class="btn perigo" data-xv="${k}" style="padding:0 6px" title="Tirar esta venda">✕</button></span>`).join('')}</div>` : '';
+    $$('#lVendas [data-xv]').forEach((b) => (b.onclick = () => {
+      const [v] = vendas.splice(Number(b.dataset.xv), 1); itens = itens.filter((i) => i.venda !== v.number);
+      if (vendas.length && soDig($('#aDoc').value) === soDig(v.client_doc)) { cliente(vendas[0]); pagamentoDe(vendas[0]); }
+      $('#stVenda').textContent = `Venda nº ${v.number} retirada.`; S.sujo = true; desenharVendas(); desenhar();
+    }));
   };
   $('#nVenda').onkeydown = (e) => { if (e.key === 'Enter') $('#carregar').click(); };
   let tc; $('#aCod').oninput = () => { clearTimeout(tc); tc = setTimeout(async () => { const c = soDig($('#aCod').value); if (!c) return; const r = await ok(sb.from('clients').select('*').eq('code', Number(c)).maybeSingle()); if (r) cliente(r); }, 350); };
@@ -3355,13 +3384,23 @@ async function telaNFeAvulsa() {
     $('#aSug').innerHTML = ps.length ? `<div class="sugestoes">${ps.map((p) => `<div data-id="${p.id}"><b>${esc(p.description)}</b><br><small>${esc(p.code)} · ${esc(p.unit || '')} · ${brl(p.price)}${p.ncm ? '' : ' · <span style="color:var(--red)">sem NCM</span>'}</small></div>`).join('')}</div>` : '<p class="vazio">Nada encontrado.</p>';
     $$('#aSug [data-id]').forEach((d) => (d.onclick = () => { const p = ps.find((x) => x.id === d.dataset.id); const ja = itens.find((i) => i.product_id === p.id); if (ja) ja.quantity += 1; else itens.push({ product_id: p.id, code: p.code, description: p.description, unit: p.unit, quantity: 1, unit_price: Number(p.price) || 0, discount_value: 0 }); $('#aBusca').value = ''; $('#aSug').innerHTML = ''; S.sujo = true; desenhar(); $('#aBusca').focus(); }));
   }, 250); };
-  $('#aEmitir').onclick = () => {
+  $('#aEmitir').onclick = async () => {
+    // Vendas de clientes diferentes: pergunta para qual deles sai a nota (os itens de todas entram nela).
+    let principal = vendas[0] || null;
+    const clis = [...new Map(vendas.map((v) => [docCli(v), v])).values()];
+    if (clis.length > 1) {
+      const k = await dialogo(`<h2 style="margin-top:0">Para qual cliente sai a NF-e?</h2><p>As vendas adicionadas são de clientes diferentes. Escolha o destinatário da nota; os itens de todas as vendas entram nela.</p>
+        ${clis.map((v, k) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line);font-weight:400;cursor:pointer"><input type="radio" name="dCli" value="${k}" ${docCli(v) === docCli({ client_doc: $('#aDoc').value, client_name: $('#aNome').value }) ? 'checked' : ''} style="width:auto;margin-top:4px"><span><b>${esc(v.client_name || 'Sem nome')}</b><br><small style="color:var(--muted)">${v.client_doc ? esc(formatarDoc(soDig(v.client_doc))) + ' · ' : ''}venda${vendas.filter((x) => docCli(x) === docCli(v)).length > 1 ? 's' : ''} nº ${vendas.filter((x) => docCli(x) === docCli(v)).map((x) => esc(x.number)).join(', ')}</small></span></label>`).join('')}`,
+        'Continuar', () => { const r = document.querySelector('[name=dCli]:checked'); if (!r) { aviso('Escolha o cliente da nota.', true); return; } return Number(r.value); });
+      if (k === null) return;
+      principal = clis[k]; cliente(principal); pagamentoDe(principal);
+    }
     const doc = soDig($('#aDoc').value), nome = $('#aNome').value.trim();
     if (![11, 14].includes(doc.length) || nome.length < 2) return aviso('Informe o CPF/CNPJ e o nome do cliente.', true);
     if (!itens.length) return aviso('Adicione pelo menos um item.', true);
     if (itens.some((i) => !(i.quantity > 0) || !(i.unit_price > 0))) return aviso('Confira quantidade e preço de todos os itens.', true);
     const pago = $('#aPago').value === 'recebido';
-    const v = { id: venda?.id || null, number: venda?.number || '', client_name: nome.toUpperCase(), client_doc: doc, client_phone: $('#aFone').value.trim(), client_email: $('#aEmail').value.trim(), payment_method: $('#aForma').value, payment_status: pago ? 'recebido' : 'aberto', due_date: pago ? hoje() : $('#aVenc').value, observations: venda?.observations || '' };
+    const v = { id: principal?.id || null, vendas: vendas.map((x) => x.id), number: vendas.map((x) => x.number).join(', '), client_name: nome.toUpperCase(), client_doc: doc, client_phone: $('#aFone').value.trim(), client_email: $('#aEmail').value.trim(), payment_method: $('#aForma').value, payment_status: pago ? 'recebido' : 'aberto', due_date: pago ? hoje() : $('#aVenc').value, observations: [...new Set(vendas.map((x) => (x.observations || '').trim()).filter(Boolean))].join(' ') };
     emitirNFe(v, () => { S.sujo = false; location.hash = '#/notas/emitidas'; }, itens.map((i) => ({ ...i })));
   };
   desenhar();
