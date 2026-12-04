@@ -3434,16 +3434,18 @@ async function danfePDF(xml) {
   caixa(M, y + 7, 40, 8, 'Data de recebimento', ''); caixa(M + 40, y + 7, L - 82, 8, 'Identificação e assinatura do recebedor', '');
   caixa(M + L - 42, y, 42, 15, '', ''); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.text('NF-e', M + L - 21, y + 5, { align: 'center' }); pdf.setFontSize(8); pdf.text(`Nº ${t(ide, 'nNF').padStart(9, '0').replace(/(\d{3})(\d{3})(\d{3})/, '$1.$2.$3')}`, M + L - 21, y + 9.5, { align: 'center' }); pdf.text(`SÉRIE ${t(ide, 'serie')}`, M + L - 21, y + 13, { align: 'center' });
   y += 17; pdf.setLineDashPattern([1, 1], 0); pdf.line(M, y - 1, M + L, y - 1); pdf.setLineDashPattern([], 0);
-  // Cabeçalho: emitente | DANFE | chave
-  const hE = 34; caixa(M, y, 82, hE, '', '');
-  const logo = await carregarLogo(); if (logo) { try { pdf.addImage(logo, 'PNG', M + 2, y + 3, 22, 22); } catch { /* sem logo */ } }
-  const ee = um(emit, 'enderEmit');
+  // Cabeçalho (emitente | DANFE | chave + natureza, protocolo, IE e CNPJ). Sai em todas as folhas (o manual do DANFE exige
+  // a identificação nas folhas adicionais); o "FOLHA x/y" é escrito no fim, quando se sabe o total de folhas.
+  const hE = 34, logo = await carregarLogo(), ee = um(emit, 'enderEmit'), folhas = [];
+  const cabecalho = () => {
+  caixa(M, y, 82, hE, '', '');
+  if (logo) { try { pdf.addImage(logo, 'PNG', M + 2, y + 3, 22, 22); } catch { /* sem logo */ } }
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.text(pdf.splitTextToSize(t(emit, 'xNome'), 54), M + 26, y + 7);
   pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7); pdf.text(pdf.splitTextToSize(`${t(ee, 'xLgr')}, ${t(ee, 'nro')}${t(ee, 'xCpl') ? ' - ' + t(ee, 'xCpl') : ''} - ${t(ee, 'xBairro')}\n${t(ee, 'xMun')} - ${t(ee, 'UF')} · CEP ${t(ee, 'CEP').replace(/(\d{5})(\d{3})/, '$1-$2')}${t(ee, 'fone') ? '\nFone: ' + t(ee, 'fone') : ''}`, 54), M + 26, y + 17);
   caixa(M + 82, y, 34, hE, '', ''); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(12); pdf.text('DANFE', M + 99, y + 6, { align: 'center' });
   pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6); pdf.text(['Documento Auxiliar da', 'Nota Fiscal Eletrônica'], M + 99, y + 9.5, { align: 'center' });
   pdf.setFontSize(7); pdf.text(['0 - ENTRADA', '1 - SAÍDA'], M + 85, y + 17); pdf.rect(M + 106, y + 14.5, 6, 5); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.text(t(ide, 'tpNF'), M + 109, y + 18.4, { align: 'center' });
-  pdf.setFontSize(8); pdf.text(`Nº ${t(ide, 'nNF').padStart(9, '0').replace(/(\d{3})(\d{3})(\d{3})/, '$1.$2.$3')}`, M + 99, y + 25, { align: 'center' }); pdf.text(`SÉRIE ${t(ide, 'serie')}`, M + 99, y + 29, { align: 'center' }); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.text('FOLHA 1/1', M + 99, y + 32.5, { align: 'center' });
+  pdf.setFontSize(8); pdf.text(`Nº ${t(ide, 'nNF').padStart(9, '0').replace(/(\d{3})(\d{3})(\d{3})/, '$1.$2.$3')}`, M + 99, y + 25, { align: 'center' }); pdf.text(`SÉRIE ${t(ide, 'serie')}`, M + 99, y + 29, { align: 'center' }); folhas.push([pdf.internal.getCurrentPageInfo().pageNumber, y + 32.5]);
   const xC = M + 116, wC = L - 116; caixa(xC, y, wC, hE, '', '');
   const barras = barrasCode128C(chave), mods = [...barras].reduce((s, c) => s + Number(c), 0), mw = (wC - 6) / mods; let xb = xC + 3; pdf.setFillColor(0);
   [...barras].forEach((c, i) => { const w = Number(c) * mw; if (i % 2 === 0) pdf.rect(xb, y + 2, w, 12, 'F'); xb += w; });
@@ -3454,6 +3456,9 @@ async function danfePDF(xml) {
   y += hE;
   caixa(M, y, 116, 8, 'Natureza da operação', t(ide, 'natOp')); caixa(M + 116, y, L - 116, 8, 'Protocolo de autorização de uso', prot ? `${t(prot, 'nProt')} - ${dataHora(t(prot, 'dhRecbto'))}` : ''); y += 8;
   caixa(M, y, 66, 8, 'Inscrição estadual', t(emit, 'IE')); caixa(M + 66, y, 66, 8, 'Insc. estadual do subst. trib.', ''); caixa(M + 132, y, L - 132, 8, 'CNPJ', fmtDoc(t(emit, 'CNPJ'))); y += 10;
+  };
+  cabecalho();
+  const hCab = hE + 18; // altura do cabeçalho (o espaço que ele ocupa no topo das folhas seguintes)
   // Destinatário
   const ed = um(dest, 'enderDest'); titulo('DESTINATÁRIO / REMETENTE');
   caixa(M, y, 118, 8, 'Nome / razão social', t(dest, 'xNome')); caixa(M + 118, y, 48, 8, 'CNPJ / CPF', fmtDoc(t(dest, 'CNPJ') || t(dest, 'CPF'))); caixa(M + 166, y, L - 166, 8, 'Data da emissão', dataHora(t(ide, 'dhEmi')).slice(0, 10)); y += 8;
@@ -3463,21 +3468,32 @@ async function danfePDF(xml) {
   const dups = [...doc.getElementsByTagNameNS('*', 'dup')];
   if (dups.length) { titulo('FATURA / DUPLICATAS'); caixa(M, y, L, 8, '', dups.map((d) => `Nº ${t(d, 'nDup')}  venc. ${t(d, 'dVenc').split('-').reverse().join('/')}  R$ ${brlX(t(d, 'vDup'))}`).join('     '), { s: 7.5 }); y += 10; }
   // Cálculo do imposto
-  titulo('CÁLCULO DO IMPOSTO'); const w6 = L / 6;
-  [['Base de cálculo do ICMS', 'vBC'], ['Valor do ICMS', 'vICMS'], ['Base de cálc. ICMS S.T.', 'vBCST'], ['Valor do ICMS subst.', 'vST'], ['Valor do PIS', 'vPIS'], ['Valor total dos produtos', 'vProd']].forEach(([r, k], i) => caixa(M + i * w6, y, w6, 8, r, brlX(t(tot, k)), { a: 'right' })); y += 8;
-  [['Valor do frete', 'vFrete'], ['Valor do seguro', 'vSeg'], ['Desconto', 'vDesc'], ['Outras despesas', 'vOutro'], ['Valor total do IPI', 'vIPI'], ['Valor total da nota', 'vNF']].forEach(([r, k], i) => caixa(M + i * w6, y, w6, 8, r, brlX(t(tot, k)), { a: 'right', b: k === 'vNF' })); y += 10;
-  titulo('TRANSPORTADOR / VOLUMES TRANSPORTADOS'); caixa(M, y, 120, 8, 'Razão social', ''); caixa(M + 120, y, L - 120, 8, 'Frete por conta', '9 - SEM OCORRÊNCIA DE TRANSPORTE', { s: 7 }); y += 10;
+  // Cálculo do imposto com os campos do modelo do manual (PIS, COFINS e valor aproximado dos tributos; no MEI saem zerados).
+  titulo('CÁLCULO DO IMPOSTO'); const w7 = L / 7;
+  [['Base de cálc. do ICMS', 'vBC'], ['Valor do ICMS', 'vICMS'], ['Base cálc. ICMS S.T.', 'vBCST'], ['Valor do ICMS S.T.', 'vST'], ['Valor do PIS', 'vPIS'], ['Valor da COFINS', 'vCOFINS'], ['V. total produtos', 'vProd']].forEach(([r, k], i) => caixa(M + i * w7, y, w7, 8, r, brlX(t(tot, k)), { a: 'right' })); y += 8;
+  [['Valor do frete', 'vFrete'], ['Valor do seguro', 'vSeg'], ['Desconto', 'vDesc'], ['Outras despesas', 'vOutro'], ['Valor total do IPI', 'vIPI'], ['V. aprox. tributos', 'vTotTrib'], ['V. total da nota', 'vNF']].forEach(([r, k], i) => caixa(M + i * w7, y, w7, 8, r, brlX(t(tot, k)), { a: 'right', b: k === 'vNF' })); y += 10;
+  // Transporte: modalidade do frete e transportadora como estão no XML da nota.
+  const MODFRETE = { 0: '0 - POR CONTA DO REMETENTE (CIF)', 1: '1 - POR CONTA DO DESTINATÁRIO (FOB)', 2: '2 - POR CONTA DE TERCEIROS', 3: '3 - PRÓPRIO, POR CONTA DO REMETENTE', 4: '4 - PRÓPRIO, POR CONTA DO DESTINATÁRIO', 9: '9 - SEM OCORRÊNCIA DE TRANSPORTE' };
+  const tr = um(inf, 'transp'), ta = tr && um(tr, 'transporta'), mf = tr ? t(tr, 'modFrete') : '9';
+  titulo('TRANSPORTADOR / VOLUMES TRANSPORTADOS'); caixa(M, y, 120, 8, 'Razão social', ta ? t(ta, 'xNome') : ''); caixa(M + 120, y, L - 120, 8, 'Frete por conta', MODFRETE[mf] || mf, { s: 7 }); y += 10;
   // Itens
   titulo('DADOS DOS PRODUTOS / SERVIÇOS');
   const dets = [...doc.getElementsByTagNameNS('*', 'det')];
-  pdf.autoTable({ startY: y, margin: { left: M, right: M, bottom: 40 }, theme: 'grid',
+  const comCab = new Set([1]);
+  pdf.autoTable({ startY: y, margin: { left: M, right: M, bottom: 40, top: M + hCab }, theme: 'grid',
+    // Folhas adicionais: repete o cabeçalho (emitente, DANFE, chave) no topo; a tabela já repete o título das colunas.
+    didDrawPage: () => { const pg = pdf.internal.getCurrentPageInfo().pageNumber; if (comCab.has(pg)) return; comCab.add(pg); const yy = y; y = M; cabecalho(); y = yy; },
     head: [['CÓDIGO', 'DESCRIÇÃO DO PRODUTO', 'NCM/SH', 'CSOSN', 'CFOP', 'UN', 'QUANT.', 'V. UNIT.', 'V. TOTAL', 'BC ICMS', 'V. ICMS', 'ALÍQ.']],
     body: dets.map((d) => { const p = um(d, 'prod'), ic = um(d, 'ICMS'); return [t(p, 'cProd'), t(p, 'xProd'), t(p, 'NCM'), (t(ic, 'orig') || '0') + t(ic, 'CSOSN'), t(p, 'CFOP'), t(p, 'uCom'), Number(t(p, 'qCom')).toLocaleString('pt-BR', { maximumFractionDigits: 4 }), brlX(t(p, 'vUnCom')), brlX(t(p, 'vProd')), '0,00', '0,00', '0,00']; }),
     styles: { font: 'helvetica', fontSize: 6.5, cellPadding: 0.8, lineColor: 0, lineWidth: 0.1, textColor: 0 }, headStyles: { fillColor: [255, 255, 255], textColor: 0, fontStyle: 'bold', fontSize: 5.8 },
     columnStyles: { 0: { cellWidth: 15 }, 2: { cellWidth: 14 }, 3: { cellWidth: 10 }, 4: { cellWidth: 9 }, 5: { cellWidth: 8 }, 6: { cellWidth: 14, halign: 'right' }, 7: { cellWidth: 15, halign: 'right' }, 8: { cellWidth: 16, halign: 'right' }, 9: { cellWidth: 11, halign: 'right' }, 10: { cellWidth: 11, halign: 'right' }, 11: { cellWidth: 9, halign: 'right' } } });
-  y = pdf.lastAutoTable.finalY + 2; if (y > 255) { pdf.addPage(); y = M; }
+  y = pdf.lastAutoTable.finalY + 2; if (y > 255) { pdf.addPage(); y = M; cabecalho(); }
   titulo('DADOS ADICIONAIS'); caixa(M, y, 140, 30, 'Informações complementares', t(inf, 'infCpl') + (espelho ? '\nNF-e NÃO PROTOCOLADA NA SEFAZ - SEM VALOR FISCAL' : ''), { s: 7, dy: 6, max: 8 }); caixa(M + 140, y, L - 140, 30, 'Reservado ao fisco', '');
   if (homolog) { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(40); pdf.setTextColor(210, 40, 40); pdf.text('SEM VALOR FISCAL', 105, 170, { align: 'center', angle: 25 }); pdf.setFontSize(12); pdf.text('NF-e emitida em ambiente de homologação (teste)', 105, 182, { align: 'center', angle: 25 }); pdf.setTextColor(0); }
+  // "FOLHA x/y" em cada folha, agora que o total é conhecido.
+  const nFolhas = pdf.getNumberOfPages();
+  folhas.forEach(([pg, yy]) => { pdf.setPage(pg); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(0); pdf.text(`FOLHA ${pg}/${nFolhas}`, M + 99, yy, { align: 'center' }); });
+  pdf.setPage(nFolhas);
   pdf.save(`${espelho ? 'ESPELHO-NFe' : 'DANFE'}-${t(ide, 'nNF')}-${chave.slice(-6)}.pdf`);
 }
 // E-mail de boas-vindas (função "boas-vindas" no Supabase, envia pelo Gmail da HIGIVARO). Nunca trava o cadastro se falhar.
