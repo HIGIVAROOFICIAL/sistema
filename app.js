@@ -2118,7 +2118,21 @@ async function conferirNota(d) {
   // Consulta oficial na SEFAZ (situação atual e valores)
   if (n.access_key && chaveValida(n.access_key)) {
     try {
-      const sz = await consultarCompraSefaz(n.access_key);
+      let sz = await consultarCompraSefaz(n.access_key);
+      // Só veio o resumo (sem itens)? Registra a Ciência da Operação (evento 210210, não confirma a compra) e consulta
+      // de novo: depois dela a SEFAZ entrega o XML completo. Pedido do dono em 04/12/2026; precisa do programa 1.3.
+      if (sz.cStat === '138' && !sz.xmlCompleto && sz.sit === 'autorizada') {
+        try {
+          const ci = await assinadorNFe('/nfe/ciencia', { chave: n.access_key });
+          if (ci.registrada) {
+            add('ok', `Ciência da Operação registrada na SEFAZ${ci.cStat === '573' ? ' (já estava registrada)' : ''}${ci.protocolo ? ' · protocolo ' + ci.protocolo : ''}.`);
+            await new Promise((r) => setTimeout(r, 4000));
+            const sz2 = await consultarCompraSefaz(n.access_key);
+            if (sz2.cStat === '138' && sz2.sit) sz = sz2;
+            if (!sz.xmlCompleto) add('aviso', 'A SEFAZ ainda não liberou o XML completo (itens). Tente "Usar chave" de novo daqui a alguns minutos.');
+          } else add('aviso', `Ciência da Operação não registrada: ${ci.cStat} – ${ci.xMotivo}`);
+        } catch (e) { add('aviso', 'Não deu para registrar a Ciência da Operação (o programa HIGIVARO-NFe precisa ser a versão 1.3): ' + e.message); }
+      }
       const quando = new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).slice(0, 17);
       if (sz.cStat === '138' && sz.sit) {
         add(sz.sit === 'autorizada' ? 'ok' : 'erro', `SEFAZ (consulta oficial em ${quando}): NF-e ${sz.sit.toUpperCase()}${sz.protocolo ? ' · protocolo ' + sz.protocolo : ''}.${sz.sit !== 'autorizada' ? ' Esta nota NÃO pode dar entrada no estoque.' : ''}`); if (sz.sit !== 'autorizada') r[r.length - 1].bloqueia = true;
