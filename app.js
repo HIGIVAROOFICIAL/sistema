@@ -2679,13 +2679,14 @@ async function detalheNFe(n, depois) {
     ${linha('Emitida por', n.emitida_por)}${linha('Emitida em', new Date(n.emitida_em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' }))}${linha('Aparelho', n.dispositivo)}
     ${n.status === 'cancelada' ? linha('Cancelada por', n.cancelada_por) + linha('Cancelada em', new Date(n.cancelada_em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })) + linha('Motivo', n.motivo_cancelamento) + linha('Protocolo do cancelamento', n.protocolo_cancelamento) : ''}</table>
     ${n.status === 'rascunho' ? '<p class="dica">📝 <b>Rascunho</b>: ainda não foi enviado à SEFAZ. Veja o espelho, conclua para enviar ou exclua.</p>' : ''}
-    <div class="acoes">${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn pri" id="dConcluir">✅ Concluir e enviar à SEFAZ</button>' : ''}${n.status !== 'rejeitada' ? `<button type="button" class="btn azul" id="dDanfe">${n.status === 'rascunho' ? '👁 Espelho (PDF)' : '📄 DANFE (PDF)'}</button>` : ''}${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn perigo" id="dExcluirR">🗑 Excluir rascunho</button>' : ''}<button type="button" class="btn" id="dXml">⬇️ Baixar XML</button>${pode('emitir_nfe') && n.status !== 'rascunho' ? '<button type="button" class="btn" id="dClonar" title="Abre uma NF-e avulsa com os mesmos itens e cliente, para ajustar e emitir">📋 Clonar e emitir de novo</button>' : ''}${n.chave && n.status !== 'rejeitada' ? '<button type="button" class="btn" id="dConsultar">🔎 Consultar na SEFAZ</button>' : ''}${n.sale_id ? `<a class="btn" href="#/venda/${n.sale_id}">Ver a venda</a>` : ''}${podeCancelar ? '<button type="button" class="btn" id="dCce" title="Corrige dados que não mudam valores, impostos, destinatário nem datas">✍️ Carta de correção</button>' : ''}${podeCancelar ? '<button type="button" class="btn perigo" id="dCancelar">Cancelar NF-e</button>' : ''}</div>
+    <div class="acoes">${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn pri" id="dConcluir">✅ Concluir e enviar à SEFAZ</button>' : ''}${n.status !== 'rejeitada' ? `<button type="button" class="btn azul" id="dDanfe">${n.status === 'rascunho' ? '👁 Espelho (PDF)' : '📄 DANFE (PDF)'}</button>` : ''}${n.status === 'cancelada' ? '<button type="button" class="btn azul" id="dCancPdf">📄 Comprovante do cancelamento (PDF)</button>' : ''}${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn perigo" id="dExcluirR">🗑 Excluir rascunho</button>' : ''}<button type="button" class="btn" id="dXml">⬇️ Baixar XML</button>${pode('emitir_nfe') && n.status !== 'rascunho' ? '<button type="button" class="btn" id="dClonar" title="Abre uma NF-e avulsa com os mesmos itens e cliente, para ajustar e emitir">📋 Clonar e emitir de novo</button>' : ''}${n.chave && n.status !== 'rejeitada' ? '<button type="button" class="btn" id="dConsultar">🔎 Consultar na SEFAZ</button>' : ''}${n.sale_id ? `<a class="btn" href="#/venda/${n.sale_id}">Ver a venda</a>` : ''}${podeCancelar ? '<button type="button" class="btn" id="dCce" title="Corrige dados que não mudam valores, impostos, destinatário nem datas">✍️ Carta de correção</button>' : ''}${podeCancelar ? '<button type="button" class="btn perigo" id="dCancelar">Cancelar NF-e</button>' : ''}</div>
     <div id="dCces"></div>
     <p id="dSefaz" class="dica" hidden></p>
     ${podeCancelar && horas > 24 ? '<p class="dica">Esta nota foi emitida há mais de 24 horas: a SEFAZ-BA pode recusar o cancelamento comum. Se recusar, fale com o contador.</p>' : ''}`,
     'Fechar', null, () => {
       $('.fundo-dialogo:last-child .dialogo').classList.add('largo'); $('.fundo-dialogo:last-child #dCancela').remove(); // só "Fechar" (evita confundir com "Cancelar NF-e")
-      if ($('#dDanfe')) $('#dDanfe').onclick = async () => { try { const x = await ok(sb.from('nfe').select('xml').eq('id', n.id).single()); await danfePDF(x.xml); } catch (e) { falhou(e); } };
+      if ($('#dDanfe')) $('#dDanfe').onclick = async () => { try { const x = await ok(sb.from('nfe').select('xml').eq('id', n.id).single()); await danfePDF(x.xml, { cancelada: n.status === 'cancelada' }); } catch (e) { falhou(e); } };
+      if ($('#dCancPdf')) $('#dCancPdf').onclick = () => cancelamentoPDF(n).catch(falhou);
       if ($('#dConcluir')) $('#dConcluir').onclick = async () => { try { const x = await ok(sb.from('nfe').select('dados').eq('id', n.id).single()); if (!x.dados?.v) return aviso('Rascunho sem os dados da nota.', true); $('.fundo-dialogo:last-child').remove(); emitirNFe(x.dados.v, depois, x.dados.itens, { id: n.id, dados: x.dados }); } catch (e) { falhou(e); } };
       if ($('#dExcluirR')) $('#dExcluirR').onclick = async () => { if (!confirm('Excluir este rascunho de NF-e? (Ele nunca foi enviado à SEFAZ.)')) return; try { await ok(sb.rpc('nfe_rascunho_excluir', { p_id: n.id })); $('.fundo-dialogo:last-child').remove(); aviso('Rascunho excluído.'); depois && depois(); } catch (e) { falhou(e); } };
       // Consulta a situação oficial da nota na SEFAZ-BA (pelo programa do PC) e mostra o link do portal nacional.
@@ -2793,8 +2794,10 @@ async function emitirCCe(n, depois) {
     depois && depois();
   } catch (e) { falhou(e); }
 }
-// PDF da carta de correção: dados da nota (emitente, destinatário, chave) e do evento registrado (nº, protocolo, data e texto).
+// PDF de evento da NF-e registrado na SEFAZ: carta de correção (110110) ou, com cce.tipo = 'canc', o comprovante do
+// cancelamento (110111). Dados da nota (emitente, destinatário, chave) e do evento (nº, protocolo, data e texto).
 async function ccePDF(n, cce) {
+  const canc = cce.tipo === 'canc';
   const x = await ok(sb.from('nfe').select('xml').eq('id', n.id).single());
   const doc = new DOMParser().parseFromString(x.xml || '', 'text/xml'), um = (p, k) => (p || doc).getElementsByTagNameNS('*', k)[0], t = (p, k) => (p ? um(p, k)?.textContent : '') || '';
   const inf = um(null, 'infNFe'), ide = inf && um(inf, 'ide'), emit = inf && um(inf, 'emit'), dest = inf && um(inf, 'dest'), ee = emit && um(emit, 'enderEmit'), ed = dest && um(dest, 'enderDest'), prot = um(null, 'infProt');
@@ -2813,13 +2816,13 @@ async function ccePDF(n, cce) {
   if (logo) { try { pdf.addImage(logo, 'PNG', M + 2, y + 3, 22, 22); } catch { /* sem logo */ } }
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9.5); pdf.text(pdf.splitTextToSize(t(emit, 'xNome'), 80), M + 27, y + 7);
   pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.5); pdf.text(pdf.splitTextToSize(`${t(ee, 'xLgr')}, ${t(ee, 'nro')} - ${t(ee, 'xBairro')}\n${t(ee, 'xMun')} - ${t(ee, 'UF')} · CEP ${t(ee, 'CEP').replace(/(\d{5})(\d{3})/, '$1-$2')}\nCNPJ ${formatarDoc(t(emit, 'CNPJ'))} · IE ${t(emit, 'IE')}`, 80), M + 27, y + 16);
-  caixa(M + 110, y, L - 110, 30, '', ''); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(12); pdf.text('CARTA DE CORREÇÃO', M + 110 + (L - 110) / 2, y + 8, { align: 'center' });
-  pdf.setFontSize(9); pdf.text('ELETRÔNICA (CC-e)', M + 110 + (L - 110) / 2, y + 13, { align: 'center' });
-  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.5); pdf.text(['Evento 110110 registrado na SEFAZ-BA', `Carta nº ${cce.seq} · substitui as anteriores`], M + 110 + (L - 110) / 2, y + 19, { align: 'center' });
+  caixa(M + 110, y, L - 110, 30, '', ''); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(12); pdf.text(canc ? 'CANCELAMENTO DE NF-e' : 'CARTA DE CORREÇÃO', M + 110 + (L - 110) / 2, y + 8, { align: 'center' });
+  pdf.setFontSize(9); pdf.text(canc ? 'COMPROVANTE DO EVENTO' : 'ELETRÔNICA (CC-e)', M + 110 + (L - 110) / 2, y + 13, { align: 'center' });
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.5); pdf.text(canc ? ['Evento 110111 registrado na SEFAZ-BA', 'A NF-e abaixo não tem mais valor fiscal'] : ['Evento 110110 registrado na SEFAZ-BA', `Carta nº ${cce.seq} · substitui as anteriores`], M + 110 + (L - 110) / 2, y + 19, { align: 'center' });
   if (n.ambiente === '2') { pdf.setFont('helvetica', 'bold'); pdf.setTextColor(200, 30, 30); pdf.text('AMBIENTE DE TESTE - SEM VALOR FISCAL', M + 110 + (L - 110) / 2, y + 27.5, { align: 'center' }); pdf.setTextColor(0); }
   y += 33;
-  // NF-e corrigida
-  titulo('NF-e CORRIGIDA');
+  // NF-e corrigida ou cancelada
+  titulo(canc ? 'NF-e CANCELADA' : 'NF-e CORRIGIDA');
   const barras = barrasCode128C(n.chave), mods = [...barras].reduce((s, c) => s + Number(c), 0), mw = (L - 4) / mods; let xb = M + 2; pdf.setFillColor(0);
   [...barras].forEach((c, i) => { const w = Number(c) * mw; if (i % 2 === 0) pdf.rect(xb, y + 1, w, 10, 'F'); xb += w; }); y += 12;
   caixa(M, y, L, 9, 'Chave de acesso', n.chave.replace(/(\d{4})/g, '$1 ').trim(), { b: true }); y += 9;
@@ -2828,15 +2831,21 @@ async function ccePDF(n, cce) {
   caixa(M, y, L - 50, 9, 'Endereço do destinatário', ed ? `${t(ed, 'xLgr')}, ${t(ed, 'nro')} - ${t(ed, 'xBairro')} - ${t(ed, 'xMun')}/${t(ed, 'UF')}` : ''); caixa(M + L - 50, y, 50, 9, 'Valor total da nota', brl(n.valor)); y += 12;
   // Evento
   titulo('EVENTO REGISTRADO');
-  caixa(M, y, 35, 9, 'Nº sequencial', String(cce.seq)); caixa(M + 35, y, 45, 9, 'Data/hora do evento', quando(dhEv)); caixa(M + 80, y, 55, 9, 'Protocolo do registro', cce.protocolo || ''); caixa(M + 135, y, L - 135, 9, 'Registrado em', quando(dhReg)); y += 12;
-  titulo('CORREÇÃO');
+  const protReg = ret?.getElementsByTagNameNS('*', 'nProt')[0]?.textContent || cce.protocolo || ''; // protocolo devolvido pela SEFAZ (retEvento)
+  caixa(M, y, 35, 9, canc ? 'Evento' : 'Nº sequencial', canc ? '110111' : String(cce.seq)); caixa(M + 35, y, 45, 9, 'Data/hora do evento', quando(dhEv)); caixa(M + 80, y, 55, 9, 'Protocolo do registro', protReg); caixa(M + 135, y, L - 135, 9, 'Registrado em', quando(dhReg)); y += 12;
+  titulo(canc ? 'JUSTIFICATIVA DO CANCELAMENTO' : 'CORREÇÃO');
   pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9.5); const lc = pdf.splitTextToSize(cce.correcao, L - 6), hc = Math.max(30, lc.length * 4.6 + 6);
   pdf.rect(M, y, L, hc); pdf.text(lc, M + 3, y + 6); y += hc + 3;
-  titulo('CONDIÇÕES DE USO');
-  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.5); const lu = pdf.splitTextToSize('A Carta de Correção é disciplinada pelo § 1º-A do art. 7º do Convênio S/N, de 15 de dezembro de 1970, e pode ser utilizada para regularização de erro ocorrido na emissão de documento fiscal, desde que o erro não esteja relacionado com: I - as variáveis que determinam o valor do imposto tais como: base de cálculo, alíquota, diferença de preço, quantidade, valor da operação ou da prestação; II - a correção de dados cadastrais que implique mudança do remetente ou do destinatário; III - a data de emissão ou de saída.', L - 6);
+  titulo(canc ? 'BASE LEGAL' : 'CONDIÇÕES DE USO');
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.5); const lu = pdf.splitTextToSize(canc ? 'Cancelamento da NF-e homologado pela SEFAZ nos termos da cláusula décima segunda do Ajuste SINIEF 07/05: após a autorização de uso, o emitente pode solicitar o cancelamento da NF-e, desde que não tenha ocorrido a circulação da mercadoria, no prazo definido pela legislação. O cancelamento é feito por evento assinado digitalmente pelo emitente e registrado pela SEFAZ.' : 'A Carta de Correção é disciplinada pelo § 1º-A do art. 7º do Convênio S/N, de 15 de dezembro de 1970, e pode ser utilizada para regularização de erro ocorrido na emissão de documento fiscal, desde que o erro não esteja relacionado com: I - as variáveis que determinam o valor do imposto tais como: base de cálculo, alíquota, diferença de preço, quantidade, valor da operação ou da prestação; II - a correção de dados cadastrais que implique mudança do remetente ou do destinatário; III - a data de emissão ou de saída.', L - 6);
   pdf.rect(M, y, L, lu.length * 3.5 + 5); pdf.text(lu, M + 3, y + 4.5); y += lu.length * 3.5 + 9;
-  pdf.setFontSize(7.5); pdf.setTextColor(80); pdf.text(pdf.splitTextToSize('Este documento é a representação impressa da Carta de Correção Eletrônica registrada na SEFAZ. A validade pode ser conferida no portal nacional da NF-e (www.nfe.fazenda.gov.br), consultando a chave de acesso acima.', L), M, y); pdf.setTextColor(0);
-  pdf.save(`CCe-${n.numero ?? ''}-${cce.seq}-${n.chave.slice(-6)}.pdf`);
+  pdf.setFontSize(7.5); pdf.setTextColor(80); pdf.text(pdf.splitTextToSize(canc ? 'Este documento é a representação impressa do evento de cancelamento registrado na SEFAZ. A situação da NF-e (cancelada) pode ser conferida no portal nacional da NF-e (www.nfe.fazenda.gov.br), consultando a chave de acesso acima.' : 'Este documento é a representação impressa da Carta de Correção Eletrônica registrada na SEFAZ. A validade pode ser conferida no portal nacional da NF-e (www.nfe.fazenda.gov.br), consultando a chave de acesso acima.', L), M, y); pdf.setTextColor(0);
+  pdf.save(canc ? `Cancelamento-NFe-${n.numero ?? ''}-${n.chave.slice(-6)}.pdf` : `CCe-${n.numero ?? ''}-${cce.seq}-${n.chave.slice(-6)}.pdf`);
+}
+// Comprovante do cancelamento (evento 110111) em PDF, com os dados guardados no cancelamento.
+async function cancelamentoPDF(n) {
+  const x = await ok(sb.from('nfe').select('xml_cancelamento,motivo_cancelamento,protocolo_cancelamento,cancelada_em').eq('id', n.id).single());
+  return ccePDF(n, { tipo: 'canc', seq: 1, correcao: x.motivo_cancelamento || 'Não informada.', protocolo: x.protocolo_cancelamento || '', registrada_em: x.cancelada_em || '', xml: x.xml_cancelamento || '' });
 }
 
 // ---------- NFS-e (nota de serviço) — Sistema Nacional da NFS-e ----------
@@ -3519,7 +3528,7 @@ function barrasCode128C(digitos) {
   const chk = vals.reduce((s, x, i) => s + x * (i || 1), 0) % 103; vals.push(chk, 106);
   return vals.map((x) => C128[x]).join('');
 }
-async function danfePDF(xml) {
+async function danfePDF(xml, opc = {}) {
   const doc = new DOMParser().parseFromString(xml, 'text/xml');
   const um = (pai, n) => (pai || doc).getElementsByTagNameNS('*', n)[0];
   const t = (pai, n) => um(pai, n)?.textContent || '';
@@ -3599,6 +3608,8 @@ async function danfePDF(xml) {
   // "FOLHA x/y" em cada folha, agora que o total é conhecido.
   const nFolhas = pdf.getNumberOfPages();
   folhas.forEach(([pg, yy]) => { pdf.setPage(pg); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(0); pdf.text(`FOLHA ${pg}/${nFolhas}`, M + 99, yy, { align: 'center' }); });
+  // Nota cancelada: marca "CANCELADA" em todas as folhas, para o DANFE não circular como nota válida.
+  if (opc.cancelada) for (let pg = 1; pg <= nFolhas; pg++) { pdf.setPage(pg); if (pdf.GState) pdf.setGState(new pdf.GState({ opacity: 0.4 })); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(60); pdf.setTextColor(220, 30, 30); pdf.text('CANCELADA', 105, 175, { align: 'center', angle: 30 }); pdf.setFontSize(12); pdf.text('NF-e cancelada na SEFAZ - sem valor fiscal', 105, 190, { align: 'center', angle: 30 }); pdf.setTextColor(0); if (pdf.GState) pdf.setGState(new pdf.GState({ opacity: 1 })); }
   pdf.setPage(nFolhas);
   pdf.save(`${espelho ? 'ESPELHO-NFe' : 'DANFE'}-${t(ide, 'nNF')}-${chave.slice(-6)}.pdf`);
 }
