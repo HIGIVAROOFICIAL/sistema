@@ -3,7 +3,7 @@
 // uma janelinha com a roda girando e o que está sendo feito. Toda busca na internet passa por aqui (fetch) e o
 // processamento local pesado usa carregando(msg, fn). Fica ANTES do createClient para o Supabase usar o fetch com aviso.
 const carga = { n: 0, t: null, msgs: [] };
-const msgDaUrl = (u) => { u = String(u?.url || u || ''); return u.includes('localhost:8765/nfse') ? 'Comunicando com o Sistema Nacional da NFS-e…' : u.includes('localhost:8765') ? 'Comunicando com a SEFAZ pelo programa do PC…' : /cnpj/i.test(u) ? 'Consultando o CNPJ…' : /\/cep\//.test(u) ? 'Consultando o CEP…' : /ibge|nominatim|osrm/.test(u) ? 'Consultando o endereço…' : ''; };
+const msgDaUrl = (u) => { u = String(u?.url || u || ''); return u.includes('localhost:8765/nfse') ? 'Comunicando com o Sistema Nacional da NFS-e…' : u.includes('localhost:8765') ? 'Comunicando com a SEFAZ pelo programa do PC…' : /comunicaapi/.test(u) ? 'Consultando processos na Justiça (CNJ)…' : /functions\/v1\/cnd-ba/.test(u) ? 'Emitindo a certidão de débitos na SEFAZ-BA…' : /cnpj/i.test(u) ? 'Consultando o CNPJ…' : /\/cep\//.test(u) ? 'Consultando o CEP…' : /ibge|nominatim|osrm/.test(u) ? 'Consultando o endereço…' : ''; };
 function mostrarCarga() { const el = document.getElementById('carregando'); if (!el) return; document.getElementById('carregandoMsg').textContent = carga.msgs.at(-1) || 'Buscando informações…'; el.hidden = false; }
 function cargaIni(msg) { if (msg) carga.msgs.push(msg); if (carga.n++ === 0) carga.t = setTimeout(mostrarCarga, 400); else if (msg) mostrarCargaSeAberta(); }
 function mostrarCargaSeAberta() { const el = document.getElementById('carregando'); if (el && !el.hidden) mostrarCarga(); }
@@ -799,14 +799,14 @@ async function buscarCnpj(c) {
     if (!r || !r.ok) { // reserva: cnpj.ws (quando a BrasilAPI falha ou ainda não tem o CNPJ)
       const w = await fetch('https://publica.cnpj.ws/cnpj/' + c).catch(() => null); if (!w || !w.ok) return null;
       const d = await w.json(), e = d.estabelecimento || {};
-      return { nome: d.razao_social || e.nome_fantasia || '', email: e.email ? String(e.email).toLowerCase() : '', fone: e.telefone1 ? String((e.ddd1 || '') + e.telefone1).replace(/\D/g, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '', situacao: String(e.situacao_cadastral || 'encontrado').toLowerCase(), endereco: [e.tipo_logradouro && e.logradouro ? e.tipo_logradouro + ' ' + e.logradouro : e.logradouro, e.numero, e.bairro, e.cidade?.nome && e.cidade.nome + '-' + (e.estado?.sigla || '')].filter(Boolean).join(', ') };
+      return { nome: d.razao_social || e.nome_fantasia || '', email: e.email ? String(e.email).toLowerCase() : '', fone: e.telefone1 ? String((e.ddd1 || '') + e.telefone1).replace(/\D/g, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '', situacao: String(e.situacao_cadastral || 'encontrado').toLowerCase(), abertura: e.data_inicio_atividade || '', endereco: [e.tipo_logradouro && e.logradouro ? e.tipo_logradouro + ' ' + e.logradouro : e.logradouro, e.numero, e.bairro, e.cidade?.nome && e.cidade.nome + '-' + (e.estado?.sigla || '')].filter(Boolean).join(', ') };
     }
     const d = await r.json();
     let email = d.email, fone = d.ddd_telefone_1;
     if (!email || !fone) {
       try { const e = (await (await fetch('https://publica.cnpj.ws/cnpj/' + c)).json()).estabelecimento || {}; email = email || e.email; fone = fone || (e.telefone1 ? (e.ddd1 || '') + e.telefone1 : ''); } catch { /* segue */ }
     }
-    return { nome: d.razao_social || d.nome_fantasia || '', email: email ? String(email).toLowerCase() : '', fone: fone ? String(fone).replace(/\D/g, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '', situacao: (d.descricao_situacao_cadastral || 'encontrado').toLowerCase(), endereco: [d.logradouro, d.numero, d.bairro, d.municipio && d.municipio + '-' + d.uf].filter(Boolean).join(', ') };
+    return { nome: d.razao_social || d.nome_fantasia || '', email: email ? String(email).toLowerCase() : '', fone: fone ? String(fone).replace(/\D/g, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '', situacao: (d.descricao_situacao_cadastral || 'encontrado').toLowerCase(), abertura: d.data_inicio_atividade || '', endereco: [d.logradouro, d.numero, d.bairro, d.municipio && d.municipio + '-' + d.uf].filter(Boolean).join(', ') };
   } catch { return null; }
 }
 // Cria o cliente (o banco gera o código) ou atualiza o cadastro existente. Se o CPF/CNPJ já existir, reaproveita.
@@ -831,21 +831,176 @@ async function telaClientes(modo) {
   let t; $('#busca').oninput = () => { clearTimeout(t); t = setTimeout(carregar, 300); };
   carregar(); $('#busca').focus();
 }
+// ---------- crédito: análise para venda a prazo (pedido do dono, 05/12/2026) ----------
+// Venda a prazo = fica "a receber" (não paga na hora), em qualquer forma menos cartão (o risco do cartão é da operadora).
+// Regras no banco (script 41): CPF/CNPJ no cadastro, sem bloqueio do administrador, sem venda vencida há mais de N dias,
+// dentro do limite de crédito e, para CNPJ, situação ATIVA na Receita e empresa aberta há pelo menos N meses.
+const FORMAS_CARTAO = ['Cartão de crédito', 'Cartão de débito'];
+const FORMAS_PRAZO_ORC = ['Boleto', 'A prazo (fiado)']; // no orçamento, estas indicam que o cliente vai pagar depois
+const ehAPrazo = (forma, pago) => !pago && !FORMAS_CARTAO.includes(forma);
+const LINKS_CREDITO = [['https://www.pesquisaprotesto.com.br/', 'Protestos em cartório (todo o Brasil)'], ['https://pje1g-consulta.tjba.jus.br/', 'Processos no TJBA (PJe 1º grau)'], ['https://portaldatransparencia.gov.br/sancoes/consulta', 'Empresas punidas pelo governo (CEIS/CNEP)'], ['https://solucoes.receita.fazenda.gov.br/Servicos/certidaointernet/PJ/Emitir', 'Certidão federal (Receita/PGFN)']];
+// Justiça (script 42): API pública e gratuita do Diário de Justiça Eletrônico Nacional (CNJ), todos os tribunais.
+// Conta os processos dos últimos 3 anos em que o cliente é RÉU (polo passivo), separando os de cobrança.
+const CLASSE_COBRANCA = /EXECU|MONIT|CUMPRIMENTO DE SENTEN|COBRAN|FAL[EÊ]NCIA|INSOLV|RECUPERA[CÇ][AÃ]O JUDICIAL|BUSCA E APREENS|DESPEJO/i;
+const normNome = (t) => ' ' + semAcento(t).toUpperCase().replace(/[^A-Z0-9 ]/g, ' ') + ' ';
+const nomeChave = (t) => normNome(t).replace(/ (LTDA|ME|EPP|EIRELI|S ?A|MEI|SS|SOCIEDADE EMPRESARIA LIMITADA) /g, ' ').replace(/ (LTDA|ME|EPP|EIRELI|S ?A|MEI) /g, ' ').replace(/\s+/g, '');
+async function consultaJudicial(nome) {
+  const alvo = nomeChave(nome); if (alvo.length < 6) return null;
+  const desde = new Date(Date.now() - 3 * 365 * 864e5).toISOString().slice(0, 10), procs = new Map();
+  for (let pg = 1; pg <= 5; pg++) {
+    const r = await fetch(`https://comunicaapi.pje.jus.br/api/v1/comunicacao?nomeParte=${encodeURIComponent(String(nome).trim())}&itensPorPagina=100&pagina=${pg}`);
+    if (!r.ok) throw new Error('consulta da Justiça (CNJ) indisponível: ' + r.status);
+    const its = (await r.json()).items || [];
+    its.forEach((i) => {
+      if (String(i.data_disponibilizacao || '') < desde) return;
+      if (!(i.destinatarios || []).some((d) => d.polo === 'P' && nomeChave(d.nome) === alvo)) return;
+      const k = i.numero_processo; if (!k || procs.has(k)) return;
+      procs.set(k, { processo: i.numeroprocessocommascara || k, classe: i.nomeClasse || '', tribunal: i.siglaTribunal || '', orgao: i.nomeOrgao || '', data: i.data_disponibilizacao, link: i.link || '', cobranca: CLASSE_COBRANCA.test(i.nomeClasse || '') });
+    });
+    if (its.length < 100) break;
+  }
+  const lista = [...procs.values()].sort((a, b) => (a.cobranca === b.cobranca ? String(b.data).localeCompare(String(a.data)) : a.cobranca ? -1 : 1));
+  return { cobrancas: lista.filter((p) => p.cobranca).length, outros: lista.filter((p) => !p.cobranca).length, processos: lista.slice(0, 30) };
+}
+// Certidão de débitos tributários da SEFAZ-BA (script 43), emitida pela função cnd-ba no servidor (o site da SEFAZ não aceita chamada direta do navegador).
+async function consultaCndBA(doc) {
+  const { data, error } = await sb.functions.invoke('cnd-ba', { body: { doc: soDig(doc) } });
+  if (error || !data?.ok) throw new Error('certidão da SEFAZ-BA indisponível agora' + (data?.motivo ? ' (' + data.motivo + ')' : ''));
+  return data;
+}
+const CND_TXT = { negativa: 'NEGATIVA (sem débitos)', positiva_efeito_negativa: 'POSITIVA COM EFEITO DE NEGATIVA (débito parcelado ou suspenso)', positiva: 'POSITIVA (tem débito)', nao_emitida: 'NÃO EMITIDA pela SEFAZ' };
+// Análise de crédito: Receita (situação e abertura do CNPJ), Justiça (CNJ) e certidão estadual (SEFAZ-BA) consultadas automaticamente.
+// "forcar" = consulta agora (cada orçamento/venda); sem forcar, reaproveita se a Receita tem menos de 30 dias e as outras menos de 1 dia.
+// Cliente ainda sem cadastro (só o CPF/CNPJ digitado): consulta tudo e analisa aqui mesmo, sem gravar.
+async function analiseCredito(cli, valor = 0, forcar = false) {
+  const pedir = () => ok(sb.rpc('credito_analise', { p_client: cli.id || null, p_doc: cli.doc || null, p_valor: Number(valor) || 0 }));
+  let a = await pedir(), nomeRF = '', mudou = false; const falhas = [];
+  const doc = String(a.doc || ''), novo = !a.cliente_id, rg = a.regras || {}, dia = 864e5;
+  if (doc.length !== 11 && doc.length !== 14) return a;
+  const velho = (t, d) => forcar || novo || !t || Date.now() - new Date(t).getTime() > d * dia;
+  if (doc.length === 14 && velho(a.consultado_em, Number(rg.consulta_dias) || 30)) {
+    const r = await buscarCnpj(doc);
+    if (r) {
+      nomeRF = r.nome || ''; const sit = r.situacao === 'encontrado' ? '' : r.situacao;
+      if (novo) Object.assign(a, { situacao: sit, abertura: r.abertura || null, consultado_em: new Date().toISOString() });
+      else { await ok(sb.rpc('credito_registrar_cnpj', { p_client: a.cliente_id, p_situacao: sit, p_abertura: r.abertura || null })); mudou = true; }
+    } else falhas.push('Receita Federal: consulta do CNPJ indisponível agora');
+  }
+  // Justiça e SEFAZ ao mesmo tempo
+  const nome = nomeRF || a.nome || cli.name || '';
+  await Promise.all([
+    velho(a.jud_consultado_em, 1) && (async () => {
+      try {
+        const j = await consultaJudicial(nome); if (!j) return;
+        if (novo) Object.assign(a, { jud_cobrancas: j.cobrancas, jud_outros: j.outros, jud_processos: j.processos, jud_consultado_em: new Date().toISOString() });
+        else { await ok(sb.rpc('credito_registrar_judicial', { p_client: a.cliente_id, p_cobrancas: j.cobrancas, p_outros: j.outros, p_processos: j.processos })); mudou = true; }
+      } catch (e) { falhas.push('Justiça (CNJ): ' + e.message + '. Vale a última consulta' + (a.jud_consultado_em ? ' de ' + new Date(a.jud_consultado_em).toLocaleDateString('pt-BR') : ' (nenhuma)')); }
+    })(),
+    velho(a.cnd_consultado_em, 1) && (async () => {
+      try {
+        const c = await consultaCndBA(doc);
+        if (novo) Object.assign(a, { cnd_situacao: c.situacao, cnd_numero: c.numero || '', cnd_emissao: c.emissao || '', cnd_consultado_em: new Date().toISOString() });
+        else { await ok(sb.rpc('credito_registrar_cnd', { p_client: a.cliente_id, p_situacao: c.situacao, p_numero: c.numero || '', p_emissao: c.emissao || '' })); mudou = true; }
+      } catch (e) { falhas.push('SEFAZ-BA: ' + e.message + '. Vale a última certidão' + (a.cnd_consultado_em ? ' de ' + new Date(a.cnd_consultado_em).toLocaleDateString('pt-BR') : ' (nenhuma)')); }
+    })(),
+  ]);
+  if (mudou) a = await pedir();
+  if (novo) { // mesmas regras do banco (script 43) para quem ainda não tem cadastro
+    const mot = (a.motivos || []).filter((t) => !/^CNPJ não verificado/.test(t)), av = [...(a.avisos || [])], hoje = new Date();
+    const quando = (t) => new Date(t).toLocaleDateString('pt-BR');
+    if (doc.length === 14 && a.consultado_em) {
+      if (String(a.situacao || '').toLowerCase() !== 'ativa') mot.push('CNPJ com situação ' + String(a.situacao || 'desconhecida').toUpperCase() + ' na Receita Federal');
+      const m = Number(rg.meses_min) || 6, lim = new Date(hoje.getFullYear(), hoje.getMonth() - m, hoje.getDate());
+      if (a.abertura && new Date(a.abertura + 'T12:00') > lim) mot.push('empresa aberta há menos de ' + m + ' meses (desde ' + dataBR(a.abertura) + ')');
+    } else if (doc.length === 14) mot.push('CNPJ não verificado na Receita Federal (o sistema consulta sozinho; tente de novo)');
+    if (a.jud_cobrancas > 0) (doc.length === 14 ? mot : av).push(doc.length === 14 ? a.jud_cobrancas + ' processo(s) de cobrança/execução contra a empresa na Justiça (consulta CNJ de ' + quando(a.jud_consultado_em) + ')' : a.jud_cobrancas + ' possível(is) processo(s) de cobrança com o mesmo nome na Justiça (pode ser homônimo: confira)');
+    if (a.jud_outros > 0) av.push(a.jud_outros + ' outro(s) processo(s) em que é ré (trabalhista, consumidor etc.)');
+    const ct = ' (consulta de ' + (a.cnd_emissao || quando(a.cnd_consultado_em || hoje)) + ')';
+    if (a.cnd_situacao === 'positiva') mot.push('certidão de débitos estaduais POSITIVA: há débito com a SEFAZ-BA' + ct);
+    else if (a.cnd_situacao === 'nao_emitida') (doc.length === 14 ? mot : av).push(doc.length === 14 ? 'a SEFAZ-BA não emitiu a certidão negativa da empresa (indica débito ou cadastro irregular no Estado)' + ct : 'a SEFAZ-BA não emitiu a certidão negativa deste CPF' + ct);
+    else if (a.cnd_situacao === 'positiva_efeito_negativa') av.push('certidão estadual positiva com efeito de negativa: tem débito parcelado ou suspenso' + ct);
+    Object.assign(a, { motivos: mot, avisos: av, ok: !mot.length });
+  }
+  if (falhas.length) a.avisos = [...(a.avisos || []), ...falhas];
+  return a;
+}
+// O que o vendedor diz ao cliente sobre como ele pode pagar (aparece assim que o cliente é escolhido, antes dos produtos).
+function formasDoCliente(a) {
+  if (a.ok) return `<div class="diga ok">💬 <b>Diga ao cliente:</b> pode pagar <b>à vista</b> (Pix, dinheiro, transferência ou cartão) <b>ou a prazo</b> (boleto ou fiado) até <b>${brl(a.disponivel)}</b>.</div>`;
+  return '<div class="diga ruim">💬 <b>Diga ao cliente:</b> pagamento <b>só à vista</b>: Pix, dinheiro, transferência ou cartão (débito ou crédito). <b>Boleto e fiado não estão liberados</b> para este cliente.</div>';
+}
+// avista = a forma escolhida não é a prazo: mostra a situação do cliente como alerta, sem barrar.
+function caixaCredito(a, titulo = 'Venda a prazo', avista = false) {
+  // valores do banco (R$ 1920,84) no formato brasileiro; no cadastro (sem venda) não mostra "+ esta venda R$ 0,00"
+  const fmt = (t) => String(t).replace(/ \+ esta venda R\$ 0,00 = R\$ \d+,\d{2}/, '').replace(/R\$ (\d+),(\d{2})/g, (m, i, d) => brl(Number(i + '.' + d)));
+  const li = (t, c = '') => `<li${c}>${esc(fmt(t))}</li>`;
+  const nums = `Em aberto <b>${brl(a.em_aberto)}</b> · limite <b>${brl(a.limite)}</b>${a.limite_proprio == null ? ' (padrão)' : ''} · disponível <b>${brl(a.disponivel)}</b>`;
+  let rec = String(a.doc || '').length === 14 ? `<br><small>Receita Federal: <b>${esc((a.situacao || 'não verificado').toUpperCase())}</b>${a.abertura ? ' · aberta em ' + dataBR(a.abertura) : ''}${a.consultado_em ? ' · consultado em ' + new Date(a.consultado_em).toLocaleDateString('pt-BR') : ''}</small>` : '';
+  const ps = Array.isArray(a.jud_processos) ? a.jud_processos : [];
+  const jud = (a.jud_consultado_em ? `<br><small>Justiça (CNJ, todos os tribunais): <b>${a.jud_cobrancas || 0}</b> processo(s) de cobrança · ${a.jud_outros || 0} outro(s) como réu · consultado em ${new Date(a.jud_consultado_em).toLocaleDateString('pt-BR')}</small>` : '<br><small>Justiça (CNJ): ainda não consultada.</small>')
+    + (ps.length ? `<details><summary><small>Ver processos (${ps.length})</small></summary><ul>${ps.map((p) => `<li${p.cobranca ? '' : ' class="av"'}><small>${p.cobranca ? '<b>cobrança</b> · ' : ''}${esc(String(p.classe || '').toUpperCase())} · ${esc(p.tribunal)} · ${esc(p.orgao)} · ${p.data ? dataBR(String(p.data).slice(0, 10)) : ''} · ${/^https?:\/\//i.test(p.link || '') ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.processo)}</a>` : esc(p.processo)}</small></li>`).join('')}</ul></details>` : '');
+  rec += jud;
+  rec += a.cnd_consultado_em ? '<br><small>Certidão estadual (SEFAZ-BA): <b>' + esc(CND_TXT[a.cnd_situacao] || a.cnd_situacao || '') + '</b>' + (a.cnd_numero ? ' · nº ' + esc(a.cnd_numero) : '') + ' · ' + esc(a.cnd_emissao || new Date(a.cnd_consultado_em).toLocaleDateString('pt-BR')) + '</small>' : '<br><small>Certidão estadual (SEFAZ-BA): ainda não emitida.</small>';
+  if (a.ok) return `<div class="credito ok"><div class="credito-ic">✓</div><div><b>${avista ? 'Cliente sem restrições: venda a prazo também liberada.' : titulo + ': crédito liberado.'}</b><br><small>${nums}</small>${rec}${a.avisos?.length ? `<ul>${a.avisos.map((t) => li(t)).join('')}</ul>` : ''}</div></div>`;
+  return `<div class="credito ruim"><div class="credito-ic">!</div><div><b>${avista ? 'ATENÇÃO: este cliente está BLOQUEADO para venda a prazo.' : titulo + ': BLOQUEADA pela análise de crédito.'}</b><br><small>${nums}</small>${rec}
+    <ul>${a.motivos.map((t) => li(t)).join('')}${(a.avisos || []).map((t) => li(t, ' class="av"')).join('')}</ul>
+    <small>${avista ? 'À vista (Pix, dinheiro ou cartão) pode vender normalmente. Não aceite boleto nem fiado sem a liberação do administrador.' : ehAdmin() ? 'Você é administrador: pode liberar mesmo assim (a liberação fica registrada).' : 'Receba à vista (Pix, dinheiro ou cartão) ou peça a liberação ao administrador.'}</small></div></div>`;
+}
+// Cliente novo (ainda sem código): ao digitar o CPF/CNPJ já mostra a análise (Receita, Justiça e SEFAZ-BA), sem gravar.
+async function analiseNovoCliente(d) {
+  const box = $('#credNovo'); if (!box) return; box.dataset.doc = d;
+  box.innerHTML = '<p class="dica" style="margin:8px 0">🔎 Analisando o cliente: Receita Federal, Justiça (CNJ) e certidão da SEFAZ-BA…</p>';
+  try { const a = await analiseCredito({ doc: d, name: $('#cnome')?.value || '' }, 0, true); if (box.dataset.doc === d) box.innerHTML = '<div style="margin:8px 0">' + caixaCredito(a, 'Venda a prazo', true) + '</div>'; }
+  catch (e) { if (box.dataset.doc === d) box.innerHTML = '<p class="dica">Não consegui analisar o crédito: ' + esc(e.message) + '</p>'; }
+}
+// Quadro "Crédito" no cadastro do cliente.
+async function quadroCredito(c) {
+  const box = $('#credCli'); if (!box) return;
+  const desenhar = async (forcar) => {
+    box.innerHTML = '<p class="dica" style="margin:0">Analisando o crédito…</p>';
+    let a; try { a = await analiseCredito(c, 0, forcar); } catch (e) { box.innerHTML = `<p class="dica">Não consegui analisar o crédito: ${esc(e.message)}</p>`; return; }
+    const adm = ehAdmin(), rg = a.regras || {};
+    box.innerHTML = `${caixaCredito(a, 'Venda a prazo para este cliente')}
+      ${adm ? `<div class="linha" style="margin-top:10px"><div style="flex:0 1 200px"><label>Limite de crédito R$</label><input id="crLim" inputmode="decimal" value="${a.limite_proprio != null ? String(a.limite_proprio).replace('.', ',') : ''}" placeholder="padrão: ${brl(rg.limite_padrao)}"></div>
+        <div style="flex:0 1 auto;align-self:flex-end"><label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:0 0 10px"><input type="checkbox" id="crBloq" style="width:auto" ${a.bloqueado ? 'checked' : ''}> Bloquear venda a prazo</label></div>
+        <div style="flex:2 1 240px"><label>Motivo do bloqueio</label><input id="crMot" value="${esc(a.motivo_bloqueio || '')}" placeholder="ex.: nome no SPC, cheque devolvido…"></div></div>
+        <div class="acoes"><button type="button" class="btn azul" id="crSalvar">💾 Salvar crédito</button><button type="button" class="btn" id="crCnpj">🔄 Consultar agora (Receita, Justiça e SEFAZ)</button><button type="button" class="btn" id="crRegras">⚙ Regras gerais</button></div>` : `<div class="acoes"><button type="button" class="btn" id="crCnpj">🔄 Consultar agora (Receita, Justiça e SEFAZ)</button></div>`}
+      <p class="dica" style="margin-top:10px">🤖 Receita Federal, Justiça (CNJ) e certidão estadual (SEFAZ-BA) são consultadas sozinhas assim que o cliente entra no orçamento ou na venda. 🔎 <b>Protesto, SPC/Serasa e as certidões federal e municipal não têm consulta gratuita automática</b>; para cliente novo, confira à mão: ${LINKS_CREDITO.map(([u, t]) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join(' · ')}. Achou restrição? Bloqueie acima e escreva o motivo.</p>`;
+    $('#crCnpj').onclick = () => desenhar(true);
+    if ($('#crSalvar')) $('#crSalvar').onclick = async () => {
+      const lim = $('#crLim').value.trim();
+      if ($('#crBloq').checked && !$('#crMot').value.trim()) return aviso('Escreva o motivo do bloqueio.', true);
+      try { await ok(sb.rpc('credito_definir', { p_client: c.id, p_limite: lim ? num(lim) : null, p_bloqueado: $('#crBloq').checked, p_motivo: $('#crMot').value })); aviso('Crédito do cliente salvo.'); desenhar(); } catch (e) { falhou(e); }
+    };
+    if ($('#crRegras')) $('#crRegras').onclick = async () => {
+      const r = await dialogo(`<h2 style="margin-top:0">⚙ Regras de crédito (todos os clientes)</h2>
+        <label>Limite padrão R$ (cliente sem limite próprio)</label><input id="rgLim" inputmode="decimal" value="${String(rg.limite_padrao ?? 500).replace('.', ',')}">
+        <label>Bloquear quem tem venda vencida há mais de (dias)</label><input id="rgDias" inputmode="numeric" value="${rg.dias_atraso ?? 5}">
+        <label>CNPJ aberto há menos de (meses) não compra a prazo</label><input id="rgMeses" inputmode="numeric" value="${rg.meses_min ?? 6}">
+        <p class="dica">Valem para orçamentos e vendas. O CNPJ é reconsultado na Receita a cada 30 dias.</p>`, 'Salvar regras', () => ({ limite_padrao: num($('#rgLim').value), dias_atraso: Math.round(num($('#rgDias').value)), meses_min: Math.round(num($('#rgMeses').value)) }));
+      if (!r) return; try { await ok(sb.rpc('credito_definir_regras', { p: r })); aviso('Regras de crédito salvas.'); desenhar(); } catch (e) { falhou(e); }
+    };
+  };
+  desenhar();
+}
 function formCliente(c, depois, aoCancelar) {
   c = c || {};
   $('#form').innerHTML = `<div class="card"><h2 style="margin-top:0">${c.id ? 'Cliente ' + c.code : 'Novo cliente'} <small style="color:var(--muted);font-weight:400">${c.id ? '' : '(o código é gerado ao salvar)'}</small></h2><form id="fc">
     <div class="linha"><div><label>CPF ou CNPJ <small id="docst"></small></label><input name="doc" id="cdoc" value="${esc(c.doc)}" inputmode="numeric"></div><div style="flex:2 1 260px"><label>Nome / Razão social</label><input name="name" id="cnome" required value="${esc(c.name)}"></div></div>
     <div class="linha"><div><label>Telefone / WhatsApp</label><input name="phone" id="cfone" value="${esc(c.phone)}" inputmode="tel"></div><div><label>E-mail</label><input name="email" id="cemail" type="email" value="${esc(c.email)}"></div></div>
+    <div id="credNovo"></div>
     <label>Endereço</label><input name="address" id="cend" value="${esc(c.address)}">
     <label>Observações</label><textarea name="notes">${esc(c.notes)}</textarea>
-    <div class="acoes"><button class="btn pri">Salvar</button>${c.id ? `<a class="btn" href="#/orcamento/novo?cliente=${c.code}">Novo orçamento para este cliente</a>` : ''}<button type="button" class="btn" id="cancela">Cancelar</button>${c.id && ehAdmin() ? '<button type="button" class="btn perigo" id="apaga">Excluir</button>' : ''}</div></form></div>`;
+    <div class="acoes"><button class="btn pri">Salvar</button>${c.id ? `<a class="btn" href="#/orcamento/novo?cliente=${c.code}">Novo orçamento para este cliente</a>` : ''}<button type="button" class="btn" id="cancela">Cancelar</button>${c.id && ehAdmin() ? '<button type="button" class="btn perigo" id="apaga">Excluir</button>' : ''}</div></form></div>${c.id ? '<div class="card"><h2 style="margin-top:0">💳 Crédito (venda a prazo)</h2><div id="credCli"></div></div>' : ''}`;
   $('#form').scrollIntoView({ behavior: 'smooth' });
+  if (c.id) quadroCredito(c);
   $('#cancela').onclick = () => (aoCancelar ? aoCancelar() : ($('#form').innerHTML = ''));
   $('#cdoc').oninput = async () => {
     const d = soDig($('#cdoc').value); if (d.length !== 11 && d.length !== 14) return;
     $('#cdoc').value = formatarDoc(d);
     const ja = await clientePorDoc(d); if (ja && ja.id !== c.id) { $('#docst').textContent = '· já cadastrado: código ' + ja.code; return; }
     if (d.length === 14 && !c.id) { $('#docst').textContent = '· buscando…'; const r = await buscarCnpj(d); if (!r) { $('#docst').textContent = '· não encontrado'; return; } $('#cnome').value = r.nome.toUpperCase(); if (r.fone) $('#cfone').value = r.fone; if (r.email) $('#cemail').value = r.email; if (r.endereco) $('#cend').value = r.endereco; $('#docst').textContent = '· ' + r.situacao; }
+    if (!c.id) analiseNovoCliente(d);
   };
   if ($('#apaga')) $('#apaga').onclick = async () => { if (!await confirmar('Excluir o cliente ' + c.code + '? Os orçamentos dele continuam.')) return; try { await ok(sb.from('clients').delete().eq('id', c.id)); $('#form').innerHTML = ''; depois(); } catch (e) { falhou(e); } };
   $('#fc').onsubmit = async (e) => {
@@ -922,6 +1077,7 @@ async function telaEditorOrcamento(id, codCliente) {
     <div><label>CPF ou CNPJ <small id="docst"></small></label><input id="doc" value="${esc(q.client_doc)}" inputmode="numeric" placeholder="Só números"></div>
     <div style="flex:2 1 260px"><label>Nome / Razão social</label><input id="nome" value="${esc(q.client_name)}"></div></div>
     <div class="linha"><div><label>Telefone / WhatsApp</label><input id="fone" value="${esc(q.client_phone)}" inputmode="tel"></div><div><label>E-mail</label><input id="email" value="${esc(q.client_email)}" type="email"></div></div>
+    <div id="credOrc"></div>
     <div style="margin-top:10px"><button type="button" class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button></div>
     <div id="obsBox" ${q.observations ? '' : 'hidden'}><label>📝 Informação adicional (sai no PDF)</label><textarea id="obs" placeholder="Ex.: entrega na sexta pela manhã, pagamento em 2x, falar com Maria…">${esc(q.observations)}</textarea></div></div>
   <p class="vazio card" id="avisoCli">👆 Preencha o cliente (código, busca ou nome) para adicionar os produtos.</p>
@@ -930,6 +1086,7 @@ async function telaEditorOrcamento(id, codCliente) {
     <div class="linha" style="margin-bottom:8px"><div style="flex:0 1 300px"><label>Tabela de preço</label><div class="dica" style="margin:0">💲 <b>Automática</b>: até ${ATACADO_MIN - 1} un. = varejo · a partir de ${ATACADO_MIN} un. = atacado</div></div>
       <div style="flex:0 1 340px"><label>Frete *</label><select id="frete"><option value="">— escolha CIF ou FOB —</option>${Object.entries(FRETES).map(([k, r]) => `<option value="${k}" ${q.freight_type === k ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
       <div style="flex:0 1 260px"><label>Forma de pagamento *</label><select id="pagto"><option value="">— escolha com o cliente —</option>${FORMAS.map((f) => `<option ${q.payment_method === f ? 'selected' : ''}>${f}</option>`).join('')}</select></div></div>
+    <div id="credPag"></div>
     <input id="bp" placeholder="Palavras-chave do produto (ex.: detergente 5l) • do mais barato ao mais caro"><div id="sug"></div>
     <div class="tabela" style="margin-top:12px"><table><thead><tr><th>Produto</th><th>Qtd</th><th>Preço un.</th><th class="num">Total</th><th class="num" title="Só no sistema, não sai no PDF">🔒 Custo</th><th></th></tr></thead><tbody id="carrinho"></tbody></table></div>
     <div class="linha" style="margin-top:12px"><div><label>Desconto (%)</label><input id="desc" inputmode="decimal" value="${String(q.discount_percent || 0).replace('.', ',')}"></div><div class="total" id="tot"></div></div></div>
@@ -965,6 +1122,7 @@ async function telaEditorOrcamento(id, codCliente) {
     $$('#carrinho [data-x]').forEach((b) => (b.onclick = () => { itens.splice(b.dataset.x, 1); desenhar(); }));
     const bruto = itens.reduce((s, i) => s + i.quantity * i.unit_price, 0), pct = num($('#desc').value), liq = bruto * (1 - pct / 100);
     const custo = itens.reduce((s, i) => s + (precosDoItem(i).c || 0) * i.quantity, 0);
+    S.credValor = liq; clearTimeout(S.credT); S.credT = setTimeout(() => S.credOrc && S.credOrc(), 700); // análise de crédito acompanha o total
     $('#tot').innerHTML = `<small style="font-weight:400;color:var(--muted)">${itens.length} itens · bruto ${brl(bruto)}${pct ? ' · desconto ' + pct + '%' : ''}</small><br>Total ${brl(liq)}
       <br><small class="custo-interno-linha" title="Só no sistema, não sai no PDF">🔒 Custo ${brl(custo)} · lucro <b style="color:${liq - custo >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(liq - custo)}</b>${liq ? ' (' + (((liq - custo) / liq) * 100).toFixed(1).replace('.', ',') + '%)' : ''}</small>`;
   };
@@ -1011,18 +1169,38 @@ async function telaEditorOrcamento(id, codCliente) {
   };
   // Cliente: pelo código, pela busca (nome, código, CPF/CNPJ, telefone) ou pelo CNPJ (cadastro ou Receita).
   let clienteId = q.client_id || null;
+  // Crédito (pedido do dono, 05/12/2026): assim que o cliente é escolhido ou o CPF/CNPJ é digitado, consulta Receita, Justiça
+  // e SEFAZ-BA e mostra o resultado embaixo da forma de pagamento. Com boleto/fiado barra; com à vista só alerta.
+  S.credForcado = null; S.credPend = null; S.credSeq = 0;
+  S.credOrc = async () => {
+    const box = $('#credOrc'); if (!box) return;
+    const prazo = () => FORMAS_PRAZO_ORC.includes($('#pagto')?.value), d = soDig($('#doc').value);
+    const pag = $('#credPag'), marca = (bloq) => $$('#pagto option').forEach((o) => { const v = o.getAttribute('value') ?? o.textContent; if (FORMAS_PRAZO_ORC.includes(v)) { o.value = v; o.textContent = v + (bloq ? ' (bloqueado p/ este cliente)' : ''); } });
+    const linha = (a) => { if (pag) pag.innerHTML = !prazo() ? '' : a && a.ok ? '<p class="dica" style="margin:4px 0;color:#2d5a12">✓ Venda a prazo liberada para este cliente.</p>' : '<p class="dica" style="margin:4px 0;color:#8a1f1f">⛔ ' + (a ? 'Venda a prazo bloqueada para este cliente: veja os motivos no quadro do cliente, acima.' : 'Venda a prazo exige o cliente cadastrado com CPF/CNPJ.') + '</p>'; };
+    if (!clienteId && d.length !== 11 && d.length !== 14) { box.innerHTML = ''; marca(false); linha(null); return; }
+    // consulta tudo na primeira análise de cada cliente neste orçamento; os recálculos do total reaproveitam
+    const chave = clienteId || d, forcar = S.credForcado !== chave; S.credForcado = chave; const n = ++S.credSeq;
+    if (S.credPend) await S.credPend.catch(() => {}); // espera a consulta completa em andamento
+    if (forcar) box.innerHTML = '<p class="dica" style="margin:0">🔎 Analisando o cliente: Receita Federal, Justiça (CNJ) e certidão da SEFAZ-BA…</p>';
+    const pr = analiseCredito({ id: clienteId, doc: $('#doc').value, name: $('#nome').value }, prazo() ? S.credValor || 0 : 0, forcar);
+    if (forcar) S.credPend = pr;
+    try { const a = await pr; if (n !== S.credSeq) return; const f = $('#pagto')?.value; box.innerHTML = formasDoCliente(a) + caixaCredito(a, f === 'Boleto' ? 'Pagamento no boleto' : 'Venda a prazo (fiado)', !prazo()); marca(!a.ok); linha(a); }
+    catch (e) { if (n === S.credSeq) box.innerHTML = '<p class="dica">Não consegui analisar o crédito: ' + esc(e.message) + '</p>'; }
+    finally { if (S.credPend === pr) S.credPend = null; }
+  };
+  setTimeout(() => { if ($('#pagto')) { $('#pagto').addEventListener('change', () => S.credOrc()); S.credOrc(); } }, 0);
   const preencher = (c) => {
     clienteId = c.id; $('#ccod').value = c.code; $('#nome').value = c.name || ''; $('#doc').value = c.doc || '';
     $('#fone').value = c.phone || ''; $('#email').value = c.email || ''; $('#codst').textContent = '· ok'; $('#bcli').value = ''; $('#sugcli').innerHTML = '';
-    etapa();
+    etapa(); S.credOrc(); // trocou o cliente: consulta o crédito dele (Receita + Justiça) se a forma for a prazo
   };
   let tc;
   $('#ccod').oninput = () => {
     clearTimeout(tc); const cod = soDig($('#ccod').value); $('#codst').textContent = '';
-    if (!cod) { clienteId = null; return; }
+    if (!cod) { clienteId = null; S.credOrc(); return; }
     tc = setTimeout(async () => {
       const c = await ok(sb.from('clients').select('*').eq('code', Number(cod)).maybeSingle());
-      if (c) preencher(c); else { clienteId = null; $('#codst').textContent = '· não encontrado'; }
+      if (c) preencher(c); else { clienteId = null; $('#codst').textContent = '· não encontrado'; S.credOrc(); }
     }, 350);
   };
   let tb;
@@ -1045,12 +1223,12 @@ async function telaEditorOrcamento(id, codCliente) {
     const ja = await clientePorDoc(c);
     if (ja) { preencher(ja); st.textContent = '· cliente já cadastrado'; return; }
     clienteId = null; $('#ccod').value = '';
-    if (c.length === 11) { st.textContent = '· CPF'; return; }
+    if (c.length === 11) { st.textContent = '· CPF'; S.credOrc(); return; }
     st.textContent = '· buscando…';
     const d = await buscarCnpj(c);
-    if (!d) { st.textContent = '· CNPJ não encontrado'; return; }
+    if (!d) { st.textContent = '· CNPJ não encontrado'; S.credOrc(); return; }
     $('#nome').value = d.nome.toUpperCase(); if (d.email) $('#email').value = d.email; if (d.fone) $('#fone').value = d.fone;
-    st.textContent = '· ' + d.situacao; etapa();
+    st.textContent = '· ' + d.situacao; etapa(); S.credOrc();
   };
   etapa();
   if (codCliente) { const c = await ok(sb.from('clients').select('*').eq('code', Number(codCliente)).maybeSingle()); if (c) preencher(c); }
@@ -1172,15 +1350,23 @@ async function confirmarVenda(q, itens) {
   const falta = itens.filter((i) => { const p = ps.find((x) => x.id === i.product_id); return p && Number(i.quantity) > Number(p.stock); });
   // Janela de confirmação: forma de pagamento, se já foi recebido e vencimento (para o "a receber").
   const venc30 = new Date(Date.now() + 30 * 864e5).toLocaleDateString('sv-SE');
+  let cred = null; // análise de crédito (só para venda a prazo)
   const r = await dialogo(`<h2 style="margin-top:0">Confirmar venda do orçamento nº ${esc(q.number)}</h2>
     <p><b>${esc(q.client_name)}</b> · total <b>${brl(q.total)}</b><br><small style="color:var(--muted)">O estoque será baixado.</small></p>
     ${falta.length ? `<p style="color:var(--red)"><b>Atenção, estoque insuficiente:</b><br>${falta.map((i) => '• ' + esc(i.description)).join('<br>')}</p>` : ''}
     <label>Forma de pagamento</label><select id="dForma">${FORMAS.map((f) => `<option ${f === q.payment_method ? 'selected' : ''}>${f}</option>`).join('')}</select>
     <label style="display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--ink)"><input type="checkbox" id="dPago" style="width:auto"> Já foi recebido (pago agora)</label>
-    <div id="dVencBox"><label>Vencimento (fica em "a receber" até ser pago)</label><input type="date" id="dVenc" value="${venc30}"></div>`,
-    'Confirmar venda', () => ({ forma: $('#dForma').value, pago: $('#dPago').checked, venc: $('#dVenc').value }),
-    () => { const sinc = () => { const avista = ['Pix', 'Dinheiro', 'Cartão de débito'].includes($('#dForma').value); $('#dPago').checked = avista; $('#dVencBox').hidden = $('#dPago').checked; }; $('#dForma').onchange = sinc; $('#dPago').onchange = () => ($('#dVencBox').hidden = $('#dPago').checked); sinc(); });
+    <div id="dVencBox"><label>Vencimento (fica em "a receber" até ser pago)</label><input type="date" id="dVenc" value="${venc30}"></div><div id="dCred"></div>`,
+    'Confirmar venda', () => {
+      const v = { forma: $('#dForma').value, pago: $('#dPago').checked, venc: $('#dVenc').value };
+      if (ehAPrazo(v.forma, v.pago)) { if (!cred) { aviso('Aguarde a análise de crédito…', true); return; } if (!cred.ok && !ehAdmin()) { aviso('Venda a prazo bloqueada pela análise de crédito. Receba à vista ou peça ao administrador.', true); return; } }
+      return v;
+    },
+    () => {
+      const verCred = async () => { const box = $('#dCred'); if (!box) return; if (!ehAPrazo($('#dForma').value, $('#dPago').checked)) { box.innerHTML = ''; return; } if (!cred) { box.innerHTML = '<p class="dica">Analisando o crédito do cliente…</p>'; try { cred = await analiseCredito({ id: q.client_id, doc: q.client_doc, name: q.client_name }, q.total, true); } catch (e) { box.innerHTML = '<p class="dica">Não consegui analisar o crédito: ' + esc(e.message) + '</p>'; return; } } if ($('#dCred') && ehAPrazo($('#dForma').value, $('#dPago').checked)) $('#dCred').innerHTML = caixaCredito(cred); };
+      const sinc = () => { const avista = ['Pix', 'Dinheiro', 'Cartão de débito'].includes($('#dForma').value); $('#dPago').checked = avista; $('#dVencBox').hidden = $('#dPago').checked; verCred(); }; $('#dForma').onchange = sinc; $('#dPago').onchange = () => { $('#dVencBox').hidden = $('#dPago').checked; verCred(); }; sinc(); });
   if (!r) return;
+  if (ehAPrazo(r.forma, r.pago) && cred && !cred.ok && !await confirmar(`Liberar a venda a prazo mesmo com o crédito bloqueado?\n\n${cred.motivos.join('\n')}\n\nA liberação fica registrada com o seu nome.`, '✅ Sim, liberar')) return;
   try { const vid = await ok(sb.rpc('registrar_venda', { p_quote: q.id, p_forma: r.forma, p_pago: r.pago, p_vencimento: r.pago ? hoje() : r.venc || hoje() })); aviso('Venda registrada.'); location.hash = '#/venda/' + vid; } catch (e) { falhou(e); }
 }
 const FORMAS = ['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Boleto', 'A prazo (fiado)', 'Transferência'];

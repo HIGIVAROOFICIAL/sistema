@@ -236,3 +236,13 @@ tr.item-novo td{background:#e9f7dd!important;transition:background .4s}
 .conf-ic.perigo{background:#fdecec;color:var(--red);border-color:var(--red)}
 body:has(.fundo-conf) #carregando{display:none}
 .fundo-conf .btn.perigo{background:var(--red);color:#fff;border-color:var(--red)}
+/* Análise de crédito (venda a prazo) */
+.credito{display:flex;gap:12px;align-items:flex-start;border-radius:12px;padding:12px 14px;margin:8px 0;border:1.5px solid;font-size:14px;line-height:1.45}
+.credito ul{margin:6px 0 4px;padding-left:18px}.credito li.av{color:var(--muted)}
+.credito.ok{background:#eef9e6;border-color:#bfe3a6;color:#2d5a12}
+.credito.ruim{background:#fdecec;border-color:#f1c4c4;color:#8a1f1f}
+.credito-ic{flex:0 0 30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;background:var(--green-d)}
+.credito.ruim .credito-ic{background:var(--red)}
+.diga{border-radius:10px;padding:10px 14px;margin:12px 0 4px;font-size:15px;line-height:1.45;border:1.5px dashed}
+.diga.ok{background:#f3fbee;border-color:#9fd17f;color:#2d5a12}
+.diga.ruim{background:#fff4f4;border-color:#e59a9a;color:#8a1f1f}
