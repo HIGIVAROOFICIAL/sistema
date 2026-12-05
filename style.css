@@ -227,3 +227,12 @@ tr.item-novo td{background:#e9f7dd!important;transition:background .4s}
 #carregando .roda{width:26px;height:26px;flex:0 0 auto;border-radius:50%;border:3.5px solid #dbe7f5;border-top-color:var(--azul);border-right-color:var(--green);animation:cargaGira .75s linear infinite}
 @keyframes cargaGira{to{transform:rotate(360deg)}}
 @keyframes cargaEntra{from{opacity:0;transform:translate(-50%,-44%)}to{opacity:1;transform:translate(-50%,-50%)}}
+/* Confirmação do próprio site (no lugar do confirm do navegador) */
+.fundo-conf .dialogo{max-width:440px}
+.conf{display:flex;gap:16px;align-items:flex-start}
+.conf h2{margin:2px 0 6px;font-size:18px;line-height:1.35}
+.conf p{margin:0;white-space:pre-line;color:#3b4f68;font-size:14px;line-height:1.5}
+.conf-ic{flex:0 0 44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;background:#e8f2fd;color:var(--azul);border:2px solid var(--azul)}
+.conf-ic.perigo{background:#fdecec;color:var(--red);border-color:var(--red)}
+body:has(.fundo-conf) #carregando{display:none}
+.fundo-conf .btn.perigo{background:var(--red);color:#fff;border-color:var(--red)}

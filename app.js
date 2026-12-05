@@ -721,7 +721,7 @@ async function formProduto(p, depois) {
   $('#addEmb').onclick = () => { embalagens.push({ unit: 'CX', factor: 12, margin: f.margem, ean: '', price: null }); S.sujo = true; desenharEmb(); };
   desenharCodigos(); atualizarImpostos();
   $('#cancela').onclick = () => ($('#form').innerHTML = '');
-  if ($('#apaga')) $('#apaga').onclick = async () => { if (!confirm('Excluir este produto?')) return; try { await ok(sb.from('products').delete().eq('id', p.id)); aviso('Produto excluído.'); $('#form').innerHTML = ''; depois(); } catch (e) { falhou(e); } };
+  if ($('#apaga')) $('#apaga').onclick = async () => { if (!await confirmar('Excluir este produto?')) return; try { await ok(sb.from('products').delete().eq('id', p.id)); aviso('Produto excluído.'); $('#form').innerHTML = ''; depois(); } catch (e) { falhou(e); } };
   fp.onsubmit = async (e) => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(fp)); lerPr();
     // Obrigatórios: mostra a aba onde falta e marca o campo em vermelho.
@@ -844,7 +844,7 @@ function formCliente(c, depois, aoCancelar) {
     const ja = await clientePorDoc(d); if (ja && ja.id !== c.id) { $('#docst').textContent = '· já cadastrado: código ' + ja.code; return; }
     if (d.length === 14 && !c.id) { $('#docst').textContent = '· buscando…'; const r = await buscarCnpj(d); if (!r) { $('#docst').textContent = '· não encontrado'; return; } $('#cnome').value = r.nome.toUpperCase(); if (r.fone) $('#cfone').value = r.fone; if (r.email) $('#cemail').value = r.email; if (r.endereco) $('#cend').value = r.endereco; $('#docst').textContent = '· ' + r.situacao; }
   };
-  if ($('#apaga')) $('#apaga').onclick = async () => { if (!confirm('Excluir o cliente ' + c.code + '? Os orçamentos dele continuam.')) return; try { await ok(sb.from('clients').delete().eq('id', c.id)); $('#form').innerHTML = ''; depois(); } catch (e) { falhou(e); } };
+  if ($('#apaga')) $('#apaga').onclick = async () => { if (!await confirmar('Excluir o cliente ' + c.code + '? Os orçamentos dele continuam.')) return; try { await ok(sb.from('clients').delete().eq('id', c.id)); $('#form').innerHTML = ''; depois(); } catch (e) { falhou(e); } };
   $('#fc').onsubmit = async (e) => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
     Object.keys(f).forEach((k) => (f[k] = f[k].trim() || null)); if (f.email) f.email = f.email.toLowerCase(); if (f.name) f.name = f.name.toUpperCase();
@@ -1100,7 +1100,7 @@ async function telaOrcamento(id) {
   ${logs.length ? `<h2>Histórico de edições</h2><div class="card">${logs.map((l) => `${new Date(l.created_at).toLocaleString('pt-BR')} · ${esc(l.editor_name)} · ${brl(l.total)}`).join('<br>')}</div>` : ''}`;
   $('#pdf').onclick = () => pdfDocumento('ORÇAMENTO', q, itens).catch(falhou);
   custosDosItens(itens).then((pm) => { if ($('#custoInterno')) $('#custoInterno').innerHTML = quadroCustoInterno(itens, q.discount_percent, pm); }).catch(() => {});
-  $('#copiar').onclick = () => navigator.clipboard.writeText(link).then(() => aviso('Link copiado.'), () => prompt('Copie o link:', link));
+  $('#copiar').onclick = () => navigator.clipboard.writeText(link).then(() => aviso('Link copiado.'), () => dialogo(`<h2 style="margin-top:0">Copie o link</h2><input value="${esc(link)}" readonly onfocus="this.select()" style="width:100%">`, 'Fechar', null, () => { const f = $('.fundo-dialogo:last-child'); $('#dCancela', f)?.remove(); $('input', f).select(); }));
   if ($('#vender')) $('#vender').onclick = async () => {
     if (orcVencido(q) && !(await dialogo(`<h2 style="margin-top:0">⏳ Orçamento vencido</h2><p>O orçamento nº ${esc(q.number)} venceu em <b>${dataBR(validadeOrc(q))}</b>. Confirme com o cliente os preços e as condições antes de vender.</p>`, 'Vender mesmo assim'))) return;
     await conferirPrecosOrcamento(q, itens); confirmarVenda(q, itens); };
@@ -1110,7 +1110,7 @@ async function telaOrcamento(id) {
     const r = await editarObs(q.observations, 'orçamento'); if (r === null) return;
     try { await ok(sb.from('quotes').update({ observations: r || null }).eq('id', id)); aviso('Informação salva.'); telaOrcamento(id); } catch (e) { falhou(e); }
   };
-  if ($('#apagar')) $('#apagar').onclick = async () => { if (!confirm('Excluir o orçamento nº ' + q.number + '?')) return; try { await ok(sb.from('quotes').delete().eq('id', id)); location.hash = '#/orcamentos'; } catch (e) { falhou(e); } };
+  if ($('#apagar')) $('#apagar').onclick = async () => { if (!await confirmar('Excluir o orçamento nº ' + q.number + '?')) return; try { await ok(sb.from('quotes').delete().eq('id', id)); location.hash = '#/orcamentos'; } catch (e) { falhou(e); } };
 }
 function tabelaItens(itens, pct, comDesc = false) {
   const bruto = itens.reduce((s, i) => s + Number(i.quantity) * Number(i.unit_price), 0);
@@ -1182,6 +1182,17 @@ async function confirmarVenda(q, itens) {
 }
 const FORMAS = ['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Boleto', 'A prazo (fiado)', 'Transferência'];
 // Janela simples sobre a tela; devolve o que `ler()` retornar, ou null se cancelar.
+// Confirmação no próprio site (pedido do dono, 05/12/2026): substitui a janela confirm() do navegador.
+// Devolve true só se clicar no botão de confirmar; Cancelar, Esc ou clique fora = false. Excluir/apagar/cancelar sai em vermelho.
+async function confirmar(msg, rotulo) {
+  const perigo = /^(Excluir|Apagar|Cancelar)\b/i.test(msg), verbo = msg.split(/\s/)[0].toLowerCase();
+  const linhas = esc(msg).split('\n');
+  const titulo = linhas[0], resto = linhas.slice(1).join('\n').trim();
+  const r = await dialogo(`<div class="conf"><div class="conf-ic${perigo ? ' perigo' : ''}">${perigo ? '!' : '?'}</div><div><h2>${titulo}</h2>${resto ? `<p>${resto}</p>` : ''}</div></div>`,
+    rotulo || (perigo ? `${verbo === 'cancelar' ? '✖' : '🗑'} Sim, ${verbo}` : '✅ Sim, continuar'), null,
+    () => { const f = $('.fundo-dialogo:last-child'); f.classList.add('fundo-conf'); if (perigo) $('#dOk', f).className = 'btn perigo'; $('#dCancela', f).textContent = 'Não'; $('#dOk', f).focus(); });
+  return r === true;
+}
 function dialogo(html, rotuloOk, ler, aoAbrir) {
   return new Promise((fim) => {
     const fundo = document.createElement('div'); fundo.className = 'fundo-dialogo';
@@ -1370,7 +1381,7 @@ async function enviosDaVenda(v, itens, jaAtualizou) {
   $$('#enviosVenda [data-imp]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { const r = await chamarEnvio({ acao: 'imprimir', envio_id: b.dataset.imp, teste: teste(b.dataset.imp) }); window.open(r.url, '_blank', 'noopener'); } catch (e) { falhou(e); } b.disabled = false; }));
   $$('#enviosVenda [data-ras]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { await chamarEnvio({ acao: 'rastrear', envio_id: b.dataset.ras, teste: teste(b.dataset.ras) }); aviso('Rastreio atualizado.'); enviosDaVenda(v, itens, true); } catch (e) { falhou(e); b.disabled = false; } }));
   $$('#enviosVenda [data-rem]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { await chamarEnvio({ acao: 'remover', envio_id: b.dataset.rem, teste: teste(b.dataset.rem) }); aviso('Removido do carrinho do Melhor Envio.'); enviosDaVenda(v, itens, true); } catch (e) { falhou(e); b.disabled = false; } }));
-  $$('#enviosVenda [data-can]').forEach((b) => (b.onclick = async () => { if (!confirm('Cancelar esta etiqueta no Melhor Envio? O valor volta para o saldo da conta (dentro do prazo deles).')) return; b.disabled = true; try { await chamarEnvio({ acao: 'cancelar', envio_id: b.dataset.can, teste: teste(b.dataset.can), motivo: 'Cancelado pelo sistema HIGIVARO' }); aviso('Etiqueta cancelada.'); enviosDaVenda(v, itens, true); } catch (e) { falhou(e); b.disabled = false; } }));
+  $$('#enviosVenda [data-can]').forEach((b) => (b.onclick = async () => { if (!await confirmar('Cancelar esta etiqueta no Melhor Envio? O valor volta para o saldo da conta (dentro do prazo deles).')) return; b.disabled = true; try { await chamarEnvio({ acao: 'cancelar', envio_id: b.dataset.can, teste: teste(b.dataset.can), motivo: 'Cancelado pelo sistema HIGIVARO' }); aviso('Etiqueta cancelada.'); enviosDaVenda(v, itens, true); } catch (e) { falhou(e); b.disabled = false; } }));
   // Atualização automática: ao abrir a venda, consulta sozinho os envios em andamento que não foram atualizados nos últimos 30 minutos.
   if (!jaAtualizou) {
     const velhos = es.filter((e) => ativo(e) && (!e.atualizado_em || Date.now() - new Date(e.atualizado_em).getTime() > 30 * 60e3));
@@ -1444,7 +1455,7 @@ async function prepararEnvio(v, itens, depois) {
       });
     if (!ok2) return;
     const teste = ok2.amb === 'teste', soCarrinho = ok2.amb === 'carrinho', f = ok2.dest;
-    if (!confirm(soCarrinho ? `Colocar o envio ${escolha.nome} (${brl(escolha.valor)}) no CARRINHO da conta real do Melhor Envio?\n\nNÃO paga nada: serve só para conferir se os dados são aceitos.` : `${teste ? '[TESTE] ' : ''}Comprar a etiqueta ${escolha.nome} por ${brl(escolha.valor)}?\n\n${teste ? 'Ambiente de teste: nada é cobrado.' : 'O valor sai do SALDO da conta do Melhor Envio.'}`)) return;
+    if (!await confirmar(soCarrinho ? `Colocar o envio ${escolha.nome} (${brl(escolha.valor)}) no CARRINHO da conta real do Melhor Envio?\n\nNÃO paga nada: serve só para conferir se os dados são aceitos.` : `${teste ? '[TESTE] ' : ''}Comprar a etiqueta ${escolha.nome} por ${brl(escolha.valor)}?\n\n${teste ? 'Ambiente de teste: nada é cobrado.' : 'O valor sai do SALDO da conta do Melhor Envio.'}`)) return;
     const pessoa = (x) => ({ ...(soDig(x.doc).length === 14 ? { company_document: soDig(x.doc) } : { document: soDig(x.doc) }) });
     const pct = Number(v.discount_percent) || 0;
     const pedido = {
@@ -1972,7 +1983,7 @@ function formDespesa(d, depois, aoCancelar) {
       if (!data || data.length < 2 || !$('#apagaProx')) return;
       const b = $('#apagaProx'); b.hidden = false; b.textContent = `Excluir esta e as próximas (${data.length})`;
       b.onclick = async () => {
-        if (!confirm(`Excluir ${data.length} despesas "${d.description}" (de ${dataBR(d.due_date)} em diante, só as não pagas)?`)) return;
+        if (!await confirmar(`Excluir ${data.length} despesas "${d.description}" (de ${dataBR(d.due_date)} em diante, só as não pagas)?`)) return;
         try { await ok(sb.from('expenses').delete().in('id', data.map((x) => x.id))); aviso(`${data.length} despesas excluídas.`); $('#form').innerHTML = ''; depois(); } catch (e) { falhou(e); }
       };
     });
@@ -1989,7 +2000,7 @@ function formDespesa(d, depois, aoCancelar) {
   };
   $('#diaUtil').onchange = infoUtil; $('#fd').due_date.addEventListener('change', infoUtil); if ($('#fd').repetir) $('#fd').repetir.addEventListener('change', infoUtil); infoUtil();
   $('#cancela').onclick = () => (aoCancelar ? aoCancelar() : ($('#form').innerHTML = ''));
-  if ($('#apaga')) $('#apaga').onclick = async () => { if (!confirm('Excluir a despesa "' + d.description + '"?')) return; try { await ok(sb.from('expenses').delete().eq('id', d.id)); aviso('Despesa excluída.'); $('#form').innerHTML = ''; depois(); } catch (e) { falhou(e); } };
+  if ($('#apaga')) $('#apaga').onclick = async () => { if (!await confirmar('Excluir a despesa "' + d.description + '"?')) return; try { await ok(sb.from('expenses').delete().eq('id', d.id)); aviso('Despesa excluída.'); $('#form').innerHTML = ''; depois(); } catch (e) { falhou(e); } };
   $('#fd').onsubmit = async (e) => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); const pago = $('#pago').checked; const rep = Number(f.repetir || 1); delete f.repetir;
     const util = $('#diaUtil').checked;
@@ -2427,7 +2438,7 @@ async function revisarNota(dados) {
   }
   try { const lm = await lotesDosProdutos(itens.map((i) => i.produto?.id)); itens.forEach((i) => (i.lotesAtuais = i.produto ? lm[i.produto.id] || [] : [])); } catch { /* sem lotes */ }
   const conferencia = await conferirNota(dados); n.checks = conferencia;
-  if (dados.xmlSefaz && n.source !== 'xml') { try { const dx = lerXmlNfe(dados.xmlSefaz); if (confirm('A SEFAZ entregou o XML oficial completo desta nota (itens, valores e parcelas). Preencher a entrada com ele?')) return revisarNota(dx); } catch { /* segue com o que tem */ } }
+  if (dados.xmlSefaz && n.source !== 'xml') { try { const dx = lerXmlNfe(dados.xmlSefaz); if (await confirmar('A SEFAZ entregou o XML oficial completo desta nota (itens, valores e parcelas). Preencher a entrada com ele?', '✅ Sim, preencher')) return revisarNota(dx); } catch { /* segue com o que tem */ } }
   S.sujo = true; // nota carregada e ainda não lançada: sair pede confirmação
   const fonte = { xml: 'XML', pdf: 'PDF', foto: 'foto', manual: 'chave digitada' }[n.source] || n.source;
   const icone_ = { ok: '✅', erro: '❌', aviso: '⚠️', info: 'ℹ️' };
@@ -2451,7 +2462,7 @@ async function revisarNota(dados) {
   if ($('#abrirFsist')) $('#abrirFsist').onclick = () => { navigator.clipboard?.writeText(n.access_key).then(() => aviso('Chave copiada: cole no Fsist.'), () => {}); };
   if ($('#xmlDaChave')) $('#xmlDaChave').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    try { const d = lerXmlNfe(await lerTextoXml(f)); if (d.nota.access_key && d.nota.access_key !== n.access_key && !confirm('Este XML é de outra nota (chave diferente). Usar mesmo assim?')) return; revisarNota(d); } catch (err) { falhou(err); }
+    try { const d = lerXmlNfe(await lerTextoXml(f)); if (d.nota.access_key && d.nota.access_key !== n.access_key && !await confirmar('Este XML é de outra nota (chave diferente). Usar mesmo assim?')) return; revisarNota(d); } catch (err) { falhou(err); }
   };
   const desenharItens = () => {
     $('#itens').innerHTML = itens.length ? itens.map((it, k) => `<div class="item-nota" data-k="${k}">
@@ -2523,9 +2534,9 @@ async function revisarNota(dados) {
     if (!$('#nForn').value.trim()) faltas.push('nota: fornecedor'); if (!$('#nNum').value.trim()) faltas.push('nota: número'); if (!$('#nData').value) faltas.push('nota: data de emissão'); if (!num($('#nTotal').value)) faltas.push('nota: valor total');
     if (faltas.length) { desenharItens(); return aviso('Preencha antes de dar entrada: ' + faltas.slice(0, 6).join('; ') + (faltas.length > 6 ? ` (e mais ${faltas.length - 6})` : ''), true); }
     const bloq = conferencia.find((c) => c.bloqueia); if (bloq) return aviso('Entrada bloqueada: ' + bloq.txt, true);
-    if (conferencia.some((c) => c.st === 'erro') && !confirm('A conferência encontrou problemas (❌) nesta nota. Dar entrada mesmo assim?')) return;
+    if (conferencia.some((c) => c.st === 'erro') && !await confirmar('A conferência encontrou problemas (❌) nesta nota. Dar entrada mesmo assim?')) return;
     const abaixo = itens.filter((it) => it.acao !== 'ignorar').filter((it) => { const cf = custoFinalDoItem(it); return cf > 0 && ((Number(it.sale_price) > 0 && Number(it.sale_price) < cf) || (Number(it.sale_price_wholesale) > 0 && Number(it.sale_price_wholesale) < cf)); });
-    if (abaixo.length && !confirm(`${abaixo.length} item(ns) com preço de venda ABAIXO DO CUSTO (prejuízo):\n${abaixo.map((it) => '• ' + (it.novoDesc ?? it.description)).join('\n')}\n\nDar entrada mesmo assim?`)) return;
+    if (abaixo.length && !await confirmar(`${abaixo.length} item(ns) com preço de venda ABAIXO DO CUSTO (prejuízo):\n${abaixo.map((it) => '• ' + (it.novoDesc ?? it.description)).join('\n')}\n\nDar entrada mesmo assim?`)) return;
     const payload = {
       nota: { ...n, supplier_name: $('#nForn').value.trim().toUpperCase(), supplier_cnpj: $('#nCnpj').value.trim(), number: $('#nNum').value.trim(), series: $('#nSerie').value.trim(), issue_date: $('#nData').value, total: num($('#nTotal').value) },
       itens: itens.filter((it) => it.acao !== 'ignorar').map((it) => ({ product_id: it.acao === 'ligar' ? it.produto.id : null, ...(it.acao === 'novo' ? { novo: { description: it.novoDesc ?? it.description, brand: it.novoMarca || '', unit: it.novoUnid || 'UND' } } : {}),
@@ -2534,7 +2545,7 @@ async function revisarNota(dados) {
       parcelas: $('#lancar').checked ? parcelas.filter((p) => p.amount > 0 && p.due_date) : [],
     };
     const totEst = payload.itens.reduce((s, i) => s + i.quantity * i.factor, 0);
-    if (!confirm(`Dar entrada de ${payload.itens.length} item(ns) (${totEst.toLocaleString('pt-BR')} unidades no estoque)${payload.parcelas.length ? ' e lançar ' + payload.parcelas.length + ' parcela(s) em Despesas' : ''}?`)) return;
+    if (!await confirmar(`Dar entrada de ${payload.itens.length} item(ns) (${totEst.toLocaleString('pt-BR')} unidades no estoque)${payload.parcelas.length ? ' e lançar ' + payload.parcelas.length + ' parcela(s) em Despesas' : ''}?`, '✅ Sim, dar entrada')) return;
     const b = $('#confirmar'); b.disabled = true;
     try { const id = await ok(sb.rpc('registrar_entrada', { p: payload })); aviso('Entrada registrada. Estoque atualizado.'); location.hash = '#/nota/' + id; } catch (e) { falhou(e); b.disabled = false; }
   };
@@ -2553,7 +2564,7 @@ async function telaNotaEntrada(id) {
     <td class="esconde-cel">${esc(i.lot || '—')}<br><small>${i.expiry ? 'val. ' + dataBR(i.expiry) : ''}</small></td><td class="esconde-cel"><small>${[i.freight_pct, i.tax_pct, i.other_pct, i.margin_pct].map((x) => (x == null ? '—' : String(x).replace('.', ',') + '%')).join(' / ')}</small></td>
     <td class="num">${i.sale_price != null ? brl(i.sale_price) : '—'}</td><td>${i.products ? esc(i.products.code + ' · ' + i.products.description) : '<span style="color:var(--muted)">—</span>'}</td><td class="num"><b>${i.stock_added}</b></td></tr>`).join('')}</tbody></table></div>`;
   $('#estornar').onclick = async () => {
-    if (!confirm(`Excluir a NF ${n.number || ''} de ${n.supplier_name || ''}?\n\nO estoque que entrou por ela será retirado e as parcelas lançadas em Despesas serão apagadas. Produtos cadastrados por ela continuam cadastrados.`)) return;
+    if (!await confirmar(`Excluir a NF ${n.number || ''} de ${n.supplier_name || ''}?\n\nO estoque que entrou por ela será retirado e as parcelas lançadas em Despesas serão apagadas. Produtos cadastrados por ela continuam cadastrados.`)) return;
     try { await ok(sb.rpc('estornar_entrada', { p_id: id })); aviso('Nota excluída e entrada desfeita.'); location.hash = '#/notas/lista'; } catch (e) { falhou(e); }
   };
   if ($('#baixarXml')) $('#baixarXml').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([n.xml], { type: 'text/xml' })); a.download = `NF-${n.number || 'entrada'}.xml`; a.click(); };
@@ -2622,7 +2633,7 @@ async function telaAdmin(modo) {
   };
   $$('[data-apagar]').forEach((b) => (b.onclick = async () => {
     const nome = b.closest('tr').children[1].textContent;
-    if (!confirm(`Apagar o usuário ${nome}?\n\nEle(a) não vai mais conseguir entrar. Orçamentos e vendas feitos por ele(a) continuam no sistema. Isto não pode ser desfeito.`)) return;
+    if (!await confirmar(`Apagar o usuário ${nome}?\n\nEle(a) não vai mais conseguir entrar. Orçamentos e vendas feitos por ele(a) continuam no sistema. Isto não pode ser desfeito.`)) return;
     try { await ok(sb.rpc('admin_apagar_usuario', { p_user: b.dataset.apagar })); aviso('Usuário apagado.'); await telaAdmin(modo); } catch (err) { falhou(err); }
   }));
   $$('[data-senha]').forEach((b) => (b.onclick = async () => {
@@ -2703,7 +2714,7 @@ async function detalheNFe(n, depois) {
       if ($('#dDanfe')) $('#dDanfe').onclick = async () => { try { const x = await ok(sb.from('nfe').select('xml').eq('id', n.id).single()); await danfePDF(x.xml, { cancelada: n.status === 'cancelada' }); } catch (e) { falhou(e); } };
       if ($('#dCancPdf')) $('#dCancPdf').onclick = () => cancelamentoPDF(n).catch(falhou);
       if ($('#dConcluir')) $('#dConcluir').onclick = async () => { try { const x = await ok(sb.from('nfe').select('dados').eq('id', n.id).single()); if (!x.dados?.v) return aviso('Rascunho sem os dados da nota.', true); $('.fundo-dialogo:last-child').remove(); emitirNFe(x.dados.v, depois, x.dados.itens, { id: n.id, dados: x.dados }); } catch (e) { falhou(e); } };
-      if ($('#dExcluirR')) $('#dExcluirR').onclick = async () => { if (!confirm('Excluir este rascunho de NF-e? (Ele nunca foi enviado à SEFAZ.)')) return; try { await ok(sb.rpc('nfe_rascunho_excluir', { p_id: n.id })); $('.fundo-dialogo:last-child').remove(); aviso('Rascunho excluído.'); depois && depois(); } catch (e) { falhou(e); } };
+      if ($('#dExcluirR')) $('#dExcluirR').onclick = async () => { if (!await confirmar('Excluir este rascunho de NF-e? (Ele nunca foi enviado à SEFAZ.)')) return; try { await ok(sb.rpc('nfe_rascunho_excluir', { p_id: n.id })); $('.fundo-dialogo:last-child').remove(); aviso('Rascunho excluído.'); depois && depois(); } catch (e) { falhou(e); } };
       // Consulta a situação oficial da nota na SEFAZ-BA (pelo programa do PC) e mostra o link do portal nacional.
       if ($('#dConsultar')) $('#dConsultar').onclick = async (ev) => {
         const b = ev.target, p = $('#dSefaz'); b.disabled = true; p.hidden = false; p.textContent = 'Consultando a SEFAZ-BA…';
@@ -3016,7 +3027,7 @@ async function emitirNFSe(rascunho, depois) {
         };
       });
     if (!d) { if (mudou) depois && depois(); return; }
-    if (!confirm(`Emitir a NFS-e no Sistema Nacional${amb === '2' ? ' (AMBIENTE DE TESTE)' : ''}?\n\n${d.nome || 'Tomador não identificado'} · ${brl(d.valor)}\n\nDepois de emitida, a nota tem valor fiscal.`)) { if (mudou) depois && depois(); return; }
+    if (!await confirmar(`Emitir a NFS-e no Sistema Nacional${amb === '2' ? ' (AMBIENTE DE TESTE)' : ''}?\n\n${d.nome || 'Tomador não identificado'} · ${brl(d.valor)}\n\nDepois de emitida, a nota tem valor fiscal.`, '✅ Sim, emitir')) { if (mudou) depois && depois(); return; }
     await assinadorNFe('/status', {});
     aviso('Enviando a NFS-e para o Sistema Nacional…');
     let ndps = await proximoDPS(cfg, amb), novo = amb === '2', r, m;
@@ -3061,7 +3072,7 @@ async function detalheNFSe(n, depois) {
     const cfgAtual = async () => (await ok(sb.from('company_settings').select('nfe_config').eq('id', 1).single())).nfe_config || {};
     if ($('#sPdf')) $('#sPdf').onclick = async (ev) => { const b = ev.target; b.disabled = true; try { const x = await lerNota('xml'); const tipo = await pdfNFSe({ ...n, xml: x.xml }, await cfgAtual()); if (tipo === 'proprio' && n.status !== 'rascunho') aviso('O Sistema Nacional não entregou o PDF oficial agora; foi gerado o DANFSe pelo sistema, no mesmo modelo.'); } catch (e) { falhou(e); } b.disabled = false; };
     if ($('#sConcluir')) $('#sConcluir').onclick = async () => { try { const x = await lerNota('dados'); if (!x.dados) return aviso('Rascunho sem os dados da nota.', true); fechaEsta(); emitirNFSe({ id: n.id, dados: x.dados }, depois); } catch (e) { falhou(e); } };
-    if ($('#sExcluir')) $('#sExcluir').onclick = async () => { if (!confirm('Excluir este rascunho de NFS-e? (Ele nunca foi enviado.)')) return; try { await ok(sb.rpc('nfe_rascunho_excluir', { p_id: n.id })); fechaEsta(); aviso('Rascunho excluído.'); depois && depois(); } catch (e) { falhou(e); } };
+    if ($('#sExcluir')) $('#sExcluir').onclick = async () => { if (!await confirmar('Excluir este rascunho de NFS-e? (Ele nunca foi enviado.)')) return; try { await ok(sb.rpc('nfe_rascunho_excluir', { p_id: n.id })); fechaEsta(); aviso('Rascunho excluído.'); depois && depois(); } catch (e) { falhou(e); } };
     if ($('#sClonar')) $('#sClonar').onclick = async () => {
       try {
         const x = await lerNota('xml,dados');
@@ -3396,7 +3407,7 @@ async function emitirNFe(v, depois, itensAvulsos, rascunho) {
       const filtro = filtroNFeVendas(idsV);
       const ja = await ok(sb.from('nfe').select('numero').or(filtro).eq('status', 'autorizada').limit(1));
       if (ja.length) return aviso(`${varias ? 'Uma destas vendas' : 'Esta venda'} já tem a NF-e nº ${ja[0].numero} autorizada.`, true);
-      if (!rascunho) { const r = await ok(sb.from('nfe').select('id').or(filtro).eq('status', 'rascunho').limit(1)); if (r.length && !confirm(`${varias ? 'Uma destas vendas' : 'Esta venda'} já tem um rascunho de NF-e salvo (veja em Notas fiscais › Espelhos). Criar outro mesmo assim?`)) return; }
+      if (!rascunho) { const r = await ok(sb.from('nfe').select('id').or(filtro).eq('status', 'rascunho').limit(1)); if (r.length && !await confirmar(`${varias ? 'Uma destas vendas' : 'Esta venda'} já tem um rascunho de NF-e salvo (veja em Notas fiscais › Espelhos). Criar outro mesmo assim?`)) return; }
     }
     const vincular = async (nid) => { if (nid && idsV.length) await ok(sb.rpc('nfe_vincular_vendas', { p_id: nid, p_vendas: idsV })); };
     const itens = itensAvulsos || await ok(sb.from('sale_items').select('*').eq('sale_id', v.id).order('description'));
@@ -3443,7 +3454,7 @@ async function emitirNFe(v, depois, itensAvulsos, rascunho) {
       });
     if (obsNFe === null) { if (mudou) depois && depois(); return; }
     const dataEmi = obsNFe.dataEmi, atrasada = dataEmi < hoje();
-    if (!confirm(`Concluir e enviar a NF-e para a SEFAZ-BA?\n\n${dest.nome} · ${brl(previa.vNF)}\nData de emissão: ${dataBR(dataEmi)}${atrasada ? ' (anterior a hoje)' : ''}\n\nDepois de autorizada, a nota tem valor fiscal (cancelamento só em até 24 horas).`)) { if (mudou) depois && depois(); return; }
+    if (!await confirmar(`Concluir e enviar a NF-e para a SEFAZ-BA?\n\n${dest.nome} · ${brl(previa.vNF)}\nData de emissão: ${dataBR(dataEmi)}${atrasada ? ' (anterior a hoje)' : ''}\n\nDepois de autorizada, a nota tem valor fiscal (cancelamento só em até 24 horas).`, '✅ Sim, enviar à SEFAZ')) { if (mudou) depois && depois(); return; }
     await assinadorNFe('/status', {});
     const numero = await proximoNumeroNFe(cfg);
     const m = montarXmlNFe({ cfg, emp, v, itens, pm, dest, numero, amb, obsNFe: obsNFe.obs, dataEmi });
