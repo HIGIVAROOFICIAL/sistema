@@ -93,7 +93,7 @@ async function rotear() {
     montarMenu(h); S.sujo = false; S.navegacoes = (S.navegacoes || 0) + 1;
     const area = areaDoEndereco(h);
     if (area && !pode(area)) { app.innerHTML = '<div class="card vazio">🔒 Você não tem permissão para esta área. Peça ao administrador para liberar em Admin › Usuários e acessos.</div>'; return; }
-    app.innerHTML = '<p class="carregando">Carregando…</p>';
+    app.innerHTML = '<p class="carregando"></p>';
     return fn(m[1]).catch(falhou);
   }
   location.hash = '#/';
@@ -615,7 +615,7 @@ async function formProduto(p, depois) {
         <div class="pcs"><div class="pc destaque"><label>Sugestão vlr. venda</label><input id="sugerido" disabled></div><div class="pc"><label>PMZ (sem lucro)</label><input id="pmz" disabled></div></div>
         <button type="button" class="btn" id="usarSug">Usar a sugestão como preço</button><p class="dica" id="notaImp" style="margin:10px 0 0"></p></div>
     </div>
-    <div class="linha"><div style="flex:0 1 200px"><label>Preço varejo R$ *</label><input name="price" inputmode="decimal" value="${dec(p.price)}"></div><div style="flex:0 1 200px"><label>Preço atacado R$</label><input name="price_wholesale" inputmode="decimal" value="${dec(p.price_wholesale)}" placeholder="igual ao varejo"></div><div style="flex:2 1 300px;align-self:flex-end"><p class="dica" id="lucros" style="margin:0"></p></div></div>
+    <div class="linha"><div style="flex:0 1 200px"><label>Preço varejo R$ *</label><input name="price" inputmode="decimal" value="${dec(p.price)}"></div><div style="flex:0 1 200px"><label>Preço atacado R$</label><input name="price_wholesale" inputmode="decimal" value="${dec(p.price_wholesale)}" placeholder="automático pela margem de atacado"></div><div style="flex:2 1 300px;align-self:flex-end"><p class="dica" id="lucros" style="margin:0"></p></div></div>
   </div>
   <div data-painel="trib" hidden>
     <div class="linha"><div style="flex:0 1 160px"><label>NCM (8 números)</label><input name="ncm" inputmode="numeric" maxlength="10" value="${esc(p.ncm)}"></div><div style="flex:0 1 160px"><label>CEST</label><input name="cest" inputmode="numeric" maxlength="9" value="${esc(p.cest)}"></div><div style="flex:0 1 120px"><label>CFOP</label><input name="cfop" inputmode="numeric" maxlength="4" value="${esc(p.cfop || '5102')}"></div></div>
@@ -661,7 +661,10 @@ async function formProduto(p, depois) {
   const calc = () => {
     const c = calcPreco(num(fp.cost.value), lerPr());
     $('#custoFinal').value = brl(c.custoFinal); $('#fator').value = c.fator.toFixed(4).replace('.', ','); $('#sugerido').value = c.fator > 0 ? brl(c.preco) : 'margem + deduções ≥ 100%'; $('#pmz').value = brl(c.pmz);
-    const pv = num(fp.price.value), pa = num(fp.price_wholesale.value), ca = precoAtacadoFormado(num(fp.cost.value), f);
+    const ca = precoAtacadoFormado(num(fp.cost.value), f);
+    // Atacado automático (pedido do dono, 05/12/2026): segue a formação de atacado (Admin › Formação de preços) enquanto não for digitado à mão.
+    const wa = fp.price_wholesale; if (ca.fator > 0 && ca.preco > 0 && (!wa.value.trim() || wa.value === wa.dataset.auto)) { wa.value = Number(ca.preco).toFixed(2).replace(".", ","); wa.dataset.auto = wa.value; }
+    const pv = num(fp.price.value), pa = num(wa.value);
     const sugA = ca.fator > 0 && ca.preco ? ` · Sugestão atacado (${ATACADO_MIN}+ un.): <b>${brl(ca.preco)}</b>` : '';
     const abaixo = c.custoFinal > 0 ? [pv && pv < c.custoFinal ? 'varejo' : '', pa && pa < c.custoFinal ? 'atacado' : ''].filter(Boolean) : [];
     const alerta = abaixo.length ? `<br><b style="color:var(--red)">⚠️ Preço de ${abaixo.join(' e ')} ABAIXO DO CUSTO (${brl(c.custoFinal)}): prejuízo.</b>` : '';
@@ -1510,7 +1513,7 @@ async function telaLogistica(modo) {
   if (!pode('vendas')) { app.innerHTML = '<p class="vazio">Sem acesso à logística.</p>'; return; }
   const mesAtual = hoje().slice(0, 7);
   app.innerHTML = `${secao('logistica', '#/logistica/' + modo)}<div class="linha"><div style="flex:0 1 200px"><label>Mês</label><input id="mes" type="month" value="${mesAtual}"></div>${modo === 'entregas' ? '<div style="flex:0 1 220px"><label>Situação</label><select id="sit"><option value="">Em aberto (a entregar e em rota)</option><option value="atrasadas">Só atrasadas</option><option value="entregue">Entregues</option><option value="todas">Todas</option></select></div>' : ''}</div>
-    <div id="log"><p class="dica">Carregando…</p></div>`;
+    <div id="log"></div>`;
   const carregar = async () => {
     const m = $('#mes').value || mesAtual, d = await dadosLogistica(m);
     if (modo === 'painel') return painelLogistica(d, m, carregar);
@@ -2092,6 +2095,20 @@ function loteValidadeDoTexto(t) {
   }
   return { lote: lote === 'OTE' ? '' : lote, val };
 }
+// Dados fiscais do produto tirados do item da nota de compra (pedido do dono, 05/12/2026: entrada com NCM e impostos automáticos).
+// NCM e CEST: os do fornecedor. Origem: a do fornecedor; importado direto (1/6) vira "estrangeira adquirida no mercado interno" (2/7).
+// ICMS: se o fornecedor já reteve o ICMS-ST (CST 10/30/60/70, CSOSN 201/202/203/500 ou valor de ST no item), a revenda do MEI sai
+// com CSOSN 500 e CFOP 5405 (mercadoria com ST, contribuinte substituído); senão CSOSN 102 e CFOP 5102.
+const CST_COM_ST = ['10', '30', '60', '70', '201', '202', '203', '500'];
+function fiscalDoItemXml(det, prod, um, vST = 0) {
+  const icms = det.getElementsByTagNameNS('*', 'ICMS')[0]?.firstElementChild || null;
+  const cstForn = icms ? um(icms, 'CSOSN') || um(icms, 'CST') : '', origF = icms ? um(icms, 'orig') : '';
+  const ncm = soDig(um(prod, 'NCM')), cest = soDig(um(prod, 'CEST'));
+  const st = CST_COM_ST.includes(cstForn) || vST > 0 || (icms && Number(um(icms, 'vICMSSTRet')) > 0);
+  return { ncm: /^\d{8}$/.test(ncm) && ncm !== '00000000' ? ncm : '', cest: /^\d{7}$/.test(cest) ? cest : '', origin: { 1: '2', 6: '7' }[origF] || (/^[0-8]$/.test(origF) ? origF : ''),
+    cst: icms ? (st ? '500' : '102') : '', cfop: icms ? (st ? '5405' : '5102') : '', cstForn };
+}
+const fiscalResumo = (it) => { const f = it.fiscal || {}; if (it.acao === 'ignorar') return ''; if (!f.ncm) return ' · <b style="color:var(--red)">sem NCM na nota</b> (fica o do cadastro)'; return ` · <span title="Vai para o cadastro do produto (aba Tributos)">NCM ${f.ncm}${f.cest ? ' · CEST ' + f.cest : ''}${f.cst ? ` · CSOSN ${f.cst} / CFOP ${f.cfop}` : ''}</span>`; };
 function lerXmlNfe(texto) {
   const doc = new DOMParser().parseFromString(texto, 'text/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new Error('arquivo não é um XML válido');
@@ -2108,9 +2125,10 @@ function lerXmlNfe(texto) {
     // Frete, IPI e ICMS-ST destacados no item viram % sobre o valor dos produtos.
     const pct = (v) => (vProd ? Math.round((v / vProd) * 10000) / 100 : 0);
     const vFrete = Number(um(prod, 'vFrete')) || 0, vIPI = Number(um(det, 'vIPI')) || 0, vST = Number(um(det, 'vICMSST')) || 0;
+    const fiscal = fiscalDoItemXml(det, prod, um, vST);
     return { supplier_code: um(prod, 'cProd'), ean: /^\d{8,14}$/.test(ean) ? ean : '', description: um(prod, 'xProd'), unit: um(prod, 'uCom'), quantity: q, unit_cost: q ? Math.round((vProd / q) * 10000) / 10000 : 0, vProd,
       lot: rastros.map((r) => r.lote).filter(Boolean).join(', '), expiry: rastros.map((r) => r.val).filter(Boolean).sort()[0] || '',
-      xmlFrete: vFrete ? pct(vFrete) : null, xmlImposto: vIPI + vST ? pct(vIPI + vST) : null };
+      xmlFrete: vFrete ? pct(vFrete) : null, xmlImposto: vIPI + vST ? pct(vIPI + vST) : null, fiscal };
   });
   const parcelas = [...doc.getElementsByTagNameNS('*', 'dup')].map((d) => ({ due_date: um(d, 'dVenc'), amount: Number(um(d, 'vDup')) || 0 })).filter((p) => p.amount);
   const tot = doc.getElementsByTagNameNS('*', 'ICMSTot')[0];
@@ -2277,7 +2295,8 @@ function lerTextoDanfe(pedacos) {
     if (!m && cabecalho.test(t)) return;
     if (m) {
       const q = numBR(m[6]), vu = numBR(m[7]), vt = numBR(m[8]);
-      itens.push({ supplier_code: m[1], ean: '', description: m[2].trim(), unit: m[5].replace('.', '').toUpperCase(), quantity: q, unit_cost: q ? Math.round((vt / q) * 10000) / 10000 : vu, vProd: vt, lot: '', expiry: '', xmlFrete: null, xmlImposto: null });
+      const ncmPdf = soDig(m[3]);
+      itens.push({ supplier_code: m[1], ean: '', description: m[2].trim(), unit: m[5].replace('.', '').toUpperCase(), quantity: q, unit_cost: q ? Math.round((vt / q) * 10000) / 10000 : vu, vProd: vt, lot: '', expiry: '', xmlFrete: null, xmlImposto: null, fiscal: { ncm: /^\d{8}$/.test(ncmPdf) && ncmPdf !== '00000000' ? ncmPdf : '', cest: '', origin: '', cst: '', cfop: '' } });
     } else if (itens.length && l.pg === linhas[k - 1].pg && !/^[\d.,\s%]+$/.test(t) && t.length < 140) itens[itens.length - 1].description += ' ' + t; // descrição que quebrou de linha
   });
   // Lote e validade escritos na descrição (ex.: "LOTE: AS2611 VAL: 30/05/2027").
@@ -2466,7 +2485,7 @@ async function revisarNota(dados) {
   };
   const desenharItens = () => {
     $('#itens').innerHTML = itens.length ? itens.map((it, k) => `<div class="item-nota" data-k="${k}">
-      <div><b>${esc(it.description)}</b><br><small style="color:var(--muted)">${it.supplier_code ? 'cód. fornecedor ' + esc(it.supplier_code) : ''}${it.ean ? ' · EAN ' + esc(it.ean) : ''}</small></div>
+      <div><b>${esc(it.description)}</b><br><small style="color:var(--muted)">${it.supplier_code ? 'cód. fornecedor ' + esc(it.supplier_code) : ''}${it.ean ? ' · EAN ' + esc(it.ean) : ''}${fiscalResumo(it)}</small></div>
       <div class="linha" style="margin-top:6px">
         <div style="flex:0 1 90px"><label>Qtd</label><input data-c="quantity" inputmode="decimal" value="${String(it.quantity).replace('.', ',')}"></div>
         <div style="flex:0 1 70px"><label>Un.</label><input data-c="unit" value="${esc(it.unit || '')}"></div>
@@ -2541,7 +2560,7 @@ async function revisarNota(dados) {
       nota: { ...n, supplier_name: $('#nForn').value.trim().toUpperCase(), supplier_cnpj: $('#nCnpj').value.trim(), number: $('#nNum').value.trim(), series: $('#nSerie').value.trim(), issue_date: $('#nData').value, total: num($('#nTotal').value) },
       itens: itens.filter((it) => it.acao !== 'ignorar').map((it) => ({ product_id: it.acao === 'ligar' ? it.produto.id : null, ...(it.acao === 'novo' ? { novo: { description: it.novoDesc ?? it.description, brand: it.novoMarca || '', unit: it.novoUnid || 'UND' } } : {}),
         supplier_code: it.supplier_code || '', ean: it.ean || '', description: it.description, unit: it.unit, quantity: it.quantity, unit_cost: it.unit_cost, factor: it.factor || 1,
-        lot: it.lot || '', expiry: it.expiry || '', freight_pct: num(it.freight_pct), tax_pct: num(it.tax_pct), other_pct: num(it.other_pct), margin_pct: num(it.margin_pct), sale_price: it.sale_price, sale_price_wholesale: it.sale_price_wholesale ? num(String(it.sale_price_wholesale).replace('.', ',')) : sugeridoAtac(it), update_price: it.acao === 'ligar' ? !!it.update_price : true })),
+        lot: it.lot || '', expiry: it.expiry || '', freight_pct: num(it.freight_pct), tax_pct: num(it.tax_pct), other_pct: num(it.other_pct), margin_pct: num(it.margin_pct), sale_price: it.sale_price, sale_price_wholesale: it.sale_price_wholesale ? num(String(it.sale_price_wholesale).replace('.', ',')) : sugeridoAtac(it), fiscal: it.fiscal || null, update_price: it.acao === 'ligar' ? !!it.update_price : true })),
       parcelas: $('#lancar').checked ? parcelas.filter((p) => p.amount > 0 && p.due_date) : [],
     };
     const totEst = payload.itens.reduce((s, i) => s + i.quantity * i.factor, 0);
