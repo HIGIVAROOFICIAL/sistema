@@ -1,4 +1,16 @@
 // Sistema HIGIVARO (26/11/2026): orçamentos, vendas, estoque e financeiro, com dados no Supabase.
+// Janela "carregando" (pedido do dono, 04/12/2026): quando o sistema busca ou processa algo por mais de 0,4 s, aparece
+// uma janelinha com a roda girando e o que está sendo feito. Toda busca na internet passa por aqui (fetch) e o
+// processamento local pesado usa carregando(msg, fn). Fica ANTES do createClient para o Supabase usar o fetch com aviso.
+const carga = { n: 0, t: null, msgs: [] };
+const msgDaUrl = (u) => { u = String(u?.url || u || ''); return u.includes('localhost:8765/nfse') ? 'Comunicando com o Sistema Nacional da NFS-e…' : u.includes('localhost:8765') ? 'Comunicando com a SEFAZ pelo programa do PC…' : /cnpj/i.test(u) ? 'Consultando o CNPJ…' : /\/cep\//.test(u) ? 'Consultando o CEP…' : /ibge|nominatim|osrm/.test(u) ? 'Consultando o endereço…' : ''; };
+function mostrarCarga() { const el = document.getElementById('carregando'); if (!el) return; document.getElementById('carregandoMsg').textContent = carga.msgs.at(-1) || 'Buscando informações…'; el.hidden = false; }
+function cargaIni(msg) { if (msg) carga.msgs.push(msg); if (carga.n++ === 0) carga.t = setTimeout(mostrarCarga, 400); else if (msg) mostrarCargaSeAberta(); }
+function mostrarCargaSeAberta() { const el = document.getElementById('carregando'); if (el && !el.hidden) mostrarCarga(); }
+function cargaFim(msg) { if (msg) { const i = carga.msgs.lastIndexOf(msg); if (i >= 0) carga.msgs.splice(i, 1); } if (--carga.n <= 0) { carga.n = 0; carga.msgs = []; clearTimeout(carga.t); const el = document.getElementById('carregando'); if (el) el.hidden = true; } else mostrarCargaSeAberta(); }
+async function carregando(msg, fn) { cargaIni(msg); try { return await (typeof fn === 'function' ? fn() : fn); } finally { cargaFim(msg); } }
+{ const f0 = window.fetch.bind(window); window.fetch = (...a) => { const m = msgDaUrl(a[0]); cargaIni(m); return f0(...a).finally(() => cargaFim(m)); }; }
+
 const sb = supabase.createClient(HGV.url, HGV.chave);
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -2297,7 +2309,7 @@ async function telaNotas(modo) {
       <label class="btn azul grande" style="margin:0">📂 Escolher arquivo XML<input type="file" id="arq" accept=".xml,text/xml,application/xml" hidden></label></div><div id="rev"></div>`;
     $('#arq').onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
-      try { revisarNota(lerXmlNfe(await lerTextoXml(f))); } catch (err) { falhou(err); }
+      try { await carregando('Lendo a nota fiscal…', async () => revisarNota(lerXmlNfe(await lerTextoXml(f)))); } catch (err) { falhou(err); }
     };
     return;
   }
@@ -2315,11 +2327,11 @@ async function telaNotas(modo) {
   };
   $('#pdf').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return; $('#pst').textContent = 'Lendo o PDF…';
-    try { const d = await lerPdfDanfe(f); $('#pst').textContent = !d.texto ? 'Este PDF é uma imagem escaneada (sem texto): use "Foto da nota", digite a chave ou, melhor, peça o XML ao fornecedor.' : (d.nota.access_key ? 'Chave encontrada: ' + d.nota.access_key : 'Não achei a chave no PDF.') + ' · ' + (d.itens.length ? d.itens.length + (d.itens.length === 1 ? ' item lido' : ' itens lidos') + ' do PDF. Confira tudo abaixo.' : 'Não consegui ler os itens deste PDF: lance os itens abaixo (ou use o XML).'); await comChave(d); } catch (err) { falhou(err); }
+    try { const d = await carregando('Lendo o PDF da nota…', () => lerPdfDanfe(f)); $('#pst').textContent = !d.texto ? 'Este PDF é uma imagem escaneada (sem texto): use "Foto da nota", digite a chave ou, melhor, peça o XML ao fornecedor.' : (d.nota.access_key ? 'Chave encontrada: ' + d.nota.access_key : 'Não achei a chave no PDF.') + ' · ' + (d.itens.length ? d.itens.length + (d.itens.length === 1 ? ' item lido' : ' itens lidos') + ' do PDF. Confira tudo abaixo.' : 'Não consegui ler os itens deste PDF: lance os itens abaixo (ou use o XML).'); await comChave(d); } catch (err) { falhou(err); }
   };
   $('#foto').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return; $('#pst').textContent = 'Lendo o código de barras da foto…';
-    const ch = await lerFotoDanfe(f);
+    const ch = await carregando('Lendo o código de barras da foto…', () => lerFotoDanfe(f));
     if (!ch) { $('#pst').textContent = 'Não consegui ler o código de barras. Tire a foto mais de perto, com boa luz e o código reto, ou digite a chave.'; return; }
     $('#pst').textContent = 'Chave lida: ' + ch; await comChave({ nota: { ...dadosDaChave(ch), source: 'foto', total: 0 }, itens: [], parcelas: [] });
   };
