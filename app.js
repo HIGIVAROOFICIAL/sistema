@@ -64,6 +64,7 @@ const ROTAS = [
   [/^#\/notas\/emitidas$/, telaNFeEmitidas],
   [/^#\/notas\/avulsa$/, telaNFeAvulsa],
   [/^#\/notas\/servico$/, telaNFSe],
+  [/^#\/notas\/(canceladas|espelhos)$/, (m) => telaNFSituacao(m[1])],
   [/^#\/notas\/servico\/emitir$/, telaEmitirNFSe],
   [/^#\/notas\/(xml|pdf|lista)$/, (m) => telaNotas(m)],
   [/^#\/nota\/([\w-]+)$/, telaNotaEntrada],
@@ -171,6 +172,8 @@ const ICONES = {
   financeiro: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
   admin: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   sair: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l-4-4 4-4M6 12h10"/>',
+  cancelada: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9.5 12.5l5 5M14.5 12.5l-5 5"/>',
+  espelho: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M7.5 15s1.8-3 4.5-3 4.5 3 4.5 3-1.8 3-4.5 3-4.5-3-4.5-3z"/><circle cx="12" cy="15" r="1"/>',
   quitada: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16 9.8"/>',
   preco: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
 };
@@ -184,7 +187,7 @@ const SECOES = {
   financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
   admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1]]],
   logistica: ['Logística', [['#/logistica/painel', 'grafico', 'Painel de entregas'], ['#/logistica/entregas', 'caminhao', 'Entregas'], ['#/logistica/saidas', 'calendario', 'Saídas do carro'], ['#/admin/frete', 'preco', 'Frete e entregas (parâmetros)', 1]]],
-  notas: ['Notas fiscais', [['#/notas/emitidas', 'nota', 'NF emitidas (produtos)', 'nfe'], ['#/notas/servico', 'nota', 'NF emitidas (serviços)', 'nfe'], ['#/notas/avulsa', 'novo', 'Emitir NF-e avulsa', 'emit'], ['#/notas/servico/emitir', 'novo', 'Emitir NFS-e (serviço)', 'emit'], ['#/notas/xml', 'importar', 'Entrada por XML', 1], ['#/notas/pdf', 'foto', 'Entrada por PDF ou foto', 1], ['#/notas/lista', 'lista', 'Notas de entrada', 1]]],
+  notas: ['Notas fiscais', [['#/notas/emitidas', 'nota', 'NF emitidas (produtos)', 'nfe'], ['#/notas/servico', 'nota', 'NF emitidas (serviços)', 'nfe'], ['#/notas/canceladas', 'cancelada', 'NF canceladas', 'nfe'], ['#/notas/espelhos', 'espelho', 'Espelhos', 'nfe'], ['#/notas/avulsa', 'novo', 'Emitir NF-e avulsa', 'emit'], ['#/notas/servico/emitir', 'novo', 'Emitir NFS-e (serviço)', 'emit'], ['#/notas/xml', 'importar', 'Entrada por XML', 1], ['#/notas/pdf', 'foto', 'Entrada por PDF ou foto', 1], ['#/notas/lista', 'lista', 'Notas de entrada', 1]]],
 };
 // Com uma opção escolhida, mostra só o título + "← Voltar" (os outros botões somem); sem opção, mostra os botões.
 const secao = (nome, atual) => { const [titulo, itens] = SECOES[nome]; if (atual) { const op = itens.find((i) => i[0] === atual); return barraVoltar(`${titulo}${op ? ' <span class="subtitulo">› ' + op[2] + '</span>' : ''}`, '#/' + nome); } return `<h1>${titulo}</h1><div class="atalhos">${itens.filter((i) => !i[3] || (i[3] === 'ep' ? podeEditarProdutos() : i[3] === 'nfe' ? pode('emitir_nfe') || pode('vendas') : i[3] === 'emit' ? pode('emitir_nfe') : ehAdmin())).map(([href, ic, rot]) => `<a href="${href}" class="${href === atual ? 'ativo' : ''}">${icone(ic)}<span>${rot}</span></a>`).join('')}</div>`; };
@@ -2674,7 +2677,7 @@ async function detalheNFe(n, depois) {
   const horas = (Date.now() - new Date(n.emitida_em).getTime()) / 3600e3;
   const podeCancelar = n.status === 'autorizada' && pode('emitir_nfe');
   const linha = (r, v) => v ? `<tr><td style="color:var(--muted);padding:3px 12px 3px 0">${r}</td><td><b>${esc(v)}</b></td></tr>` : '';
-  const acao = await dialogo(`<h2 style="margin-top:0">NF-e nº ${esc(n.numero ?? '')} ${seloNFe(n)}</h2>
+  const acao = await dialogo(`<h2 style="margin-top:0">NF-e ${n.status === 'rascunho' ? '(espelho, nº definido ao concluir)' : 'nº ' + esc(n.numero ?? '')} ${seloNFe(n)}</h2>
     <table style="font-size:14px">${linha('Cliente', (n.cliente || '') + (n.cliente_doc ? ' · ' + n.cliente_doc : ''))}${linha('Valor', brl(n.valor))}${linha('Série', String(n.serie ?? ''))}${linha('Chave', n.chave)}${linha('Protocolo', n.protocolo)}${linha('SEFAZ', (n.cstat || '') + ' ' + (n.motivo || ''))}
     ${linha('Emitida por', n.emitida_por)}${linha('Emitida em', new Date(n.emitida_em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' }))}${linha('Aparelho', n.dispositivo)}
     ${n.status === 'cancelada' ? linha('Cancelada por', n.cancelada_por) + linha('Cancelada em', new Date(n.cancelada_em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })) + linha('Motivo', n.motivo_cancelamento) + linha('Protocolo do cancelamento', n.protocolo_cancelamento) : ''}</table>
@@ -2905,6 +2908,32 @@ async function telaNFSe() {
   carregar().catch(falhou);
 }
 
+// "NF canceladas" e "Espelhos": NF-e (produtos) e NFS-e (serviços) juntas, pela situação. O espelho (rascunho) sai
+// desta lista quando a nota é emitida ou excluída; a cancelada fica para consulta e para baixar DANFE, comprovante e XML.
+async function telaNFSituacao(qual) {
+  if (!pode('emitir_nfe') && !pode('vendas')) { app.innerHTML = '<p class="vazio">Sem acesso às notas fiscais.</p>'; return; }
+  const esp = qual === 'espelhos', quando = (x) => (x ? new Date(x).toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).slice(0, 17) : '');
+  app.innerHTML = `${secao('notas', '#/notas/' + qual)}
+  <div class="faixa-tema${esp ? '' : ' verm'}">${icone(esp ? 'espelho' : 'cancelada')}<div>${esp
+    ? '<b>Espelhos</b>: notas salvas com <b>Prever</b> e ainda <b>não enviadas</b> (sem valor fiscal). O número da nota só é definido ao concluir, por isso o espelho não gasta número. Clique para ver o espelho, concluir ou excluir. Emitida ou excluída, a nota sai desta lista.'
+    : '<b>NF canceladas</b> (produtos e serviços): a nota continua registrada no fisco e o número dela não volta para a numeração. Clique para baixar o DANFE marcado CANCELADA, o comprovante do cancelamento e as cartas de correção.'}</div></div>
+  <div class="linha"><div style="flex:0 1 220px"><label>Tipo</label><select id="tipo"><option value="">Produtos e serviços</option><option value="55">NF-e (produtos)</option><option value="nfse">NFS-e (serviços)</option></select></div>
+    <div><label>Buscar</label><input id="busca" placeholder="Cliente, CPF/CNPJ ou nº"></div></div>
+  <div class="tabela" style="margin-top:12px"><table><thead><tr><th>${esp ? 'Salvo em' : 'Cancelada em'}</th><th>Tipo</th><th>Nº</th><th>Cliente / tomador</th><th class="num">Valor</th><th class="esconde-cel">${esp ? 'Por' : 'Cancelada por'}</th></tr></thead><tbody id="lista"></tbody></table></div>`;
+  const carregar = async () => {
+    let q = sb.from('nfe').select('id,modelo,sale_id,ambiente,serie,numero,ndps,chave,status,cstat,motivo,protocolo,valor,cliente,cliente_doc,emitida_por,emitida_em,dispositivo,cancelada_por,cancelada_em,motivo_cancelamento,protocolo_cancelamento')
+      .eq('status', esp ? 'rascunho' : 'cancelada').in('modelo', ['55', 'nfse']).order(esp ? 'emitida_em' : 'cancelada_em', { ascending: false }).limit(500);
+    if ($('#tipo').value) q = q.eq('modelo', $('#tipo').value);
+    const t = limpaBusca($('#busca').value); if (t) q = q.or(`cliente.ilike.%${t}%,cliente_doc.ilike.%${soDig(t) || t}%` + (/^\d{1,9}$/.test(t) ? `,numero.eq.${t}` : ''));
+    const ns = await ok(q);
+    $('#lista').innerHTML = ns.map((n, k) => `<tr class="clica" data-k="${k}"><td>${quando(esp ? n.emitida_em : n.cancelada_em)}</td><td>${n.modelo === 'nfse' ? 'NFS-e (serviço)' : 'NF-e (produto)'}${n.ambiente !== '1' ? ' <span class="selo devolvida">teste</span>' : ''}</td><td>${esp ? '<small style="color:var(--muted)">definido ao concluir</small>' : 'nº ' + esc(n.numero ?? '')}</td><td>${esc(n.cliente || '')}</td><td class="num">${brl(n.valor)}</td><td class="esconde-cel">${esc((esp ? n.emitida_por : n.cancelada_por) || '')}</td></tr>`).join('')
+      || `<tr><td colspan="6" class="vazio">${esp ? 'Nenhum espelho pendente.' : 'Nenhuma nota cancelada.'}</td></tr>`;
+    $$('#lista tr[data-k]').forEach((tr) => (tr.onclick = () => { const n = ns[tr.dataset.k]; (n.modelo === 'nfse' ? detalheNFSe : detalheNFe)(n, carregar); }));
+  };
+  let tt; $('#busca').oninput = () => { clearTimeout(tt); tt = setTimeout(() => carregar().catch(falhou), 300); }; $('#tipo').onchange = () => carregar().catch(falhou);
+  carregar().catch(falhou);
+}
+
 // Tela "Emitir NFS-e (serviço)": abre a janela de emissão; ao terminar, vai para a lista de NFS-e.
 async function telaEmitirNFSe() {
   if (!pode('emitir_nfe')) { app.innerHTML = '<p class="vazio">Sem permissão para emitir notas fiscais.</p>'; return; }
@@ -2969,7 +2998,7 @@ async function emitirNFSe(rascunho, depois) {
         $('#sDoc').onchange = buscar; $('#sDoc').onblur = buscar;
         $('#sPrever').onclick = async (ev) => {
           const dd = ler(); if (!dd) return; const b = ev.target; b.disabled = true;
-          try { const ndps = await proximoDPS(cfg, amb), m = await salvarRascunho(dd, ndps); await danfsePDF(m.xml, cfg); aviso('Rascunho salvo e espelho gerado (não foi enviado).'); }
+          try { const ndps = await proximoDPS(cfg, amb), m = await salvarRascunho(dd, ndps); await danfsePDF(m.xml, cfg); aviso('Espelho gerado (não foi enviado). Ele fica em Notas fiscais › Espelhos.'); }
           catch (e) { falhou(e); }
           b.disabled = false;
         };
@@ -3355,7 +3384,7 @@ async function emitirNFe(v, depois, itensAvulsos, rascunho) {
       const filtro = filtroNFeVendas(idsV);
       const ja = await ok(sb.from('nfe').select('numero').or(filtro).eq('status', 'autorizada').limit(1));
       if (ja.length) return aviso(`${varias ? 'Uma destas vendas' : 'Esta venda'} já tem a NF-e nº ${ja[0].numero} autorizada.`, true);
-      if (!rascunho) { const r = await ok(sb.from('nfe').select('id').or(filtro).eq('status', 'rascunho').limit(1)); if (r.length && !confirm(`${varias ? 'Uma destas vendas' : 'Esta venda'} já tem um rascunho de NF-e salvo (veja em Notas fiscais › NF-e emitidas). Criar outro mesmo assim?`)) return; }
+      if (!rascunho) { const r = await ok(sb.from('nfe').select('id').or(filtro).eq('status', 'rascunho').limit(1)); if (r.length && !confirm(`${varias ? 'Uma destas vendas' : 'Esta venda'} já tem um rascunho de NF-e salvo (veja em Notas fiscais › Espelhos). Criar outro mesmo assim?`)) return; }
     }
     const vincular = async (nid) => { if (nid && idsV.length) await ok(sb.rpc('nfe_vincular_vendas', { p_id: nid, p_vendas: idsV })); };
     const itens = itensAvulsos || await ok(sb.from('sale_items').select('*').eq('sale_id', v.id).order('description'));
@@ -3395,7 +3424,7 @@ async function emitirNFe(v, depois, itensAvulsos, rascunho) {
         $('#dTxt').onchange = () => { const k = $('#dTxt').value; if (k === '') return; const ta = $('#dObsNfe'); ta.value = (ta.value.trim() ? ta.value.trim() + ' ' : '') + textos[k]; $('#dTxt').value = ''; ta.focus(); };
         $('#dPrever').onclick = async (ev) => {
           const b = ev.target; b.disabled = true;
-          try { const de = $('#dDataEmi').value || hoje(); if (de > hoje() || de < minDataNFe()) throw new Error(`Data de emissão fora do permitido: de ${dataBR(minDataNFe())} até hoje.`); const m = await salvarRascunho($('#dObsNfe').value.trim().replace(/\s+/g, ' '), de); await danfePDF(m.xml); aviso('Rascunho salvo e espelho gerado (não foi enviado à SEFAZ).'); }
+          try { const de = $('#dDataEmi').value || hoje(); if (de > hoje() || de < minDataNFe()) throw new Error(`Data de emissão fora do permitido: de ${dataBR(minDataNFe())} até hoje.`); const m = await salvarRascunho($('#dObsNfe').value.trim().replace(/\s+/g, ' '), de); await danfePDF(m.xml); aviso('Espelho gerado (não foi enviado à SEFAZ). Ele fica em Notas fiscais › Espelhos.'); }
           catch (e) { falhou(e); }
           b.disabled = false;
         };
