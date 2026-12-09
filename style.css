@@ -123,6 +123,7 @@ tr.clica:hover td{background:#f7fafd}
 .permissoes label{display:flex;gap:5px;align-items:center;margin:0;color:var(--ink);font-size:13px;white-space:nowrap}
 .permissoes input{width:auto}
 .preco-item label{font-size:12px}
+.campo-marca{display:flex;gap:8px;align-items:center}.campo-marca>input{flex:1 1 auto;min-width:0}.campo-marca label{display:flex;gap:5px;align-items:center;margin:0;color:var(--ink);white-space:nowrap;cursor:pointer}.campo-marca label input{width:auto}
 /* Curva ABC e validade */
 .selo.classe-A{background:#e5f6d8;color:var(--green-d)}
 .selo.classe-B{background:#e3effc;color:var(--azul)}

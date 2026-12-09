@@ -2566,7 +2566,7 @@ async function sugerirProdutos(desc) {
   const palavras = [...new Set(n.replace(/[^a-z0-9.]+/g, ' ').split(' ').filter((w) => w.length >= 2 && !PALAVRAS_FRACAS.has(w) && !/^\d+$/.test(w)))].slice(0, 10);
   if (!palavras.length) return [];
   const raizes = [...new Set(palavras.map((w) => w.replace(/^(\d+(?:\.\d+)?)(l|ml|kg|g)$/, '$1')))];
-  const ps = await ok(sb.from('products').select('id,code,description,brand,unit,stock,price,cost,busca').or(raizes.slice(0, 8).map((w) => `busca.ilike.%${w}%`).join(',')).limit(150));
+  const ps = await ok(sb.from('products').select('id,code,description,brand,unit,stock,price,cost,busca,sem_lote,validade_indeterminada').or(raizes.slice(0, 8).map((w) => `busca.ilike.%${w}%`).join(',')).limit(150));
   const medidasDe = (t) => (t.match(/\d+(?:\.\d+)?(?:l|ml|kg|g)\b/g) || []);
   const mDesc = medidasDe(n);
   const pont = ps.map((p) => {
@@ -2582,6 +2582,9 @@ async function sugerirProdutos(desc) {
 // Percentuais de preço do item: do XML (frete/imposto destacados) > do produto ligado > padrão do Admin.
 function aplicarPercentuais(it, trocouProduto = false) {
   const pad = padroesPreco(), p = it.produto || {};
+  // "Sem lote" / "Validade indeterminada" vêm marcados do cadastro do produto (se a nota não trouxe lote / validade).
+  if (trocouProduto || it.semLote == null) it.semLote = !!p.sem_lote && !String(it.lot || '').trim();
+  if (trocouProduto || it.validadeIndet == null) it.validadeIndet = !!p.validade_indeterminada && !it.expiry;
   if (trocouProduto || it.margin_pct == null) {
     it.freight_pct = it.xmlFrete ?? p.freight_pct ?? pad.freight_pct; it.tax_pct = it.xmlImposto ?? p.tax_pct ?? pad.tax_pct;
     it.other_pct = p.other_pct ?? pad.other_pct; it.margin_pct = p.margin_pct ?? pad.margin_pct;
@@ -2604,8 +2607,8 @@ const dec = (x) => (x == null || x === '' ? '' : String(x).replace('.', ','));
 function linhaPreco(it) {
   const sug = sugerido(it), ligado = it.acao === 'ligar' && it.produto;
   return `<div class="linha preco-item">
-    <div style="flex:0 1 120px"><label>Lote *</label><input data-c="lot" class="${it.lot ? '' : 'falta'}" value="${esc(it.lot || '')}"></div>
-    <div style="flex:0 1 150px"><label>Validade *</label><input type="date" data-c="expiry" class="${it.expiry ? '' : 'falta'}" value="${esc(it.expiry || '')}"></div>
+    <div style="flex:0 1 210px"><label>Lote${it.semLote ? '' : ' *'}</label><div class="campo-marca"><input data-c="lot" class="${it.lot || it.semLote ? '' : 'falta'}" value="${esc(it.semLote ? '' : it.lot || '')}"${it.semLote ? ' disabled placeholder="sem lote"' : ''}><label><input type="checkbox" data-c="semLote"${it.semLote ? ' checked' : ''}> Sem lote</label></div></div>
+    <div style="flex:0 1 270px"><label>Validade${it.validadeIndet ? '' : ' *'}</label><div class="campo-marca"><input type="${it.validadeIndet ? 'text' : 'date'}" data-c="expiry" class="${it.expiry || it.validadeIndet ? '' : 'falta'}" value="${esc(it.validadeIndet ? '' : it.expiry || '')}"${it.validadeIndet ? ' disabled placeholder="indeterminada"' : ''}><label><input type="checkbox" data-c="validadeIndet"${it.validadeIndet ? ' checked' : ''}> Validade indeterminada</label></div></div>
     <div style="flex:0 1 80px"><label>Frete %</label><input data-c="freight_pct" inputmode="decimal" value="${dec(it.freight_pct)}"></div>
     <div style="flex:0 1 100px"><label>Imp. compra %</label><input data-c="tax_pct" inputmode="decimal" value="${dec(it.tax_pct)}"></div>
     <div style="flex:0 1 80px"><label>Outros %</label><input data-c="other_pct" inputmode="decimal" value="${dec(it.other_pct)}"></div>
@@ -2734,7 +2737,7 @@ async function revisarNota(dados) {
     itens.forEach((it, k) => { if (it.acao === 'ignorar') return; const nome = `item ${k + 1}`;
       if (!(it.quantity > 0)) faltas.push(nome + ': quantidade'); if (!(it.unit_cost > 0)) faltas.push(nome + ': custo');
       if (!(it.sale_price > 0)) faltas.push(nome + ': preço de venda'); if (it.margin_pct === '' || it.margin_pct == null) faltas.push(nome + ': margem');
-      if (!String(it.lot || '').trim()) faltas.push(nome + ': lote'); if (!it.expiry) faltas.push(nome + ': validade');
+      if (!it.semLote && !String(it.lot || '').trim()) faltas.push(nome + ': lote (ou marque "Sem lote")'); if (!it.validadeIndet && !it.expiry) faltas.push(nome + ': validade (ou marque "Validade indeterminada")');
       if (it.acao === 'novo') { if (!String(it.novoDesc ?? it.description).trim()) faltas.push(nome + ': descrição'); if (!String(it.novoMarca || '').trim()) faltas.push(nome + ': marca'); if (!String(it.novoUnid || '').trim()) faltas.push(nome + ': unidade'); } });
     if (!$('#nForn').value.trim()) faltas.push('nota: fornecedor'); if (!$('#nNum').value.trim()) faltas.push('nota: número'); if (!$('#nData').value) faltas.push('nota: data de emissão'); if (!num($('#nTotal').value)) faltas.push('nota: valor total');
     if (faltas.length) { desenharItens(); return aviso('Preencha antes de dar entrada: ' + faltas.slice(0, 6).join('; ') + (faltas.length > 6 ? ` (e mais ${faltas.length - 6})` : ''), true); }
@@ -2746,7 +2749,7 @@ async function revisarNota(dados) {
       nota: { ...n, supplier_name: $('#nForn').value.trim().toUpperCase(), supplier_cnpj: $('#nCnpj').value.trim(), number: $('#nNum').value.trim(), series: $('#nSerie').value.trim(), issue_date: $('#nData').value, total: num($('#nTotal').value) },
       itens: itens.filter((it) => it.acao !== 'ignorar').map((it) => ({ product_id: it.acao === 'ligar' ? it.produto.id : null, ...(it.acao === 'novo' ? { novo: { description: it.novoDesc ?? it.description, brand: it.novoMarca || '', unit: it.novoUnid || 'UND' } } : {}),
         supplier_code: it.supplier_code || '', ean: it.ean || '', description: it.description, unit: it.unit, quantity: it.quantity, unit_cost: it.unit_cost, factor: it.factor || 1,
-        lot: it.lot || '', expiry: it.expiry || '', freight_pct: num(it.freight_pct), tax_pct: num(it.tax_pct), other_pct: num(it.other_pct), margin_pct: num(it.margin_pct), sale_price: it.sale_price, sale_price_wholesale: it.sale_price_wholesale ? num(String(it.sale_price_wholesale).replace('.', ',')) : sugeridoAtac(it), fiscal: it.fiscal || null, update_price: it.acao === 'ligar' ? !!it.update_price : true })),
+        lot: it.semLote ? '' : it.lot || '', expiry: it.validadeIndet ? '' : it.expiry || '', sem_lote: !!it.semLote, validade_indeterminada: !!it.validadeIndet, freight_pct: num(it.freight_pct), tax_pct: num(it.tax_pct), other_pct: num(it.other_pct), margin_pct: num(it.margin_pct), sale_price: it.sale_price, sale_price_wholesale: it.sale_price_wholesale ? num(String(it.sale_price_wholesale).replace('.', ',')) : sugeridoAtac(it), fiscal: it.fiscal || null, update_price: it.acao === 'ligar' ? !!it.update_price : true })),
       parcelas: $('#lancar').checked ? parcelas.filter((p) => p.amount > 0 && p.due_date) : [],
     };
     const totEst = payload.itens.reduce((s, i) => s + i.quantity * i.factor, 0);
@@ -2766,7 +2769,7 @@ async function telaNotaEntrada(id) {
   ${Array.isArray(n.checks) && n.checks.length ? `<div class="card conferencia"><h2 style="margin-top:0">Conferência feita na entrada</h2>${n.checks.map((c) => `<div class="conf-${c.st}">${{ ok: '✅', erro: '❌', aviso: '⚠️', info: 'ℹ️' }[c.st] || ''} ${esc(c.txt)}</div>`).join('')}</div>` : ''}
   <div class="tabela"><table><thead><tr><th>Item da nota</th><th class="num">Qtd</th><th class="num">Custo un.</th><th class="num">Fator</th><th class="esconde-cel">Lote / validade</th><th class="esconde-cel">Frete / imp. / outros / margem</th><th class="num">Preço venda</th><th>Produto no estoque</th><th class="num">Entrou</th></tr></thead><tbody>
   ${its.map((i) => `<tr><td>${esc(i.description)}<br><small style="color:var(--muted)">${esc(i.supplier_code || '')} ${esc(i.unit || '')}</small></td><td class="num">${i.quantity}</td><td class="num">${brl(i.unit_cost)}</td><td class="num">${i.factor}</td>
-    <td class="esconde-cel">${esc(i.lot || '—')}<br><small>${i.expiry ? 'val. ' + dataBR(i.expiry) : ''}</small></td><td class="esconde-cel"><small>${[i.freight_pct, i.tax_pct, i.other_pct, i.margin_pct].map((x) => (x == null ? '—' : String(x).replace('.', ',') + '%')).join(' / ')}</small></td>
+    <td class="esconde-cel">${esc(i.lot || (i.sem_lote ? 'sem lote' : '—'))}<br><small>${i.expiry ? 'val. ' + dataBR(i.expiry) : i.validade_indeterminada ? 'val. indeterminada' : ''}</small></td><td class="esconde-cel"><small>${[i.freight_pct, i.tax_pct, i.other_pct, i.margin_pct].map((x) => (x == null ? '—' : String(x).replace('.', ',') + '%')).join(' / ')}</small></td>
     <td class="num">${i.sale_price != null ? brl(i.sale_price) : '—'}</td><td>${i.products ? esc(i.products.code + ' · ' + i.products.description) : '<span style="color:var(--muted)">—</span>'}</td><td class="num"><b>${i.stock_added}</b></td></tr>`).join('')}</tbody></table></div>`;
   $('#estornar').onclick = async () => {
     if (!await confirmar(`Excluir a NF ${n.number || ''} de ${n.supplier_name || ''}?\n\nO estoque que entrou por ela será retirado e as parcelas lançadas em Despesas serão apagadas. Produtos cadastrados por ela continuam cadastrados.`)) return;
