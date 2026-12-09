@@ -1045,7 +1045,7 @@ const caixaInfo = (p) => {
 const caixaHtml = (p) => { const c = caixaInfo(p); return c ? `<small class="caixa-info" title="Fonte: ${esc(c.fonte)} • só aparece no sistema">🗃️ ${esc(c.txt)}${c.certo ? '' : ' <i>(pela descrição)</i>'}</small>` : '<small class="caixa-info sem" title="Informe em Produtos › editar › Códigos e embalagens">🗃️ caixa: não informada</small>'; };
 async function custosDosItens(itens, saleId) {
   const ids = [...new Set(itens.map((i) => i.product_id).filter(Boolean))];
-  const ps = ids.length ? await ok(sb.from('products').select('id,cost,price,price_wholesale,description,units_per_box,box_info,box_source').in('id', ids)) : [];
+  const ps = ids.length ? await ok(sb.from('products').select('id,cost,price,price_wholesale,description,units_per_box,box_info,box_source,stock').in('id', ids)) : [];
   const pm = Object.fromEntries(ps.map((p) => [p.id, { ...p }]));
   if (saleId) { // custo médio dos lotes que realmente saíram nesta venda
     try { const vl = await ok(sb.from('venda_lotes').select('product_id,quantidade,lotes(custo)').eq('sale_id', saleId)); const ag = {};
@@ -1113,6 +1113,7 @@ async function telaEditorOrcamento(id, codCliente) {
   itens.forEach((i) => { const p = pmIni[i.product_id]; if (p) { i._varejo = Number(p.price); i._atacado = Number(p.price_wholesale) || 0; i._custo = Number(p.cost) || 0; i._lotes = lmIni[i.product_id] || []; i._cx = p; i._manual = Math.abs(Number(i.unit_price) - precoAutomatico(i)) > 0.005; } });
   const desenhar = () => {
     $('#carrinho').innerHTML = itens.map((i, n) => `<tr><td>${esc(i.description)}<br><small style="color:var(--muted)">${esc(i.code)} · ${esc(i.brand || '')} · ${esc(i.unit || '')}</small>${i._cx ? '<br>' + caixaHtml(i._cx) : ''}
+        <br><small class="so-tela" style="color:var(--muted)">📊 estoque <b>${i._cx && i._cx.stock != null ? String(i._cx.stock).replace('.', ',') : '—'}</b> · custo un. <b>${precosDoItem(i).c ? brl(precosDoItem(i).c) : '—'}</b></small>
         ${i._manual ? '<br><small class="selo" title="Preço digitado à mão: não muda com a quantidade">preço manual</small>' : ehAtacado(i) ? '<br><small class="selo aberto">atacado</small>' : i._varejo != null ? `<br><small class="selo recebido">varejo</small>${precosDoItem({ ...i, quantity: ATACADO_MIN }).a > 0 ? ` <small style="color:var(--muted)">atacado ${brl(precosDoItem({ ...i, quantity: ATACADO_MIN }).a)} a partir de ${ATACADO_MIN} un.</small>` : ''}` : ''}</td>
       <td><input class="qtd" data-n="${n}" data-c="quantity" inputmode="decimal" value="${String(i.quantity).replace('.', ',')}"></td>
       <td><input class="preco" data-n="${n}" data-c="unit_price" inputmode="decimal" value="${String(i.unit_price).replace('.', ',')}"></td>
