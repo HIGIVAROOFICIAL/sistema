@@ -337,11 +337,17 @@ async function mostrarAvisos() {
 // Busca por palavras-chave: cada palavra precisa aparecer (em qualquer ordem) no código, descrição, marca ou unidade,
 // sem diferenciar acento e maiúscula. Resultado do mais barato para o mais caro.
 const semAcento = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-async function buscarProdutos(t, limite = 30, incluirInativos = false) {
-  let q = sb.from('products').select('*').order('price', { ascending: true }).order('description').limit(limite);
-  for (const p of semAcento(limpaBusca(t)).split(/\s+/).filter(Boolean)) q = q.ilike('busca', `%${p}%`);
-  if (!incluirInativos) q = q.neq('active', false);
-  return ok(q);
+// estoquePrimeiro (orçamento, pedido do dono em 08/12/2026): primeiro os produtos com estoque, depois os sem estoque (cada grupo do mais barato ao mais caro).
+async function buscarProdutos(t, limite = 30, incluirInativos = false, estoquePrimeiro = false) {
+  const monta = () => {
+    let q = sb.from('products').select('*').order('price', { ascending: true }).order('description').limit(limite);
+    for (const p of semAcento(limpaBusca(t)).split(/\s+/).filter(Boolean)) q = q.ilike('busca', `%${p}%`);
+    if (!incluirInativos) q = q.neq('active', false);
+    return q;
+  };
+  if (!estoquePrimeiro) return ok(monta());
+  const [com, sem] = await Promise.all([ok(monta().gt('stock', 0)), ok(monta().or('stock.lte.0,stock.is.null'))]);
+  return [...com, ...sem].slice(0, limite);
 }
 // ---------- Curva ABC ----------
 // Faturamento por produto nas vendas confirmadas do período; A = até 80% do faturamento acumulado, B = até 95%, C = o resto.
@@ -1154,7 +1160,7 @@ async function telaEditorOrcamento(id, codCliente) {
     clearTimeout(t);
     t = setTimeout(async () => {
       const termo = $('#bp').value; if (termo.trim().length < 2) return ($('#sug').innerHTML = '');
-      const ps = await buscarProdutos(termo, 25), atac = false;
+      const ps = await buscarProdutos(termo, 25, false, true), atac = false;
       $('#sug').innerHTML = ps.length ? `<div class="sugestoes">${ps.map((p) => `<div data-id="${p.id}"><b>${esc(p.description)}</b><br><small>${esc(p.code)} · ${esc(p.brand || '')} · estoque ${p.stock} · varejo <b>${brl(p.price)}</b>${Number(p.price_wholesale) > 0 ? ` · atacado <b>${brl(p.price_wholesale)}</b> (${ATACADO_MIN}+ un.)` : ''} · ${caixaHtml(p)}</small></div>`).join('')}</div>` : '<p class="vazio">Nada encontrado.</p>';
       $$('#sug [data-id]').forEach((d) => (d.onclick = () => {
         const p = ps.find((x) => x.id === d.dataset.id);
