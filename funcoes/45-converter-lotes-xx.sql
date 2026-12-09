@@ -22,3 +22,8 @@ with alvo as (
 )
 select jsonb_build_object('marker', 45, 'lotes', (select count(*) from l_upd), 'itens_nf', (select count(*) from pi_upd),
        'produtos', (select jsonb_agg(code order by code) from p_upd)) as r;
+
+-- 45b (08/12, ok do dono): NF 134204 (WMS, 01/12), anterior aos lotes: apaga lote "XX" e validades inválidas (ano 0002/0003)
+-- dos 17 itens. Os produtos NÃO foram marcados (têm validade de verdade; a próxima entrada informa lote e validade reais).
+update public.purchase_items i set lot = null, expiry = null
+  from public.purchase_invoices inv where inv.id = i.invoice_id and inv.number = '134204' and upper(coalesce(i.lot, '')) = 'XX';
