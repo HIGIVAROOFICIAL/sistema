@@ -1278,7 +1278,7 @@ async function telaOrcamento(id) {
     <button class="btn azul" id="pdf">PDF do orçamento</button>
     <a class="btn" target="_blank" href="https://wa.me/${soDig(q.client_phone).length >= 10 ? '55' + soDig(q.client_phone).replace(/^55/, '') : ''}?text=${encodeURIComponent('Olá! Segue o orçamento nº ' + q.number + ' da HIGIVARO: ' + link)}">Enviar no WhatsApp</a>
     <button class="btn" id="copiar">Copiar link</button>
-    ${q.status !== 'vendido' ? '<a class="btn" href="#/orcamento/' + id + '/editar">Editar</a><button class="btn pri" id="vender">Confirmar venda</button>' : venda ? `<a class="btn" href="#/venda/${venda.id}">Ver venda nº ${esc(venda.number)}</a>` : ''}
+    ${q.status !== 'vendido' ? '<a class="btn" href="#/orcamento/' + id + '/editar">Editar</a><button class="btn pri" id="vender">Confirmar venda</button><button class="btn" id="bonificar" title="Produto sai para o cliente sem cobrança (estoque baixa e a NF-e sai como remessa em bonificação)">🎁 Bonificação</button>' : venda ? `<a class="btn" href="#/venda/${venda.id}">Ver venda nº ${esc(venda.number)}</a>` : ''}
     <button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button>
     ${ehAdmin() && q.status !== 'vendido' ? '<button class="btn perigo" id="apagar">Excluir</button>' : ''}
   </div>
@@ -1292,6 +1292,7 @@ async function telaOrcamento(id) {
   if ($('#vender')) $('#vender').onclick = async () => {
     if (orcVencido(q) && !(await dialogo(`<h2 style="margin-top:0">⏳ Orçamento vencido</h2><p>O orçamento nº ${esc(q.number)} venceu em <b>${dataBR(validadeOrc(q))}</b>. Confirme com o cliente os preços e as condições antes de vender.</p>`, 'Vender mesmo assim'))) return;
     await conferirPrecosOrcamento(q, itens); confirmarVenda(q, itens); };
+  if ($('#bonificar')) $('#bonificar').onclick = () => confirmarBonificacao(q, itens);
   // Preço do sistema mudou desde o orçamento? Pergunta se atualiza no orçamento (e redesenha se mudou).
   if (q.status !== 'vendido') conferirPrecosOrcamento(q, itens).then((m) => { if (m && location.hash === '#/orcamento/' + id) telaOrcamento(id); }).catch(() => {});
   $('#obsBtn').onclick = async () => {
@@ -1376,6 +1377,20 @@ async function confirmarVenda(q, itens) {
   if (ehAPrazo(r.forma, r.pago) && cred && !cred.ok && !await confirmar(`Liberar a venda a prazo mesmo com o crédito bloqueado?\n\n${cred.motivos.join('\n')}\n\nA liberação fica registrada com o seu nome.`, '✅ Sim, liberar')) return;
   try { const vid = await ok(sb.rpc('registrar_venda', { p_quote: q.id, p_forma: r.forma, p_pago: r.pago, p_vencimento: r.pago ? hoje() : r.venc || hoje() })); aviso('Venda registrada.'); location.hash = '#/venda/' + vid; } catch (e) { falhou(e); }
 }
+// Bonificação (pedido do dono, 09/12/2026): produto sai sem cobrança. Baixa o estoque como a venda, fica fora do
+// faturamento e do a receber, e a NF-e sai como remessa em bonificação (CFOP 5910, tPag 90). Script 47.
+async function confirmarBonificacao(q, itens) {
+  const ids = itens.map((i) => i.product_id).filter(Boolean);
+  const ps = ids.length ? await ok(sb.from('products').select('id,stock,description').in('id', ids)) : [];
+  const falta = itens.filter((i) => { const p = ps.find((x) => x.id === i.product_id); return p && Number(i.quantity) > Number(p.stock); });
+  const r = await dialogo(`<h2 style="margin-top:0">🎁 Bonificação do orçamento nº ${esc(q.number)}</h2>
+    <p><b>${esc(q.client_name)}</b> · ${itens.length} ${itens.length === 1 ? 'item' : 'itens'} · valor dos produtos <b>${brl(q.total)}</b></p>
+    <p class="dica">Os produtos saem <b>sem cobrança</b>: o estoque é baixado, mas não entra no faturamento nem no "a receber".<br>A NF-e sai como <b>remessa em bonificação</b> (CFOP 5910), com o valor dos produtos e "sem pagamento".</p>
+    ${falta.length ? `<p style="color:var(--red)"><b>Atenção, estoque insuficiente:</b><br>${falta.map((i) => '• ' + esc(i.description)).join('<br>')}</p>` : ''}`,
+    '🎁 Confirmar bonificação', () => true);
+  if (!r) return;
+  try { const vid = await ok(sb.rpc('registrar_bonificacao', { p_quote: q.id })); aviso('Bonificação registrada.'); location.hash = '#/venda/' + vid; } catch (e) { falhou(e); }
+}
 const FORMAS = ['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Boleto', 'A prazo (fiado)', 'Transferência'];
 // Janela simples sobre a tela; devolve o que `ler()` retornar, ou null se cancelar.
 // Confirmação no próprio site (pedido do dono, 05/12/2026): substitui a janela confirm() do navegador.
@@ -1418,7 +1433,7 @@ const freteCurto = (f) => (f === 'CIF' ? 'CIF (por conta do vendedor)' : f === '
 const diasAtraso = (venc) => Math.floor((new Date(hoje()) - new Date(String(venc).slice(0, 10))) / 864e5);
 // Texto claro do prazo: "Vencida há 3 dias", "Vence hoje" ou "Faltam 34 dias".
 const textoPrazo = (venc) => { const d = diasAtraso(venc); return d > 0 ? `Vencida há ${d} ${d === 1 ? 'dia' : 'dias'}` : d === 0 ? 'Vence hoje' : `Faltam ${-d} ${d === -1 ? 'dia' : 'dias'}`; };
-const seloPagamento = (v) => v.status !== 'confirmada' ? '' : v.payment_status === 'recebido' ? '<span class="selo recebido">recebido</span>' : diasAtraso(v.due_date) > 0 ? `<span class="selo vencido">${textoPrazo(v.due_date).toLowerCase()}</span>` : `<span class="selo aberto">a receber · ${textoPrazo(v.due_date).toLowerCase()}</span>`;
+const seloPagamento = (v) => v.status !== 'confirmada' ? '' : v.bonificacao ? '<span class="selo">🎁 bonificação</span>' : v.payment_status === 'recebido' ? '<span class="selo recebido">recebido</span>' : diasAtraso(v.due_date) > 0 ? `<span class="selo vencido">${textoPrazo(v.due_date).toLowerCase()}</span>` : `<span class="selo aberto">a receber · ${textoPrazo(v.due_date).toLowerCase()}</span>`;
 async function telaOrcamentos(modo) {
   app.innerHTML = `${secao('orcamentos', '#/orcamentos/' + modo)}<div class="linha"><input id="busca" placeholder="Buscar cliente ou número"><select id="st" style="flex:0 1 180px"><option value="">Todos</option><option>finalizado</option><option value="vencido">vencido</option><option>vendido</option><option>rascunho</option></select></div>
   <div class="tabela" style="margin-top:12px"><table><thead><tr><th>Nº</th><th>Cliente</th><th class="esconde-cel">Data</th><th class="esconde-cel">Vendedor</th><th class="num">Total</th><th>Status</th></tr></thead><tbody id="lista"></tbody></table></div>`;
@@ -1860,7 +1875,7 @@ async function telaVendas(modo) {
     const t = limpaBusca($('#busca').value); if (t) qy = qy.or(`client_name.ilike.%${t}%,number.ilike.%${t}%` + (/^[0-9]{1,4}$/.test(t) ? `,client_code.eq.${t}` : ""));
     const vs = await ok(qy);
     $('#lista').innerHTML = vs.map((v) => `<tr class="clica" onclick="location.hash='#/venda/${v.id}'"><td>${esc(v.number)}</td><td>${v.client_code ? `<small style="color:var(--muted)">${v.client_code}</small> ` : ""}${esc(v.client_name)}</td><td class="esconde-cel">${dataBR(v.date)}</td><td class="esconde-cel">${esc(v.employee_name || '')}</td><td class="num">${brl(v.total)}</td><td>${statusSelo(v.status)} ${seloPagamento(v)}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhuma venda.</td></tr>';
-    $('#soma').textContent = 'Total confirmado: ' + brl(vs.filter((v) => v.status === 'confirmada').reduce((s, v) => s + Number(v.total), 0));
+    $('#soma').textContent = 'Total confirmado (sem bonificações): ' + brl(vs.filter((v) => v.status === 'confirmada' && !v.bonificacao).reduce((s, v) => s + Number(v.total), 0));
   };
   let t; $('#busca').oninput = () => { clearTimeout(t); t = setTimeout(carregar, 300); }; $('#mes').onchange = carregar; carregar();
 }
@@ -1872,7 +1887,8 @@ async function telaVenda(id) {
   <div class="card">${v.client_code ? `<span class="selo">cliente ${v.client_code}</span> ` : ""}${v.freight_type ? `<span class="selo" title="${esc(FRETES[v.freight_type] || '')}">frete ${v.freight_type}</span> ` : ''}<b>${esc(v.client_name)}</b> ${v.client_doc ? '· ' + esc(v.client_doc) : ''}<br>${esc(v.client_phone || '')} ${esc(v.client_email || '')}<br><small style="color:var(--muted)">${dataBR(v.date)} ${esc(v.time)} · por ${esc(v.employee_name || '')} · orçamento nº <a href="#/orcamento/${v.quote_id}">${esc(v.quote_number)}</a></small>
   ${v.status === 'devolvida' ? `<p style="color:#9a6700">Devolvida em ${dataBR(v.returned_date)} por ${esc(v.returned_by_name || '')}${v.return_reason ? `<br>Motivo: <b>${esc(v.return_reason)}</b>` : ''}<br>💸 ${v.received_at ? `Recebimento de <b>${brl(v.total)}</b> (recebido em ${dataBR(v.received_at)}) <b>devolvido ao cliente</b> automaticamente.` : 'A venda não tinha sido recebida: o valor saiu do "a receber" automaticamente.'}</p>` : ''}</div>
   ${v.observations ? `<div class="card obs-doc"><b>📝 Informação adicional</b> <small>(sai no PDF)</small><p>${esc(v.observations)}</p></div>` : ''}
-  ${v.status === 'confirmada' ? `<div class="card"><b>Pagamento</b> ${seloPagamento(v)}<br>
+  ${v.status === 'confirmada' && v.bonificacao ? `<div class="card"><b>Pagamento</b> ${seloPagamento(v)}<br>Sem cobrança: os produtos saíram como bonificação (fora do faturamento e do "a receber"). A NF-e sai como remessa em bonificação.</div>` : ''}
+  ${v.status === 'confirmada' && !v.bonificacao ? `<div class="card"><b>Pagamento</b> ${seloPagamento(v)}<br>
     ${esc(v.payment_method || 'forma não informada')} · vencimento ${dataBR(v.due_date) || '—'}${v.payment_status === 'recebido' ? ` · recebido em ${dataBR(v.received_at)}${v.received_by ? ' por ' + esc(v.received_by) : ''}` : ''}
     <div class="acoes">${v.payment_status === 'aberto' ? '<button class="btn pri" id="receber">Marcar como recebido</button><button class="btn" id="vencimento">Mudar vencimento</button>' : ''}</div></div>` : ''}
   ${tabelaItens(itens, v.discount_percent)}<div id="custoInterno"></div>`;
@@ -1986,7 +2002,7 @@ async function telaFinanceiro() {
   const carregar = async () => {
     const m = $('#mes').value || mesAtual; const [y, mm] = m.split('-').map(Number);
     const ini6 = new Date(y, mm - 6, 1).toLocaleDateString('sv-SE'); const fim = m + '-' + new Date(y, mm, 0).getDate();
-    const vs = await ok(sb.from('sales').select('id,number,client_name,date,total,gross_total,discount_total,employee_name,payment_method,payment_status').eq('status', 'confirmada').gte('date', ini6).lte('date', fim).order('date').limit(10000));
+    const vs = await ok(sb.from('sales').select('id,number,client_name,date,total,gross_total,discount_total,employee_name,payment_method,payment_status').eq('status', 'confirmada').eq('bonificacao', false).gte('date', ini6).lte('date', fim).order('date').limit(10000));
     const doMes = vs.filter((v) => v.date.startsWith(m));
     const fat = doMes.reduce((s, v) => s + Number(v.total), 0), desc = doMes.reduce((s, v) => s + Number(v.discount_total), 0);
     const metaV = Number(S.empresa?.monthly_goal || 0), pctMeta = metaV ? Math.min(100, (fat / metaV) * 100) : 0;
@@ -3570,14 +3586,16 @@ function montarXmlNFe({ cfg, emp, v, itens, pm, dest, numero, amb, obsNFe = '', 
   let cNF; do { cNF = String(Math.floor(Math.random() * 1e8)).padStart(8, '0'); } while (cNF === String(numero).padStart(8, '0'));
   const base = '29' + aamm + cnpj + '55' + String(serie).padStart(3, '0') + String(numero).padStart(9, '0') + '1' + cNF;
   const cDV = dvChaveNFe(base), chave = base + cDV;
-  const indPres = dest.pres === '9' ? '9' : '1';
+  const indPres = dest.pres === '9' ? '9' : '1', bon = !!v.bonificacao;
   let vProd = 0, vDesc = 0;
   const dets = itens.map((it, k) => {
     const p = pm[it.product_id] || {};
     const q = Number(it.quantity) || 0, vu = Number(it.unit_price) || 0, vp = Math.round(q * vu * 100) / 100, ds = Math.round((Number(it.discount_value) || 0) * 100) / 100;
     vProd += vp; vDesc += ds;
-    const csosn = String(p.cst || '102'), orig = String(p.origin ?? '0');
+    let csosn = String(p.cst || '102'); const orig = String(p.origin ?? '0');
     let cfop = soDig(p.cfop) || '5102'; if (csosn === '500' && cfop === '5102') cfop = '5405';
+    // Bonificação: CFOP 5910 e CSOSN 400 (não tributada pelo Simples); produto com ST vai com CSOSN 900 (orientação do contador).
+    if (bon) { cfop = '5910'; csosn = csosn === '500' ? '900' : '400'; }
     const ean = gtinValido(p.ean) ? soDig(p.ean) : 'SEM GTIN', un = xmlTxt(it.unit || 'UN', 6) || 'UN';
     const icms = ['102', '103', '300', '400'].includes(csosn) ? `<ICMSSN102><orig>${orig}</orig><CSOSN>${csosn}</CSOSN></ICMSSN102>` : csosn === '500' ? `<ICMSSN500><orig>${orig}</orig><CSOSN>500</CSOSN></ICMSSN500>` : `<ICMSSN900><orig>${orig}</orig><CSOSN>900</CSOSN></ICMSSN900>`;
     return `<det nItem="${k + 1}"><prod><cProd>${xmlTxt(it.code || p.code || String(k + 1), 60)}</cProd><cEAN>${ean}</cEAN><xProd>${xmlTxt(it.description, 120)}</xProd><NCM>${soDig(p.ncm)}</NCM>${soDig(p.cest).length === 7 ? `<CEST>${soDig(p.cest)}</CEST>` : ''}<CFOP>${cfop}</CFOP><uCom>${un}</uCom><qCom>${nf4(q)}</qCom><vUnCom>${nf4(vu)}</vUnCom><vProd>${nf2(vp)}</vProd><cEANTrib>${ean}</cEANTrib><uTrib>${un}</uTrib><qTrib>${nf4(q)}</qTrib><vUnTrib>${nf4(vu)}</vUnTrib>${ds > 0 ? `<vDesc>${nf2(ds)}</vDesc>` : ''}<indTot>1</indTot></prod>`
@@ -3587,10 +3605,10 @@ function montarXmlNFe({ cfg, emp, v, itens, pm, dest, numero, amb, obsNFe = '', 
   const ender = (o, tag) => `<${tag}><xLgr>${xmlTxt(o.logradouro, 60)}</xLgr><nro>${xmlTxt(o.numero || 'S/N', 60)}</nro>${o.complemento ? `<xCpl>${xmlTxt(o.complemento, 60)}</xCpl>` : ''}<xBairro>${xmlTxt(o.bairro, 60)}</xBairro><cMun>${o.cMun}</cMun><xMun>${xmlTxt(o.municipio, 60)}</xMun><UF>${o.uf || 'BA'}</UF><CEP>${soDig(o.cep)}</CEP><cPais>1058</cPais><xPais>BRASIL</xPais>${soDig(o.fone).length >= 6 ? `<fone>${soDig(o.fone).slice(0, 14)}</fone>` : ''}</${tag}>`;
   const nomeDest = amb === '2' ? 'NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL' : xmlTxt(dest.nome, 60);
   const emailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(dest.email || '');
-  const tPag = TPAG[v.payment_method] || '99', recebido = v.payment_status === 'recebido';
-  const prazo = !recebido && v.due_date && String(v.due_date).slice(0, 10) >= hoje();
+  const tPag = bon ? '90' : TPAG[v.payment_method] || '99', recebido = v.payment_status === 'recebido';
+  const prazo = !bon && !recebido && v.due_date && String(v.due_date).slice(0, 10) >= hoje();
   const xml = `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe versao="4.00" Id="NFe${chave}">`
-    + `<ide><cUF>29</cUF><cNF>${cNF}</cNF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>${serie}</serie><nNF>${numero}</nNF><dhEmi>${dh}</dhEmi><tpNF>1</tpNF><idDest>1</idDest><cMunFG>${cfg.cMun || '2903201'}</cMunFG><tpImp>1</tpImp><tpEmis>1</tpEmis><cDV>${cDV}</cDV><tpAmb>${amb}</tpAmb><finNFe>1</finNFe><indFinal>${dest.final ? 1 : 0}</indFinal><indPres>${indPres}</indPres>${indPres === '9' ? '<indIntermed>0</indIntermed>' : ''}<procEmi>0</procEmi><verProc>HIGIVARO 1.0</verProc></ide>`
+    + `<ide><cUF>29</cUF><cNF>${cNF}</cNF><natOp>${bon ? 'REMESSA EM BONIFICACAO' : 'VENDA DE MERCADORIA'}</natOp><mod>55</mod><serie>${serie}</serie><nNF>${numero}</nNF><dhEmi>${dh}</dhEmi><tpNF>1</tpNF><idDest>1</idDest><cMunFG>${cfg.cMun || '2903201'}</cMunFG><tpImp>1</tpImp><tpEmis>1</tpEmis><cDV>${cDV}</cDV><tpAmb>${amb}</tpAmb><finNFe>1</finNFe><indFinal>${dest.final ? 1 : 0}</indFinal><indPres>${indPres}</indPres>${indPres === '9' ? '<indIntermed>0</indIntermed>' : ''}<procEmi>0</procEmi><verProc>HIGIVARO 1.0</verProc></ide>`
     + `<emit><CNPJ>${cnpj}</CNPJ><xNome>${xmlTxt(cfg.razao || emp.name || 'HIGIVARO', 60)}</xNome><xFant>HIGIVARO</xFant>${ender(cfg, 'enderEmit')}<IE>${soDig(cfg.ie)}</IE><CRT>4</CRT></emit>`
     + `<dest>${dest.doc.length === 14 ? `<CNPJ>${dest.doc}</CNPJ>` : `<CPF>${dest.doc}</CPF>`}<xNome>${nomeDest}</xNome>${ender(dest, 'enderDest')}<indIEDest>${dest.ind}</indIEDest>${dest.ind === '1' ? `<IE>${dest.ie}</IE>` : ''}${emailOk ? `<email>${xmlTxt(dest.email, 60)}</email>` : ''}</dest>`
     + `<autXML><CNPJ>${soDig(cfg.contador) .length === 14 ? soDig(cfg.contador) : '13937073000156'}</CNPJ></autXML>`
@@ -3598,8 +3616,8 @@ function montarXmlNFe({ cfg, emp, v, itens, pm, dest, numero, amb, obsNFe = '', 
     + `<total><ICMSTot><vBC>0.00</vBC><vICMS>0.00</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>${nf2(vProd)}</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>${nf2(vDesc)}</vDesc><vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>${nf2(vNF)}</vNF></ICMSTot></total>`
     + `<transp><modFrete>${v.freight_type === 'CIF' ? '0' : v.freight_type === 'FOB' ? '1' : '9'}</modFrete></transp>`
     + (prazo ? `<cobr><fat><nFat>${numero}</nFat><vOrig>${nf2(vProd)}</vOrig><vDesc>${nf2(vDesc)}</vDesc><vLiq>${nf2(vNF)}</vLiq></fat><dup><nDup>001</nDup><dVenc>${String(v.due_date).slice(0, 10)}</dVenc><vDup>${nf2(vNF)}</vDup></dup></cobr>` : '')
-    + `<pag><detPag><indPag>${prazo ? 1 : 0}</indPag><tPag>${tPag}</tPag>${tPag === '99' ? '<xPag>OUTROS</xPag>' : ''}<vPag>${nf2(vNF)}</vPag>${['03', '04'].includes(tPag) ? '<card><tpIntegra>2</tpIntegra></card>' : ''}</detPag></pag>`
-    + `<infAdic><infCpl>${xmlTxt('DOCUMENTO EMITIDO POR MEI - NAO GERA DIREITO A CREDITO FISCAL DE ICMS E IPI.' + (v.number ? (String(v.number).includes(',') ? ' VENDAS N ' : ' VENDA N ') + v.number + '.' : '') + (obsNFe ? ' ' + obsNFe : ''), 2000)}</infCpl></infAdic>`
+    + `<pag><detPag>${bon ? '' : `<indPag>${prazo ? 1 : 0}</indPag>`}<tPag>${tPag}</tPag>${tPag === '99' ? '<xPag>OUTROS</xPag>' : ''}<vPag>${nf2(bon ? 0 : vNF)}</vPag>${['03', '04'].includes(tPag) ? '<card><tpIntegra>2</tpIntegra></card>' : ''}</detPag></pag>`
+    + `<infAdic><infCpl>${xmlTxt('DOCUMENTO EMITIDO POR MEI - NAO GERA DIREITO A CREDITO FISCAL DE ICMS E IPI.' + (bon ? ' REMESSA EM BONIFICACAO, SEM COBRANCA.' : '') + (v.number ? (bon ? (String(v.number).includes(',') ? ' BONIFICACOES N ' : ' BONIFICACAO N ') : String(v.number).includes(',') ? ' VENDAS N ' : ' VENDA N ') + v.number + '.' : '') + (obsNFe ? ' ' + obsNFe : ''), 2000)}</infCpl></infAdic>`
     + (soDig(cfg.fone).length >= 6 ? `<infRespTec><CNPJ>${cnpj}</CNPJ><xContato>${xmlTxt(cfg.razao || 'HIGIVARO', 60)}</xContato><email>${xmlTxt(emp.email || 'higivaroadm@gmail.com', 60)}</email><fone>${soDig(cfg.fone).slice(0, 14)}</fone></infRespTec>` : '')
     + `</infNFe></NFe>`;
   return { xml, chave, vNF, vProd, vDesc };
@@ -3735,6 +3753,7 @@ async function telaNFeAvulsa() {
       if (!v) { $('#stVenda').textContent = 'Venda nº ' + n + ' não encontrada.'; return; }
       if (vendas.some((x) => x.id === v.id)) { $('#stVenda').textContent = 'A venda nº ' + v.number + ' já está na lista.'; return; }
       if (v.status !== 'confirmada') { $('#stVenda').textContent = 'A venda nº ' + v.number + ' está devolvida.'; return; }
+      if (vendas.length && !!vendas[0].bonificacao !== !!v.bonificacao) { $('#stVenda').textContent = 'Não dá para juntar bonificação e venda na mesma NF-e: emita notas separadas.'; return; }
       const ja = await ok(sb.from('nfe').select('numero').or(filtroNFeVendas([v.id])).eq('status', 'autorizada').limit(1));
       if (ja.length) { $('#stVenda').textContent = `A venda nº ${v.number} já tem a NF-e nº ${ja[0].numero} autorizada.`; return; }
       const its = (await ok(sb.from('sale_items').select('*').eq('sale_id', v.id).order('description'))).map((i) => ({ product_id: i.product_id, code: i.code, description: i.description, unit: i.unit, quantity: Number(i.quantity), unit_price: Number(i.unit_price), discount_value: Number(i.discount_value || 0), venda: v.number }));
@@ -3782,7 +3801,7 @@ async function telaNFeAvulsa() {
     if (!itens.length) return aviso('Adicione pelo menos um item.', true);
     if (itens.some((i) => !(i.quantity > 0) || !(i.unit_price > 0))) return aviso('Confira quantidade e preço de todos os itens.', true);
     const pago = $('#aPago').value === 'recebido';
-    const v = { id: principal?.id || null, vendas: vendas.map((x) => x.id), number: vendas.map((x) => x.number).join(', '), client_name: nome.toUpperCase(), client_doc: doc, client_phone: $('#aFone').value.trim(), client_email: $('#aEmail').value.trim(), payment_method: $('#aForma').value, payment_status: pago ? 'recebido' : 'aberto', due_date: pago ? hoje() : $('#aVenc').value, observations: [...new Set(vendas.map((x) => (x.observations || '').trim()).filter(Boolean))].join(' ') };
+    const v = { id: principal?.id || null, bonificacao: vendas.length > 0 && vendas.every((x) => x.bonificacao), vendas: vendas.map((x) => x.id), number: vendas.map((x) => x.number).join(', '), client_name: nome.toUpperCase(), client_doc: doc, client_phone: $('#aFone').value.trim(), client_email: $('#aEmail').value.trim(), payment_method: $('#aForma').value, payment_status: pago ? 'recebido' : 'aberto', due_date: pago ? hoje() : $('#aVenc').value, observations: [...new Set(vendas.map((x) => (x.observations || '').trim()).filter(Boolean))].join(' ') };
     emitirNFe(v, () => { S.sujo = false; location.hash = '#/notas/emitidas'; }, itens.map((i) => ({ ...i })));
   };
   desenhar();
