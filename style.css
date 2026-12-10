@@ -48,6 +48,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
 tr.clica{cursor:pointer}
 tr.clica:hover td{background:#f7fafd}
 .tabela{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+.tabela select{width:auto;min-width:120px;padding:6px 8px}
 .selo{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600;background:#eef3f9;color:var(--muted)}
 .selo.vendido,.selo.confirmada,.selo.liberado{background:#e5f6d8;color:var(--green-d)}
 .selo.finalizado{background:#e3effc;color:var(--azul)}

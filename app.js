@@ -67,6 +67,7 @@ const ROTAS = [
   [/^#\/financeiro\/receber$/, telaAReceber],
   [/^#\/financeiro\/quitadas$/, telaQuitadas],
   [/^#\/financeiro\/devolucoes$/, () => telaDevolucoes('financeiro')],
+  [/^#\/financeiro\/comissoes$/, telaComissoes],
   [/^#\/financeiro\/despesas$/, () => telaDespesas('lista')],
   [/^#\/financeiro\/despesas\/nova$/, () => telaDespesas('nova')],
   [/^#\/admin$/, () => telaSecao('admin')],
@@ -196,7 +197,7 @@ const SECOES = {
   vendas: ['Vendas', [['#/vendas/lista', 'vendas', 'Vendas do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/vendas/devolvidas', 'devolucao', 'Devoluções']]],
   clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados']]],
   produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
-  financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
+  financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
   admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1]]],
   logistica: ['Logística', [['#/logistica/painel', 'grafico', 'Painel de entregas'], ['#/logistica/entregas', 'caminhao', 'Entregas'], ['#/logistica/saidas', 'calendario', 'Saídas do carro'], ['#/admin/frete', 'preco', 'Frete e entregas (parâmetros)', 1]]],
   notas: ['Notas fiscais', [['#/notas/emitidas', 'nota', 'NF emitidas (produtos)', 'nfe'], ['#/notas/servico', 'nota', 'NF emitidas (serviços)', 'nfe'], ['#/notas/canceladas', 'cancelada', 'NF canceladas', 'nfe'], ['#/notas/espelhos', 'espelho', 'Espelhos', 'nfe'], ['#/notas/avulsa', 'novo', 'Emitir NF-e avulsa', 'emit'], ['#/notas/servico/emitir', 'novo', 'Emitir NFS-e (serviço)', 'emit'], ['#/notas/xml', 'importar', 'Entrada por XML', 1], ['#/notas/pdf', 'foto', 'Entrada por PDF ou foto', 1], ['#/notas/lista', 'lista', 'Notas de entrada', 1]]],
@@ -2109,6 +2110,65 @@ async function telaAReceber() {
 const CATEGORIAS = ['Compra de mercadoria', 'Aluguel', 'Energia', 'Água', 'Internet e telefone', 'Combustível e frete', 'Salários e comissões', 'Impostos (DAS/MEI)', 'Marketing', 'Manutenção', 'Embalagens e material', 'Taxas bancárias e cartão', 'Outros'];
 const seloDespesa = (d) => d.status === 'pago' ? '<span class="selo recebido">paga</span>' : diasAtraso(d.due_date) > 0 ? `<span class="selo vencido">${textoPrazo(d.due_date).toLowerCase()}</span>` : `<span class="selo aberto">a pagar · ${textoPrazo(d.due_date).toLowerCase()}</span>`;
 const mesRange = (m) => { const [y, mm] = m.split('-').map(Number); return [m + '-01', m + '-' + String(new Date(y, mm, 0).getDate()).padStart(2, '0')]; };
+// ---------- Comissões dos vendedores (só administrador) ----------
+// Base: vendas confirmadas do mês, sem bonificação. Percentual em Admin › Usuários e acessos.
+// "Lançar" cria uma despesa em aberto (Salários e comissões) por vendedor e mês; a mesma comissão não é lançada duas vezes.
+async function telaComissoes() {
+  if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
+  const mesAtual = hoje().slice(0, 7);
+  const venc0 = (m) => { const [y, mm] = m.split('-').map(Number); return new Date(y, mm, 5).toLocaleDateString('sv-SE'); };
+  app.innerHTML = `${abasFinanceiro('comissoes')}<div class="linha"><div style="flex:0 1 200px"><label>Mês</label><input id="mes" type="month" value="${mesAtual}"></div>
+    <div style="flex:0 1 200px"><label>Vencimento das comissões</label><input id="venc" type="date" value="${venc0(mesAtual)}"></div></div>
+    <p class="dica" style="margin-top:6px">Comissão = total das vendas confirmadas do mês × percentual do vendedor (definido em <a href="#/admin/usuarios">Admin › Usuários e acessos</a>). Vendas de bonificação não entram. <b>Lançar em despesas</b> cria uma conta em aberto em <a href="#/financeiro/despesas">Despesas (a pagar)</a>.</p>
+    <div id="com"></div>`;
+  const carregar = async () => {
+    const m = $('#mes').value || mesAtual; const [a, b] = mesRange(m);
+    const nomeMes = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    $('#venc').value = venc0(m);
+    const [vs, ps, lanc] = await Promise.all([
+      ok(sb.from('sales').select('id,total,employee_id,employee_name').eq('status', 'confirmada').eq('bonificacao', false).gte('date', a).lte('date', b).limit(10000)),
+      ok(sb.from('profiles').select('id,full_name,comissao_pct,role').order('created_at')),
+      ok(sb.from('expenses').select('id,comissao_ref,status,amount').like('comissao_ref', m + ':%')),
+    ]);
+    // Agrupa por vendedor (employee_id). Venda antiga sem vendedor cadastrado fica numa linha à parte, sem lançamento.
+    const grupos = {};
+    vs.forEach((v) => {
+      const k = v.employee_id || 'sem:' + (v.employee_name || '—');
+      grupos[k] = grupos[k] || { id: v.employee_id, nome: v.employee_name || '—', n: 0, t: 0 };
+      grupos[k].n++; grupos[k].t += Number(v.total);
+    });
+    const linhas = Object.entries(grupos).map(([k, g]) => {
+      const p = ps.find((x) => x.id === g.id);
+      const nome = p ? p.full_name : g.nome;
+      const pct = p && p.comissao_pct != null ? Number(p.comissao_pct) : null;
+      const valor = pct == null ? 0 : r2(g.t * pct / 100);
+      const jaLancada = g.id ? lanc.find((e) => e.comissao_ref === `${m}:${g.id}`) : null;
+      return { k, id: g.id, nome, n: g.n, t: r2(g.t), pct, valor, jaLancada };
+    }).sort((x, y) => y.t - x.t);
+    const totalComissao = r2(linhas.reduce((s, l) => s + l.valor, 0));
+    const porId = Object.fromEntries(linhas.map((l) => [l.k, l]));
+    $('#com').innerHTML = `<div class="grade" style="margin-top:12px"><div class="kpi"><small>Comissões do mês (${nomeMes})</small><strong>${brl(totalComissao)}</strong></div></div>
+      <div class="tabela" style="margin-top:12px"><table><thead><tr><th>Vendedor</th><th class="num">Vendas</th><th class="num">Vendido</th><th class="num">%</th><th class="num">Comissão</th><th>Situação</th></tr></thead><tbody>
+      ${linhas.map((l) => `<tr><td>${esc(l.nome)}</td><td class="num">${l.n}</td><td class="num">${brl(l.t)}</td><td class="num">${l.pct == null ? '—' : l.pct.toLocaleString('pt-BR') + '%'}</td><td class="num"><b>${brl(l.valor)}</b></td><td>${
+        !l.id ? '<small style="color:var(--muted)">venda sem vendedor cadastrado: não lança</small>'
+        : l.pct == null ? '<small style="color:var(--muted)">sem percentual: defina em Usuários e acessos</small>'
+        : l.jaLancada ? `<span class="selo ${l.jaLancada.status === 'pago' ? 'recebido' : 'aberto'}">${l.jaLancada.status === 'pago' ? 'paga' : 'lançada em despesas'}</span>`
+        : l.valor <= 0 ? '<small style="color:var(--muted)">nada a lançar</small>'
+        : `<button class="btn pri" data-lancar="${esc(l.k)}" style="padding:5px 10px;font-size:13px">Lançar em despesas</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Sem vendas confirmadas no mês.</td></tr>'}</tbody></table></div>`;
+    $$('[data-lancar]').forEach((btn) => (btn.onclick = async () => {
+      const l = porId[btn.dataset.lancar]; const venc = $('#venc').value;
+      if (!venc) return aviso('Informe o vencimento.', true);
+      if (!await confirmar(`Lançar ${brl(l.valor)} de comissão de ${l.nome} em Despesas (a pagar), com vencimento em ${dataBR(venc)}?`)) return;
+      try {
+        await ok(sb.from('expenses').insert({ description: `Comissão ${l.nome} · ${nomeMes}`, category: 'Salários e comissões', supplier: null, amount: l.valor,
+          original_due_date: venc, due_date: venc, business_day: false, status: 'aberto', paid_at: null, payment_method: null,
+          notes: `Comissão de ${nomeMes}: ${l.n} ${l.n === 1 ? 'venda' : 'vendas'}, ${brl(l.t)} vendidos a ${l.pct}%`, created_by: S.perfil.full_name, comissao_ref: `${m}:${l.id}` }));
+        aviso('Comissão lançada em despesas.'); await carregar();
+      } catch (err) { falhou(err); }
+    }));
+  };
+  $('#mes').onchange = carregar; carregar().catch(falhou);
+}
 async function telaDespesas(modo) {
   if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Despesas: acesso restrito ao administrador.</p>'; return; }
   const topo = secao('financeiro', modo === 'nova' ? '#/financeiro/despesas/nova' : '#/financeiro/despesas');
@@ -2816,11 +2876,12 @@ async function telaAdmin(modo) {
   ${modo === 'nfe' ? formNFeAdmin(e) : ''}
   <div ${modo === 'usuarios' ? '' : 'hidden'}><div class="acoes" style="margin-top:0"><button class="btn pri" id="novoUsuario">＋ Novo usuário</button></div><div id="formUsuario"></div></div>
   <div class="card" ${modo === 'usuarios' ? '' : 'hidden'}><h2 style="margin-top:0">Usuários</h2><p style="color:var(--muted);margin-top:0">Use <b>＋ Novo usuário</b> para cadastrar com e-mail e senha temporária: no primeiro acesso a pessoa é obrigada a criar a senha pessoal. Em <b>Pode acessar</b>, marque as áreas de cada vendedor (administrador acessa tudo; Notas fiscais, Despesas e Admin são só do administrador).</p>
-  <div class="tabela"><table><thead><tr><th>Nº login</th><th>Nome</th><th class="esconde-cel">E-mail</th><th>Acesso</th><th>Tipo</th><th>Ativo</th><th>Pode acessar</th><th></th></tr></thead><tbody>
+  <div class="tabela"><table><thead><tr><th>Nº login</th><th>Nome</th><th class="esconde-cel">E-mail</th><th>Acesso</th><th>Tipo</th><th>Ativo</th><th>Comissão</th><th>Pode acessar</th><th></th></tr></thead><tbody>
   ${us.map((u) => `<tr data-id="${u.id}"><td><input type="number" min="1" max="99999" data-num="${u.id}" value="${u.login_number ?? ''}" style="width:80px" placeholder="—"></td><td>${esc(u.full_name)}</td><td class="esconde-cel">${esc(u.email)}</td>
     <td><select data-c="access_status" ${u.id === S.perfil.id ? 'disabled' : ''}><option ${u.access_status === 'liberado' ? 'selected' : ''}>liberado</option><option ${u.access_status === 'aguardando' ? 'selected' : ''}>aguardando</option></select></td>
     <td><select data-c="role" ${u.id === S.perfil.id ? 'disabled' : ''}><option value="user" ${u.role === 'user' ? 'selected' : ''}>vendedor</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>admin</option></select></td>
     <td><input type="checkbox" data-c="active" ${u.active ? 'checked' : ''} ${u.id === S.perfil.id ? 'disabled' : ''} style="width:auto"></td>
+    <td>${u.role === 'admin' ? '' : `<input type="number" min="0" max="100" step="0.5" data-comissao="${u.id}" value="${u.comissao_pct ?? ''}" placeholder="—" style="width:90px"> %`}</td>
     <td>${u.role === 'admin' ? '<small style="color:var(--muted)">tudo (administrador)</small>' : `<div class="permissoes">${AREAS.map(([a, rot]) => `<label><input type="checkbox" data-perm="${a}" ${(AREAS_EXPLICITAS.includes(a) ? Array.isArray(u.permissions) && u.permissions.includes(a) : !Array.isArray(u.permissions) || u.permissions.includes(a)) ? 'checked' : ''}> ${rot}</label>`).join('')}</div>`}</td>
     <td>${u.id === S.perfil.id ? '' : `<button class="btn" data-senha="${u.id}" style="padding:5px 10px;font-size:13px">Nova senha temporária</button> <button class="btn perigo" data-apagar="${u.id}" style="padding:5px 10px;font-size:13px">Apagar</button>`}${u.must_change_password ? '<br><small style="color:#9a6700">aguardando criar a senha pessoal</small>' : ''}</td></tr>`).join('')}
   </tbody></table></div></div>`;
@@ -2872,6 +2933,13 @@ async function telaAdmin(modo) {
     const r = await dialogo(`<h2 style="margin-top:0">Nova senha temporária</h2><p>Para <b>${esc(nome)}</b>. A senha atual deixa de valer e, no próximo acesso, ele(a) cria uma senha pessoal.</p><label>Senha temporária</label><input id="dSenha" value="${nova}">`, 'Definir senha', () => $('#dSenha').value);
     if (!r) return;
     try { await ok(sb.rpc('admin_senha_temporaria', { p_user: b.dataset.senha, p_senha: r })); aviso('Senha temporária definida.'); await telaAdmin(modo); await dialogo(`<h2 style="margin-top:0">Senha definida ✅</h2><p>Passe para <b>${esc(nome)}</b> a senha temporária: <b style="font-size:18px">${esc(r)}</b></p>`, 'Entendi'); } catch (err) { falhou(err); }
+  }));
+  // Comissão do vendedor (%) sobre as vendas confirmadas do mês. Vazio = sem comissão.
+  $$('[data-comissao]').forEach((inp) => (inp.onchange = async () => {
+    const txt = String(inp.value).trim().replace(',', '.');
+    const v = txt === '' ? null : Number(txt);
+    if (v !== null && (Number.isNaN(v) || v < 0 || v > 100)) return aviso('Informe um percentual entre 0 e 100.', true);
+    try { await ok(sb.from('profiles').update({ comissao_pct: v }).eq('id', inp.dataset.comissao)); aviso('Comissão salva.'); const u = us.find((x) => x.id === inp.dataset.comissao); if (u) u.comissao_pct = v; } catch (err) { falhou(err); }
   }));
   $$('[data-perm]').forEach((el) => (el.onchange = async () => {
     const tr = el.closest('tr'); const perms = $$('[data-perm]', tr).filter((x) => x.checked).map((x) => x.dataset.perm);
