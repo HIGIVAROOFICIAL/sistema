@@ -1,0 +1,72 @@
+# Publica no Supabase as Edge Functions do sistema (funcoes/<nome>.ts), sem painel e sem PC.
+# Roda quando um desses arquivos muda no main, ou à mão (Actions › Edge Functions › Run workflow).
+# Só estas quatro: a antiga função "nfe" é obsoleta e nunca é publicada por aqui.
+# Mantém a verificação de JWT que cada função já tem no Supabase. Segredo: SUPABASE_ACCESS_TOKEN.
+name: Edge Functions (Supabase)
+
+on:
+  push:
+    branches: [main]
+    paths: ['funcoes/boas-vindas.ts', 'funcoes/frete.ts', 'funcoes/envio.ts', 'funcoes/cnd-ba.ts']
+  workflow_dispatch:
+    inputs:
+      funcao:
+        description: 'Qual função publicar'
+        required: true
+        type: choice
+        options: [boas-vindas, frete, envio, cnd-ba]
+
+concurrency:
+  group: edge-functions
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    env:
+      PROJETO: mhwilrexiplamaziufmm
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Publicar funções
+        shell: bash
+        env:
+          ESCOLHIDA: ${{ github.event.inputs.funcao }}
+          ANTES: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_ACCESS_TOKEN}" ]; then echo "::error::Falta o segredo SUPABASE_ACCESS_TOKEN."; exit 1; fi
+          PERMITIDAS="boas-vindas frete envio cnd-ba"
+          if [ -n "${ESCOLHIDA:-}" ]; then
+            lista="$ESCOLHIDA"
+          else
+            lista=""
+            for f in $(git diff --name-only "$ANTES" "$GITHUB_SHA" -- funcoes/ || true); do
+              n=$(basename "$f" .ts)
+              if echo " $PERMITIDAS " | grep -q " $n "; then lista="$lista $n"; fi
+            done
+          fi
+          if [ -z "${lista// /}" ]; then echo "Nenhuma função para publicar."; exit 0; fi
+          mkdir -p /tmp/proj && cd /tmp/proj && supabase init > /dev/null
+          for n in $lista; do
+            echo " $PERMITIDAS " | grep -q " $n " || { echo "::error::Função não permitida: $n"; exit 1; }
+            # verify_jwt atual da função no Supabase (função nova: true).
+            vj=$(curl -sS -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" \
+              "https://api.supabase.com/v1/projects/${PROJETO}/functions/${n}" | jq -r 'if .verify_jwt == false then "false" else "true" end')
+            mkdir -p "supabase/functions/$n"
+            cp "$GITHUB_WORKSPACE/funcoes/$n.ts" "supabase/functions/$n/index.ts"
+            flag=""; [ "$vj" = "false" ] && flag="--no-verify-jwt"
+            echo "publicando $n (verify_jwt=$vj)"
+            supabase functions deploy "$n" --project-ref "$PROJETO" --use-api $flag
+            echo "::notice::Função publicada: $n (verify_jwt=$vj)"
+          done
