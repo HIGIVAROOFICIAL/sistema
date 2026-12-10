@@ -1,0 +1,59 @@
+# Aplica no Supabase os scripts novos de funcoes/ (NN-*.sql) quando chegam ao main.
+# Os scripts até o 47 foram aplicados à mão no painel e nunca rodam de novo por aqui.
+# Cada script aplicado fica registrado na tabela public.scripts_aplicados (sem acesso pelo site).
+# Segredo necessário (Settings › Secrets and variables › Actions): SUPABASE_ACCESS_TOKEN,
+# gerado pelo dono no Supabase em Account › Access Tokens. O token nunca fica no código.
+name: Banco (Supabase)
+
+on:
+  push:
+    branches: [main]
+    paths: ['funcoes/[0-9]*.sql', '.github/workflows/banco.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: banco-supabase
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  aplicar:
+    runs-on: ubuntu-latest
+    env:
+      PROJETO: mhwilrexiplamaziufmm
+      BASE: 47
+      TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Aplicar scripts novos
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${TOKEN}" ]; then
+            echo "::error::Falta o segredo SUPABASE_ACCESS_TOKEN no repositório. Nada foi aplicado."
+            exit 1
+          fi
+          consulta() {
+            jq -n --arg q "$1" '{query: $q}' | curl -sS --fail-with-body -X POST \
+              "https://api.supabase.com/v1/projects/${PROJETO}/database/query" \
+              -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" --data-binary @-
+          }
+          consulta "create table if not exists public.scripts_aplicados (nome text primary key, aplicado_em timestamptz not null default now());
+            alter table public.scripts_aplicados enable row level security;
+            revoke all on public.scripts_aplicados from public, anon, authenticated;" > /dev/null
+          feitos=$(consulta "select coalesce(json_agg(nome), '[]'::json) as l from public.scripts_aplicados" | jq -r '.[0].l[]?')
+          aplicados=0
+          for f in $(ls funcoes | grep -E '^[0-9]+[a-z]?-.*\.sql$' | sort -V); do
+            num=$(echo "$f" | grep -oE '^[0-9]+')
+            if [ "$((10#$num))" -le "$BASE" ]; then continue; fi
+            if echo "$feitos" | grep -qxF "$f"; then echo "já aplicado: $f"; continue; fi
+            echo "aplicando: $f"
+            consulta "$(cat "funcoes/$f")" > /dev/null
+            consulta "insert into public.scripts_aplicados (nome) values ('$f') on conflict do nothing" > /dev/null
+            echo "::notice::Aplicado no banco: $f"
+            aplicados=$((aplicados + 1))
+          done
+          echo "Scripts aplicados nesta rodada: $aplicados"
