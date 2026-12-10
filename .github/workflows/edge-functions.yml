@@ -67,6 +67,6 @@ jobs:
             cp "$GITHUB_WORKSPACE/funcoes/$n.ts" "supabase/functions/$n/index.ts"
             flag=""; [ "$vj" = "false" ] && flag="--no-verify-jwt"
             echo "publicando $n (verify_jwt=$vj)"
-            supabase functions deploy "$n" --project-ref "$PROJETO" --use-api $flag
+            supabase functions deploy "$n" --project-ref "$PROJETO" --use-api --yes $flag
             echo "::notice::Função publicada: $n (verify_jwt=$vj)"
           done
