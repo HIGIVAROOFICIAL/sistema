@@ -2119,14 +2119,14 @@ async function telaComissoes() {
   const venc0 = (m) => { const [y, mm] = m.split('-').map(Number); return new Date(y, mm, 5).toLocaleDateString('sv-SE'); };
   app.innerHTML = `${abasFinanceiro('comissoes')}<div class="linha"><div style="flex:0 1 200px"><label>Mês</label><input id="mes" type="month" value="${mesAtual}"></div>
     <div style="flex:0 1 200px"><label>Vencimento das comissões</label><input id="venc" type="date" value="${venc0(mesAtual)}"></div></div>
-    <p class="dica" style="margin-top:6px">Comissão = total das vendas confirmadas do mês × percentual do vendedor (definido em <a href="#/admin/usuarios">Admin › Usuários e acessos</a>). Vendas de bonificação não entram. <b>Lançar em despesas</b> cria uma conta em aberto em <a href="#/financeiro/despesas">Despesas (a pagar)</a>.</p>
+    <p class="dica" style="margin-top:6px">Comissão = total das vendas <b>pagas</b> no mês (data do recebimento) × percentual do vendedor (definido em <a href="#/admin/usuarios">Admin › Usuários e acessos</a>). Vendas a receber e de bonificação não entram. <b>Lançar em despesas</b> cria uma conta em aberto em <a href="#/financeiro/despesas">Despesas (a pagar)</a>.</p>
     <div id="com"></div>`;
   const carregar = async () => {
     const m = $('#mes').value || mesAtual; const [a, b] = mesRange(m);
     const nomeMes = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
     $('#venc').value = venc0(m);
     const [vs, ps, lanc] = await Promise.all([
-      ok(sb.from('sales').select('id,total,employee_id,employee_name').eq('status', 'confirmada').eq('bonificacao', false).gte('date', a).lte('date', b).limit(10000)),
+      ok(sb.from('sales').select('id,total,employee_id,employee_name').eq('status', 'confirmada').eq('bonificacao', false).eq('payment_status', 'recebido').gte('received_at', a).lte('received_at', b).limit(10000)),
       ok(sb.from('profiles').select('id,full_name,comissao_pct,role').order('created_at')),
       ok(sb.from('expenses').select('id,comissao_ref,status,amount').like('comissao_ref', m + ':%')),
     ]);
