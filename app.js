@@ -93,7 +93,7 @@ async function rotear() {
     if (!(await garantirAcesso())) return;
     montarMenu(h); S.sujo = false; S.navegacoes = (S.navegacoes || 0) + 1;
     const area = areaDoEndereco(h);
-    if (area && !pode(area)) { app.innerHTML = '<div class="card vazio">🔒 Você não tem permissão para esta área. Peça ao administrador para liberar em Admin › Usuários e acessos.</div>'; return; }
+    if ((area && !pode(area)) || !podeSub(h)) { app.innerHTML = '<div class="card vazio">🔒 Você não tem permissão para esta área. Peça ao administrador para liberar em Admin › Usuários e acessos.</div>'; return; }
     app.innerHTML = '<p class="carregando"></p>';
     return fn(m[1]).catch(falhou);
   }
@@ -108,6 +108,48 @@ const AREAS = [['orcamentos', 'Orçamentos'], ['vendas', 'Vendas e a receber'], 
 const AREAS_EXPLICITAS = ['editar_produtos', 'emitir_nfe'];
 const pode = (area) => ehAdmin() || (AREAS_EXPLICITAS.includes(area) ? Array.isArray(S.perfil?.permissions) && S.perfil.permissions.includes(area) : !Array.isArray(S.perfil?.permissions) || S.perfil.permissions.includes(area));
 const podeEditarProdutos = () => pode('editar_produtos');
+// Telas (submódulos) bloqueadas ficam na mesma lista como "nao:<endereço>" (ex.: "nao:#/financeiro/resumo").
+// Módulo liberado sem nenhum "nao:" = todas as telas dele liberadas (como antes). O banco só olha o módulo.
+const podeSub = (href) => ehAdmin() || !Array.isArray(S.perfil?.permissions) || !S.perfil.permissions.includes('nao:' + String(href).split('?')[0]);
+// Janela "Definir acessos" (Admin › Usuários e acessos): cada módulo com as telas dele. Telas só do administrador não aparecem.
+const GRUPOS_ACESSO = [['orcamentos', ['orcamentos']], ['vendas', ['vendas', 'logistica']], ['clientes', ['clientes']], ['produtos', ['produtos']], ['financeiro', ['financeiro']], ['emitir_nfe', ['notas']]];
+const ROTULO_GRUPO = { orcamentos: 'Orçamentos', vendas: 'Vendas, a receber e logística', clientes: 'Clientes', produtos: 'Produtos', financeiro: 'Financeiro', emitir_nfe: 'Notas fiscais (emitir e cancelar)' };
+function resumoAcessos(u) {
+  const p = Array.isArray(u.permissions) ? u.permissions : null;
+  const tem = (a) => (AREAS_EXPLICITAS.includes(a) ? !!p && p.includes(a) : !p || p.includes(a));
+  const mods = GRUPOS_ACESSO.filter(([a]) => tem(a)).map(([a]) => ROTULO_GRUPO[a].split(/[ ,(]/)[0]);
+  const bloq = p ? p.filter((x) => String(x).startsWith('nao:')).length : 0;
+  return (mods.join(', ') || 'nenhum módulo') + (tem('editar_produtos') ? ' · edita produtos' : '') + (bloq ? ` · ${bloq} ${bloq === 1 ? 'tela bloqueada' : 'telas bloqueadas'}` : '');
+}
+function janelaAcessos(u) {
+  const p = Array.isArray(u.permissions) ? u.permissions : null;
+  const temArea = (a) => (AREAS_EXPLICITAS.includes(a) ? !!p && p.includes(a) : !p || p.includes(a));
+  const temSub = (href) => !p || !p.includes('nao:' + href);
+  const caixa = (attrs, marcado, texto) => `<label class="acesso-item"><input type="checkbox" ${attrs} ${marcado ? 'checked' : ''}> <span>${texto}</span></label>`;
+  const vistos = new Set();
+  const corpo = GRUPOS_ACESSO.map(([area, secs]) => {
+    const blocos = secs.map((s) => {
+      const itens = SECOES[s][1].filter((i) => i[3] !== 1 && !vistos.has(i[0])); itens.forEach((i) => vistos.add(i[0]));
+      const extra = s === 'produtos' ? caixa('data-area="editar_produtos"', temArea('editar_produtos'), '<b>Editar produtos e preços</b> (libera cadastrar e importar)') : '';
+      return `${secs.length > 1 ? `<div class="acesso-sub-tit">${esc(SECOES[s][0])}</div>` : ''}${extra}${itens.map((i) => caixa(`data-sub="${i[0]}"${i[3] === 'ep' ? ' data-ep="1"' : ''}`, temSub(i[0]), esc(i[2]))).join('')}`;
+    }).join('');
+    return `<fieldset class="acesso-grupo" data-grupo="${area}"><legend>${caixa(`data-area="${area}"`, temArea(area), `<b>${esc(ROTULO_GRUPO[area])}</b>`)}</legend><div class="acesso-subs">${blocos}</div></fieldset>`;
+  }).join('');
+  let f;
+  return dialogo(`<h2 style="margin-top:0">Acessos de ${esc(u.full_name)}</h2><p class="dica" style="margin-top:0">Marque o módulo e, dentro dele, as telas que a pessoa pode abrir. Despesas, Comissões, Admin e entrada de notas são só do administrador e não aparecem aqui.</p><div class="acessos">${corpo}</div>`, 'Salvar acessos', () => {
+    const novas = $$('[data-area]', f).filter((x) => x.checked && !x.disabled).map((x) => x.dataset.area);
+    if (!novas.some((a) => !AREAS_EXPLICITAS.includes(a))) { aviso('Marque pelo menos um módulo.', true); return undefined; }
+    $$('[data-sub]', f).forEach((x) => { if (!x.checked && !x.disabled) novas.push('nao:' + x.dataset.sub); });
+    return novas;
+  }, () => {
+    f = $('.fundo-dialogo:last-child'); f.querySelector('.dialogo').classList.add('largo');
+    const atualiza = () => $$('.acesso-grupo', f).forEach((g) => {
+      const on = $(`legend [data-area="${g.dataset.grupo}"]`, g).checked; const ep = $('.acesso-subs [data-area="editar_produtos"]', g);
+      $$('.acesso-subs input', g).forEach((x) => { x.disabled = !on || (!!x.dataset.ep && !(ep && ep.checked)); x.closest('label').classList.toggle('desligado', x.disabled); });
+    });
+    $$('input', f).forEach((x) => (x.onchange = atualiza)); atualiza();
+  });
+}
 function areaDoEndereco(h) {
   if (/^#\/orcamento/.test(h)) return 'orcamentos';
   if (/^#\/financeiro\/(receber|quitadas|devolucoes)$/.test(h)) return pode('vendas') ? 'vendas' : 'financeiro';
@@ -203,7 +245,7 @@ const SECOES = {
   notas: ['Notas fiscais', [['#/notas/emitidas', 'nota', 'NF emitidas (produtos)', 'nfe'], ['#/notas/servico', 'nota', 'NF emitidas (serviços)', 'nfe'], ['#/notas/canceladas', 'cancelada', 'NF canceladas', 'nfe'], ['#/notas/espelhos', 'espelho', 'Espelhos', 'nfe'], ['#/notas/avulsa', 'novo', 'Emitir NF-e avulsa', 'emit'], ['#/notas/servico/emitir', 'novo', 'Emitir NFS-e (serviço)', 'emit'], ['#/notas/xml', 'importar', 'Entrada por XML', 1], ['#/notas/pdf', 'foto', 'Entrada por PDF ou foto', 1], ['#/notas/lista', 'lista', 'Notas de entrada', 1]]],
 };
 // Com uma opção escolhida, mostra só o título + "← Voltar" (os outros botões somem); sem opção, mostra os botões.
-const secao = (nome, atual) => { const [titulo, itens] = SECOES[nome]; if (atual) { const op = itens.find((i) => i[0] === atual); return barraVoltar(`${titulo}${op ? ' <span class="subtitulo">› ' + op[2] + '</span>' : ''}`, '#/' + nome); } return `<h1>${titulo}</h1><div class="atalhos">${itens.filter((i) => !i[3] || (i[3] === 'ep' ? podeEditarProdutos() : i[3] === 'nfe' ? pode('emitir_nfe') || pode('vendas') : i[3] === 'emit' ? pode('emitir_nfe') : ehAdmin())).map(([href, ic, rot]) => `<a href="${href}" class="${href === atual ? 'ativo' : ''}">${icone(ic)}<span>${rot}</span></a>`).join('')}</div>`; };
+const secao = (nome, atual) => { const [titulo, itens] = SECOES[nome]; if (atual) { const op = itens.find((i) => i[0] === atual); return barraVoltar(`${titulo}${op ? ' <span class="subtitulo">› ' + op[2] + '</span>' : ''}`, '#/' + nome); } return `<h1>${titulo}</h1><div class="atalhos">${itens.filter((i) => podeSub(i[0])).filter((i) => !i[3] || (i[3] === 'ep' ? podeEditarProdutos() : i[3] === 'nfe' ? pode('emitir_nfe') || pode('vendas') : i[3] === 'emit' ? pode('emitir_nfe') : ehAdmin())).map(([href, ic, rot]) => `<a href="${href}" class="${href === atual ? 'ativo' : ''}">${icone(ic)}<span>${rot}</span></a>`).join('')}</div>`; };
 async function telaSecao(nome) { if ((nome === 'admin' || (nome === 'notas' && !pode('emitir_nfe'))) && !ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; } app.innerHTML = secao(nome, ''); }
 function montarMenu(h) {
   $('#topo').hidden = false;
@@ -2875,14 +2917,14 @@ async function telaAdmin(modo) {
   ${modo === 'precos' ? formPrecosAdmin(e) : ''}
   ${modo === 'nfe' ? formNFeAdmin(e) : ''}
   <div ${modo === 'usuarios' ? '' : 'hidden'}><div class="acoes" style="margin-top:0"><button class="btn pri" id="novoUsuario">＋ Novo usuário</button></div><div id="formUsuario"></div></div>
-  <div class="card" ${modo === 'usuarios' ? '' : 'hidden'}><h2 style="margin-top:0">Usuários</h2><p style="color:var(--muted);margin-top:0">Use <b>＋ Novo usuário</b> para cadastrar com e-mail e senha temporária: no primeiro acesso a pessoa é obrigada a criar a senha pessoal. Em <b>Pode acessar</b>, marque as áreas de cada vendedor (administrador acessa tudo; Notas fiscais, Despesas e Admin são só do administrador).</p>
+  <div class="card" ${modo === 'usuarios' ? '' : 'hidden'}><h2 style="margin-top:0">Usuários</h2><p style="color:var(--muted);margin-top:0">Use <b>＋ Novo usuário</b> para cadastrar com e-mail e senha temporária: no primeiro acesso a pessoa é obrigada a criar a senha pessoal. Em <b>Definir acessos</b>, escolha os módulos e as telas de cada vendedor (administrador acessa tudo; Despesas, Comissões e Admin são só do administrador).</p>
   <div class="tabela"><table><thead><tr><th>Nº login</th><th>Nome</th><th class="esconde-cel">E-mail</th><th>Acesso</th><th>Tipo</th><th>Ativo</th><th>Comissão</th><th>Pode acessar</th><th></th></tr></thead><tbody>
   ${us.map((u) => `<tr data-id="${u.id}"><td><input type="number" min="1" max="99999" data-num="${u.id}" value="${u.login_number ?? ''}" style="width:80px" placeholder="—"></td><td>${esc(u.full_name)}</td><td class="esconde-cel">${esc(u.email)}</td>
     <td><select data-c="access_status" ${u.id === S.perfil.id ? 'disabled' : ''}><option ${u.access_status === 'liberado' ? 'selected' : ''}>liberado</option><option ${u.access_status === 'aguardando' ? 'selected' : ''}>aguardando</option></select></td>
     <td><select data-c="role" ${u.id === S.perfil.id ? 'disabled' : ''}><option value="user" ${u.role === 'user' ? 'selected' : ''}>vendedor</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>admin</option></select></td>
     <td><input type="checkbox" data-c="active" ${u.active ? 'checked' : ''} ${u.id === S.perfil.id ? 'disabled' : ''} style="width:auto"></td>
-    <td>${u.role === 'admin' ? '' : `<input type="number" min="0" max="100" step="0.5" data-comissao="${u.id}" value="${u.comissao_pct ?? ''}" placeholder="—" style="width:90px"> %`}</td>
-    <td>${u.role === 'admin' ? '<small style="color:var(--muted)">tudo (administrador)</small>' : `<div class="permissoes">${AREAS.map(([a, rot]) => `<label><input type="checkbox" data-perm="${a}" ${(AREAS_EXPLICITAS.includes(a) ? Array.isArray(u.permissions) && u.permissions.includes(a) : !Array.isArray(u.permissions) || u.permissions.includes(a)) ? 'checked' : ''}> ${rot}</label>`).join('')}</div>`}</td>
+    <td>${u.role === 'admin' ? '' : `<span style="white-space:nowrap"><input type="number" min="0" max="100" step="0.5" data-comissao="${u.id}" value="${u.comissao_pct ?? ''}" placeholder="—" style="width:80px"> %</span>`}</td>
+    <td>${u.role === 'admin' ? '<small style="color:var(--muted)">tudo (administrador)</small>' : `<button class="btn" data-acessos="${u.id}" style="padding:5px 10px;font-size:13px">🔐 Definir acessos</button><br><small style="color:var(--muted)">${esc(resumoAcessos(u))}</small>`}</td>
     <td>${u.id === S.perfil.id ? '' : `<button class="btn" data-senha="${u.id}" style="padding:5px 10px;font-size:13px">Nova senha temporária</button> <button class="btn perigo" data-apagar="${u.id}" style="padding:5px 10px;font-size:13px">Apagar</button>`}${u.must_change_password ? '<br><small style="color:#9a6700">aguardando criar a senha pessoal</small>' : ''}</td></tr>`).join('')}
   </tbody></table></div></div>`;
   // Senha temporária: 8 caracteres fáceis de ditar (sem 0/O, 1/l), para o admin repassar ao usuário.
@@ -2941,9 +2983,10 @@ async function telaAdmin(modo) {
     if (v !== null && (Number.isNaN(v) || v < 0 || v > 100)) return aviso('Informe um percentual entre 0 e 100.', true);
     try { await ok(sb.from('profiles').update({ comissao_pct: v }).eq('id', inp.dataset.comissao)); aviso('Comissão salva.'); const u = us.find((x) => x.id === inp.dataset.comissao); if (u) u.comissao_pct = v; } catch (err) { falhou(err); }
   }));
-  $$('[data-perm]').forEach((el) => (el.onchange = async () => {
-    const tr = el.closest('tr'); const perms = $$('[data-perm]', tr).filter((x) => x.checked).map((x) => x.dataset.perm);
-    try { await ok(sb.from('profiles').update({ permissions: perms }).eq('id', tr.dataset.id)); aviso('Permissões salvas.'); } catch (err) { falhou(err); }
+  $$('[data-acessos]').forEach((b) => (b.onclick = async () => {
+    const u = us.find((x) => x.id === b.dataset.acessos); const novas = await janelaAcessos(u);
+    if (!novas) return;
+    try { await ok(sb.from('profiles').update({ permissions: novas }).eq('id', u.id)); aviso('Acessos salvos.'); await telaAdmin(modo); } catch (err) { falhou(err); }
   }));
   if (modo === 'precos') ligarPrecosAdmin(e);
   if (modo === 'nfe') ligarNFeAdmin(e);

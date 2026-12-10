@@ -123,6 +123,14 @@ tr.clica:hover td{background:#f7fafd}
 .permissoes{display:flex;flex-wrap:wrap;gap:4px 12px}
 .permissoes label{display:flex;gap:5px;align-items:center;margin:0;color:var(--ink);font-size:13px;white-space:nowrap}
 .permissoes input{width:auto}
+.acessos{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.acesso-grupo{border:1px solid var(--line);border-radius:12px;padding:8px 12px 10px;margin:0}
+.acesso-grupo legend{padding:0 4px}
+.acesso-item{display:flex;gap:8px;align-items:center;margin:4px 0;color:var(--ink);font-size:14px;cursor:pointer}
+.acesso-item input{width:auto;margin:0}
+.acesso-subs{padding-left:22px}
+.acesso-sub-tit{font-size:12px;font-weight:700;color:var(--muted);margin:8px 0 2px;text-transform:uppercase}
+.acesso-item.desligado{opacity:.45;cursor:default}
 .preco-item label{font-size:12px}
 .campo-marca{display:flex;gap:8px;align-items:center}.campo-marca>input{flex:1 1 auto;min-width:0}.campo-marca label{display:flex;gap:5px;align-items:center;margin:0;color:var(--ink);white-space:nowrap;cursor:pointer}.campo-marca label input{width:auto}
 /* Curva ABC e validade */
