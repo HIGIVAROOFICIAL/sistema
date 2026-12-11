@@ -505,7 +505,7 @@ function guiaExtensao() {
     if (!r) return;
     try {
       const arqs = [];
-      for (const n of ['manifest.json', 'sistema.js', 'ponte.js', 'sites.js', 'opcoes.html', 'opcoes.js']) { const x = await fetch('extensao/' + n + '?v=' + Date.now()); if (!x.ok) throw new Error('não achei ' + n); arqs.push({ nome: 'HIGIVARO-extensao/' + n, bytes: new Uint8Array(await x.arrayBuffer()) }); }
+      for (const n of ['manifest.json', 'sistema.js', 'ponte.js', 'sites.js', 'opcoes.html', 'opcoes.js', 'fundo.js']) { const x = await fetch('extensao/' + n + '?v=' + Date.now()); if (!x.ok) throw new Error('não achei ' + n); arqs.push({ nome: 'HIGIVARO-extensao/' + n, bytes: new Uint8Array(await x.arrayBuffer()) }); }
       salvarBlob(zipar(arqs), 'HIGIVARO-extensao.zip');
     } catch (e) { falhou(e); }
   });

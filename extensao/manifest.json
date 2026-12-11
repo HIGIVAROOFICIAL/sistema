@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "HIGIVARO Certidões",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Preenche os sites de certidões pelo sistema HIGIVARO e guarda o PDF. O captcha é sempre seu.",
   "permissions": [
     "storage"
@@ -52,8 +52,13 @@
     }
   ],
   "action": {
-    "default_title": "HIGIVARO Certidões: dados da pessoa física",
-    "default_popup": "opcoes.html"
+    "default_title": "HIGIVARO Certidões: dados da pessoa física"
   },
-  "options_page": "opcoes.html"
+  "options_ui": {
+    "page": "opcoes.html",
+    "open_in_tab": true
+  },
+  "background": {
+    "service_worker": "fundo.js"
+  }
 }
