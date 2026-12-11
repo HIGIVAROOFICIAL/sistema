@@ -457,6 +457,62 @@ async function emitirComCaptcha(tipo, depois) {
     erro = e.motivo + ' Tente de novo.';
   }
 }
+// Certidões emitidas no site oficial com a extensão "HIGIVARO Certidões" (pasta extensao/ deste repositório, Chrome no PC):
+// o sistema cria dois links de envio de uso único (PDF e dados), entrega à extensão e abre o site; a extensão preenche o
+// CNPJ, a pessoa resolve o captcha e clica em emitir, e o PDF volta sozinho para cá (o ouvinte "resultados" abaixo registra).
+const EXT_DOC = {
+  cnd_federal: { fonte: 'receita', site: 'https://servicos.receitafederal.gov.br/servico/certidoes/#/home/cnpj' },
+  tcu_contas_irregulares: { fonte: 'tcu_contas', site: 'https://certidoes.apps.tcu.gov.br/emitir-certidao-contas-julgadas-irregulares' },
+};
+const temExtensao = () => document.documentElement.dataset.higivaroExt === '1';
+let recarregarDocs = null, esperandoExt = null;
+// A extensão devolve { tipo, base, meta } depois de subir o PDF pelo link de uso único; aqui só falta registrar a linha.
+window.addEventListener('message', async (e) => {
+  if (e.source !== window || e.origin !== location.origin || e.data?.higivaro !== 'resultados' || typeof S === 'undefined' || !S.perfil) return;
+  for (const r of e.data.lista || []) {
+    if (!EXT_DOC[r.tipo] || !new RegExp('^pj/' + r.tipo + '/\d{4}-\d{2}-\d{2}-\d+$').test(r.base || '')) continue;
+    try {
+      const arquivo = r.base + '.pdf', ja = await ok(sb.from('documentos').select('id').eq('arquivo', arquivo));
+      if (!ja.length) {
+        const m = r.meta || {}, dt = (v) => /^d{4}-d{2}-d{2}$/.test(v || '') ? v : null;
+        const emissao = dt(m.emissao) || hoje(), dias = TIPOS_DOC[r.tipo][2], validade = dt(m.validade) || (dias ? somaDias(emissao, dias) : null);
+        await ok(sb.from('documentos').insert({ titular: 'pj', tipo: r.tipo, situacao: ['negativa', 'positiva', 'positiva_efeito_negativa'].includes(m.situacao) ? m.situacao : null, numero: m.numero ? String(m.numero).slice(0, 80) : null, emissao, validade, arquivo, origem: 'manual', enviado_por: S.perfil.full_name, obs: 'emitida no site oficial com a extensão HIGIVARO' + (dt(m.validade) ? '' : ' (validade pelo prazo padrão)') }));
+        aviso(TIPOS_DOC[r.tipo][0] + ': certidão recebida e guardada.');
+      }
+      window.postMessage({ higivaro: 'ack', base: r.base }, location.origin);
+      if (esperandoExt === r.base) esperandoExt = null;
+      if (recarregarDocs && location.hash.includes('documentacao')) recarregarDocs();
+    } catch (err) { falhou(err); }
+  }
+});
+function guiaExtensao() {
+  dialogo(`<h2 style="margin-top:0">🧩 Extensão HIGIVARO Certidões</h2>
+    <p>Para o sistema preencher os sites da Receita e do TCU por você, instale a extensão no <b>Chrome do computador</b> (uma vez em cada PC):</p>
+    <ol style="padding-left:18px;line-height:1.6"><li>Clique em <b>Baixar a extensão</b> e descompacte o ZIP numa pasta que não vai apagar (ex.: Documentos).</li>
+    <li>No Chrome, abra <b>chrome://extensions</b> e ligue o <b>Modo do desenvolvedor</b> (canto de cima, à direita).</li>
+    <li>Clique em <b>Carregar sem compactação</b> e escolha a pasta.</li><li>Volte aqui e recarregue a página (F5).</li></ol>
+    <p class="dica">No celular não há extensão: lá use o botão 🌐 Site e envie o PDF pelo 📤.</p>`, '⬇️ Baixar a extensão', () => true).then(async (r) => {
+    if (!r) return;
+    try {
+      const arqs = [];
+      for (const n of ['manifest.json', 'sistema.js', 'ponte.js', 'sites.js']) { const x = await fetch('extensao/' + n + '?v=' + Date.now()); if (!x.ok) throw new Error('não achei ' + n); arqs.push({ nome: 'HIGIVARO-extensao/' + n, bytes: new Uint8Array(await x.arrayBuffer()) }); }
+      salvarBlob(zipar(arqs), 'HIGIVARO-extensao.zip');
+    } catch (e) { falhou(e); }
+  });
+}
+async function emitirPelaExtensao(tipo) {
+  if (!temExtensao()) return guiaExtensao();
+  const aba = window.open('', '_blank');
+  try {
+    const base = `pj/${tipo}/${hoje()}-${Date.now()}`;
+    const { data, error } = await sb.storage.from('documentos').createSignedUploadUrl(base + '.pdf'); if (error) throw error;
+    window.postMessage({ higivaro: 'pedido', pedido: { tipo, base, fonte: EXT_DOC[tipo].fonte, cnpj: '69.959.700/0001-04', pdfUrl: data.signedUrl } }, location.origin);
+    await new Promise((r) => setTimeout(r, 400));
+    if (aba) aba.location.href = EXT_DOC[tipo].site; else window.open(EXT_DOC[tipo].site, '_blank');
+    esperandoExt = base;
+    aviso('Site aberto e preenchido: resolva o captcha e clique em emitir. A certidão aparece aqui sozinha.');
+  } catch (e) { if (aba) aba.close(); falhou(e); }
+}
 const TITULAR = { pj: '🏢 Empresa (CNPJ)', pf: '👤 Pessoa física (titular)' };
 const tipoServe = (t, tit) => [tit, 'ambos'].includes(TIPOS_DOC[t]?.[3]);
 const nomeDoc = (d) => (d.tipo === 'outro' && d.nome ? d.nome : TIPOS_DOC[d.tipo]?.[0] || d.tipo) + (d.titular === 'pf' ? ' · pessoa física' : '');
@@ -545,10 +601,11 @@ async function telaDocumentacao() {
   const cab = '<thead><tr><th>Documento</th><th>Situação</th><th class="esconde-cel">Emissão</th><th>Validade</th><th></th></tr></thead>';
   app.innerHTML = `<h1>📁 Documentação</h1>
   <p class="dica" style="margin-top:0">Certidões e documentos da HIGIVARO e do titular, para baixar quando precisar (licitação, cadastro em fornecedor, banco…). O sistema avisa no início e por e-mail <b>10 dias antes</b> de vencer. Os marcados com 🤖 <b>renovam sozinhos 10 dias antes de vencer</b> (CND estadual e as consultas do TCU, CNJ e CGU da empresa), pelo app do Claude no PC da empresa, que precisa estar aberto; os outros têm captcha: peça à T.I. no Claude ("renova as certidões") ou emita no site oficial e envie o PDF aqui.</p>
-  <div class="acoes"><button class="btn pri" id="novoDoc">📤 Enviar documento</button><button class="btn azul" id="baixarTodos">🗜️ Baixar todas em ZIP</button></div>
+  <div class="acoes"><button class="btn pri" id="novoDoc">📤 Enviar documento</button><button class="btn azul" id="baixarTodos">🗜️ Baixar todas em ZIP</button><button class="btn" id="guiaExt" title="Extensão do Chrome que preenche os sites oficiais">🧩 Extensão</button></div>
   ${['pj', 'pf'].map((tit) => `<h2 style="margin:18px 0 6px">${TITULAR[tit]}</h2><div class="tabela"><table>${cab}<tbody id="lista_${tit}"><tr><td colspan="5" class="carregando"></td></tr></tbody></table></div>`).join('')}`;
   let atuais = [], linhas = [];
   const carregar = async () => {
+    recarregarDocs = carregar;
     atuais = await documentosAtuais(); linhas = [];
     for (const tit of ['pj', 'pf']) {
       const ini = linhas.length;
@@ -556,11 +613,18 @@ async function telaDocumentacao() {
       atuais.filter((d) => (d.titular || 'pj') === tit && d.tipo === 'outro').forEach((d) => linhas.push([tit, 'outro', d]));
       $('#lista_' + tit).innerHTML = linhas.slice(ini).map(([, t, d], j) => {
         const k = ini + j, site = TIPOS_DOC[t][1], auto = tit === 'pj' ? AUTO_DOC[t] : '';
+        // Em dia (ou sem validade): só baixar. Vencendo em 10 dias, vencida ou sem nenhuma: aparecem as formas de emitir.
+        const renovar = !d || (d.validade && diasAte(d.validade) <= 10);
+        const emitir = !renovar ? '' : auto ? '<span class="btn" style="cursor:default" title="Renova sozinho 10 dias antes de vencer (tarefa do Claude no PC da empresa)">🤖 automático</span>'
+          : tit === 'pj' && CAPTCHA_DOC[t] ? `<button class="btn pri" data-captcha="${t}" title="O sistema mostra o captcha, você digita e o PDF já fica guardado">🧾 Emitir</button>`
+          : tit === 'pj' && EXT_DOC[t] ? `<button class="btn pri" data-ext="${t}" title="Abre o site oficial já preenchido; você só resolve o captcha (precisa da extensão no Chrome do PC)">🧾 Emitir</button>`
+          : site ? `<a class="btn" href="${site}" target="_blank" rel="noopener">🌐 Site</a>` : '';
         return `<tr><td><b>${esc(d?.tipo === 'outro' && d.nome ? d.nome : TIPOS_DOC[t][0])}</b>${d?.situacao ? `<br><small style="color:${d.situacao === 'positiva' ? 'var(--red);font-weight:700' : 'var(--muted)'}">certidão ${esc(SITUACAO_DOC[d.situacao] || d.situacao)}</small>` : ''}${d?.origem === 'automatica' ? '<br><small style="color:var(--muted)">🤖 emitida pelo sistema</small>' : ''}</td>
           <td>${seloDoc(d)}</td><td class="esconde-cel">${d ? dataBR(d.emissao) : '—'}</td><td>${d ? (d.validade ? dataBR(d.validade) : 'sem validade') : '—'}</td>
-          <td style="white-space:nowrap">${d ? `<button class="btn" data-baixar="${k}">⬇️ Baixar</button>` : ''}<button class="btn" data-enviar="${k}">📤 ${d ? 'Novo' : 'Enviar'}</button>${auto ? '<span class="btn" style="cursor:default" title="Renova sozinho 10 dias antes de vencer (tarefa do Claude no PC da empresa)">🤖 automático</span>' : ''}${tit === 'pj' && CAPTCHA_DOC[t] ? `<button class="btn" data-captcha="${t}" title="O sistema mostra o captcha, você digita e o PDF já fica guardado">🧾 Emitir</button>` : ''}${site && !auto ? `<a class="btn" href="${site}" target="_blank" rel="noopener">🌐 Site</a>` : ''}${d ? `<button class="btn" data-hist="${k}" title="Versões anteriores">🕘</button>` : ''}</td></tr>`;
+          <td style="white-space:nowrap">${d ? `<button class="btn" data-baixar="${k}">⬇️ Baixar</button>` : ''}${emitir}${renovar ? `<button class="btn" data-enviar="${k}" title="Enviar um PDF já emitido">📤</button>` : ''}${d ? `<button class="btn" data-hist="${k}" title="Versões anteriores">🕘</button>` : ''}</td></tr>`;
       }).join('');
     }
+    $$('[data-ext]').forEach((b) => (b.onclick = () => emitirPelaExtensao(b.dataset.ext)));
     $$('[data-captcha]').forEach((b) => (b.onclick = () => emitirComCaptcha(b.dataset.captcha, carregar).catch(falhou)));
     $$('[data-baixar]').forEach((b) => (b.onclick = () => baixarDoc(linhas[b.dataset.baixar][2]).catch(falhou)));
     $$('[data-enviar]').forEach((b) => (b.onclick = () => { const [tit, t, d] = linhas[b.dataset.enviar]; enviarDocumento(t, d?.nome, tit, carregar); }));
@@ -568,11 +632,12 @@ async function telaDocumentacao() {
       const d = linhas[b.dataset.hist][2];
       let q = sb.from('documentos').select('*').eq('tipo', d.tipo).eq('titular', d.titular || 'pj').order('created_at', { ascending: false }).limit(50); q = d.nome ? q.eq('nome', d.nome) : q;
       const hs = await ok(q);
-      dialogo(`<h2 style="margin-top:0">🕘 ${esc(nomeDoc(d))}</h2><div class="tabela"><table><thead><tr><th>Emissão</th><th>Validade</th><th>Enviado por</th><th></th></tr></thead><tbody>${hs.map((h, i) => `<tr><td>${dataBR(h.emissao)}</td><td>${h.validade ? dataBR(h.validade) : '—'}</td><td>${esc(h.enviado_por || '')}</td><td><button class="btn" data-hb="${i}">⬇️</button></td></tr>`).join('')}</tbody></table></div>`, 'Fechar', () => true,
-        () => $$('[data-hb]').forEach((x) => (x.onclick = () => baixarDoc(hs[x.dataset.hb]).catch(falhou))));
+      dialogo(`<h2 style="margin-top:0">🕘 ${esc(nomeDoc(d))}</h2><div class="tabela"><table><thead><tr><th>Emissão</th><th>Validade</th><th>Enviado por</th><th></th></tr></thead><tbody>${hs.map((h, i) => `<tr><td>${dataBR(h.emissao)}</td><td>${h.validade ? dataBR(h.validade) : '—'}</td><td>${esc(h.enviado_por || '')}</td><td><button class="btn" data-hb="${i}">⬇️</button></td></tr>`).join('')}</tbody></table></div><p style="margin:10px 0 0"><button class="btn" id="novaVersao">📤 Enviar nova versão</button></p>`, 'Fechar', () => true,
+        () => { $$('[data-hb]').forEach((x) => (x.onclick = () => baixarDoc(hs[x.dataset.hb]).catch(falhou))); $('#novaVersao').onclick = () => { $('#novaVersao').closest('dialog')?.close?.(); enviarDocumento(d.tipo, d.nome, d.titular || 'pj', carregar); }; });
     }));
   };
   $('#novoDoc').onclick = () => enviarDocumento('cnd_federal', '', 'pj', carregar);
+  $('#guiaExt').onclick = guiaExtensao;
   // Um ZIP com o documento atual de cada tipo que está válido (vencidos ficam de fora), em pastas Empresa e Pessoa física.
   $('#baixarTodos').onclick = async () => {
     const validos = atuais.filter((d) => !d.validade || diasAte(d.validade) >= 0), vencidos = atuais.length - validos.length;
