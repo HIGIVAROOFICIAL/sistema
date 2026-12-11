@@ -393,11 +393,11 @@ async function mostrarAvisos() {
 // [rótulo, site oficial, validade sugerida em dias (0 = sem validade; vale a data impressa), para quem: 'pj' | 'pf' | 'ambos']
 const PORTAL_BARREIRAS = 'https://gpi19.cloud.el.com.br/ServerExec/acessoBase/?idPortal=1AFF9FECC742DED8980F1F08BA1323B9';
 const TIPOS_DOC = {
-  cnd_estadual: ['CND Estadual (SEFAZ-BA)', 'https://servicos.sefaz.ba.gov.br/sistemas/DSCRE/Modulos/Publico/EmissaoCertidao.aspx', 60, 'ambos'],
-  cnd_federal: ['CND Federal (Receita/PGFN)', 'https://servicos.receitafederal.gov.br/servico/certidoes/', 180, 'ambos'],
-  cndt: ['CNDT Trabalhista (TST)', 'https://cndt-certidao.tst.jus.br/', 180, 'ambos'],
+  cnd_estadual: ['CND Estadual (SEFAZ-BA)', 'https://servicos.sefaz.ba.gov.br/sistemas/DSCRE/Modulos/Publico/EmissaoCertidao.aspx', 60, 'pj'],
+  cnd_federal: ['CND Federal (Receita/PGFN)', 'https://servicos.receitafederal.gov.br/servico/certidoes/', 180, 'pj'],
+  cndt: ['CNDT Trabalhista (TST)', 'https://cndt-certidao.tst.jus.br/', 180, 'pj'],
   crf_fgts: ['CRF do FGTS (Caixa)', 'https://consulta-crf.caixa.gov.br/consultacrf/pages/consultaEmpregador.jsf', 30, 'pj'],
-  cnd_municipal: ['CND Municipal (Prefeitura de Barreiras)', PORTAL_BARREIRAS, 90, 'ambos'],
+  cnd_municipal: ['CND Municipal (Prefeitura de Barreiras)', PORTAL_BARREIRAS, 90, 'pj'],
   boletim_economico: ['Boletim de Atividade Econômica (Prefeitura)', PORTAL_BARREIRAS, 0, 'pj'],
   boletim_imobiliario: ['Boletim Imobiliário (Prefeitura)', PORTAL_BARREIRAS, 0, 'ambos'],
   ccmei: ['CCMEI (Certificado do MEI)', 'https://www.gov.br/empresas-e-negocios/pt-br/empreendedor/servicos-para-mei/emissao-de-comprovante-ccmei', 0, 'pj'],
@@ -451,12 +451,36 @@ const seloDoc = (d) => {
   const n = diasAte(d.validade);
   return n < 0 ? '<span class="selo vencido">vencido</span>' : n <= 10 ? `<span class="selo aberto">${n === 0 ? 'vence hoje' : 'vence em ' + n + (n === 1 ? ' dia' : ' dias')}</span>` : '<span class="selo recebido">em dia</span>';
 };
+const nomeArquivoDoc = (d) => `HIGIVARO - ${nomeDoc(d).replace(/[\\/:*?"<>|·]/g, '').replace(/\s+/g, ' ')}${d.validade ? ' - valida ate ' + dataBR(d.validade).replace(/\//g, '-') : ''}.${(d.arquivo.match(/\.(\w+)$/) || [, 'pdf'])[1]}`;
+const salvarBlob = (blob, nome) => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+};
 async function baixarDoc(d) {
   const { data, error } = await sb.storage.from('documentos').download(d.arquivo); if (error) throw error;
-  const ext = (d.arquivo.match(/\.(\w+)$/) || [, 'pdf'])[1];
-  const a = document.createElement('a'); a.href = URL.createObjectURL(data);
-  a.download = `HIGIVARO - ${nomeDoc(d).replace(/[\\/:*?"<>|·]/g, '').replace(/\s+/g, ' ')}${d.validade ? ' - valida ate ' + dataBR(d.validade).replace(/\//g, '-') : ''}.${ext}`;
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  salvarBlob(data, nomeArquivoDoc(d));
+}
+// ZIP simples (sem compressão: PDF e JPG já vêm comprimidos), nomes em UTF-8. arquivos: [{ nome, bytes: Uint8Array }]
+const CRC_TAB = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = (b) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC_TAB[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+function zipar(arquivos) {
+  const agora = new Date(), hora = (agora.getHours() << 11) | (agora.getMinutes() << 5) | (agora.getSeconds() >> 1);
+  const dia = ((agora.getFullYear() - 1980) << 9) | ((agora.getMonth() + 1) << 5) | agora.getDate();
+  const partes = [], central = []; let pos = 0;
+  for (const { nome, bytes } of arquivos) {
+    const n = new TextEncoder().encode(nome), crc = crc32(bytes);
+    const loc = new DataView(new ArrayBuffer(30));
+    [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [8, 0, 2], [10, hora, 2], [12, dia, 2], [14, crc, 4], [18, bytes.length, 4], [22, bytes.length, 4], [26, n.length, 2], [28, 0, 2]]
+      .forEach(([o, v, t]) => (t === 4 ? loc.setUint32(o, v, true) : loc.setUint16(o, v, true)));
+    const cen = new DataView(new ArrayBuffer(46));
+    [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x0800, 2], [10, 0, 2], [12, hora, 2], [14, dia, 2], [16, crc, 4], [20, bytes.length, 4], [24, bytes.length, 4], [28, n.length, 2], [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4], [42, pos, 4]]
+      .forEach(([o, v, t]) => (t === 4 ? cen.setUint32(o, v, true) : cen.setUint16(o, v, true)));
+    partes.push(loc, n, bytes); central.push(cen, n); pos += 30 + n.length + bytes.length;
+  }
+  const tamCentral = central.reduce((s, p) => s + p.byteLength, 0), fim = new DataView(new ArrayBuffer(22));
+  [[0, 0x06054b50, 4], [4, 0, 2], [6, 0, 2], [8, arquivos.length, 2], [10, arquivos.length, 2], [12, tamCentral, 4], [16, pos, 4], [20, 0, 2]]
+    .forEach(([o, v, t]) => (t === 4 ? fim.setUint32(o, v, true) : fim.setUint16(o, v, true)));
+  return new Blob([...partes, ...central, fim], { type: 'application/zip' });
 }
 async function enviarDocumento(tipoInicial, nomeInicial, titularInicial, depois) {
   const r = await dialogo(`<h2 style="margin-top:0">📁 Enviar documento</h2>
@@ -497,7 +521,7 @@ async function telaDocumentacao() {
   const cab = '<thead><tr><th>Documento</th><th>Situação</th><th class="esconde-cel">Emissão</th><th>Validade</th><th></th></tr></thead>';
   app.innerHTML = `<h1>📁 Documentação</h1>
   <p class="dica" style="margin-top:0">Certidões e documentos da HIGIVARO e do titular, para baixar quando precisar (licitação, cadastro em fornecedor, banco…). O sistema avisa no início e por e-mail <b>10 dias antes</b> de vencer. Os marcados com 🤖 <b>renovam sozinhos 10 dias antes de vencer</b> (CND estadual e as consultas do TCU, CNJ e CGU da empresa), pelo app do Claude no PC da empresa, que precisa estar aberto; os outros têm captcha: peça à T.I. no Claude ("renova as certidões") ou emita no site oficial e envie o PDF aqui.</p>
-  <div class="acoes"><button class="btn pri" id="novoDoc">📤 Enviar documento</button><button class="btn azul" id="baixarTodos">⬇️ Baixar todos os válidos</button></div>
+  <div class="acoes"><button class="btn pri" id="novoDoc">📤 Enviar documento</button><button class="btn azul" id="baixarTodos">🗜️ Baixar todas em ZIP</button></div>
   ${['pj', 'pf'].map((tit) => `<h2 style="margin:18px 0 6px">${TITULAR[tit]}</h2><div class="tabela"><table>${cab}<tbody id="lista_${tit}"><tr><td colspan="5" class="carregando"></td></tr></tbody></table></div>`).join('')}`;
   let atuais = [], linhas = [];
   const carregar = async () => {
@@ -524,10 +548,23 @@ async function telaDocumentacao() {
     }));
   };
   $('#novoDoc').onclick = () => enviarDocumento('cnd_federal', '', 'pj', carregar);
+  // Um ZIP com o documento atual de cada tipo que está válido (vencidos ficam de fora), em pastas Empresa e Pessoa física.
   $('#baixarTodos').onclick = async () => {
-    const validos = atuais.filter((d) => !d.validade || diasAte(d.validade) >= 0);
+    const validos = atuais.filter((d) => !d.validade || diasAte(d.validade) >= 0), vencidos = atuais.length - validos.length;
     if (!validos.length) return aviso('Nenhum documento válido para baixar.', true);
-    try { for (const d of validos) { await baixarDoc(d); await new Promise((r) => setTimeout(r, 700)); } aviso(validos.length + ' documento(s) baixado(s).'); } catch (e) { falhou(e); }
+    const b = $('#baixarTodos'); b.disabled = true;
+    try {
+      aviso(`Juntando ${validos.length} documento(s)…`);
+      const arquivos = [], usados = new Set();
+      for (const d of validos) {
+        const { data, error } = await sb.storage.from('documentos').download(d.arquivo); if (error) throw error;
+        let nome = ((d.titular || 'pj') === 'pf' ? 'Pessoa fisica/' : 'Empresa/') + nomeArquivoDoc(d), k = 2;
+        while (usados.has(nome)) nome = nome.replace(/(\.\w+)$/, ` (${k++})$1`);
+        usados.add(nome); arquivos.push({ nome, bytes: new Uint8Array(await data.arrayBuffer()) });
+      }
+      salvarBlob(zipar(arquivos), `HIGIVARO - Certidoes ${dataBR(hoje()).replace(/\//g, '-')}.zip`);
+      aviso(`ZIP com ${arquivos.length} documento(s)` + (vencidos ? ` (${vencidos} vencido(s) ficaram de fora)` : '') + '.');
+    } catch (e) { falhou(e); } finally { b.disabled = false; }
   };
   carregar().catch(falhou);
 }
