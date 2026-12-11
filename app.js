@@ -399,7 +399,7 @@ const TIPOS_DOC = {
   crf_fgts: ['CRF do FGTS (Caixa)', 'https://consulta-crf.caixa.gov.br/consultacrf/pages/consultaEmpregador.jsf', 30, 'pj'],
   cnd_municipal: ['CND Municipal (Prefeitura de Barreiras)', PORTAL_BARREIRAS, 90, 'pj'],
   boletim_economico: ['Boletim de Atividade Econômica (Prefeitura)', PORTAL_BARREIRAS, 0, 'pj'],
-  boletim_imobiliario: ['Boletim Imobiliário (Prefeitura)', PORTAL_BARREIRAS, 0, 'ambos'],
+  boletim_imobiliario: ['Boletim Imobiliário (Prefeitura)', PORTAL_BARREIRAS, 0, 'pj'],
   ccmei: ['CCMEI (Certificado do MEI)', 'https://www.gov.br/empresas-e-negocios/pt-br/empreendedor/servicos-para-mei/emissao-de-comprovante-ccmei', 0, 'pj'],
   falencia: ['Falência e recuperação judicial (TJBA)', 'https://portalcertidoes.tjba.jus.br/#/primeirograu', 30, 'pj'],
   insolvencia: ['Insolvência civil (TJBA)', 'https://portalcertidoes.tjba.jus.br/#/primeirograu', 30, 'pf'],
