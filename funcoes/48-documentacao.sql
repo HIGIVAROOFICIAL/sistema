@@ -16,7 +16,7 @@ $$;
 -- 2) Tabela dos documentos.
 create table if not exists public.documentos (
   id uuid primary key default gen_random_uuid(),
-  tipo text not null check (tipo in ('cnd_estadual', 'cnd_federal', 'cndt', 'crf_fgts', 'cnd_municipal', 'ccmei', 'falencia', 'outro')),
+  tipo text not null check (tipo in ('cnd_estadual', 'cnd_federal', 'cndt', 'crf_fgts', 'cnd_municipal', 'boletim_economico', 'boletim_imobiliario', 'ccmei', 'falencia', 'outro')),
   nome text,                     -- só para "outro"
   numero text,
   situacao text,                 -- negativa | positiva_efeito_negativa | positiva (quando se sabe)
