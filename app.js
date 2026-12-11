@@ -460,26 +460,33 @@ async function emitirComCaptcha(tipo, depois) {
 // Certidões emitidas no site oficial com a extensão "HIGIVARO Certidões" (pasta extensao/ deste repositório, Chrome no PC):
 // o sistema cria dois links de envio de uso único (PDF e dados), entrega à extensão e abre o site; a extensão preenche o
 // CNPJ, a pessoa resolve o captcha e clica em emitir, e o PDF volta sozinho para cá (o ouvinte "resultados" abaixo registra).
+// pf: true = serve também para a pessoa física (CPF e dados cadastrados na tela da extensão, só no Chrome dela).
 const EXT_DOC = {
   cnd_federal: { fonte: 'receita', site: 'https://servicos.receitafederal.gov.br/servico/certidoes/#/home/cnpj' },
-  tcu_contas_irregulares: { fonte: 'tcu_contas', site: 'https://certidoes.apps.tcu.gov.br/emitir-certidao-contas-julgadas-irregulares' },
+  tcu_contas_irregulares: { fonte: 'tcu', pf: true, site: 'https://certidoes.apps.tcu.gov.br/emitir-certidao-contas-julgadas-irregulares' },
+  tcu_inidoneos: { fonte: 'tcu', pf: true, site: 'https://certidoes.apps.tcu.gov.br/emitir-certidao-inidoneos' },
+  improbidade: { fonte: 'cnj', pf: true, site: 'https://www.cnj.jus.br/improbidade_adm/consultar_requerido.php' },
+  ceis_cnep: { fonte: 'cgu', pf: true, site: 'https://certidoes.cgu.gov.br/' },
   falencia: { fonte: 'tjba', site: 'https://portalcertidoes.tjba.jus.br/#/primeirograu' },
+  insolvencia: { fonte: 'tjba', pf: true, site: 'https://portalcertidoes.tjba.jus.br/#/primeirograu' },
   cnd_municipal: { fonte: 'gpi', site: PORTAL_BARREIRAS },
   boletim_imobiliario: { fonte: 'gpi', site: PORTAL_BARREIRAS },
 };
 const temExtensao = () => document.documentElement.dataset.higivaroExt === '1';
+const temCpfExtensao = () => document.documentElement.dataset.higivaroPf === '1';
 let recarregarDocs = null, esperandoExt = null;
 // A extensão devolve { tipo, base, meta } depois de subir o PDF pelo link de uso único; aqui só falta registrar a linha.
 window.addEventListener('message', async (e) => {
   if (e.source !== window || e.origin !== location.origin || e.data?.higivaro !== 'resultados' || typeof S === 'undefined' || !S.perfil) return;
   for (const r of e.data.lista || []) {
-    if (!EXT_DOC[r.tipo] || !new RegExp('^pj/' + r.tipo + '/\d{4}-\d{2}-\d{2}-\d+$').test(r.base || '')) continue;
+    const tit = (String(r.base || '').match(/^(pj|pf)\/([a-z_]+)\/\d{4}-\d{2}-\d{2}-\d+$/) || [])[1];
+    if (!EXT_DOC[r.tipo] || !tit || !String(r.base).startsWith(tit + '/' + r.tipo + '/') || (tit === 'pf' && !EXT_DOC[r.tipo].pf)) continue;
     try {
       const arquivo = r.base + '.pdf', ja = await ok(sb.from('documentos').select('id').eq('arquivo', arquivo));
       if (!ja.length) {
-        const m = r.meta || {}, dt = (v) => /^d{4}-d{2}-d{2}$/.test(v || '') ? v : null;
+        const m = r.meta || {}, dt = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null;
         const emissao = dt(m.emissao) || hoje(), dias = TIPOS_DOC[r.tipo][2], validade = dt(m.validade) || (dias ? somaDias(emissao, dias) : null);
-        await ok(sb.from('documentos').insert({ titular: 'pj', tipo: r.tipo, situacao: ['negativa', 'positiva', 'positiva_efeito_negativa'].includes(m.situacao) ? m.situacao : null, numero: m.numero ? String(m.numero).slice(0, 80) : null, emissao, validade, arquivo, origem: 'manual', enviado_por: S.perfil.full_name, obs: 'emitida no site oficial com a extensão HIGIVARO' + (dt(m.validade) ? '' : ' (validade pelo prazo padrão)') }));
+        await ok(sb.from('documentos').insert({ titular: tit, tipo: r.tipo, situacao: ['negativa', 'positiva', 'positiva_efeito_negativa'].includes(m.situacao) ? m.situacao : null, numero: m.numero ? String(m.numero).slice(0, 80) : null, emissao, validade, arquivo, origem: 'manual', enviado_por: S.perfil.full_name, obs: 'emitida no site oficial com a extensão HIGIVARO' + (dt(m.validade) ? '' : ' (validade pelo prazo padrão)') }));
         aviso(TIPOS_DOC[r.tipo][0] + ': certidão recebida e guardada.');
       }
       window.postMessage({ higivaro: 'ack', base: r.base }, location.origin);
@@ -490,28 +497,29 @@ window.addEventListener('message', async (e) => {
 });
 function guiaExtensao() {
   dialogo(`<h2 style="margin-top:0">🧩 Extensão HIGIVARO Certidões</h2>
-    <p>Para o sistema preencher os sites da Receita, TCU, TJBA e prefeitura por você, instale a extensão no <b>Chrome do computador</b> (uma vez em cada PC):</p>
+    <p>Para o sistema preencher os sites da Receita, TCU, CGU, CNJ, TJBA e prefeitura por você, instale a extensão no <b>Chrome do computador</b> (uma vez em cada PC):</p>
     <ol style="padding-left:18px;line-height:1.6"><li>Clique em <b>Baixar a extensão</b> e descompacte o ZIP numa pasta que não vai apagar (ex.: Documentos).</li>
     <li>No Chrome, abra <b>chrome://extensions</b> e ligue o <b>Modo do desenvolvedor</b> (canto de cima, à direita).</li>
-    <li>Clique em <b>Carregar sem compactação</b> e escolha a pasta.</li><li>Volte aqui e recarregue a página (F5).</li></ol>
+    <li>Clique em <b>Carregar sem compactação</b> e escolha a pasta.</li><li>Para as certidões de pessoa física: clique no ícone da extensão (peça 🧩 no Chrome), preencha seus dados e salve. Ficam só no seu Chrome.</li><li>Volte aqui e recarregue a página (F5).</li></ol>
     <p class="dica">No celular não há extensão: lá use o botão 🌐 Site e envie o PDF pelo 📤.</p>`, '⬇️ Baixar a extensão', () => true).then(async (r) => {
     if (!r) return;
     try {
       const arqs = [];
-      for (const n of ['manifest.json', 'sistema.js', 'ponte.js', 'sites.js']) { const x = await fetch('extensao/' + n + '?v=' + Date.now()); if (!x.ok) throw new Error('não achei ' + n); arqs.push({ nome: 'HIGIVARO-extensao/' + n, bytes: new Uint8Array(await x.arrayBuffer()) }); }
+      for (const n of ['manifest.json', 'sistema.js', 'ponte.js', 'sites.js', 'opcoes.html', 'opcoes.js']) { const x = await fetch('extensao/' + n + '?v=' + Date.now()); if (!x.ok) throw new Error('não achei ' + n); arqs.push({ nome: 'HIGIVARO-extensao/' + n, bytes: new Uint8Array(await x.arrayBuffer()) }); }
       salvarBlob(zipar(arqs), 'HIGIVARO-extensao.zip');
     } catch (e) { falhou(e); }
   });
 }
-async function emitirPelaExtensao(tipo) {
+async function emitirPelaExtensao(tipo, titular = 'pj') {
   if (!temExtensao()) return guiaExtensao();
+  if (titular === 'pf' && !temCpfExtensao()) return aviso('Antes, cadastre seus dados: clique no ícone da extensão HIGIVARO Certidões no Chrome (peça 🧩 no canto de cima), preencha e salve; depois recarregue o sistema (F5).', true);
   const aba = window.open('', '_blank');
   try {
-    const base = `pj/${tipo}/${hoje()}-${Date.now()}`;
+    const base = `${titular}/${tipo}/${hoje()}-${Date.now()}`;
     const { data, error } = await sb.storage.from('documentos').createSignedUploadUrl(base + '.pdf'); if (error) throw error;
     const cfg = (await sb.from('company_settings').select('nfe_config').eq('id', 1).maybeSingle()).data?.nfe_config || {}; // sem acesso: TJBA pede o resto na tela
     const endereco = [cfg.logradouro, cfg.numero, cfg.complemento, cfg.bairro, cfg.municipio || cfg.xMun].filter(Boolean).join(', ');
-    window.postMessage({ higivaro: 'pedido', pedido: { tipo, base, fonte: EXT_DOC[tipo].fonte, cnpj: '69.959.700/0001-04', razao: cfg.razao || '', endereco, pdfUrl: data.signedUrl } }, location.origin);
+    window.postMessage({ higivaro: 'pedido', pedido: { tipo, base, titular, fonte: EXT_DOC[tipo].fonte, cnpj: '69.959.700/0001-04', razao: cfg.razao || '', endereco, pdfUrl: data.signedUrl } }, location.origin);
     await new Promise((r) => setTimeout(r, 400));
     if (aba) aba.location.href = EXT_DOC[tipo].site; else window.open(EXT_DOC[tipo].site, '_blank');
     esperandoExt = base;
@@ -622,14 +630,14 @@ async function telaDocumentacao() {
         const renovar = !d || (d.validade && diasAte(d.validade) <= 10);
         const emitir = !renovar ? '' : auto ? '<span class="btn" style="cursor:default" title="Renova sozinho 10 dias antes de vencer (tarefa do Claude no PC da empresa)">🤖 automático</span>'
           : tit === 'pj' && CAPTCHA_DOC[t] ? `<button class="btn pri" data-captcha="${t}" title="O sistema mostra o captcha, você digita e o PDF já fica guardado">🧾 Emitir</button>`
-          : tit === 'pj' && EXT_DOC[t] ? `<button class="btn pri" data-ext="${t}" title="Abre o site oficial já preenchido; você só resolve o captcha (precisa da extensão no Chrome do PC)">🧾 Emitir</button>`
+          : EXT_DOC[t] && (tit === 'pj' || EXT_DOC[t].pf) ? `<button class="btn pri" data-ext="${t}" data-tit="${tit}" title="Abre o site oficial já preenchido; você só resolve o captcha (precisa da extensão no Chrome do PC)">🧾 Emitir</button>`
           : site ? `<a class="btn" href="${site}" target="_blank" rel="noopener">🌐 Site</a>` : '';
         return `<tr><td><b>${esc(d?.tipo === 'outro' && d.nome ? d.nome : TIPOS_DOC[t][0])}</b>${d?.situacao ? `<br><small style="color:${d.situacao === 'positiva' ? 'var(--red);font-weight:700' : 'var(--muted)'}">certidão ${esc(SITUACAO_DOC[d.situacao] || d.situacao)}</small>` : ''}${d?.origem === 'automatica' ? '<br><small style="color:var(--muted)">🤖 emitida pelo sistema</small>' : ''}</td>
           <td>${seloDoc(d)}</td><td class="esconde-cel">${d ? dataBR(d.emissao) : '—'}</td><td>${d ? (d.validade ? dataBR(d.validade) : 'sem validade') : '—'}</td>
           <td style="white-space:nowrap">${d ? `<button class="btn" data-baixar="${k}">⬇️ Baixar</button>` : ''}${emitir}${renovar ? `<button class="btn" data-enviar="${k}" title="Enviar um PDF já emitido">📤</button>` : ''}${d ? `<button class="btn" data-hist="${k}" title="Versões anteriores">🕘</button>` : ''}</td></tr>`;
       }).join('');
     }
-    $$('[data-ext]').forEach((b) => (b.onclick = () => emitirPelaExtensao(b.dataset.ext)));
+    $$('[data-ext]').forEach((b) => (b.onclick = () => emitirPelaExtensao(b.dataset.ext, b.dataset.tit)));
     $$('[data-captcha]').forEach((b) => (b.onclick = () => emitirComCaptcha(b.dataset.captcha, carregar).catch(falhou)));
     $$('[data-baixar]').forEach((b) => (b.onclick = () => baixarDoc(linhas[b.dataset.baixar][2]).catch(falhou)));
     $$('[data-enviar]').forEach((b) => (b.onclick = () => { const [tit, t, d] = linhas[b.dataset.enviar]; enviarDocumento(t, d?.nome, tit, carregar); }));

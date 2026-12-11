@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>HIGIVARO Certidões: dados da pessoa física</title>
+<style>
+  body { font: 14px Arial, sans-serif; color: #032344; margin: 0; padding: 16px; width: 360px; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  p { color: #555; margin: 0 0 12px; font-size: 12px; }
+  label { display: block; font-weight: 700; font-size: 12px; margin: 8px 0 3px; }
+  input, select { width: 100%; box-sizing: border-box; padding: 7px 8px; border: 1px solid #c9d3df; border-radius: 6px; font: inherit; }
+  .duas { display: flex; gap: 8px; } .duas > div { flex: 1; }
+  button { margin-top: 14px; width: 100%; padding: 10px; border: 0; border-radius: 8px; background: #6cc531; color: #032344; font: 700 14px Arial, sans-serif; cursor: pointer; }
+  #ok { color: #1f5d06; font-weight: 700; margin-top: 8px; min-height: 18px; }
+</style>
+</head>
+<body>
+  <h1>🧩 Dados da pessoa física</h1>
+  <p>Ficam guardados só neste Chrome. A extensão usa para preencher as certidões de pessoa física (TCU, CGU, CNJ e TJBA). Não vão para o sistema.</p>
+  <label for="cpf">CPF</label><input id="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00">
+  <label for="nome">Nome completo</label><input id="nome" autocomplete="off">
+  <div class="duas">
+    <div><label for="rg">RG</label><input id="rg" autocomplete="off"></div>
+    <div><label for="orgao">Órgão expedidor</label><input id="orgao" autocomplete="off" placeholder="SSP/BA"></div>
+  </div>
+  <div class="duas">
+    <div><label for="nacionalidade">Nacionalidade</label><input id="nacionalidade" autocomplete="off" value="Brasileira"></div>
+    <div><label for="estadoCivil">Estado civil</label><select id="estadoCivil"><option value="">—</option><option>Solteiro(a)</option><option>Casado(a)</option><option>Divorciado(a)</option><option>Viúvo(a)</option><option>Separado(a)</option><option>União estável</option></select></div>
+  </div>
+  <label for="endereco">Endereço</label><input id="endereco" autocomplete="off" placeholder="Rua, número, bairro, cidade">
+  <label for="nomeMae">Nome da mãe</label><input id="nomeMae" autocomplete="off">
+  <label for="nomePai">Nome do pai</label><input id="nomePai" autocomplete="off">
+  <button id="salvar">Salvar</button>
+  <div id="ok"></div>
+  <script src="opcoes.js"></script>
+</body>
+</html>

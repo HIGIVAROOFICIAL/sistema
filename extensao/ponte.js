@@ -1,7 +1,7 @@
 // Roda no site oficial (mundo isolado da extensão): entrega o pedido ao sites.js, mostra o aviso na tela e,
 // quando o sites.js pega o PDF, envia para o sistema pelos links de uso único (o captcha é sempre da pessoa).
 (async () => {
-  const FONTE = { 'servicos.receitafederal.gov.br': 'receita', 'certidoes.apps.tcu.gov.br': 'tcu_contas', 'portalcertidoes.tjba.jus.br': 'tjba', 'gpi19.cloud.el.com.br': 'gpi' }[location.host] || '';
+  const FONTE = { 'servicos.receitafederal.gov.br': 'receita', 'certidoes.apps.tcu.gov.br': 'tcu', 'portalcertidoes.tjba.jus.br': 'tjba', 'gpi19.cloud.el.com.br': 'gpi', 'www.cnj.jus.br': 'cnj', 'certidoes.cgu.gov.br': 'cgu' }[location.host] || '';
   const { pedido } = await chrome.storage.local.get('pedido');
   if (!FONTE || !pedido || pedido.fonte !== FONTE || Date.now() - pedido.ts > 30 * 60e3) return;
 
@@ -16,9 +16,12 @@
     document.body ? mostra() : document.addEventListener('DOMContentLoaded', mostra, { once: true });
   };
 
-  const entrega = () => window.postMessage({ higivaroPonte: 'pedido', pedido: { fonte: FONTE, cnpj: pedido.cnpj, razao: pedido.razao || '', endereco: pedido.endereco || '' } }, location.origin);
+  // pessoa física: CPF e dados vêm da tela da extensão (ficam só neste Chrome)
+  const { pessoa = {} } = pedido.titular === 'pf' ? await chrome.storage.local.get('pessoa') : {};
+  if (pedido.titular === 'pf' && !pessoa.cpf) return faixa('HIGIVARO: falta o CPF. Clique no ícone da extensão HIGIVARO Certidões, preencha seus dados e emita de novo pelo sistema.', 'erro');
+  const entrega = () => window.postMessage({ higivaroPonte: 'pedido', pedido: { fonte: FONTE, titular: pedido.titular || 'pj', cnpj: pedido.cnpj, razao: pedido.razao || '', endereco: pedido.endereco || '', pessoa: pedido.titular === 'pf' ? pessoa : null } }, location.origin);
   entrega(); document.addEventListener('DOMContentLoaded', entrega, { once: true });
-  faixa('HIGIVARO: dados preenchidos. Resolva o captcha (se aparecer) e clique em emitir. A certidão vai sozinha para o sistema.');
+  faixa(FONTE === 'cnj' ? 'HIGIVARO: pesquisando e gerando a certidão sozinho, aguarde…' : 'HIGIVARO: dados preenchidos. Resolva o captcha (se aparecer) e clique em emitir. A certidão vai sozinha para o sistema.');
 
   let enviando = false;
   window.addEventListener('message', async (e) => {

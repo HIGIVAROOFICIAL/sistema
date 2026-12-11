@@ -1,14 +1,23 @@
-// Roda no site oficial, no mundo da página: preenche o formulário com os dados do pedido e pega o PDF da resposta
-// do próprio site depois que a PESSOA resolve o captcha e clica em emitir. Sem pedido do sistema, não faz nada.
+// Roda no site oficial, no mundo da página. Só age quando há pedido do sistema (entregue pelo ponte.js):
+// preenche o formulário e pega o PDF que o próprio site devolve depois que a PESSOA resolve o captcha.
+// O captcha nunca é resolvido aqui. No CNJ, que não tem captcha, a pesquisa e a certidão saem sozinhas.
 (() => {
   let pedido = null;
-  const oFetch = window.fetch;
   const ORIG = location.origin;
+  const oFetch = window.fetch;
   const b64 = (buf) => { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
-  const envia = (b, meta) => pedido && window.postMessage({ higivaroPonte: 'pdf', b64: b, meta }, ORIG);
+  const envia = (b, meta) => pedido && window.postMessage({ higivaroPonte: 'pdf', b64: b, meta: meta || {} }, ORIG);
   const data = (v) => { const s = String(v || ''); const m = s.match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : (s.match(/^\d{4}-\d{2}-\d{2}/) || [''])[0]; };
+  const dig = (v) => String(v || '').replace(/\D/g, '');
+  const pf = () => pedido?.titular === 'pf';
+  const doc = () => (pf() ? pedido.pessoa?.cpf : pedido.cnpj) || '';
 
-  // ---- respostas do site (o site faz a chamada; aqui só lemos o que voltou) ----
+  // ---------- captura do PDF ----------
+  const ehPdf = (buf) => String.fromCharCode(...new Uint8Array(buf.slice(0, 5))) === '%PDF-';
+  const pegaBlob = async (blob, meta) => { try { const buf = await blob.arrayBuffer(); if (ehPdf(buf)) envia(b64(buf), meta); } catch (e) { /* não é PDF */ } };
+  const generico = () => pedido && (pedido.fonte === 'tjba' || pedido.fonte === 'gpi');
+  const TCU_PDF = { 'contas-julgadas-irregulares': 'contas-irregulares', 'licitantes-inidoneos': 'licitantes-inidoneos' };
+
   async function resposta(url, texto) {
     if (!pedido || !texto) return;
     try {
@@ -16,25 +25,26 @@
         const j = JSON.parse(texto);
         if (j.pdf) envia(j.pdf, { emissao: data(j.mensagem?.data) || null });
       }
-      if (pedido.fonte === 'tcu_contas' && /\/api\/publico\/certidoes\/contas-julgadas-irregulares\/pessoa-juridica$/.test(url)) {
+      const t = pedido.fonte === 'tcu' && url.match(/\/api\/publico\/certidoes\/(contas-julgadas-irregulares|licitantes-inidoneos)\/pessoa-(fisica|juridica)$/);
+      if (t) {
         const d = JSON.parse(texto).dadosCertidao || {};
         if (!d.codigoControle) return;
-        const r = await fetch(`/api/publico/certidoes/contas-irregulares/${encodeURIComponent(d.codigoControle)}?download=true`);
+        const r = await oFetch(`/api/publico/certidoes/${TCU_PDF[t[1]]}/${encodeURIComponent(d.codigoControle)}?download=true`);
         if (!(r.headers.get('content-type') || '').includes('pdf')) return;
         const neg = d.negativa ?? d.seNegativa ?? d.certidaoNegativa;
         envia(b64(await r.arrayBuffer()), { numero: d.codigoControle, emissao: data(d.dataEmissao), validade: data(d.dataValidade), situacao: neg === true ? 'negativa' : neg === false ? 'positiva' : null });
       }
+      if (pedido.fonte === 'cgu' && /\/api\/publico\/emissao\//.test(url)) {
+        const j = JSON.parse(texto);
+        if (j.conteudo) envia(j.conteudo, {});
+      }
     } catch (e) { /* resposta que não é a da certidão */ }
   }
-  // TJBA (monta o PDF no navegador) e prefeitura: pega qualquer PDF que o site gerar ou abrir.
-  const generico = () => pedido && (pedido.fonte === 'tjba' || pedido.fonte === 'gpi');
-  const ehPdf = (buf) => { const b = new Uint8Array(buf.slice(0, 5)); return String.fromCharCode(...b) === '%PDF-'; };
-  const pegaBlob = async (blob) => { try { const buf = await blob.arrayBuffer(); if (ehPdf(buf)) envia(b64(buf), {}); } catch (e) { /* não é PDF */ } };
-  const oURL = URL.createObjectURL;
-  URL.createObjectURL = function (o) { if (generico() && o instanceof Blob) pegaBlob(o); return oURL.apply(this, arguments); };
+  const URLc = URL.createObjectURL;
+  URL.createObjectURL = function (o) { if (generico() && o instanceof Blob) pegaBlob(o); return URLc.apply(this, arguments); };
   const oWin = window.open;
   window.open = function (u) {
-    if (generico() && u && !String(u).startsWith('blob:')) oFetch(new URL(String(u), location.href).href, { credentials: 'include' }).then((r) => r.blob()).then(pegaBlob).catch(() => {});
+    if (generico() && u && !String(u).startsWith('blob:')) oFetch(new URL(String(u), location.href).href, { credentials: 'include' }).then((r) => r.blob()).then((b) => pegaBlob(b)).catch(() => {});
     return oWin.apply(this, arguments);
   };
   const oOpen = XMLHttpRequest.prototype.open, oSend = XMLHttpRequest.prototype.send;
@@ -50,53 +60,89 @@
   };
   window.fetch = async function (...a) {
     const r = await oFetch.apply(this, a);
-    try { if (generico() && /pdf/i.test(r.headers.get('content-type') || '')) r.clone().blob().then(pegaBlob); } catch (e) { /* ignora */ }
-    try { const u = new URL(String(a[0]?.url || a[0]), location.href).pathname; if (/Emissao|pessoa-juridica$/i.test(u)) r.clone().text().then((t) => resposta(u, t)); } catch (e) { /* ignora */ }
+    try { if (generico() && /pdf/i.test(r.headers.get('content-type') || '')) r.clone().blob().then((b) => pegaBlob(b)); } catch (e) { /* ignora */ }
+    try { const u = new URL(String(a[0]?.url || a[0]), location.href).pathname; if (/Emissao|pessoa-(fisica|juridica)$|\/api\/publico\/emissao\//i.test(u)) r.clone().text().then((t) => resposta(u, t)); } catch (e) { /* ignora */ }
     return r;
   };
 
-  // ---- preenchimento ----
+  // ---------- preenchimento ----------
   const poe = (el, v) => {
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-    el.focus(); set.call(el, v);
+    if (!el || v == null || v === '') return;
+    if (el.tagName === 'SELECT') {
+      const o = [...el.options].find((x) => x.text.trim().toLowerCase().startsWith(String(v).toLowerCase().slice(0, 5)));
+      if (!o) return; el.value = o.value;
+    } else {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      el.focus(); set.call(el, v);
+    }
     ['input', 'change', 'keyup'].forEach((t) => el.dispatchEvent(new Event(t, { bubbles: true })));
     el.dispatchEvent(new Event('blur', { bubbles: true }));
   };
   const espera = (achar, ms = 20000) => new Promise((ok) => { const t0 = Date.now(); const v = () => { const x = achar(); if (x) return ok(x); if (Date.now() - t0 > ms) return ok(null); setTimeout(v, 300); }; v(); });
+  const aCada = (fn, ms = 600e3) => { const t0 = Date.now(); const v = () => { fn(); if (Date.now() - t0 < ms) setTimeout(v, 1000); }; v(); };
+
   async function preenche() {
-    if (pedido.fonte === 'receita') {
+    const f = pedido.fonte;
+    if (f === 'receita') {
       if (!/#\/home\/cnpj$/.test(location.hash)) location.hash = '#/home/cnpj';
       const i = await espera(() => [...document.querySelectorAll('input')].find((x) => /CNPJ/i.test(x.placeholder || '')));
       if (i && !i.value) poe(i, pedido.cnpj);
     }
-    if (pedido.fonte === 'tcu_contas') {
-      // o campo abre em CPF; o botão "Alternar consulta por CNPJ" troca para CNPJ
-      const cnpjCampo = () => [...document.querySelectorAll('input[type=text]')].find((x) => /CNPJ/i.test(x.getAttribute('aria-label') || '') || /\/0000|\/0001/.test(x.placeholder || ''));
-      if (!(await espera(() => cnpjCampo() || document.querySelector('[aria-label*="CNPJ" i]'))) ) return;
-      if (!cnpjCampo()) document.querySelector('button[aria-label*="CNPJ" i]')?.click();
-      const i = await espera(cnpjCampo, 5000);
-      if (i && !i.value) poe(i, pedido.cnpj.replace(/\D/g, ''));
+    if (f === 'tcu') {
+      // o campo alterna entre CPF e CNPJ pelo botão "Alternar consulta por CPF/CNPJ"
+      const quer = pf() ? 'CPF' : 'CNPJ';
+      const campo = () => [...document.querySelectorAll('input[type=text]')].find((x) => new RegExp(quer + ' do', 'i').test(x.getAttribute('aria-label') || ''));
+      if (!(await espera(() => campo() || document.querySelector('button[aria-label*="Alternar consulta"]')))) return;
+      if (!campo()) document.querySelector(`button[aria-label*="${quer}" i]`)?.click();
+      const i = await espera(campo, 5000);
+      if (i && !i.value) poe(i, dig(doc()));
     }
-    if (pedido.fonte === 'tjba') {
-      // tela 1: Jurídica + modelo "Recup. Judicial, Falência, Concordata" + participação Passiva (a pessoa clica em Avançar)
-      const jur = await espera(() => [...document.querySelectorAll('input[name=radioPessoa]')].find((r) => /Jur/i.test(r.parentElement?.innerText || document.querySelector(`label[for="${r.id}"]`)?.innerText || '')));
-      if (jur && !jur.checked) jur.click();
-      const sel = await espera(() => { const s = document.querySelector('#selectModelo'); return s && [...s.options].some((o) => /Fal[eê]ncia/i.test(o.text)) ? s : null; }, 8000);
-      if (sel) { const o = [...sel.options].find((x) => /Fal[eê]ncia/i.test(x.text)); sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+    if (f === 'tjba') {
+      // tela 1: tipo de pessoa e modelo; a pessoa clica em Avançar (captcha do Google)
+      const radio = await espera(() => [...document.querySelectorAll('input[name=radioPessoa]')].find((r) => (pf() ? /F[ií]sica/i : /Jur/i).test(r.parentElement?.innerText || document.querySelector(`label[for="${r.id}"]`)?.innerText || '')));
+      if (radio && !radio.checked) radio.click();
+      const modelo = pf() ? /Insolv/i : /Fal[eê]ncia/i;
+      const sel = await espera(() => { const s = document.querySelector('#selectModelo'); return s && [...s.options].some((o) => modelo.test(o.text)) ? s : null; }, 8000);
+      if (sel) { const o = [...sel.options].find((x) => modelo.test(x.text)); sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+      // tela 2: dados pelo id do campo
+      const p = pedido.pessoa || {};
+      const valores = pf()
+        ? { nome: p.nome, cpf: p.cpf, rg: p.rg, orgao: p.orgao, nacionalidade: p.nacionalidade, selectEstadoCivil: p.estadoCivil, estadoCivil: p.estadoCivil, endereco: p.endereco, nomeMae: p.nomeMae, nomePai: p.nomePai }
+        : { cnpj: pedido.cnpj, razaoSocial: pedido.razao, endereco: pedido.endereco };
+      const feitos = new WeakSet();
+      aCada(() => { for (const [id, v] of Object.entries(valores)) { const el = document.getElementById(id); if (el && !feitos.has(el) && !el.value && el.offsetParent !== null) { feitos.add(el); poe(el, v); } } });
     }
-    // demais telas (TJBA tela 2, prefeitura): preenche campo vazio pelo rótulo, por até 10 minutos
-    if (pedido.fonte === 'tjba' || pedido.fonte === 'gpi') {
-      const rotulo = (i) => [i.placeholder, i.getAttribute('aria-label'), i.name, i.id, i.getAttribute('formcontrolname'), document.querySelector(`label[for="${i.id}"]`)?.innerText, i.closest('div')?.innerText].filter(Boolean).join(' ');
-      const valor = (r) => /cnpj/i.test(r) ? (pedido.fonte === 'gpi' ? pedido.cnpj.replace(/\D/g, '') : pedido.cnpj) : /raz[aã]o|nome empresarial/i.test(r) ? pedido.razao : /endere[cç]o/i.test(r) ? pedido.endereco : '';
-      const feitos = new WeakSet(), t0 = Date.now();
-      const passa = () => {
-        for (const i of document.querySelectorAll('input[type=text], input:not([type])')) {
-          if (feitos.has(i) || i.value || i.offsetParent === null) continue;
-          const v = valor(rotulo(i)); if (v) { feitos.add(i); poe(i, v); }
-        }
-        if (Date.now() - t0 < 600e3) setTimeout(passa, 1000);
-      };
-      passa();
+    if (f === 'gpi') {
+      const feitos = new WeakSet();
+      const rotulo = (i) => [i.placeholder, i.getAttribute('aria-label'), i.name, i.id, document.querySelector(`label[for="${i.id}"]`)?.innerText, i.closest('div')?.innerText].filter(Boolean).join(' ');
+      aCada(() => { for (const i of document.querySelectorAll('input[type=text], input:not([type])')) { if (feitos.has(i) || i.value || i.offsetParent === null) continue; if (/cnpj/i.test(rotulo(i))) { feitos.add(i); poe(i, dig(pedido.cnpj)); } } });
+    }
+    if (f === 'cgu') {
+      // "Ente Privado", marca a certidão e põe o CPF/CNPJ; a pessoa clica em Consultar (captcha) e depois em Emitir
+      // (abrir /consulta-certidao direto manda para o login: começa pela página inicial e clica em "Emitir Certidão")
+      aCada(() => {
+        if (!/consulta-certidao|resultado/.test(location.pathname)) { const a = [...document.querySelectorAll('a,button')].find((x) => /Emitir Certid[aã]o/i.test(x.innerText)); if (a && !a.dataset.hgv) { a.dataset.hgv = '1'; a.click(); } return; }
+        const r = document.querySelectorAll('input[type=radio]')[0]; if (r && !r.checked && !r.dataset.hgv) { r.dataset.hgv = '1'; r.click(); }
+        const c = document.querySelector('input[type=checkbox]'); if (c && !c.checked && !c.dataset.hgv) { c.dataset.hgv = '1'; c.click(); }
+        const i = document.querySelector('#cpfCnpj, input[name=cpfCnpj]'); if (i && !i.value && !i.dataset.hgv) { i.dataset.hgv = '1'; poe(i, dig(doc())); }
+      }, 300e3);
+    }
+    if (f === 'cnj') {
+      // sem captcha: pesquisa e, sem nenhum registro, gera a certidão negativa (com registro, a positiva)
+      const d = dig(doc()), tp = pf() ? 'F' : 'J';
+      if (/validar=form/.test(location.search)) {
+        const txt = document.body.innerText;
+        const nada = /Nenhum Requerido encontrado/i.test(txt), registros = !nada && document.getElementById('btnCertidaoPositiva')?.offsetParent !== null;
+        if (!nada && !registros) return;
+        const tipo = nada ? 'N' : 'P';
+        const r = await oFetch(`certidao.php?tipoCertidao=${tipo}&cpfCnpj=${d}&tipoPessoa=${tp}`);
+        await pegaBlob(await r.blob(), { situacao: nada ? 'negativa' : 'positiva' });
+      } else {
+        document.getElementById(pf() ? 'tipoPessoaFisica' : 'tipoPessoaJuridica')?.click();
+        const c = document.getElementById('num_cpf_cnpj'); if (!c) return;
+        poe(c, d);
+        setTimeout(() => window.verificarCampos?.(), 500);
+      }
     }
   }
   window.addEventListener('message', (e) => {

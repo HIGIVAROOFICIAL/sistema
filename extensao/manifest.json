@@ -1,28 +1,59 @@
 {
   "manifest_version": 3,
   "name": "HIGIVARO Certidões",
-  "version": "1.1.0",
-  "description": "Preenche os sites oficiais de certidões a partir do sistema HIGIVARO e guarda o PDF no sistema. O captcha é sempre resolvido por você.",
-  "permissions": ["storage"],
-  "host_permissions": ["https://mhwilrexiplamaziufmm.supabase.co/*"],
+  "version": "1.2.0",
+  "description": "Preenche os sites de certidões pelo sistema HIGIVARO e guarda o PDF. O captcha é sempre seu.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://mhwilrexiplamaziufmm.supabase.co/*"
+  ],
   "content_scripts": [
     {
-      "matches": ["https://higivarooficial.github.io/sistema/*"],
-      "js": ["sistema.js"],
+      "matches": [
+        "https://higivarooficial.github.io/sistema/*"
+      ],
+      "js": [
+        "sistema.js"
+      ],
       "run_at": "document_start"
     },
     {
-      "matches": ["https://servicos.receitafederal.gov.br/servico/certidoes/*", "https://certidoes.apps.tcu.gov.br/*", "https://portalcertidoes.tjba.jus.br/*", "https://gpi19.cloud.el.com.br/*"],
-      "js": ["ponte.js"],
+      "matches": [
+        "https://servicos.receitafederal.gov.br/servico/certidoes/*",
+        "https://certidoes.apps.tcu.gov.br/*",
+        "https://portalcertidoes.tjba.jus.br/*",
+        "https://gpi19.cloud.el.com.br/*",
+        "https://www.cnj.jus.br/improbidade_adm/*",
+        "https://certidoes.cgu.gov.br/*"
+      ],
+      "js": [
+        "ponte.js"
+      ],
       "run_at": "document_start",
       "all_frames": true
     },
     {
-      "matches": ["https://servicos.receitafederal.gov.br/servico/certidoes/*", "https://certidoes.apps.tcu.gov.br/*", "https://portalcertidoes.tjba.jus.br/*", "https://gpi19.cloud.el.com.br/*"],
-      "js": ["sites.js"],
+      "matches": [
+        "https://servicos.receitafederal.gov.br/servico/certidoes/*",
+        "https://certidoes.apps.tcu.gov.br/*",
+        "https://portalcertidoes.tjba.jus.br/*",
+        "https://gpi19.cloud.el.com.br/*",
+        "https://www.cnj.jus.br/improbidade_adm/*",
+        "https://certidoes.cgu.gov.br/*"
+      ],
+      "js": [
+        "sites.js"
+      ],
       "all_frames": true,
       "run_at": "document_start",
       "world": "MAIN"
     }
-  ]
+  ],
+  "action": {
+    "default_title": "HIGIVARO Certidões: dados da pessoa física",
+    "default_popup": "opcoes.html"
+  },
+  "options_page": "opcoes.html"
 }
