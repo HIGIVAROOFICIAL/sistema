@@ -1,7 +1,7 @@
 // Roda no site oficial (mundo isolado da extensão): entrega o pedido ao sites.js, mostra o aviso na tela e,
 // quando o sites.js pega o PDF, envia para o sistema pelos links de uso único (o captcha é sempre da pessoa).
 (async () => {
-  const FONTE = location.host === 'servicos.receitafederal.gov.br' ? 'receita' : location.host === 'certidoes.apps.tcu.gov.br' ? 'tcu_contas' : '';
+  const FONTE = { 'servicos.receitafederal.gov.br': 'receita', 'certidoes.apps.tcu.gov.br': 'tcu_contas', 'portalcertidoes.tjba.jus.br': 'tjba', 'gpi19.cloud.el.com.br': 'gpi' }[location.host] || '';
   const { pedido } = await chrome.storage.local.get('pedido');
   if (!FONTE || !pedido || pedido.fonte !== FONTE || Date.now() - pedido.ts > 30 * 60e3) return;
 
@@ -16,7 +16,7 @@
     document.body ? mostra() : document.addEventListener('DOMContentLoaded', mostra, { once: true });
   };
 
-  const entrega = () => window.postMessage({ higivaroPonte: 'pedido', pedido: { fonte: FONTE, cnpj: pedido.cnpj } }, location.origin);
+  const entrega = () => window.postMessage({ higivaroPonte: 'pedido', pedido: { fonte: FONTE, cnpj: pedido.cnpj, razao: pedido.razao || '', endereco: pedido.endereco || '' } }, location.origin);
   entrega(); document.addEventListener('DOMContentLoaded', entrega, { once: true });
   faixa('HIGIVARO: dados preenchidos. Resolva o captcha (se aparecer) e clique em emitir. A certidão vai sozinha para o sistema.');
 

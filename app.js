@@ -463,6 +463,9 @@ async function emitirComCaptcha(tipo, depois) {
 const EXT_DOC = {
   cnd_federal: { fonte: 'receita', site: 'https://servicos.receitafederal.gov.br/servico/certidoes/#/home/cnpj' },
   tcu_contas_irregulares: { fonte: 'tcu_contas', site: 'https://certidoes.apps.tcu.gov.br/emitir-certidao-contas-julgadas-irregulares' },
+  falencia: { fonte: 'tjba', site: 'https://portalcertidoes.tjba.jus.br/#/primeirograu' },
+  cnd_municipal: { fonte: 'gpi', site: PORTAL_BARREIRAS },
+  boletim_imobiliario: { fonte: 'gpi', site: PORTAL_BARREIRAS },
 };
 const temExtensao = () => document.documentElement.dataset.higivaroExt === '1';
 let recarregarDocs = null, esperandoExt = null;
@@ -487,7 +490,7 @@ window.addEventListener('message', async (e) => {
 });
 function guiaExtensao() {
   dialogo(`<h2 style="margin-top:0">🧩 Extensão HIGIVARO Certidões</h2>
-    <p>Para o sistema preencher os sites da Receita e do TCU por você, instale a extensão no <b>Chrome do computador</b> (uma vez em cada PC):</p>
+    <p>Para o sistema preencher os sites da Receita, TCU, TJBA e prefeitura por você, instale a extensão no <b>Chrome do computador</b> (uma vez em cada PC):</p>
     <ol style="padding-left:18px;line-height:1.6"><li>Clique em <b>Baixar a extensão</b> e descompacte o ZIP numa pasta que não vai apagar (ex.: Documentos).</li>
     <li>No Chrome, abra <b>chrome://extensions</b> e ligue o <b>Modo do desenvolvedor</b> (canto de cima, à direita).</li>
     <li>Clique em <b>Carregar sem compactação</b> e escolha a pasta.</li><li>Volte aqui e recarregue a página (F5).</li></ol>
@@ -506,7 +509,9 @@ async function emitirPelaExtensao(tipo) {
   try {
     const base = `pj/${tipo}/${hoje()}-${Date.now()}`;
     const { data, error } = await sb.storage.from('documentos').createSignedUploadUrl(base + '.pdf'); if (error) throw error;
-    window.postMessage({ higivaro: 'pedido', pedido: { tipo, base, fonte: EXT_DOC[tipo].fonte, cnpj: '69.959.700/0001-04', pdfUrl: data.signedUrl } }, location.origin);
+    const cfg = (await sb.from('company_settings').select('nfe_config').eq('id', 1).maybeSingle()).data?.nfe_config || {}; // sem acesso: TJBA pede o resto na tela
+    const endereco = [cfg.logradouro, cfg.numero, cfg.complemento, cfg.bairro, cfg.municipio || cfg.xMun].filter(Boolean).join(', ');
+    window.postMessage({ higivaro: 'pedido', pedido: { tipo, base, fonte: EXT_DOC[tipo].fonte, cnpj: '69.959.700/0001-04', razao: cfg.razao || '', endereco, pdfUrl: data.signedUrl } }, location.origin);
     await new Promise((r) => setTimeout(r, 400));
     if (aba) aba.location.href = EXT_DOC[tipo].site; else window.open(EXT_DOC[tipo].site, '_blank');
     esperandoExt = base;

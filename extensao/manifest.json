@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "HIGIVARO Certidões",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Preenche os sites oficiais de certidões a partir do sistema HIGIVARO e guarda o PDF no sistema. O captcha é sempre resolvido por você.",
   "permissions": ["storage"],
   "host_permissions": ["https://mhwilrexiplamaziufmm.supabase.co/*"],
@@ -12,13 +12,15 @@
       "run_at": "document_start"
     },
     {
-      "matches": ["https://servicos.receitafederal.gov.br/servico/certidoes/*", "https://certidoes.apps.tcu.gov.br/*"],
+      "matches": ["https://servicos.receitafederal.gov.br/servico/certidoes/*", "https://certidoes.apps.tcu.gov.br/*", "https://portalcertidoes.tjba.jus.br/*", "https://gpi19.cloud.el.com.br/*"],
       "js": ["ponte.js"],
-      "run_at": "document_start"
+      "run_at": "document_start",
+      "all_frames": true
     },
     {
-      "matches": ["https://servicos.receitafederal.gov.br/servico/certidoes/*", "https://certidoes.apps.tcu.gov.br/*"],
+      "matches": ["https://servicos.receitafederal.gov.br/servico/certidoes/*", "https://certidoes.apps.tcu.gov.br/*", "https://portalcertidoes.tjba.jus.br/*", "https://gpi19.cloud.el.com.br/*"],
       "js": ["sites.js"],
+      "all_frames": true,
       "run_at": "document_start",
       "world": "MAIN"
     }
