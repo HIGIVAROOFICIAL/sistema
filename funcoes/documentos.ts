@@ -147,6 +147,41 @@ async function emitirTcu(quem: string, precisa = TIPOS_TCU) {
   return { ok: true, registrados: registrar, fora, positivas: registrar.filter((t) => sit.get(t) === "positiva") };
 }
 
+// ---------- Certidões com captcha de IMAGEM: o sistema mostra o captcha e o usuário digita (a função só faz a ponte) ----------
+// CNDT (TST): API do próprio site, sem sessão: GET /api/captcha -> { token, imagem (jpeg base64) };
+// POST /api/certidao { cpfCnpj, tokenDesafio, resposta } -> PDF (ou 400/422 { erro }).
+const TST = "https://cndt-certidao.tst.jus.br";
+async function captchaCndt() {
+  const r = await fetch(TST + "/api/captcha", { headers: { "User-Agent": UA, accept: "application/json" } });
+  if (!r.ok) return { ok: false, motivo: "o TST respondeu " + r.status };
+  const c = await r.json();
+  return { ok: true, token: c.token, imagem: "data:image/jpeg;base64," + c.imagem };
+}
+async function emitirCndt(quem: string, token: string, resposta: string) {
+  if (!token || !resposta) return { ok: false, motivo: "digite o captcha" };
+  const r = await fetch(TST + "/api/certidao", { method: "POST", headers: { "User-Agent": UA, "Content-Type": "application/json", Referer: TST + "/gerarCertidao", Origin: TST },
+    body: JSON.stringify({ cpfCnpj: CNPJ_FMT, tokenDesafio: token, resposta: String(resposta).trim(), email: null }) });
+  if (!(r.headers.get("content-type") || "").includes("pdf")) {
+    const j = await r.json().catch(() => ({}));
+    return { ok: false, captcha: true, motivo: j.erro || "o TST não emitiu (" + r.status + ")" };
+  }
+  const pdf = new Uint8Array(await r.arrayBuffer()), tx = (await textoPdf(pdf)).replace(/\s+/g, " ");
+  const data = (re: RegExp) => { const m = tx.match(re); return m ? `${m[3]}-${m[2]}-${m[1]}` : ""; };
+  const emissao = data(/Expedi..o:\s*(\d{2})\/(\d{2})\/(\d{4})/i) || hojeBA();
+  const validade = data(/Validade:\s*(\d{2})\/(\d{2})\/(\d{4})/i) || somaDias(emissao, 180);
+  const situacao = /POSITIVA.{0,40}EFEITO.{0,10}NEGATIVA/i.test(tx) ? "positiva_efeito_negativa" : /CERTID.O NEGATIVA/i.test(tx) ? "negativa" : /CERTID.O POSITIVA/i.test(tx) ? "positiva" : null;
+  const numero = (tx.match(/Certid.o n.:?\s*([\d./-]+)/i) || [])[1] || null;
+  return await guardar("cndt", pdf, { situacao, numero, emissao, validade, quem, obs: "TST, emitida pelo sistema (captcha digitado pelo usuário)" });
+}
+async function guardar(tipo: string, pdf: Uint8Array, d: { situacao: string | null; numero: string | null; emissao: string; validade: string; quem: string; obs: string }) {
+  const caminho = `pj/${tipo}/${d.emissao}-${Date.now()}.pdf`, a = adm();
+  const up = await a.storage.from("documentos").upload(caminho, pdf, { contentType: "application/pdf" });
+  if (up.error) return { ok: false, motivo: "não consegui guardar o PDF: " + up.error.message };
+  const { data, error } = await a.from("documentos").insert({ titular: "pj", tipo, situacao: d.situacao, numero: d.numero, emissao: d.emissao, validade: d.validade, arquivo: caminho, origem: "manual", enviado_por: d.quem, obs: d.obs }).select().single();
+  if (error) return { ok: false, motivo: "não consegui registrar: " + error.message };
+  return { ok: true, documento: data };
+}
+
 // Documento atual de cada tipo (o último enviado).
 async function atuais() {
   const { data } = await adm().from("documentos").select("*").order("created_at", { ascending: false }).limit(1000);
@@ -211,7 +246,7 @@ Deno.serve(async (req) => {
   try {
     const pedido = await req.json().catch(() => ({}));
     if (pedido.acao === "rotina") return await rotina();
-    if (pedido.acao === "emitir_cnd_ba" || pedido.acao === "emitir_tcu") {
+    if (["emitir_cnd_ba", "emitir_tcu", "captcha", "emitir_captcha"].includes(pedido.acao)) {
       const usuario = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") || "" } } });
       const { data: u } = await usuario.auth.getUser();
       if (!u?.user) return resp({ ok: false, motivo: "faça login no sistema" }, 401);
@@ -219,6 +254,10 @@ Deno.serve(async (req) => {
       if (!pode) return resp({ ok: false, motivo: "sem acesso à Documentação" }, 403);
       const { data: p } = await adm().from("profiles").select("full_name").eq("id", u.user.id).maybeSingle();
       const quem = p?.full_name || "usuário";
+      if (pedido.acao === "captcha" || pedido.acao === "emitir_captcha") {
+        if (pedido.tipo !== "cndt") return resp({ ok: false, motivo: "esta certidão não tem captcha pelo sistema" }, 400);
+        return resp(pedido.acao === "captcha" ? await captchaCndt() : await emitirCndt(quem, pedido.token, pedido.resposta));
+      }
       return resp(pedido.acao === "emitir_tcu" ? await emitirTcu(quem) : await emitirCndBA(quem));
     }
     return resp({ ok: false, motivo: "ação desconhecida" }, 400);

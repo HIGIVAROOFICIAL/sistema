@@ -433,6 +433,30 @@ window.guardarDocAuto = async ({ tipos, situacoes = {}, b64, emissao, validade, 
   await ok(sb.from('documentos').insert(tipos.map((tipo) => ({ titular: 'pj', tipo, situacao: situacoes[tipo] || null, numero, emissao, validade, arquivo: caminho, origem: 'automatica', enviado_por: 'tarefa automática (Claude no PC)', obs }))));
   return { ok: true, caminho, tipos };
 };
+// Certidões com captcha de imagem que o próprio sistema emite: mostra o captcha (vindo da função "documentos"),
+// o usuário digita e o PDF já é guardado. As outras têm captcha que só funciona no site oficial (hCaptcha, reCAPTCHA...).
+const CAPTCHA_DOC = { cndt: 'TST' };
+async function emitirComCaptcha(tipo, depois) {
+  const chama = async (body) => { const { data, error } = await sb.functions.invoke('documentos', { body: { tipo, ...body } }); if (error) throw error; return data; };
+  let erro = '';
+  for (;;) {
+    aviso('Buscando o captcha no ' + CAPTCHA_DOC[tipo] + '…');
+    const c = await chama({ acao: 'captcha' }); if (!c?.ok) throw new Error(c?.motivo || 'captcha não veio');
+    const r = await dialogo(`<h2 style="margin-top:0">🧩 ${esc(TIPOS_DOC[tipo][0])}</h2>
+      ${erro ? `<p class="dica" style="color:var(--red)">${esc(erro)}</p>` : ''}
+      <p class="dica">Digite os caracteres da imagem. O sistema emite no site oficial e guarda o PDF.</p>
+      <img src="${c.imagem}" alt="captcha" style="display:block;margin:8px 0;max-width:100%;border:1px solid var(--line);border-radius:8px;background:#fff">
+      <label>Caracteres da imagem</label><input id="capResp" autocomplete="off" autocapitalize="off" spellcheck="false">`, '🧾 Emitir',
+      () => { const v = $('#capResp').value.trim(); if (!v) { aviso('Digite os caracteres da imagem.', true); return undefined; } return v; },
+      () => setTimeout(() => $('#capResp')?.focus(), 50));
+    if (!r) return;
+    aviso('Emitindo no ' + CAPTCHA_DOC[tipo] + '…');
+    const e = await chama({ acao: 'emitir_captcha', token: c.token, resposta: r });
+    if (e?.ok) { aviso('Certidão emitida e guardada' + (e.documento?.validade ? ', válida até ' + dataBR(e.documento.validade) : '') + '.'); depois && depois(); return; }
+    if (!e?.captcha) throw new Error(e?.motivo || 'não saiu');
+    erro = e.motivo + ' Tente de novo.';
+  }
+}
 const TITULAR = { pj: '🏢 Empresa (CNPJ)', pf: '👤 Pessoa física (titular)' };
 const tipoServe = (t, tit) => [tit, 'ambos'].includes(TIPOS_DOC[t]?.[3]);
 const nomeDoc = (d) => (d.tipo === 'outro' && d.nome ? d.nome : TIPOS_DOC[d.tipo]?.[0] || d.tipo) + (d.titular === 'pf' ? ' · pessoa física' : '');
@@ -534,9 +558,10 @@ async function telaDocumentacao() {
         const k = ini + j, site = TIPOS_DOC[t][1], auto = tit === 'pj' ? AUTO_DOC[t] : '';
         return `<tr><td><b>${esc(d?.tipo === 'outro' && d.nome ? d.nome : TIPOS_DOC[t][0])}</b>${d?.situacao ? `<br><small style="color:${d.situacao === 'positiva' ? 'var(--red);font-weight:700' : 'var(--muted)'}">certidão ${esc(SITUACAO_DOC[d.situacao] || d.situacao)}</small>` : ''}${d?.origem === 'automatica' ? '<br><small style="color:var(--muted)">🤖 emitida pelo sistema</small>' : ''}</td>
           <td>${seloDoc(d)}</td><td class="esconde-cel">${d ? dataBR(d.emissao) : '—'}</td><td>${d ? (d.validade ? dataBR(d.validade) : 'sem validade') : '—'}</td>
-          <td style="white-space:nowrap">${d ? `<button class="btn" data-baixar="${k}">⬇️ Baixar</button>` : ''}<button class="btn" data-enviar="${k}">📤 ${d ? 'Novo' : 'Enviar'}</button>${auto ? '<span class="btn" style="cursor:default" title="Renova sozinho 10 dias antes de vencer (tarefa do Claude no PC da empresa)">🤖 automático</span>' : ''}${site && !auto ? `<a class="btn" href="${site}" target="_blank" rel="noopener">🌐 Site</a>` : ''}${d ? `<button class="btn" data-hist="${k}" title="Versões anteriores">🕘</button>` : ''}</td></tr>`;
+          <td style="white-space:nowrap">${d ? `<button class="btn" data-baixar="${k}">⬇️ Baixar</button>` : ''}<button class="btn" data-enviar="${k}">📤 ${d ? 'Novo' : 'Enviar'}</button>${auto ? '<span class="btn" style="cursor:default" title="Renova sozinho 10 dias antes de vencer (tarefa do Claude no PC da empresa)">🤖 automático</span>' : ''}${tit === 'pj' && CAPTCHA_DOC[t] ? `<button class="btn" data-captcha="${t}" title="O sistema mostra o captcha, você digita e o PDF já fica guardado">🧾 Emitir</button>` : ''}${site && !auto ? `<a class="btn" href="${site}" target="_blank" rel="noopener">🌐 Site</a>` : ''}${d ? `<button class="btn" data-hist="${k}" title="Versões anteriores">🕘</button>` : ''}</td></tr>`;
       }).join('');
     }
+    $$('[data-captcha]').forEach((b) => (b.onclick = () => emitirComCaptcha(b.dataset.captcha, carregar).catch(falhou)));
     $$('[data-baixar]').forEach((b) => (b.onclick = () => baixarDoc(linhas[b.dataset.baixar][2]).catch(falhou)));
     $$('[data-enviar]').forEach((b) => (b.onclick = () => { const [tit, t, d] = linhas[b.dataset.enviar]; enviarDocumento(t, d?.nome, tit, carregar); }));
     $$('[data-hist]').forEach((b) => (b.onclick = async () => {
