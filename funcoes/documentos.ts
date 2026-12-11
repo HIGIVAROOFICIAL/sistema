@@ -159,12 +159,12 @@ async function rotina() {
   const vencendo = (t: string) => { const d = antes.find((x) => x.tipo === t); return !d || !d.validade || dias(d.validade, h) <= 10; };
   const falhas: string[] = [];
   if (vencendo("cnd_estadual")) {
-    const r = await emitirCndBA("rotina automática");
+    const r = await emitirCndBA("rotina automática").catch((e) => ({ ok: false, motivo: "site da SEFAZ-BA fora do ar (" + String(e?.message || e).slice(0, 120) + ")" }));
     if (r.ok) log.push("CND estadual renovada"); else { falhas.push("CND estadual: " + (r.motivo || "falhou")); log.push(falhas.at(-1)!); }
   }
   const tcu = TIPOS_TCU.filter(vencendo);
   if (tcu.length) {
-    const r = await emitirTcu("rotina automática", tcu);
+    const r = await emitirTcu("rotina automática", tcu).catch((e) => ({ ok: false, motivo: "site do TCU fora do ar (" + String(e?.message || e).slice(0, 120) + ")" } as Awaited<ReturnType<typeof emitirTcu>>));
     if (r.ok) log.push("TCU/CNJ/CGU renovados: " + r.registrados!.join(", ") + (r.fora?.length ? " (fora do ar: " + r.fora.join(", ") + ")" : ""));
     else log.push("TCU/CNJ/CGU: " + r.motivo);
     // fora do ar por um dia não é motivo de e-mail; só avisa se o que falta já está a 5 dias ou menos (ou vencido).
