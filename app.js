@@ -410,9 +410,29 @@ const TIPOS_DOC = {
   tcu_contas_irregulares: ['Contas julgadas irregulares (TCU)', 'https://certidoes.apps.tcu.gov.br/emitir-certidao-contas-julgadas-irregulares', 30, 'ambos'],
   outro: ['Outro documento', '', 0, 'ambos'],
 };
-// Renovados sozinhos pela função "documentos" (só da empresa): tipo -> ação do botão "Emitir agora".
+// Renovados sozinhos (só da empresa), 10 dias antes de vencer, pela tarefa agendada "Renovar certidões" do app do Claude
+// no PC da empresa (TI/CERTIDOES-AUTOMATICAS.md): SEFAZ-BA e TCU recusam servidores de nuvem, então quem emite é o
+// navegador do app e quem guarda é esta página (guardarDocAuto), com o login de quem usa o PC.
 // A consulta consolidada do TCU cobre de uma vez TCU inidôneos, improbidade (CNJ) e CEIS/CNEP (CGU).
-const AUTO_DOC = { cnd_estadual: 'emitir_cnd_ba', tcu_consolidada: 'emitir_tcu', tcu_inidoneos: 'emitir_tcu', improbidade: 'emitir_tcu', ceis_cnep: 'emitir_tcu' };
+const AUTO_DOC = { cnd_estadual: 'sefaz', tcu_consolidada: 'tcu', tcu_inidoneos: 'tcu', improbidade: 'tcu', ceis_cnep: 'tcu' };
+// Para a tarefa: quais automáticos estão vencendo (10 dias ou menos), vencidos ou nunca emitidos.
+window.docsAutoVencendo = async () => {
+  const atuais = (await documentosAtuais()).filter((d) => (d.titular || 'pj') === 'pj');
+  return Object.keys(AUTO_DOC).filter((t) => { const d = atuais.find((x) => x.tipo === t); return !d || !d.validade || diasAte(d.validade) <= 10; })
+    .map((t) => ({ tipo: t, fonte: AUTO_DOC[t], validade: atuais.find((x) => x.tipo === t)?.validade || null }));
+};
+// Para a tarefa: guarda um PDF (base64) emitido no site oficial, registrado em um ou mais tipos da empresa.
+window.guardarDocAuto = async ({ tipos, situacoes = {}, b64, emissao, validade, numero = null, obs = null }) => {
+  if (!pode('documentacao')) throw new Error('sem acesso à Documentação');
+  if (!tipos?.length || tipos.some((t) => !AUTO_DOC[t])) throw new Error('tipo inválido');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(emissao || '') || !/^\d{4}-\d{2}-\d{2}$/.test(validade || '') || validade < emissao) throw new Error('datas inválidas');
+  const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  if (String.fromCharCode(...bin.slice(0, 5)) !== '%PDF-') throw new Error('o arquivo não é PDF');
+  const caminho = `pj/${tipos[0]}/${emissao}-${Date.now()}.pdf`;
+  const up = await sb.storage.from('documentos').upload(caminho, new Blob([bin], { type: 'application/pdf' }), { contentType: 'application/pdf' }); if (up.error) throw up.error;
+  await ok(sb.from('documentos').insert(tipos.map((tipo) => ({ titular: 'pj', tipo, situacao: situacoes[tipo] || null, numero, emissao, validade, arquivo: caminho, origem: 'automatica', enviado_por: 'tarefa automática (Claude no PC)', obs }))));
+  return { ok: true, caminho, tipos };
+};
 const TITULAR = { pj: '🏢 Empresa (CNPJ)', pf: '👤 Pessoa física (titular)' };
 const tipoServe = (t, tit) => [tit, 'ambos'].includes(TIPOS_DOC[t]?.[3]);
 const nomeDoc = (d) => (d.tipo === 'outro' && d.nome ? d.nome : TIPOS_DOC[d.tipo]?.[0] || d.tipo) + (d.titular === 'pf' ? ' · pessoa física' : '');
@@ -476,7 +496,7 @@ async function enviarDocumento(tipoInicial, nomeInicial, titularInicial, depois)
 async function telaDocumentacao() {
   const cab = '<thead><tr><th>Documento</th><th>Situação</th><th class="esconde-cel">Emissão</th><th>Validade</th><th></th></tr></thead>';
   app.innerHTML = `<h1>📁 Documentação</h1>
-  <p class="dica" style="margin-top:0">Certidões e documentos da HIGIVARO e do titular, para baixar quando precisar (licitação, cadastro em fornecedor, banco…). O sistema avisa no início e por e-mail <b>10 dias antes</b> de vencer. Os marcados com 🤖 <b>renovam sozinhos</b> (CND estadual e as consultas do TCU, CNJ e CGU da empresa); os outros têm captcha: peça à T.I. no Claude ("renova as certidões") ou emita no site oficial e envie o PDF aqui.</p>
+  <p class="dica" style="margin-top:0">Certidões e documentos da HIGIVARO e do titular, para baixar quando precisar (licitação, cadastro em fornecedor, banco…). O sistema avisa no início e por e-mail <b>10 dias antes</b> de vencer. Os marcados com 🤖 <b>renovam sozinhos 10 dias antes de vencer</b> (CND estadual e as consultas do TCU, CNJ e CGU da empresa), pelo app do Claude no PC da empresa, que precisa estar aberto; os outros têm captcha: peça à T.I. no Claude ("renova as certidões") ou emita no site oficial e envie o PDF aqui.</p>
   <div class="acoes"><button class="btn pri" id="novoDoc">📤 Enviar documento</button><button class="btn azul" id="baixarTodos">⬇️ Baixar todos os válidos</button></div>
   ${['pj', 'pf'].map((tit) => `<h2 style="margin:18px 0 6px">${TITULAR[tit]}</h2><div class="tabela"><table>${cab}<tbody id="lista_${tit}"><tr><td colspan="5" class="carregando"></td></tr></tbody></table></div>`).join('')}`;
   let atuais = [], linhas = [];
@@ -490,7 +510,7 @@ async function telaDocumentacao() {
         const k = ini + j, site = TIPOS_DOC[t][1], auto = tit === 'pj' ? AUTO_DOC[t] : '';
         return `<tr><td><b>${esc(d?.tipo === 'outro' && d.nome ? d.nome : TIPOS_DOC[t][0])}</b>${d?.situacao ? `<br><small style="color:${d.situacao === 'positiva' ? 'var(--red);font-weight:700' : 'var(--muted)'}">certidão ${esc(SITUACAO_DOC[d.situacao] || d.situacao)}</small>` : ''}${d?.origem === 'automatica' ? '<br><small style="color:var(--muted)">🤖 emitida pelo sistema</small>' : ''}</td>
           <td>${seloDoc(d)}</td><td class="esconde-cel">${d ? dataBR(d.emissao) : '—'}</td><td>${d ? (d.validade ? dataBR(d.validade) : 'sem validade') : '—'}</td>
-          <td style="white-space:nowrap">${d ? `<button class="btn" data-baixar="${k}">⬇️ Baixar</button>` : ''}<button class="btn" data-enviar="${k}">📤 ${d ? 'Novo' : 'Enviar'}</button>${auto ? `<button class="btn" data-auto="${auto}" title="Emite agora no site oficial e guarda o PDF (o sistema também renova sozinho)">🤖 Emitir agora</button>` : ''}${site && !auto ? `<a class="btn" href="${site}" target="_blank" rel="noopener">🌐 Site</a>` : ''}${d ? `<button class="btn" data-hist="${k}" title="Versões anteriores">🕘</button>` : ''}</td></tr>`;
+          <td style="white-space:nowrap">${d ? `<button class="btn" data-baixar="${k}">⬇️ Baixar</button>` : ''}<button class="btn" data-enviar="${k}">📤 ${d ? 'Novo' : 'Enviar'}</button>${auto ? '<span class="btn" style="cursor:default" title="Renova sozinho 10 dias antes de vencer (tarefa do Claude no PC da empresa)">🤖 automático</span>' : ''}${site && !auto ? `<a class="btn" href="${site}" target="_blank" rel="noopener">🌐 Site</a>` : ''}${d ? `<button class="btn" data-hist="${k}" title="Versões anteriores">🕘</button>` : ''}</td></tr>`;
       }).join('');
     }
     $$('[data-baixar]').forEach((b) => (b.onclick = () => baixarDoc(linhas[b.dataset.baixar][2]).catch(falhou)));
@@ -501,16 +521,6 @@ async function telaDocumentacao() {
       const hs = await ok(q);
       dialogo(`<h2 style="margin-top:0">🕘 ${esc(nomeDoc(d))}</h2><div class="tabela"><table><thead><tr><th>Emissão</th><th>Validade</th><th>Enviado por</th><th></th></tr></thead><tbody>${hs.map((h, i) => `<tr><td>${dataBR(h.emissao)}</td><td>${h.validade ? dataBR(h.validade) : '—'}</td><td>${esc(h.enviado_por || '')}</td><td><button class="btn" data-hb="${i}">⬇️</button></td></tr>`).join('')}</tbody></table></div>`, 'Fechar', () => true,
         () => $$('[data-hb]').forEach((x) => (x.onclick = () => baixarDoc(hs[x.dataset.hb]).catch(falhou))));
-    }));
-    $$('[data-auto]').forEach((bc) => (bc.onclick = async () => {
-      const acao = bc.dataset.auto, tcu = acao === 'emitir_tcu';
-      $$(`[data-auto="${acao}"]`).forEach((x) => (x.disabled = true));
-      aviso(tcu ? 'Consultando TCU, CNJ e CGU…' : 'Emitindo a CND estadual na SEFAZ-BA…');
-      try {
-        const { data, error } = await sb.functions.invoke('documentos', { body: { acao } }); if (error) throw error; if (!data?.ok) throw new Error(data?.motivo || 'não saiu');
-        aviso(tcu ? 'Consultas guardadas' + (data.fora?.length ? ' (fora do ar agora: ' + data.fora.join(', ') + '; o sistema tenta de novo amanhã)' : '') + '.' : 'CND estadual emitida e guardada.');
-        carregar();
-      } catch (e) { falhou(e); $$(`[data-auto="${acao}"]`).forEach((x) => (x.disabled = false)); }
     }));
   };
   $('#novoDoc').onclick = () => enviarDocumento('cnd_federal', '', 'pj', carregar);

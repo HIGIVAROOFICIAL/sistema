@@ -115,6 +115,9 @@ async function emitirCndBA(quem: string) {
 const TCU_API = "https://certidoes-apf.apps.tcu.gov.br/api/rest/publico/certidoes/" + CNPJ;
 const TCU_TIPO: Record<string, string> = { "Inidôneos": "tcu_inidoneos", CNIA: "improbidade", CEIS: "ceis_cnep", CNEP: "ceis_cnep" };
 const TIPOS_TCU = ["tcu_consolidada", "tcu_inidoneos", "improbidade", "ceis_cnep"];
+// 11/12/2026: SEFAZ-BA e TCU recusam conexões do Supabase ("No route to host", até em sa-east-1). Quem renova é a tarefa
+// "Renovar certidões" do app do Claude no PC (TI/CERTIDOES-AUTOMATICAS.md). Aqui fica só o aviso por e-mail.
+const RENOVA_NA_NUVEM = false;
 const VALIDADE_TCU = 30; // a consulta não tem validade impressa; editais costumam aceitar até 30 dias
 type Cad = { tipo: string; descricao?: string; situacao: string };
 const situacaoTcu = (s: string) => s === "NADA_CONSTA" ? "negativa" : /INDISPON|ERRO|FALHA/i.test(s) ? null : "positiva";
@@ -158,12 +161,12 @@ async function rotina() {
   const antes = (await atuais()).filter((d) => (d.titular || "pj") === "pj");
   const vencendo = (t: string) => { const d = antes.find((x) => x.tipo === t); return !d || !d.validade || dias(d.validade, h) <= 10; };
   const falhas: string[] = [];
-  if (vencendo("cnd_estadual")) {
+  if (RENOVA_NA_NUVEM && vencendo("cnd_estadual")) {
     const r = await emitirCndBA("rotina automática").catch((e) => ({ ok: false, motivo: "site da SEFAZ-BA fora do ar (" + String(e?.message || e).slice(0, 120) + ")" }));
     if (r.ok) log.push("CND estadual renovada"); else { falhas.push("CND estadual: " + (r.motivo || "falhou")); log.push(falhas.at(-1)!); }
   }
   const tcu = TIPOS_TCU.filter(vencendo);
-  if (tcu.length) {
+  if (RENOVA_NA_NUVEM && tcu.length) {
     const r = await emitirTcu("rotina automática", tcu).catch((e) => ({ ok: false, motivo: "site do TCU fora do ar (" + String(e?.message || e).slice(0, 120) + ")" } as Awaited<ReturnType<typeof emitirTcu>>));
     if (r.ok) log.push("TCU/CNJ/CGU renovados: " + r.registrados!.join(", ") + (r.fora?.length ? " (fora do ar: " + r.fora.join(", ") + ")" : ""));
     else log.push("TCU/CNJ/CGU: " + r.motivo);
@@ -186,7 +189,7 @@ async function rotina() {
   const para = [...new Set([user, ...(admins || []).map((x) => x.email).filter(Boolean)])];
   const linhas = avisar.sort((x, y) => x.dias - y.dias).map((d) => {
     const link = TIPOS[d.tipo]?.[1];
-    return `<li style="margin:6px 0"><b>${esc(nomeDoc(d))}</b>: ${d.dias < 0 ? `<b style="color:#c0392b">venceu em ${dataBR(d.validade)}</b>` : d.dias === 0 ? `<b style="color:#c0392b">vence hoje</b>` : `vence em ${dataBR(d.validade)} (faltam ${d.dias} dias)`}${(d.tipo === "cnd_estadual" || TIPOS_TCU.includes(d.tipo)) && (d.titular || "pj") === "pj" ? " · o sistema tenta renovar sozinho" : link ? ` · <a href="${link}">emitir no site oficial</a>` : ""}</li>`;
+    return `<li style="margin:6px 0"><b>${esc(nomeDoc(d))}</b>: ${d.dias < 0 ? `<b style="color:#c0392b">venceu em ${dataBR(d.validade)}</b>` : d.dias === 0 ? `<b style="color:#c0392b">vence hoje</b>` : `vence em ${dataBR(d.validade)} (faltam ${d.dias} dias)`}${(d.tipo === "cnd_estadual" || TIPOS_TCU.includes(d.tipo)) && (d.titular || "pj") === "pj" ? " · a tarefa do Claude no PC renova sozinha (o app precisa estar aberto)" : link ? ` · <a href="${link}">emitir no site oficial</a>` : ""}</li>`;
   }).join("");
   const corpo = `${linhas ? `<p>Documentos da HIGIVARO que precisam de atenção:</p><ul style="padding-left:18px">${linhas}</ul>` : ""}
     ${falhas.length ? `<p style="padding:10px 12px;background:#fff8e6;border:1px solid #f3dca3;border-radius:8px;color:#7a5a00">A renovação automática não deu certo:<br>${falhas.map(esc).join("<br>")}</p>` : ""}
