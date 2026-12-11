@@ -82,6 +82,7 @@ const ROTAS = [
   [/^#\/notas\/(xml|pdf|lista)$/, (m) => telaNotas(m)],
   [/^#\/nota\/([\w-]+)$/, telaNotaEntrada],
   [/^#\/admin\/frete$/, telaAdminFrete],
+  [/^#\/documentacao$/, telaDocumentacao],
   [/^#\/admin\/(empresa|usuarios|precos|nfe)$/, (m) => telaAdmin(m)],
 ];
 async function rotear() {
@@ -103,17 +104,17 @@ window.addEventListener('hashchange', rotear);
 
 // ---------- permissões por usuário ----------
 // Áreas que o administrador libera para cada usuário (Admin › Usuários e acessos). Sem lista definida = todas liberadas.
-const AREAS = [['orcamentos', 'Orçamentos'], ['vendas', 'Vendas e a receber'], ['clientes', 'Clientes'], ['produtos', 'Produtos (consulta)'], ['financeiro', 'Financeiro (resumo)'], ['editar_produtos', 'Editar produtos e preços'], ['emitir_nfe', 'Emitir e cancelar NF-e']];
+const AREAS = [['orcamentos', 'Orçamentos'], ['vendas', 'Vendas e a receber'], ['clientes', 'Clientes'], ['produtos', 'Produtos (consulta)'], ['financeiro', 'Financeiro (resumo)'], ['editar_produtos', 'Editar produtos e preços'], ['emitir_nfe', 'Emitir e cancelar NF-e'], ['documentacao', 'Documentação (certidões)']];
 // "Editar produtos" e "Emitir NF-e" só valem se o administrador marcar; as outras áreas valem quando não há lista definida.
-const AREAS_EXPLICITAS = ['editar_produtos', 'emitir_nfe'];
+const AREAS_EXPLICITAS = ['editar_produtos', 'emitir_nfe', 'documentacao'];
 const pode = (area) => ehAdmin() || (AREAS_EXPLICITAS.includes(area) ? Array.isArray(S.perfil?.permissions) && S.perfil.permissions.includes(area) : !Array.isArray(S.perfil?.permissions) || S.perfil.permissions.includes(area));
 const podeEditarProdutos = () => pode('editar_produtos');
 // Telas (submódulos) bloqueadas ficam na mesma lista como "nao:<endereço>" (ex.: "nao:#/financeiro/resumo").
 // Módulo liberado sem nenhum "nao:" = todas as telas dele liberadas (como antes). O banco só olha o módulo.
 const podeSub = (href) => ehAdmin() || !Array.isArray(S.perfil?.permissions) || !S.perfil.permissions.includes('nao:' + String(href).split('?')[0]);
 // Janela "Definir acessos" (Admin › Usuários e acessos): cada módulo com as telas dele. Telas só do administrador não aparecem.
-const GRUPOS_ACESSO = [['orcamentos', ['orcamentos']], ['vendas', ['vendas', 'logistica']], ['clientes', ['clientes']], ['produtos', ['produtos']], ['financeiro', ['financeiro']], ['emitir_nfe', ['notas']]];
-const ROTULO_GRUPO = { orcamentos: 'Orçamentos', vendas: 'Vendas, a receber e logística', clientes: 'Clientes', produtos: 'Produtos', financeiro: 'Financeiro', emitir_nfe: 'Notas fiscais (emitir e cancelar)' };
+const GRUPOS_ACESSO = [['orcamentos', ['orcamentos']], ['vendas', ['vendas', 'logistica']], ['clientes', ['clientes']], ['produtos', ['produtos']], ['financeiro', ['financeiro']], ['emitir_nfe', ['notas']], ['documentacao', []]];
+const ROTULO_GRUPO = { orcamentos: 'Orçamentos', vendas: 'Vendas, a receber e logística', clientes: 'Clientes', produtos: 'Produtos', financeiro: 'Financeiro', emitir_nfe: 'Notas fiscais (emitir e cancelar)', documentacao: 'Documentação (certidões da empresa)' };
 function resumoAcessos(u) {
   const p = Array.isArray(u.permissions) ? u.permissions : null;
   const tem = (a) => (AREAS_EXPLICITAS.includes(a) ? !!p && p.includes(a) : !p || p.includes(a));
@@ -157,6 +158,7 @@ function areaDoEndereco(h) {
   if (/^#\/cliente/.test(h)) return 'clientes';
   if (/^#\/produto/.test(h)) return 'produtos';
   if (/^#\/financeiro/.test(h)) return 'financeiro';
+  if (/^#\/documentacao/.test(h)) return 'documentacao';
   return null;
 }
 
@@ -204,6 +206,7 @@ const barraVoltar = (titulo, base) => `<div class="topo-secao"><button class="bt
 
 // Barra de botões grandes com ícone (estilo sistema de balcão): um clique para cada área.
 const ICONES = {
+  pasta: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 13l2 2 4-4"/>',
   caminhao: '<path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
   inicio: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
   novo: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 8v8M8 12h8"/>',
@@ -253,6 +256,7 @@ function montarMenu(h) {
   const itens = [['#/', 'Início', 'inicio'], ['#/orcamentos', 'Orçamentos', 'orcamentos'], ['#/vendas', 'Vendas', 'vendas'], ['#/clientes', 'Clientes', 'clientes'], ['#/produtos', 'Produtos', 'produtos'], ['#/financeiro', 'Financeiro', 'financeiro']];
   if (pode('vendas')) itens.push(['#/logistica', 'Logística', 'caminhao']);
   if (ehAdmin() || pode('emitir_nfe')) itens.push(['#/notas', 'Notas fiscais', 'nota']);
+  if (pode('documentacao')) itens.push(['#/documentacao', 'Documentação', 'pasta']);
   if (ehAdmin()) itens.push(['#/admin', 'Admin', 'admin']);
   for (let k = itens.length - 1; k > 0; k--) { const area = itens[k][0].slice(2); if (AREAS.some(([a]) => a === area) && !pode(area)) itens.splice(k, 1); }
   const ativo = (href) => h === href || (href !== '#/' && h.startsWith(href + '/')) || (href === '#/orcamentos' && /^#\/orcamento\/(?!novo)/.test(h)) || (href === '#/vendas' && h.startsWith('#/venda/')) || (href === '#/notas' && h.startsWith('#/nota/')) || (href === '#/financeiro' && h.startsWith('#/financeiro')) || (href === '#/clientes' && h.startsWith('#/clientes'));
@@ -364,6 +368,12 @@ async function mostrarAvisos() {
     jan.push(janela('validade', '⏳ Produtos próximos do vencimento', `<div class="chips-validade"><span class="v1">${vn.vencidos || 0} vencidos</span><span class="v2">${vn.em30 || 0} em até 30 dias</span><span class="v3">${vn.em60 || 0} em 31 a 60 dias</span></div>
       ${lista(d.validade, (x) => `<li><span>${dataBR(x.validade)} · ${esc(x.produto)}${x.lote ? ' <small>lote ' + esc(x.lote) + '</small>' : ''}</span><b class="${x.dias < 0 ? 'ruim' : x.dias <= 30 ? 'atencao' : ''}">${x.dias < 0 ? 'venceu' : x.dias === 0 ? 'hoje' : 'em ' + x.dias + (x.dias === 1 ? ' dia' : ' dias')}</b></li>`, 6)}`, ehAdmin() ? '#/produtos/validade' : '', 'Ver todos'));
   }
+  if (pode('documentacao')) {
+    try {
+      const vence = (await documentosAtuais()).filter((x) => x.validade && diasAte(x.validade) <= 10).sort((a, b) => diasAte(a.validade) - diasAte(b.validade));
+      if (vence.length) jan.push(janela('validade', '📁 Documentos vencendo', lista(vence, (x) => { const n = diasAte(x.validade); return `<li><span>${esc(nomeDoc(x))}</span><b class="${n < 0 ? 'ruim' : 'atencao'}">${n < 0 ? 'venceu' : n === 0 ? 'vence hoje' : n === 1 ? 'amanhã' : 'em ' + n + ' dias'}</b></li>`; }), '#/documentacao', 'Abrir a Documentação'));
+    } catch (e) { console.error(e); }
+  }
   if (!jan.length) jan.push(janela('receber', '✅ Tudo em dia', '<p class="tudo-ok" style="margin:4px 0 0">Nada vence hoje, nada atrasado e nenhum produto perto do vencimento. Bom trabalho!</p>'));
   const f = document.createElement('div'); f.className = 'fundo-avisos';
   f.innerHTML = `<div class="avisos"><div class="avisos-topo"><b>Avisos do dia · ${dataBR(hoje())}</b><button class="btn" id="fecharAvisos">Fechar todos</button></div><div class="avisos-lista">${jan.join('')}</div></div>`;
@@ -374,6 +384,115 @@ async function mostrarAvisos() {
   $$('.fechar-janela', f).forEach((b) => (b.onclick = () => { b.closest('.janela').remove(); if (!$('.janela', f)) fechar(); }));
   $$('.ver-mais', f).forEach((a) => a.addEventListener('click', fechar));
   window.addEventListener('hashchange', fechar, { once: true });
+}
+
+// ---------- documentação (certidões da empresa; script 48 + função "documentos") ----------
+// Pedido do dono (11/12/2026): documentos com validade, para baixar quando precisar (licitação, cadastro em fornecedor...).
+// A CND estadual a função renova sozinha (site da SEFAZ-BA sem captcha); as outras têm captcha: o dono emite e envia o PDF.
+// [rótulo, site oficial, validade padrão em dias (só sugestão: vale a data impressa no documento)]
+const TIPOS_DOC = {
+  cnd_estadual: ['CND Estadual (SEFAZ-BA)', 'https://servicos.sefaz.ba.gov.br/sistemas/DSCRE/Modulos/Publico/EmissaoCertidao.aspx', 60],
+  cnd_federal: ['CND Federal (Receita/PGFN)', 'https://solucoes.receita.fazenda.gov.br/Servicos/certidaointernet/PJ/Emitir', 180],
+  cndt: ['CNDT Trabalhista (TST)', 'https://cndt-certidao.tst.jus.br/inicio.faces', 180],
+  crf_fgts: ['CRF do FGTS (Caixa)', 'https://consulta-crf.caixa.gov.br/consultacrf/pages/consultaEmpregador.jsf', 30],
+  cnd_municipal: ['CND Municipal (Barreiras)', '', 90],
+  ccmei: ['CCMEI (Certificado do MEI)', 'https://www.gov.br/empresas-e-negocios/pt-br/empreendedor/servicos-para-mei/emissao-de-comprovante-ccmei', 0],
+  falencia: ['Certidão de falência e recuperação (TJBA)', '', 30],
+  outro: ['Outro documento', '', 0],
+};
+const nomeDoc = (d) => (d.tipo === 'outro' && d.nome ? d.nome : TIPOS_DOC[d.tipo]?.[0] || d.tipo);
+const diasAte = (d) => Math.round((new Date(String(d).slice(0, 10) + 'T12:00:00') - new Date(hoje() + 'T12:00:00')) / 864e5);
+const SITUACAO_DOC = { negativa: 'negativa', positiva_efeito_negativa: 'positiva com efeito de negativa', positiva: 'POSITIVA' };
+// O documento atual de cada tipo é o último enviado (os anteriores ficam no histórico).
+async function documentosAtuais() {
+  const todos = await ok(sb.from('documentos').select('*').order('created_at', { ascending: false }).limit(1000));
+  const m = new Map(); todos.forEach((d) => { const k = d.tipo + '|' + (d.nome || ''); if (!m.has(k)) m.set(k, d); });
+  return [...m.values()];
+}
+const seloDoc = (d) => {
+  if (!d) return '<span class="selo">não cadastrado</span>';
+  if (!d.validade) return '<span class="selo recebido">sem validade</span>';
+  const n = diasAte(d.validade);
+  return n < 0 ? '<span class="selo vencido">vencido</span>' : n <= 10 ? `<span class="selo aberto">${n === 0 ? 'vence hoje' : 'vence em ' + n + (n === 1 ? ' dia' : ' dias')}</span>` : '<span class="selo recebido">em dia</span>';
+};
+async function baixarDoc(d) {
+  const { data, error } = await sb.storage.from('documentos').download(d.arquivo); if (error) throw error;
+  const ext = (d.arquivo.match(/\.(\w+)$/) || [, 'pdf'])[1];
+  const a = document.createElement('a'); a.href = URL.createObjectURL(data);
+  a.download = `HIGIVARO - ${nomeDoc(d).replace(/[\\/:*?"<>|]/g, '')}${d.validade ? ' - valida ate ' + dataBR(d.validade).replace(/\//g, '-') : ''}.${ext}`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+async function enviarDocumento(tipoInicial, nomeInicial, depois) {
+  const opcoes = Object.entries(TIPOS_DOC).map(([k, [r]]) => `<option value="${k}" ${k === tipoInicial ? 'selected' : ''}>${esc(r)}</option>`).join('');
+  const r = await dialogo(`<h2 style="margin-top:0">📁 Enviar documento</h2>
+    <label>Documento</label><select id="dTipo">${opcoes}</select>
+    <div id="dNomeBox"><label>Nome do documento</label><input id="dNome" value="${esc(nomeInicial || '')}" placeholder="Ex.: Alvará de funcionamento"></div>
+    <div class="linha"><div><label>Emitido em</label><input type="date" id="dEmi" value="${hoje()}" max="${hoje()}"></div><div><label>Válido até <small>(vazio = sem validade)</small></label><input type="date" id="dVal"></div></div>
+    <label>Número / código de controle <small>(opcional)</small></label><input id="dNum">
+    <label>Arquivo (PDF ou foto, até 10 MB)</label><input type="file" id="dArq" accept="application/pdf,.pdf,image/jpeg,image/png">
+    <p class="dica" id="dDica"></p>`, '📤 Enviar', () => {
+      const tipo = $('#dTipo').value, arq = $('#dArq').files[0], nome = $('#dNome').value.trim();
+      if (!arq) { aviso('Escolha o arquivo do documento.', true); return undefined; }
+      if (arq.size > 10 * 1024 * 1024) { aviso('Arquivo maior que 10 MB.', true); return undefined; }
+      if (!['application/pdf', 'image/jpeg', 'image/png'].includes(arq.type)) { aviso('Envie um PDF ou uma foto (JPG/PNG).', true); return undefined; }
+      if (tipo === 'outro' && !nome) { aviso('Dê um nome ao documento.', true); return undefined; }
+      const emissao = $('#dEmi').value || hoje(), validade = $('#dVal').value || null;
+      if (validade && validade < emissao) { aviso('A validade não pode ser antes da emissão.', true); return undefined; }
+      return { tipo, nome: tipo === 'outro' ? nome : null, emissao, validade, numero: $('#dNum').value.trim() || null, arq };
+    }, () => {
+      const sinc = () => { const t = $('#dTipo').value, [, site, dias] = TIPOS_DOC[t]; $('#dNomeBox').hidden = t !== 'outro';
+        $('#dVal').value = dias ? somaDias($('#dEmi').value || hoje(), dias) : '';
+        $('#dDica').innerHTML = (dias ? `Validade sugerida: ${dias} dias. <b>Confira a data impressa no documento</b> e corrija se for diferente.` : 'Sem validade sugerida: preencha se o documento tiver.') + (site ? ` · <a href="${site}" target="_blank" rel="noopener">emitir no site oficial</a>` : ''); };
+      $('#dTipo').onchange = sinc; $('#dEmi').onchange = sinc; sinc();
+    });
+  if (!r) return;
+  try {
+    aviso('Enviando o documento…');
+    const ext = r.arq.type === 'application/pdf' ? 'pdf' : r.arq.type === 'image/png' ? 'png' : 'jpg';
+    const caminho = `${r.tipo}/${r.emissao}-${Date.now()}.${ext}`;
+    const up = await sb.storage.from('documentos').upload(caminho, r.arq, { contentType: r.arq.type }); if (up.error) throw up.error;
+    await ok(sb.from('documentos').insert({ tipo: r.tipo, nome: r.nome, numero: r.numero, emissao: r.emissao, validade: r.validade, arquivo: caminho, origem: 'manual', enviado_por: S.perfil.full_name }));
+    aviso('Documento guardado.'); depois && depois();
+  } catch (e) { falhou(e); }
+}
+async function telaDocumentacao() {
+  app.innerHTML = `<h1>📁 Documentação</h1>
+  <p class="dica" style="margin-top:0">Certidões e documentos da HIGIVARO para baixar quando precisar (licitação, cadastro em fornecedor, banco…). O sistema avisa no início e por e-mail <b>10 dias antes</b> de vencer. A <b>CND estadual renova sozinha</b>; as outras têm captcha no site oficial: emita lá e envie o PDF aqui.</p>
+  <div class="acoes"><button class="btn pri" id="novoDoc">📤 Enviar documento</button><button class="btn azul" id="baixarTodos">⬇️ Baixar todos os válidos</button></div>
+  <div class="tabela" style="margin-top:12px"><table><thead><tr><th>Documento</th><th>Situação</th><th class="esconde-cel">Emissão</th><th>Validade</th><th></th></tr></thead><tbody id="lista"><tr><td colspan="5" class="carregando"></td></tr></tbody></table></div>`;
+  let atuais = [];
+  const carregar = async () => {
+    atuais = await documentosAtuais();
+    const linhas = Object.keys(TIPOS_DOC).filter((t) => t !== 'outro').map((t) => [t, atuais.find((d) => d.tipo === t)]);
+    atuais.filter((d) => d.tipo === 'outro').forEach((d) => linhas.push(['outro', d]));
+    $('#lista').innerHTML = linhas.map(([t, d], k) => {
+      const site = TIPOS_DOC[t][1];
+      return `<tr><td><b>${esc(d ? nomeDoc(d) : TIPOS_DOC[t][0])}</b>${d?.situacao ? `<br><small style="color:${d.situacao === 'positiva' ? 'var(--red);font-weight:700' : 'var(--muted)'}">certidão ${esc(SITUACAO_DOC[d.situacao] || d.situacao)}</small>` : ''}${d?.origem === 'automatica' ? '<br><small style="color:var(--muted)">🤖 emitida pelo sistema</small>' : ''}</td>
+        <td>${seloDoc(d)}</td><td class="esconde-cel">${d ? dataBR(d.emissao) : '—'}</td><td>${d ? (d.validade ? dataBR(d.validade) : 'sem validade') : '—'}</td>
+        <td style="white-space:nowrap">${d ? `<button class="btn" data-baixar="${k}">⬇️ Baixar</button>` : ''}<button class="btn" data-enviar="${k}">📤 ${d ? 'Novo' : 'Enviar'}</button>${t === 'cnd_estadual' ? `<button class="btn" data-cndba="1" title="Emite agora no site da SEFAZ-BA e guarda o PDF">🤖 Emitir agora</button>` : ''}${site && t !== 'cnd_estadual' ? `<a class="btn" href="${site}" target="_blank" rel="noopener">🌐 Site</a>` : ''}${d ? `<button class="btn" data-hist="${k}">🕘</button>` : ''}</td></tr>`;
+    }).join('');
+    $$('[data-baixar]').forEach((b) => (b.onclick = () => baixarDoc(linhas[b.dataset.baixar][1]).catch(falhou)));
+    $$('[data-enviar]').forEach((b) => (b.onclick = () => { const [t, d] = linhas[b.dataset.enviar]; enviarDocumento(t, d?.nome, carregar); }));
+    $$('[data-hist]').forEach((b) => (b.onclick = async () => {
+      const d = linhas[b.dataset.hist][1];
+      let q = sb.from('documentos').select('*').eq('tipo', d.tipo).order('created_at', { ascending: false }).limit(50); q = d.nome ? q.eq('nome', d.nome) : q;
+      const hs = await ok(q);
+      dialogo(`<h2 style="margin-top:0">🕘 ${esc(nomeDoc(d))}</h2><div class="tabela"><table><thead><tr><th>Emissão</th><th>Validade</th><th>Enviado por</th><th></th></tr></thead><tbody>${hs.map((h, i) => `<tr><td>${dataBR(h.emissao)}</td><td>${h.validade ? dataBR(h.validade) : '—'}</td><td>${esc(h.enviado_por || '')}</td><td><button class="btn" data-hb="${i}">⬇️</button></td></tr>`).join('')}</tbody></table></div>`, 'Fechar', () => true,
+        () => $$('[data-hb]').forEach((x) => (x.onclick = () => baixarDoc(hs[x.dataset.hb]).catch(falhou))));
+    }));
+    const bc = $('[data-cndba]'); if (bc) bc.onclick = async () => {
+      bc.disabled = true; aviso('Emitindo a CND estadual na SEFAZ-BA…');
+      try { const { data, error } = await sb.functions.invoke('documentos', { body: { acao: 'emitir_cnd_ba' } }); if (error) throw error; if (!data?.ok) throw new Error(data?.motivo || 'não saiu'); aviso('CND estadual emitida e guardada.'); carregar(); }
+      catch (e) { falhou(e); bc.disabled = false; }
+    };
+  };
+  $('#novoDoc').onclick = () => enviarDocumento('cnd_federal', '', carregar);
+  $('#baixarTodos').onclick = async () => {
+    const validos = atuais.filter((d) => !d.validade || diasAte(d.validade) >= 0);
+    if (!validos.length) return aviso('Nenhum documento válido para baixar.', true);
+    try { for (const d of validos) { await baixarDoc(d); await new Promise((r) => setTimeout(r, 700)); } aviso(validos.length + ' documento(s) baixado(s).'); } catch (e) { falhou(e); }
+  };
+  carregar().catch(falhou);
 }
 
 // ---------- produtos ----------
