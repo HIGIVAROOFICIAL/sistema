@@ -1,4 +1,4 @@
--- 11/12/2026 (T.I.): módulo DOCUMENTAÇÃO (pedido do dono). Certidões e documentos da HIGIVARO com validade,
+-- 11/12/2026 (T.I.): módulo DOCUMENTAÇÃO (pedido do dono). Certidões e documentos da HIGIVARO (CNPJ) e do titular (CPF) com validade,
 -- guardados no Storage (bucket privado "documentos"), aviso antes de vencer e renovação automática da CND estadual.
 -- - Área nova "documentacao": só o administrador e quem ele marcar em Admin › Usuários (como "emitir_nfe").
 -- - Cada envio é uma linha nova em public.documentos (fica o histórico); o atual de cada tipo é o último enviado.
@@ -16,7 +16,10 @@ $$;
 -- 2) Tabela dos documentos.
 create table if not exists public.documentos (
   id uuid primary key default gen_random_uuid(),
-  tipo text not null check (tipo in ('cnd_estadual', 'cnd_federal', 'cndt', 'crf_fgts', 'cnd_municipal', 'boletim_economico', 'boletim_imobiliario', 'ccmei', 'falencia', 'outro')),
+  titular text not null default 'pj' check (titular in ('pj', 'pf')),   -- pj = HIGIVARO (CNPJ); pf = titular do MEI (CPF)
+  tipo text not null check (tipo in ('cnd_estadual', 'cnd_federal', 'cndt', 'crf_fgts', 'cnd_municipal', 'boletim_economico', 'boletim_imobiliario',
+                                     'ccmei', 'falencia', 'insolvencia', 'improbidade', 'ceis_cnep', 'tcu_consolidada', 'tcu_inidoneos',
+                                     'tcu_contas_irregulares', 'outro')),
   nome text,                     -- só para "outro"
   numero text,
   situacao text,                 -- negativa | positiva_efeito_negativa | positiva (quando se sabe)
@@ -28,7 +31,7 @@ create table if not exists public.documentos (
   obs text,
   created_at timestamptz not null default now()
 );
-create index if not exists documentos_tipo_idx on public.documentos (tipo, created_at desc);
+create index if not exists documentos_tipo_idx on public.documentos (titular, tipo, created_at desc);
 alter table public.documentos enable row level security;
 drop policy if exists doc_ler on public.documentos;
 drop policy if exists doc_gravar on public.documentos;

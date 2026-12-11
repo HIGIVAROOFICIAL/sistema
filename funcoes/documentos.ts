@@ -28,17 +28,23 @@ const dataBR = (d: string) => d ? d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d
 // Os mesmos tipos da tela (app.js, TIPOS_DOC).
 const TIPOS: Record<string, [string, string]> = {
   cnd_estadual: ["CND Estadual (SEFAZ-BA)", "https://servicos.sefaz.ba.gov.br/sistemas/DSCRE/Modulos/Publico/EmissaoCertidao.aspx"],
-  cnd_federal: ["CND Federal (Receita/PGFN)", "https://solucoes.receita.fazenda.gov.br/Servicos/certidaointernet/PJ/Emitir"],
-  cndt: ["CNDT Trabalhista (TST)", "https://cndt-certidao.tst.jus.br/inicio.faces"],
+  cnd_federal: ["CND Federal (Receita/PGFN)", "https://servicos.receitafederal.gov.br/servico/certidoes/"],
+  cndt: ["CNDT Trabalhista (TST)", "https://cndt-certidao.tst.jus.br/"],
   crf_fgts: ["CRF do FGTS (Caixa)", "https://consulta-crf.caixa.gov.br/consultacrf/pages/consultaEmpregador.jsf"],
   cnd_municipal: ["CND Municipal (Prefeitura de Barreiras)", "https://gpi19.cloud.el.com.br/ServerExec/acessoBase/?idPortal=1AFF9FECC742DED8980F1F08BA1323B9"],
   boletim_economico: ["Boletim de Atividade Econômica (Prefeitura)", "https://gpi19.cloud.el.com.br/ServerExec/acessoBase/?idPortal=1AFF9FECC742DED8980F1F08BA1323B9"],
   boletim_imobiliario: ["Boletim Imobiliário (Prefeitura)", "https://gpi19.cloud.el.com.br/ServerExec/acessoBase/?idPortal=1AFF9FECC742DED8980F1F08BA1323B9"],
   ccmei: ["CCMEI (Certificado do MEI)", "https://www.gov.br/empresas-e-negocios/pt-br/empreendedor/servicos-para-mei/emissao-de-comprovante-ccmei"],
-  falencia: ["Certidão de falência e recuperação (TJBA)", ""],
+  falencia: ["Falência e recuperação judicial (TJBA)", "https://www.tjba.jus.br/portal/certidoes/"],
+  insolvencia: ["Insolvência civil (TJBA)", "https://www.tjba.jus.br/portal/certidoes/"],
+  improbidade: ["Improbidade administrativa (CNJ)", "https://www.cnj.jus.br/improbidade_adm/consultar_requerido.php"],
+  ceis_cnep: ["Consulta CEIS/CNEP (CGU)", "https://portaldatransparencia.gov.br/sancoes/consulta"],
+  tcu_consolidada: ["Consulta consolidada de pessoa jurídica (TCU)", "https://portal.tcu.gov.br/certidoes/"],
+  tcu_inidoneos: ["Licitantes inidôneos (TCU)", "https://portal.tcu.gov.br/certidoes/"],
+  tcu_contas_irregulares: ["Contas julgadas irregulares (TCU)", "https://portal.tcu.gov.br/certidoes/"],
   outro: ["Outro documento", ""],
 };
-const nomeDoc = (d: { tipo: string; nome?: string | null }) => d.tipo === "outro" && d.nome ? d.nome : (TIPOS[d.tipo]?.[0] || d.tipo);
+const nomeDoc = (d: { tipo: string; nome?: string | null; titular?: string }) => (d.tipo === "outro" && d.nome ? d.nome : (TIPOS[d.tipo]?.[0] || d.tipo)) + (d.titular === "pf" ? " (pessoa física)" : "");
 
 // ---------- CND estadual (mesma leitura da função cnd-ba) ----------
 const BASE = "https://servicos.sefaz.ba.gov.br/sistemas/DSCRE";
@@ -91,11 +97,11 @@ async function emitirCndBA(quem: string) {
   const em = (tx.match(/Emiss.o:\s*(\d{2})\/(\d{2})\/(\d{4})/) || []);
   const emissao = em.length ? `${em[3]}-${em[2]}-${em[1]}` : hojeBA();
   const validade = somaDias(emissao, Number((tx.match(/v.lida por (\d+) dias/) || [])[1]) || 60);
-  const caminho = `cnd_estadual/${emissao}-${numero || Date.now()}.pdf`;
+  const caminho = `pj/cnd_estadual/${emissao}-${numero || Date.now()}.pdf`;
   const a = adm();
   const up = await a.storage.from("documentos").upload(caminho, pdf, { contentType: "application/pdf", upsert: true });
   if (up.error) return { ok: false, motivo: "não consegui guardar o PDF: " + up.error.message };
-  const { data, error } = await a.from("documentos").insert({ tipo: "cnd_estadual", numero, situacao, emissao, validade, arquivo: caminho, origem: "automatica", enviado_por: quem }).select().single();
+  const { data, error } = await a.from("documentos").insert({ titular: "pj", tipo: "cnd_estadual", numero, situacao, emissao, validade, arquivo: caminho, origem: "automatica", enviado_por: quem }).select().single();
   if (error) return { ok: false, motivo: "não consegui registrar: " + error.message };
   return { ok: true, documento: data };
 }
@@ -104,14 +110,14 @@ async function emitirCndBA(quem: string) {
 async function atuais() {
   const { data } = await adm().from("documentos").select("*").order("created_at", { ascending: false }).limit(1000);
   const m = new Map<string, Record<string, string>>();
-  for (const d of data || []) { const k = d.tipo + "|" + (d.nome || ""); if (!m.has(k)) m.set(k, d); }
+  for (const d of data || []) { const k = (d.titular || "pj") + "|" + d.tipo + "|" + (d.nome || ""); if (!m.has(k)) m.set(k, d); }
   return [...m.values()];
 }
 
 async function rotina() {
   const h = hojeBA(), log: string[] = [];
   // 1) CND estadual: renova se falta pouco (ou se nunca teve).
-  const est = (await atuais()).find((d) => d.tipo === "cnd_estadual");
+  const est = (await atuais()).find((d) => d.tipo === "cnd_estadual" && (d.titular || "pj") === "pj");
   let falhaEst = "";
   if (!est || !est.validade || dias(est.validade, h) <= 10) {
     const r = await emitirCndBA("rotina automática");
@@ -121,7 +127,7 @@ async function rotina() {
   const docs = await atuais();
   const avisar = docs.filter((d) => d.validade).map((d) => ({ ...d, dias: dias(d.validade, h) }))
     .filter((d) => [10, 5, 2, 1, 0].includes(d.dias) || (d.dias < 0 && -d.dias % 7 === 0));
-  const posit = docs.filter((d) => d.situacao === "positiva" && d.origem === "automatica" && d.emissao === h);
+  const posit = docs.filter((d) => d.situacao === "positiva" && d.origem === "automatica" && d.emissao === h && (d.titular || "pj") === "pj");
   if (!avisar.length && !falhaEst && !posit.length) return resp({ ok: true, log, email: "nada a avisar" });
   const a = adm();
   const { data: ja } = await a.from("documentos_avisos").select("dia").eq("dia", h).maybeSingle();
@@ -132,12 +138,12 @@ async function rotina() {
   const para = [...new Set([user, ...(admins || []).map((x) => x.email).filter(Boolean)])];
   const linhas = avisar.sort((x, y) => x.dias - y.dias).map((d) => {
     const link = TIPOS[d.tipo]?.[1];
-    return `<li style="margin:6px 0"><b>${esc(nomeDoc(d))}</b>: ${d.dias < 0 ? `<b style="color:#c0392b">venceu em ${dataBR(d.validade)}</b>` : d.dias === 0 ? `<b style="color:#c0392b">vence hoje</b>` : `vence em ${dataBR(d.validade)} (faltam ${d.dias} dias)`}${d.tipo === "cnd_estadual" ? " · o sistema tenta renovar sozinho" : link ? ` · <a href="${link}">emitir no site oficial</a>` : ""}</li>`;
+    return `<li style="margin:6px 0"><b>${esc(nomeDoc(d))}</b>: ${d.dias < 0 ? `<b style="color:#c0392b">venceu em ${dataBR(d.validade)}</b>` : d.dias === 0 ? `<b style="color:#c0392b">vence hoje</b>` : `vence em ${dataBR(d.validade)} (faltam ${d.dias} dias)`}${d.tipo === "cnd_estadual" && (d.titular || "pj") === "pj" ? " · o sistema tenta renovar sozinho" : link ? ` · <a href="${link}">emitir no site oficial</a>` : ""}</li>`;
   }).join("");
   const corpo = `${linhas ? `<p>Documentos da HIGIVARO que precisam de atenção:</p><ul style="padding-left:18px">${linhas}</ul>` : ""}
     ${falhaEst ? `<p style="padding:10px 12px;background:#fff8e6;border:1px solid #f3dca3;border-radius:8px;color:#7a5a00">A renovação automática da CND estadual não deu certo: ${esc(falhaEst)}</p>` : ""}
     ${posit.length ? `<p style="padding:10px 12px;background:#fdecea;border:1px solid #f5c6c0;border-radius:8px;color:#8a1f11">A CND estadual renovada hoje saiu <b>POSITIVA</b> (há pendência na SEFAZ-BA).</p>` : ""}
-    <p>Depois de emitir, envie o PDF em <b>Documentação</b> no sistema.</p>
+    <p>Para renovar, peça à T.I. no Claude ("renova as certidões") ou emita no site oficial e envie o PDF em <b>Documentação</b> no sistema.</p>
     <p style="margin-top:16px"><a href="${SITE}#/documentacao" style="background:#6cc531;color:#082a00;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:700">Abrir a Documentação</a></p>`;
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;background:#f4f7fb;padding:24px"><div style="max-width:560px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #dfe7f0">
     <div style="background:#032344;padding:20px 24px;color:#fff"><div style="font-size:22px;font-weight:800">HIGI<span style="color:#6cc531">VARO</span></div><div style="font-size:12px;color:#b9cde4">Documentação da empresa</div></div>
