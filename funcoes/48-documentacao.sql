@@ -1,8 +1,8 @@
 -- 11/12/2026 (T.I.): módulo DOCUMENTAÇÃO (pedido do dono). Certidões e documentos da HIGIVARO (CNPJ) e do titular (CPF) com validade,
--- guardados no Storage (bucket privado "documentos"), aviso antes de vencer e renovação automática da CND estadual.
+-- guardados no Storage (bucket privado "documentos"), aviso antes de vencer e renovação automática do que não tem captcha (CND estadual; TCU/CNJ/CGU pela consulta consolidada de PJ).
 -- - Área nova "documentacao": só o administrador e quem ele marcar em Admin › Usuários (como "emitir_nfe").
 -- - Cada envio é uma linha nova em public.documentos (fica o histórico); o atual de cada tipo é o último enviado.
--- - pg_cron chama a função "documentos" todo dia às 7h (10h UTC): renova a CND estadual e manda o e-mail de aviso.
+-- - pg_cron chama a função "documentos" todo dia às 7h (10h UTC): renova o que for automático e manda o e-mail de aviso.
 
 -- 1) Permissão: "documentacao" só vale se marcada (igual a editar_produtos e emitir_nfe).
 create or replace function public.tem_acesso(p_area text) returns boolean
