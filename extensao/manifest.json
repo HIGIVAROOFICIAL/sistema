@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "HIGIVARO Certidões",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Preenche os sites de certidões pelo sistema HIGIVARO e guarda o PDF. O captcha é sempre seu.",
   "permissions": [
     "storage",
@@ -28,7 +28,8 @@
         "https://portalcertidoes.tjba.jus.br/*",
         "https://gpi19.cloud.el.com.br/*",
         "https://www.cnj.jus.br/improbidade_adm/*",
-        "https://certidoes.cgu.gov.br/*"
+        "https://certidoes.cgu.gov.br/*",
+        "https://certidoes-apf.apps.tcu.gov.br/*"
       ],
       "js": [
         "ponte.js"
@@ -43,7 +44,8 @@
         "https://portalcertidoes.tjba.jus.br/*",
         "https://gpi19.cloud.el.com.br/*",
         "https://www.cnj.jus.br/improbidade_adm/*",
-        "https://certidoes.cgu.gov.br/*"
+        "https://certidoes.cgu.gov.br/*",
+        "https://certidoes-apf.apps.tcu.gov.br/*"
       ],
       "js": [
         "sites.js"

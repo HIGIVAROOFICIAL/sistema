@@ -1,7 +1,7 @@
 // Roda no site oficial (mundo isolado da extensão): entrega o pedido ao sites.js, mostra o aviso na tela e,
 // quando o sites.js pega o PDF, envia para o sistema pelos links de uso único (o captcha é sempre da pessoa).
 (async () => {
-  const FONTE = { 'servicos.receitafederal.gov.br': 'receita', 'certidoes.apps.tcu.gov.br': 'tcu', 'portalcertidoes.tjba.jus.br': 'tjba', 'gpi19.cloud.el.com.br': 'gpi', 'www.cnj.jus.br': 'cnj', 'certidoes.cgu.gov.br': 'cgu' }[location.host] || '';
+  const FONTE = { 'servicos.receitafederal.gov.br': 'receita', 'certidoes.apps.tcu.gov.br': 'tcu', 'portalcertidoes.tjba.jus.br': 'tjba', 'gpi19.cloud.el.com.br': 'gpi', 'www.cnj.jus.br': 'cnj', 'certidoes-apf.apps.tcu.gov.br': 'tcuapf', 'certidoes.cgu.gov.br': 'cgu' }[location.host] || '';
   const { pedido } = await chrome.storage.local.get('pedido');
   if (!FONTE || !pedido || pedido.fonte !== FONTE || Date.now() - pedido.ts > 30 * 60e3) return;
   const topo = window.top === window;
@@ -64,7 +64,7 @@
   if (pedido.titular === 'pf' && !pessoa.cpf) return faixa('HIGIVARO: falta o CPF. Clique no ícone da extensão HIGIVARO Certidões, preencha seus dados e emita de novo pelo sistema.', 'erro');
   const entrega = () => window.postMessage({ higivaroPonte: 'pedido', pedido: { fonte: FONTE, tipo: pedido.tipo, titular: pedido.titular || 'pj', cnpj: pedido.cnpj, inscricao: pedido.inscricao || (FONTE === 'gpi' ? '0000140306' : ''), razao: pedido.razao || '', endereco: pedido.endereco || '', pessoa: pedido.titular === 'pf' ? pessoa : null } }, location.origin);
   entrega(); document.addEventListener('DOMContentLoaded', entrega, { once: true });
-  faixa(FONTE === 'cnj' ? 'HIGIVARO: pesquisando e gerando a certidão sozinho, aguarde…'
+  faixa(FONTE === 'cnj' || FONTE === 'tcuapf' ? 'HIGIVARO: pesquisando e gerando a certidão sozinho, aguarde…'
     : FONTE === 'gpi' ? 'HIGIVARO: abrindo a emissão e preenchendo o CNPJ. Confira, clique em Imprimir e resolva a verificação se aparecer. A certidão vai sozinha para o sistema.'
     : 'HIGIVARO: dados preenchidos. Resolva o captcha (se aparecer) e clique em emitir. A certidão vai sozinha para o sistema.');
 

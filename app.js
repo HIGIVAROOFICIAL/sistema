@@ -467,6 +467,7 @@ const EXT_DOC = {
   tcu_inidoneos: { fonte: 'tcu', pf: true, site: 'https://certidoes.apps.tcu.gov.br/emitir-certidao-inidoneos' },
   improbidade: { fonte: 'cnj', pf: true, site: 'https://www.cnj.jus.br/improbidade_adm/consultar_requerido.php' },
   ceis_cnep: { fonte: 'cgu', pf: true, site: 'https://certidoes.cgu.gov.br/' },
+  tcu_consolidada: { fonte: 'tcuapf', site: 'https://certidoes-apf.apps.tcu.gov.br/' },
   falencia: { fonte: 'tjba', site: 'https://portalcertidoes.tjba.jus.br/#/primeirograu' },
   insolvencia: { fonte: 'tjba', pf: true, site: 'https://portalcertidoes.tjba.jus.br/#/primeirograu' },
   cnd_municipal: { fonte: 'gpi', site: PORTAL_BARREIRAS },
@@ -489,7 +490,10 @@ window.addEventListener('message', async (e) => {
         const m = r.meta || {}, dt = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null;
         const emissao = dt(m.emissao) || hoje(), dias = TIPOS_DOC[r.tipo][2], validade = dt(m.validade) || (dias ? somaDias(emissao, dias) : null);
         await ok(sb.from('documentos').insert({ titular: tit, tipo: r.tipo, situacao: ['negativa', 'positiva', 'positiva_efeito_negativa'].includes(m.situacao) ? m.situacao : null, numero: m.numero ? String(m.numero).slice(0, 80) : null, emissao, validade, arquivo, origem: 'manual', enviado_por: S.perfil.full_name, obs: 'emitida no site oficial com a extensão HIGIVARO' + (dt(m.validade) ? '' : ' (validade pelo prazo padrão)') }));
-        aviso(TIPOS_DOC[r.tipo][0] + ': certidão recebida e guardada.');
+        // consulta consolidada do TCU: o mesmo PDF vale para os cadastros que deram "nada consta" (inidôneos, CNIA, CEIS/CNEP)
+        const extras = Object.entries(m.extras || {}).filter(([t, s]) => tit === 'pj' && t !== r.tipo && TIPOS_DOC[t] && ['negativa', 'positiva'].includes(s));
+        for (const [t, s] of extras) await ok(sb.from('documentos').insert({ titular: 'pj', tipo: t, situacao: s, emissao, validade, arquivo, origem: 'manual', enviado_por: S.perfil.full_name, obs: 'pela consulta consolidada do TCU (extensão HIGIVARO)' }));
+        aviso(TIPOS_DOC[r.tipo][0] + ': certidão recebida e guardada' + (extras.length ? ' (também ' + extras.map(([t]) => TIPOS_DOC[t][0]).join(', ') + ')' : '') + '.');
       }
       window.postMessage({ higivaro: 'ack', base: r.base }, location.origin);
       if (esperandoExt === r.base) esperandoExt = null;
@@ -630,7 +634,8 @@ async function telaDocumentacao() {
         const k = ini + j, site = TIPOS_DOC[t][1], auto = tit === 'pj' ? AUTO_DOC[t] : '';
         // Em dia (ou sem validade): só baixar. Vencendo em 10 dias, vencida ou sem nenhuma: aparecem as formas de emitir.
         const renovar = !d || (d.validade && diasAte(d.validade) <= 10);
-        const emitir = !renovar ? '' : auto ? '<span class="btn" style="cursor:default" title="Renova sozinho 10 dias antes de vencer (tarefa do Claude no PC da empresa)">🤖 automático</span>'
+        const emitir = !renovar ? '' : auto === 'tcu' ? `<button class="btn pri" data-ext="tcu_consolidada" data-tit="pj" title="Emite agora a consulta consolidada do TCU (cobre inidôneos, improbidade/CNJ e CEIS/CNEP); sem captcha, sai sozinha">🧾 Emitir</button>`
+          : auto ? '<span class="btn" style="cursor:default" title="Renova sozinho 10 dias antes de vencer (tarefa do Claude no PC da empresa)">🤖 automático</span>'
           : tit === 'pj' && CAPTCHA_DOC[t] ? `<button class="btn pri" data-captcha="${t}" title="O sistema mostra o captcha, você digita e o PDF já fica guardado">🧾 Emitir</button>`
           : EXT_DOC[t] && (tit === 'pj' || EXT_DOC[t].pf) ? `<button class="btn pri" data-ext="${t}" data-tit="${tit}" title="Abre o site oficial já preenchido; você só resolve o captcha (precisa da extensão no Chrome do PC)">🧾 Emitir</button>`
           : site ? `<a class="btn" href="${site}" target="_blank" rel="noopener">🌐 Site</a>` : '';

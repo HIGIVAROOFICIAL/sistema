@@ -167,6 +167,19 @@
         const i = document.querySelector('#cpfCnpj, input[name=cpfCnpj]'); if (i && !i.value && !i.dataset.hgv) { i.dataset.hgv = '1'; poe(i, dig(doc())); }
       }, 300e3);
     }
+    if (f === 'tcuapf') {
+      // consulta consolidada do TCU (sem captcha): situação de cada cadastro e o PDF único que vale para todos
+      const d = dig(pedido.cnpj), url = '/api/rest/publico/certidoes/' + d;
+      const j = await (await oFetch(url, { headers: { Accept: 'application/json' } })).json();
+      const sit = (tipo) => { const c = (j.certidoes || []).find((x) => x.tipo === tipo); return c?.situacao === 'NADA_CONSTA' ? 'negativa' : c?.situacao === 'CONSTA' ? 'positiva' : ''; };
+      const extras = { tcu_inidoneos: sit('Inidôneos'), improbidade: sit('CNIA') };
+      if (sit('CEIS') === 'negativa' && sit('CNEP') === 'negativa') extras.ceis_cnep = 'negativa';
+      else if (sit('CEIS') === 'positiva' || sit('CNEP') === 'positiva') extras.ceis_cnep = 'positiva';
+      const todas = (j.certidoes || []).every((c) => c.situacao === 'NADA_CONSTA');
+      const r = await oFetch(url, { headers: { Accept: 'application/pdf', 'X-Slow-Request': 'true' } });
+      await pegaBlob(await r.blob(), { situacao: todas ? 'negativa' : 'positiva', extras });
+      return;
+    }
     if (f === 'cnj') {
       // sem captcha: pesquisa e, sem nenhum registro, gera a certidão negativa (com registro, a positiva)
       const d = dig(doc()), tp = pf() ? 'F' : 'J';
