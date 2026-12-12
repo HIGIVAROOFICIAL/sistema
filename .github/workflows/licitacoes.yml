@@ -1,10 +1,10 @@
-# Coleta de hora em hora as licitações em aberto no PNCP (Brasil inteiro, todas as esferas) para o módulo Licitações.
+# Coleta 2 vezes por dia (10h e 15h de Brasília) as licitações em aberto no PNCP (Brasil inteiro, todas as esferas) para o módulo Licitações.
 # Também roda à mão em Actions › Licitações › Run workflow. Segredo: SUPABASE_ACCESS_TOKEN.
 name: Licitações (PNCP)
 
 on:
   schedule:
-    - cron: '23 * * * *'
+    - cron: '0 13,18 * * *'   # 10h e 15h de Brasília (UTC-3); o GitHub pode atrasar alguns minutos
   workflow_dispatch:
 
 concurrency:
@@ -17,7 +17,7 @@ permissions:
 jobs:
   coletar:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       PROJETO: mhwilrexiplamaziufmm
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

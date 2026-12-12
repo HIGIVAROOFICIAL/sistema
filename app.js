@@ -2551,7 +2551,7 @@ async function telaComissoes() {
   $('#mes').onchange = carregar; carregar().catch(falhou);
 }
 // ---------- Licitações (busca nacional no PNCP) ----------
-// A coleta roda no GitHub de hora em hora (workflow "Licitações") e grava em public.licitacoes; aqui a equipe filtra e marca.
+// A coleta roda no GitHub às 10h e às 15h (workflow "Licitações") e grava em public.licitacoes; aqui a equipe filtra e marca.
 // Ordem: estados prioritários do Admin primeiro (padrão PB, BA, PI, TO, DF, MG), depois o resto do Brasil; dentro, o prazo que vence antes.
 const ESFERAS_LIC = { F: 'Federal', E: 'Estadual', M: 'Municipal', D: 'Distrital' };
 const STATUS_LIC = { nova: ['nova', ''], interesse: ['⭐ interesse', 'aberto'], participando: ['✅ participando', 'recebido'], descartada: ['descartada', 'vencido'] };
@@ -2576,7 +2576,7 @@ async function telaLicitacoes(modo) {
   const todas = await ok(q.order('encerramento_proposta', { ascending: true, nullsFirst: false }).limit(5000));
   const ordemUF = (uf) => { const i = prio.indexOf(uf); return i < 0 ? 99 : i; };
   app.innerHTML = `${secao('licitacoes', '#/licitacoes/' + modo)}
-    <p class="dica" style="margin-top:0">Fonte: <b>PNCP</b> (Portal Nacional de Contratações Públicas), Brasil inteiro, órgãos federais, estaduais, municipais e do DF. Busca automática de hora em hora${col?.em ? ` · última: <b>${new Date(col.em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</b> (${col.encontradas} em aberto, ${col.novas} novas)${col.erros?.length ? ` · ⚠️ ${col.erros.length} falha(s) na busca` : ''}` : ' · ainda não rodou'}.
+    <p class="dica" style="margin-top:0">Fonte: <b>PNCP</b> (Portal Nacional de Contratações Públicas), Brasil inteiro, órgãos federais, estaduais, municipais e do DF. Busca automática às 10h e às 15h${col?.em ? ` · última: <b>${new Date(col.em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</b> (${col.encontradas} em aberto, ${col.novas} novas)${col.erros?.length ? ` · ⚠️ ${col.erros.length} falha(s) na busca` : ''}` : ' · ainda não rodou'}.
     Municípios com até 20 mil habitantes podem publicar só no diário oficial até 04/2027: esses podem não aparecer aqui.</p>
     <div class="linha">
       <div style="flex:2 1 220px"><label>Buscar</label><input id="busca" placeholder="Objeto, órgão, município ou nº"></div>
@@ -2613,7 +2613,7 @@ async function telaLicitacoes(modo) {
     const l = filtrar(); const em7 = l.filter((x) => prazoLic(x.encerramento_proposta).dias <= 7).length;
     $('#kpis').innerHTML = `<div class="kpi"><small>Na lista</small><strong>${l.length}</strong></div><div class="kpi"><small>Encerram em até 7 dias</small><strong>${em7}</strong></div>
       <div class="kpi"><small>Estados prioritários</small><strong>${l.filter((x) => prio.includes(x.uf)).length}</strong></div><div class="kpi"><small>Interesse / participando</small><strong>${todas.filter((x) => x.status === 'interesse').length} / ${todas.filter((x) => x.status === 'participando').length}</strong></div>`;
-    $('#lista').innerHTML = (l.slice(0, limite).map(cartao).join('') || `<p class="vazio">${todas.length ? 'Nenhuma licitação com esses filtros.' : modo === 'acompanhando' ? 'Nenhuma licitação marcada com interesse ou participando.' : 'Nenhuma licitação em aberto encontrada ainda. A busca roda de hora em hora.'}</p>`)
+    $('#lista').innerHTML = (l.slice(0, limite).map(cartao).join('') || `<p class="vazio">${todas.length ? 'Nenhuma licitação com esses filtros.' : modo === 'acompanhando' ? 'Nenhuma licitação marcada com interesse ou participando.' : 'Nenhuma licitação em aberto encontrada ainda. A busca roda às 10h e às 15h.'}</p>`)
       + (l.length > limite ? `<div class="acoes"><button class="btn" id="mais">Mostrar mais (${l.length - limite} restantes)</button></div>` : '');
     if ($('#mais')) $('#mais').onclick = () => { limite += 150; desenhar(); };
     $$('[data-marca]').forEach((b) => (b.onclick = () => marcar(Number(b.dataset.marca), b.dataset.st)));
@@ -2649,7 +2649,7 @@ async function telaLicitacoesConfig() {
         <p class="dica">O PNCP é consultado com cada frase exata, no Brasil inteiro. Mais palavras = mais oportunidades (e mais coisa para descartar).</p></div>
       <div><label>Parece serviço, não produto (uma por linha)</label><textarea name="exclusoes" rows="12">${esc(linhas(c.exclusoes))}</textarea>
         <p class="dica">Licitações com estes termos não somem: ficam escondidas por padrão e aparecem marcando "Mostrar também as que parecem serviço".</p></div></div>
-      <p class="dica">Última busca: ${col?.em ? `${new Date(col.em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })} · ${col.encontradas} em aberto · ${col.novas} novas${col.erros?.length ? ' · falhas: ' + esc(col.erros.join(' | ')) : ''}` : 'ainda não rodou'}. As mudanças valem na próxima busca automática (de hora em hora).</p>
+      <p class="dica">Última busca: ${col?.em ? `${new Date(col.em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })} · ${col.encontradas} em aberto · ${col.novas} novas${col.erros?.length ? ' · falhas: ' + esc(col.erros.join(' | ')) : ''}` : 'ainda não rodou'}. As mudanças valem na próxima busca automática (10h e 15h).</p>
       <div class="acoes"><button class="btn pri">Salvar configuração</button></div></form></div>`;
   $('#fl').onsubmit = async (ev) => {
     ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target));

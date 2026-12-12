@@ -15,8 +15,8 @@ from datetime import datetime, timezone
 PROJETO = os.environ.get('PROJETO', 'mhwilrexiplamaziufmm')
 TOKEN = os.environ.get('SUPABASE_ACCESS_TOKEN', '')
 SECO = os.environ.get('SECO') == '1'
-MAX_DETALHES = int(os.environ.get('MAX_DETALHES', '600'))  # editais novos completados por rodada; o resto fica para a próxima hora
-TEMPO_DETALHES = int(os.environ.get('TEMPO_DETALHES', '900'))  # segundos no máximo completando editais (o PNCP limita o ritmo)
+MAX_DETALHES = int(os.environ.get('MAX_DETALHES', '900'))  # editais novos completados por rodada; o resto fica para a próxima
+TEMPO_DETALHES = int(os.environ.get('TEMPO_DETALHES', '1800'))  # segundos no máximo completando editais (o PNCP limita o ritmo)
 PAUSA = float(os.environ.get('PAUSA', '2'))  # segundos entre um detalhe e outro
 INICIO = time.monotonic()
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36'

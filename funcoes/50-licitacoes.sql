@@ -1,5 +1,5 @@
 -- 50 (12/12/2026, T.I.): módulo LICITAÇÕES (pedido do dono). Busca nacional de licitações em aberto no PNCP
--- (federal, estadual, municipal e distrital). A coleta roda no GitHub (workflow "Licitações", de hora em hora)
+-- (federal, estadual, municipal e distrital). A coleta roda no GitHub (workflow "Licitações", às 10h e às 15h)
 -- e grava aqui pelo Supabase; a tela só lê e marca (interesse, participando, descartada).
 -- - Área "licitacoes": administrador e quem ele marcar em Admin › Usuários (vendedor com lista própria só vê se marcado).
 -- - Priorização dos estados e palavras-chave em company_settings.licitacoes_config (Admin edita na tela "Configurar busca").
