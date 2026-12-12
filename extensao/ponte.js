@@ -4,8 +4,10 @@
   const FONTE = { 'servicos.receitafederal.gov.br': 'receita', 'certidoes.apps.tcu.gov.br': 'tcu', 'portalcertidoes.tjba.jus.br': 'tjba', 'gpi19.cloud.el.com.br': 'gpi', 'www.cnj.jus.br': 'cnj', 'certidoes.cgu.gov.br': 'cgu' }[location.host] || '';
   const { pedido } = await chrome.storage.local.get('pedido');
   if (!FONTE || !pedido || pedido.fonte !== FONTE || Date.now() - pedido.ts > 30 * 60e3) return;
+  const topo = window.top === window;
 
   const faixa = (txt, tipo) => {
+    if (!topo) return;
     const mostra = () => {
       let d = document.getElementById('higivaro-faixa');
       if (!d) { d = document.createElement('div'); d.id = 'higivaro-faixa'; document.body.appendChild(d); }
@@ -16,30 +18,56 @@
     document.body ? mostra() : document.addEventListener('DOMContentLoaded', mostra, { once: true });
   };
 
-  // pessoa física: CPF e dados vêm da tela da extensão (ficam só neste Chrome)
-  const { pessoa = {} } = pedido.titular === 'pf' ? await chrome.storage.local.get('pessoa') : {};
-  if (pedido.titular === 'pf' && !pessoa.cpf) return faixa('HIGIVARO: falta o CPF. Clique no ícone da extensão HIGIVARO Certidões, preencha seus dados e emita de novo pelo sistema.', 'erro');
-  const entrega = () => window.postMessage({ higivaroPonte: 'pedido', pedido: { fonte: FONTE, titular: pedido.titular || 'pj', cnpj: pedido.cnpj, razao: pedido.razao || '', endereco: pedido.endereco || '', pessoa: pedido.titular === 'pf' ? pessoa : null } }, location.origin);
-  entrega(); document.addEventListener('DOMContentLoaded', entrega, { once: true });
-  faixa(FONTE === 'cnj' ? 'HIGIVARO: pesquisando e gerando a certidão sozinho, aguarde…' : 'HIGIVARO: dados preenchidos. Resolva o captcha (se aparecer) e clique em emitir. A certidão vai sozinha para o sistema.');
-
   let enviando = false;
-  window.addEventListener('message', async (e) => {
-    if (e.source !== window || e.origin !== location.origin || e.data?.higivaroPonte !== 'pdf' || enviando) return;
+  async function enviar(b64, meta) {
+    if (enviando) return;
     enviando = true;
     try {
-      const bin = Uint8Array.from(atob(e.data.b64), (c) => c.charCodeAt(0));
+      const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
       if (String.fromCharCode(...bin.slice(0, 5)) !== '%PDF-') throw new Error('o arquivo não é PDF');
       faixa('HIGIVARO: enviando a certidão para o sistema…');
-      const put = async (url, corpo, tipo) => { const r = await fetch(url, { method: 'PUT', headers: { 'content-type': tipo, 'x-upsert': 'false' }, body: corpo }); if (!r.ok) throw new Error('o sistema respondeu ' + r.status); };
-      await put(pedido.pdfUrl, bin, 'application/pdf');
+      const r = await fetch(pedido.pdfUrl, { method: 'PUT', headers: { 'content-type': 'application/pdf', 'x-upsert': 'false' }, body: bin });
+      if (!r.ok) throw new Error('o sistema respondeu ' + r.status);
       const { resultados = [] } = await chrome.storage.local.get('resultados');
-      await chrome.storage.local.set({ resultados: [...resultados, { tipo: pedido.tipo, base: pedido.base, meta: e.data.meta || {} }] });
+      await chrome.storage.local.set({ resultados: [...resultados, { tipo: pedido.tipo, base: pedido.base, meta: meta || {} }] });
       await chrome.storage.local.remove('pedido');
       faixa('✓ Certidão guardada no sistema HIGIVARO. Pode fechar esta aba e voltar ao sistema.', 'ok');
     } catch (err) {
       enviando = false;
-      faixa('HIGIVARO: não consegui mandar a certidão ao sistema (' + (err.message || err) + '). Baixe o PDF e envie pelo botão 📤 no sistema.', 'erro');
+      faixa('HIGIVARO: não consegui mandar a certidão ao sistema (' + (err.message || err) + '). Salve o PDF e envie pelo botão 📤 no sistema.', 'erro');
     }
+  }
+
+  // Prefeitura: a certidão abre numa aba como página HTML. Lê os dados do texto e pede ao fundo.js o PDF da aba
+  // (antes de pôr qualquer faixa, para ela não sair impressa).
+  if (FONTE === 'gpi' && /\/tributarioclient\/reportHtml/.test(location.pathname)) {
+    if (!topo) return;
+    if (document.readyState !== 'complete') await new Promise((ok) => window.addEventListener('load', ok, { once: true }));
+    await new Promise((ok) => setTimeout(ok, 800));
+    const t = document.body.innerText.replace(/\s+/g, ' ');
+    const iso = (s) => { const m = String(s || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
+    const emissao = iso((t.match(/emitida em:?\s*(\d{2}\/\d{2}\/\d{4})/i) || [])[1]);
+    const dias = +((t.match(/Validade de (\d+) dias/i) || [])[1] || 0);
+    let validade = iso((t.match(/v[aá]lida at[eé]:?\s*(\d{2}\/\d{2}\/\d{4})/i) || [])[1]);
+    if (!validade && emissao && dias) { const d = new Date(emissao + 'T12:00:00'); d.setDate(d.getDate() + dias); validade = d.toISOString().slice(0, 10); }
+    const numero = ((t.match(/N[º°o]\s*([\d.]+\s*\/\s*\d{4})/) || [])[1] || '').replace(/\s/g, '') || null;
+    const situacao = /POSITIVA COM EFEITO/i.test(t) ? 'positiva_efeito_negativa' : /N[ÃA]O CONSTAM D[ÉE]BITOS|CERTID[ÃA]O NEGATIVA/i.test(t) ? 'negativa' : /POSITIVA/i.test(t) ? 'positiva' : null;
+    const r = await chrome.runtime.sendMessage({ acao: 'pdfDaAba' });
+    if (!r?.b64) return faixa('HIGIVARO: não consegui transformar a certidão em PDF (' + (r?.erro || 'sem resposta') + '). Use Ctrl+P > Salvar como PDF e envie pelo botão 📤 no sistema.', 'erro');
+    return enviar(r.b64, { emissao, validade, numero, situacao });
+  }
+
+  // pessoa física: CPF e dados vêm da tela da extensão (ficam só neste Chrome)
+  const { pessoa = {} } = pedido.titular === 'pf' ? await chrome.storage.local.get('pessoa') : {};
+  if (pedido.titular === 'pf' && !pessoa.cpf) return faixa('HIGIVARO: falta o CPF. Clique no ícone da extensão HIGIVARO Certidões, preencha seus dados e emita de novo pelo sistema.', 'erro');
+  const entrega = () => window.postMessage({ higivaroPonte: 'pedido', pedido: { fonte: FONTE, tipo: pedido.tipo, titular: pedido.titular || 'pj', cnpj: pedido.cnpj, razao: pedido.razao || '', endereco: pedido.endereco || '', pessoa: pedido.titular === 'pf' ? pessoa : null } }, location.origin);
+  entrega(); document.addEventListener('DOMContentLoaded', entrega, { once: true });
+  faixa(FONTE === 'cnj' ? 'HIGIVARO: pesquisando e gerando a certidão sozinho, aguarde…'
+    : FONTE === 'gpi' ? 'HIGIVARO: abrindo a emissão e preenchendo o CNPJ. Confira, clique em Imprimir e resolva a verificação se aparecer. A certidão vai sozinha para o sistema.'
+    : 'HIGIVARO: dados preenchidos. Resolva o captcha (se aparecer) e clique em emitir. A certidão vai sozinha para o sistema.');
+
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || e.origin !== location.origin || e.data?.higivaroPonte !== 'pdf') return;
+    enviar(e.data.b64, e.data.meta);
   });
 })();

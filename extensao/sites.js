@@ -113,9 +113,28 @@
       aCada(() => { for (const [id, v] of Object.entries(valores)) { const el = document.getElementById(id); if (el && !feitos.has(el) && !el.value && el.offsetParent !== null) { feitos.add(el); poe(el, v); } } });
     }
     if (f === 'gpi') {
-      const feitos = new WeakSet();
-      const rotulo = (i) => [i.placeholder, i.getAttribute('aria-label'), i.name, i.id, document.querySelector(`label[for="${i.id}"]`)?.innerText, i.closest('div')?.innerText].filter(Boolean).join(' ');
-      aCada(() => { for (const i of document.querySelectorAll('input[type=text], input:not([type])')) { if (feitos.has(i) || i.value || i.offsetParent === null) continue; if (/cnpj/i.test(rotulo(i))) { feitos.add(i); poe(i, dig(pedido.cnpj)); } } });
+      // Portal GWT: abre o cartão certo; na CND marca o filtro CNPJ e põe o CNPJ (o site troca o setter de value,
+      // então aqui é atribuição direta). A pessoa confere e clica em Imprimir; a certidão abre numa aba e o ponte.js
+      // a transforma em PDF.
+      const CARTAO = { cnd_municipal: /^EMISS[ÃA]O DE DOCUMENTOS$/i, boletim_imobiliario: /^BCI - BOLETIM DE CADASTRO IMOBILI[AÁ]RIO$/i, boletim_economico: /^BOLETIM DE CADASTRO ECON[OÔ]MICO/i }[pedido.tipo];
+      let abriu = false, cnpjFeito = false;
+      aCada(() => {
+        if (!abriu && CARTAO) {
+          const c = [...document.querySelectorAll('div,span,a,h1,h2,h3,h4,b,strong')].find((e) => e.children.length === 0 && CARTAO.test(e.textContent.trim()) && e.offsetParent !== null);
+          if (c) { abriu = true; c.click(); }
+        }
+        if (pedido.tipo !== 'cnd_municipal' || cnpjFeito) return;
+        const r = [...document.querySelectorAll('input[type=radio][name=tipoFiltro]')].find((x) => /^\s*CNPJ\s*$/.test(x.parentElement?.innerText || ''));
+        if (!r || r.offsetParent === null) return;
+        if (!r.checked) { r.click(); return; }
+        const i = [...document.querySelectorAll('input.gwt-TextBox, input[type=text]')].find((x) => x.offsetParent !== null && !/Pesquisar/i.test(x.placeholder || ''));
+        if (!i) return;
+        cnpjFeito = true;
+        if (/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/.test(i.value)) return;
+        i.focus(); i.value = pedido.cnpj;
+        ['input', 'change', 'keyup'].forEach((t) => i.dispatchEvent(new Event(t, { bubbles: true })));
+        i.dispatchEvent(new Event('blur', { bubbles: true }));
+      }, 300e3);
     }
     if (f === 'cgu') {
       // "Ente Privado", marca a certidão e põe o CPF/CNPJ; a pessoa clica em Consultar (captcha) e depois em Emitir
