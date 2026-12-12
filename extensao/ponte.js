@@ -60,7 +60,7 @@
   // pessoa física: CPF e dados vêm da tela da extensão (ficam só neste Chrome)
   const { pessoa = {} } = pedido.titular === 'pf' ? await chrome.storage.local.get('pessoa') : {};
   if (pedido.titular === 'pf' && !pessoa.cpf) return faixa('HIGIVARO: falta o CPF. Clique no ícone da extensão HIGIVARO Certidões, preencha seus dados e emita de novo pelo sistema.', 'erro');
-  const entrega = () => window.postMessage({ higivaroPonte: 'pedido', pedido: { fonte: FONTE, tipo: pedido.tipo, titular: pedido.titular || 'pj', cnpj: pedido.cnpj, razao: pedido.razao || '', endereco: pedido.endereco || '', pessoa: pedido.titular === 'pf' ? pessoa : null } }, location.origin);
+  const entrega = () => window.postMessage({ higivaroPonte: 'pedido', pedido: { fonte: FONTE, tipo: pedido.tipo, titular: pedido.titular || 'pj', cnpj: pedido.cnpj, inscricao: pedido.inscricao || (FONTE === 'gpi' ? '0000140306' : ''), razao: pedido.razao || '', endereco: pedido.endereco || '', pessoa: pedido.titular === 'pf' ? pessoa : null } }, location.origin);
   entrega(); document.addEventListener('DOMContentLoaded', entrega, { once: true });
   faixa(FONTE === 'cnj' ? 'HIGIVARO: pesquisando e gerando a certidão sozinho, aguarde…'
     : FONTE === 'gpi' ? 'HIGIVARO: abrindo a emissão e preenchendo o CNPJ. Confira, clique em Imprimir e resolva a verificação se aparecer. A certidão vai sozinha para o sistema.'

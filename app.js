@@ -471,7 +471,9 @@ const EXT_DOC = {
   insolvencia: { fonte: 'tjba', pf: true, site: 'https://portalcertidoes.tjba.jus.br/#/primeirograu' },
   cnd_municipal: { fonte: 'gpi', site: PORTAL_BARREIRAS },
   boletim_imobiliario: { fonte: 'gpi', site: PORTAL_BARREIRAS },
+  boletim_economico: { fonte: 'gpi', site: PORTAL_BARREIRAS },
 };
+const INSCRICAO_MUNICIPAL = '0000140306'; // cadastro econômico da HIGIVARO na Prefeitura de Barreiras
 const temExtensao = () => document.documentElement.dataset.higivaroExt === '1';
 const temCpfExtensao = () => document.documentElement.dataset.higivaroPf === '1';
 let recarregarDocs = null, esperandoExt = null;
@@ -519,7 +521,7 @@ async function emitirPelaExtensao(tipo, titular = 'pj') {
     const { data, error } = await sb.storage.from('documentos').createSignedUploadUrl(base + '.pdf'); if (error) throw error;
     const cfg = (await sb.from('company_settings').select('nfe_config').eq('id', 1).maybeSingle()).data?.nfe_config || {}; // sem acesso: TJBA pede o resto na tela
     const endereco = [cfg.logradouro, cfg.numero, cfg.complemento, cfg.bairro, cfg.municipio || cfg.xMun].filter(Boolean).join(', ');
-    window.postMessage({ higivaro: 'pedido', pedido: { tipo, base, titular, fonte: EXT_DOC[tipo].fonte, cnpj: '69.959.700/0001-04', razao: cfg.razao || '', endereco, pdfUrl: data.signedUrl } }, location.origin);
+    window.postMessage({ higivaro: 'pedido', pedido: { tipo, base, titular, fonte: EXT_DOC[tipo].fonte, cnpj: '69.959.700/0001-04', inscricao: INSCRICAO_MUNICIPAL, razao: cfg.razao || '', endereco, pdfUrl: data.signedUrl } }, location.origin);
     await new Promise((r) => setTimeout(r, 400));
     if (aba) aba.location.href = EXT_DOC[tipo].site; else window.open(EXT_DOC[tipo].site, '_blank');
     esperandoExt = base;
