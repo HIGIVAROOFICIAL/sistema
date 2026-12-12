@@ -113,28 +113,34 @@
       aCada(() => { for (const [id, v] of Object.entries(valores)) { const el = document.getElementById(id); if (el && !feitos.has(el) && !el.value && el.offsetParent !== null) { feitos.add(el); poe(el, v); } } });
     }
     if (f === 'gpi') {
-      // Portal GWT: abre o cartão certo; na CND marca o filtro CNPJ. Os campos não têm <label> ligado: o rótulo é o
-      // texto logo acima do campo na tela. Preenche CNPJ e Inscrição Municipal (nunca a imobiliária). O site troca o
-      // setter de value, então aqui é atribuição direta. A pessoa confere e clica em Imprimir; a certidão abre numa
-      // aba e o ponte.js a transforma em PDF.
+      // Portal GWT. Abre o cartão certo (título em <p class="gpi-fav-card-title">); na CND marca o filtro CNPJ.
+      // Os campos não têm <label> ligado: o rótulo é o texto à esquerda na mesma linha ou logo acima.
+      //   CND:  "CNPJ" (com máscara)           -> CNPJ
+      //   BCE:  "Documento do Proprietário (CPF/CNPJ)" -> CNPJ; "Inscrição Mobiliária" -> inscrição municipal da empresa
+      //   BCI:  "Digite sua Inscrição Municipal" -> inscrição municipal da empresa (a mesma 0000140306, confirmado pelo dono)
+      // O site troca o setter de value, então aqui é atribuição direta. A pessoa confere e clica em Imprimir.
       const CARTAO = { cnd_municipal: /^EMISS[ÃA]O DE DOCUMENTOS$/i, boletim_imobiliario: /^BCI - BOLETIM DE CADASTRO IMOBILI[AÁ]RIO$/i, boletim_economico: /^BOLETIM DE CADASTRO ECON[OÔ]MICO/i }[pedido.tipo];
-      const rotuloAcima = (i) => {
-        const ri = i.getBoundingClientRect(); let melhor = '', dist = 60;
+      const rotulo = (i) => {
+        const ri = i.getBoundingClientRect(); let melhor = '', nota = 1e9;
         for (const e of document.querySelectorAll('label,span,div,td,b,strong,p')) {
           if (e.children.length || e.offsetParent === null) continue;
-          const t = e.textContent.trim(); if (!t || t.length > 60) continue;
-          const r = e.getBoundingClientRect(); const d = ri.top - r.bottom;
-          if (d >= -4 && d < dist && r.left < ri.right && r.right > ri.left) { dist = d; melhor = t; }
+          const t = e.textContent.trim(); if (!t || t.length > 70) continue;
+          const r = e.getBoundingClientRect();
+          const esquerda = r.right <= ri.left + 4 && r.bottom > ri.top - 12 && r.top < ri.bottom + 12 ? ri.left - r.right : 1e9;
+          const acima = ri.top - r.bottom >= -4 && ri.top - r.bottom < 60 && r.left < ri.right && r.right > ri.left ? (ri.top - r.bottom) + 1000 : 1e9;
+          const n = Math.min(esquerda, acima); if (n < nota) { nota = n; melhor = t; }
         }
         return melhor;
       };
+      // Nos boletins cada campo fica numa caixa cujo texto é o rótulo da linha: sobe até a primeira com texto curto.
+      const rotuloLinha = (i) => { let e = i; for (let k = 0; k < 4 && e; k++) { e = e.parentElement; const t = (e?.innerText || '').replace(/\s+/g, ' ').trim(); if (t) return t.length < 80 ? t : ''; } return ''; };
       const poeGpi = (i, v) => { i.focus(); i.value = v; ['input', 'change', 'keyup'].forEach((t) => i.dispatchEvent(new Event(t, { bubbles: true }))); i.dispatchEvent(new Event('blur', { bubbles: true })); };
       let abriu = false, filtro = false;
       const feitos = new WeakSet();
       aCada(() => {
         if (!abriu && CARTAO) {
-          const c = [...document.querySelectorAll('div,span,a,h1,h2,h3,h4,b,strong')].find((e) => e.children.length === 0 && CARTAO.test(e.textContent.trim()) && e.offsetParent !== null);
-          if (c) { abriu = true; c.click(); }
+          const c = [...document.querySelectorAll('p.gpi-fav-card-title, p, div, span, a, b, strong')].find((e) => e.children.length === 0 && CARTAO.test(e.textContent.trim()) && e.offsetParent !== null);
+          if (c) { abriu = true; (c.closest('.gpi-fav-card') || c).click(); }
         }
         if (pedido.tipo === 'cnd_municipal' && !filtro) {
           const r = [...document.querySelectorAll('input[type=radio][name=tipoFiltro]')].find((x) => /^\s*CNPJ\s*$/.test(x.parentElement?.innerText || ''));
@@ -142,8 +148,11 @@
         }
         for (const i of document.querySelectorAll('input.gwt-TextBox, input[type=text]')) {
           if (feitos.has(i) || i.offsetParent === null || /Pesquisar/i.test(i.placeholder || '') || /\d{3}/.test(i.value)) continue;
-          const rot = rotuloAcima(i);
-          const v = /imobili/i.test(rot) ? '' : /CNPJ/i.test(rot) ? pedido.cnpj : /Inscri[cç][aã]o (Municipal|Econ)/i.test(rot) && pedido.inscricao ? pedido.inscricao : '';
+          const rot = rotuloLinha(i) || rotulo(i);
+          let v = '';
+          if (pedido.tipo === 'boletim_imobiliario') v = /Inscri/i.test(rot) ? (pedido.inscricao || '') : '';
+          else if (/CNPJ/i.test(rot)) v = /_|\./.test(i.value + (i.placeholder || '')) ? pedido.cnpj : dig(pedido.cnpj);
+          else if (/Inscri[cç][aã]o\s*(Municipal|Mobili|Econ)/i.test(rot)) v = pedido.inscricao || '';
           if (v) { feitos.add(i); poeGpi(i, v); }
         }
       }, 300e3);
