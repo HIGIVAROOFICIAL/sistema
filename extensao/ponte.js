@@ -2,8 +2,11 @@
 // quando o sites.js pega o PDF, envia para o sistema pelos links de uso único (o captcha é sempre da pessoa).
 (async () => {
   const FONTE = { 'servicos.receitafederal.gov.br': 'receita', 'certidoes.apps.tcu.gov.br': 'tcu', 'portalcertidoes.tjba.jus.br': 'tjba', 'gpi19.cloud.el.com.br': 'gpi', 'www.cnj.jus.br': 'cnj', 'certidoes-apf.apps.tcu.gov.br': 'tcuapf', 'certidoes.cgu.gov.br': 'cgu' }[location.host] || '';
-  const { pedido } = await chrome.storage.local.get('pedido');
-  if (!FONTE || !pedido || pedido.fonte !== FONTE || Date.now() - pedido.ts > 30 * 60e3) return;
+  // o pedido desta aba: mesma fonte e, no TCU, o tipo pelo endereço (contas irregulares x inidôneos); o mais recente
+  const { pedidos = [] } = await chrome.storage.local.get('pedidos');
+  const TIPO_TCU = /contas-julgadas-irregulares/.test(location.href) ? 'tcu_contas_irregulares' : /inidoneos/.test(location.href) ? 'tcu_inidoneos' : '';
+  const pedido = pedidos.filter((p) => p.fonte === FONTE && Date.now() - p.ts < 30 * 60e3 && (FONTE !== 'tcu' || !TIPO_TCU || p.tipo === TIPO_TCU)).sort((a, b) => b.ts - a.ts)[0];
+  if (!FONTE || !pedido) return;
   const topo = window.top === window;
 
   const faixa = (txt, tipo) => {
@@ -30,7 +33,8 @@
       if (!r.ok) throw new Error('o sistema respondeu ' + r.status);
       const { resultados = [] } = await chrome.storage.local.get('resultados');
       await chrome.storage.local.set({ resultados: [...resultados, { tipo: pedido.tipo, base: pedido.base, meta: meta || {} }] });
-      await chrome.storage.local.remove('pedido');
+      const { pedidos: resto = [] } = await chrome.storage.local.get('pedidos');
+      await chrome.storage.local.set({ pedidos: resto.filter((p) => p.base !== pedido.base) });
       faixa('✓ Certidão guardada no sistema HIGIVARO. Pode fechar esta aba e voltar ao sistema.', 'ok');
     } catch (err) {
       enviando = false;

@@ -27,8 +27,9 @@ const vistos = new Set();
 chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   const url = info.url || (info.status === 'complete' ? tab.url : '');
   if (!url || !/^https:\/\/gpi19\.cloud\.el\.com\.br\/ServerExec\//.test(url) || /\/acessoBase\//.test(url) || vistos.has(url)) return;
-  const { pedido } = await chrome.storage.local.get('pedido');
-  if (!pedido || pedido.fonte !== 'gpi' || Date.now() - pedido.ts > 30 * 60e3) return;
+  const { pedidos = [] } = await chrome.storage.local.get('pedidos');
+  const pedido = pedidos.filter((p) => p.fonte === 'gpi' && Date.now() - p.ts < 30 * 60e3).sort((a, b) => b.ts - a.ts)[0];
+  if (!pedido) return;
   vistos.add(url);
   try {
     const r = await fetch(url, { credentials: 'include' });
@@ -38,7 +39,8 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
     if (!up.ok) throw new Error('o sistema respondeu ' + up.status);
     const { resultados = [] } = await chrome.storage.local.get('resultados');
     await chrome.storage.local.set({ resultados: [...resultados, { tipo: pedido.tipo, base: pedido.base, meta: {} }] });
-    await chrome.storage.local.remove('pedido');
+    const { pedidos: resto = [] } = await chrome.storage.local.get('pedidos');
+    await chrome.storage.local.set({ pedidos: resto.filter((p) => p.base !== pedido.base) });
     chrome.action.setBadgeBackgroundColor({ color: '#6cc531' }); chrome.action.setBadgeText({ text: 'OK' });
     chrome.action.setTitle({ title: 'HIGIVARO Certidões: documento guardado no sistema' });
   } catch (e) {
@@ -46,4 +48,11 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
     chrome.action.setTitle({ title: 'HIGIVARO Certidões: não consegui mandar o PDF (' + (e?.message || e) + '). Salve e envie pelo 📤.' });
   }
   setTimeout(() => chrome.action.setBadgeText({ text: '' }), 60e3);
+});
+
+// "Emitir todas" do sistema: abre os sites oficiais em abas (só os endereços de emissão conhecidos).
+const SITES_OK = /^https:\/\/(servicos\.receitafederal\.gov\.br\/servico\/certidoes\/|certidoes\.apps\.tcu\.gov\.br\/|certidoes-apf\.apps\.tcu\.gov\.br\/|portalcertidoes\.tjba\.jus\.br\/|gpi19\.cloud\.el\.com\.br\/|www\.cnj\.jus\.br\/improbidade_adm\/|certidoes\.cgu\.gov\.br\/)/;
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (msg?.acao !== 'abrir' || !/^https:\/\/higivarooficial\.github\.io\/sistema\//.test(sender.tab?.url || '')) return;
+  (msg.urls || []).filter((u) => SITES_OK.test(String(u))).forEach((url, i) => chrome.tabs.create({ url, active: i === 0, openerTabId: sender.tab.id }));
 });

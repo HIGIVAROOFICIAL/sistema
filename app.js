@@ -521,16 +521,38 @@ async function emitirPelaExtensao(tipo, titular = 'pj') {
   if (titular === 'pf' && !temCpfExtensao()) return aviso('Antes, cadastre seus dados: clique no ícone da extensão HIGIVARO Certidões no Chrome (peça 🧩 no canto de cima), preencha e salve; depois recarregue o sistema (F5).', true);
   const aba = window.open('', '_blank');
   try {
-    const base = `${titular}/${tipo}/${hoje()}-${Date.now()}`;
-    const { data, error } = await sb.storage.from('documentos').createSignedUploadUrl(base + '.pdf'); if (error) throw error;
-    const cfg = (await sb.from('company_settings').select('nfe_config').eq('id', 1).maybeSingle()).data?.nfe_config || {}; // sem acesso: TJBA pede o resto na tela
-    const endereco = [cfg.logradouro, cfg.numero, cfg.complemento, cfg.bairro, cfg.municipio || cfg.xMun].filter(Boolean).join(', ');
-    window.postMessage({ higivaro: 'pedido', pedido: { tipo, base, titular, fonte: EXT_DOC[tipo].fonte, cnpj: '69.959.700/0001-04', inscricao: INSCRICAO_MUNICIPAL, razao: cfg.razao || '', endereco, pdfUrl: data.signedUrl } }, location.origin);
+    esperandoExt = await pedirExtensao(tipo, titular, await dadosEmpresaExt());
     await new Promise((r) => setTimeout(r, 400));
     if (aba) aba.location.href = EXT_DOC[tipo].site; else window.open(EXT_DOC[tipo].site, '_blank');
-    esperandoExt = base;
     aviso('Site aberto e preenchido: resolva o captcha e clique em emitir. A certidão aparece aqui sozinha.');
   } catch (e) { if (aba) aba.close(); falhou(e); }
+}
+// Dados da empresa para os sites (sem acesso: o TJBA pede o resto na tela).
+async function dadosEmpresaExt() {
+  const cfg = (await sb.from('company_settings').select('nfe_config').eq('id', 1).maybeSingle()).data?.nfe_config || {};
+  return { razao: cfg.razao || '', endereco: [cfg.logradouro, cfg.numero, cfg.complemento, cfg.bairro, cfg.municipio || cfg.xMun].filter(Boolean).join(', ') };
+}
+// Cria o link de envio de uso único e entrega o pedido à extensão; devolve a base do arquivo.
+async function pedirExtensao(tipo, titular, emp) {
+  const base = `${titular}/${tipo}/${hoje()}-${Date.now()}`;
+  const { data, error } = await sb.storage.from('documentos').createSignedUploadUrl(base + '.pdf'); if (error) throw error;
+  window.postMessage({ higivaro: 'pedido', pedido: { tipo, base, titular, fonte: EXT_DOC[tipo].fonte, cnpj: '69.959.700/0001-04', inscricao: INSCRICAO_MUNICIPAL, razao: emp.razao, endereco: emp.endereco, pdfUrl: data.signedUrl } }, location.origin);
+  return base;
+}
+// "Emitir todas" da pessoa física: um pedido por certidão e a extensão abre os sites em abas (1.6.0 em diante).
+const extNova = () => { const [a, b] = String(document.documentElement.dataset.higivaroExtVer || '0').split('.').map(Number); return a > 1 || (a === 1 && b >= 6); };
+async function emitirTodasPf(tipos) {
+  if (!tipos.length) return;
+  if (!temExtensao()) return guiaExtensao();
+  if (!temCpfExtensao()) return aviso('Antes, cadastre seus dados: clique no ícone da extensão HIGIVARO Certidões no Chrome (peça 🧩 no canto de cima), preencha e salve; depois recarregue o sistema (F5).', true);
+  if (!extNova()) return aviso('Atualize a extensão (botão 🧩 Extensão, versão 1.6.0 ou mais nova), recarregue em chrome://extensions e aperte F5 aqui.', true);
+  try {
+    const emp = await dadosEmpresaExt();
+    for (const t of tipos) await pedirExtensao(t, 'pf', emp);
+    await new Promise((r) => setTimeout(r, 400));
+    window.postMessage({ higivaro: 'abrir', urls: tipos.map((t) => EXT_DOC[t].site) }, location.origin);
+    aviso(tipos.length + ' sites abertos em abas e preenchidos: em cada um resolva a verificação e clique em emitir. Cada certidão aparece aqui sozinha.');
+  } catch (e) { falhou(e); }
 }
 const TITULAR = { pj: '🏢 Empresa (CNPJ)', pf: '👤 Pessoa física (titular)' };
 const tipoServe = (t, tit) => [tit, 'ambos'].includes(TIPOS_DOC[t]?.[3]);
@@ -621,7 +643,7 @@ async function telaDocumentacao() {
   app.innerHTML = `<h1>📁 Documentação</h1>
   <p class="dica" style="margin-top:0">Certidões e documentos da HIGIVARO e do titular, para baixar quando precisar (licitação, cadastro em fornecedor, banco…). O sistema avisa no início e por e-mail <b>10 dias antes</b> de vencer. Os marcados com 🤖 <b>renovam sozinhos 10 dias antes de vencer</b> (CND estadual e as consultas do TCU, CNJ e CGU da empresa), pelo app do Claude no PC da empresa, que precisa estar aberto; os outros têm captcha: peça à T.I. no Claude ("renova as certidões") ou emita no site oficial e envie o PDF aqui.</p>
   <div class="acoes"><button class="btn pri" id="novoDoc">📤 Enviar documento</button><button class="btn azul" id="baixarTodos">🗜️ Baixar todas em ZIP</button><button class="btn" id="guiaExt" title="Extensão do Chrome que preenche os sites oficiais">🧩 Extensão</button></div>
-  ${['pj', 'pf'].map((tit) => `<h2 style="margin:18px 0 6px">${TITULAR[tit]}</h2><div class="tabela"><table>${cab}<tbody id="lista_${tit}"><tr><td colspan="5" class="carregando"></td></tr></tbody></table></div>`).join('')}`;
+  ${['pj', 'pf'].map((tit) => `<h2 style="margin:18px 0 6px">${TITULAR[tit]}${tit === 'pf' ? ' <button class="btn pri" id="emitirTodasPf" style="font-size:14px;margin-left:8px" hidden title="Abre de uma vez os sites das certidões que vencem em até 10 dias (ou faltam), já preenchidos; você só resolve a verificação de cada um">🧾 Emitir todas</button>' : ''}</h2><div class="tabela"><table>${cab}<tbody id="lista_${tit}"><tr><td colspan="5" class="carregando"></td></tr></tbody></table></div>`).join('')}`;
   let atuais = [], linhas = [];
   const carregar = async () => {
     recarregarDocs = carregar;
@@ -645,6 +667,9 @@ async function telaDocumentacao() {
       }).join('');
     }
     $$('[data-ext]').forEach((b) => (b.onclick = () => emitirPelaExtensao(b.dataset.ext, b.dataset.tit)));
+    const todasPf = [...new Set($$('#lista_pf [data-ext]').map((b) => b.dataset.ext))];
+    $('#emitirTodasPf').hidden = todasPf.length < 2;
+    $('#emitirTodasPf').onclick = () => emitirTodasPf(todasPf);
     $$('[data-captcha]').forEach((b) => (b.onclick = () => emitirComCaptcha(b.dataset.captcha, carregar).catch(falhou)));
     $$('[data-baixar]').forEach((b) => (b.onclick = () => baixarDoc(linhas[b.dataset.baixar][2]).catch(falhou)));
     $$('[data-enviar]').forEach((b) => (b.onclick = () => { const [tit, t, d] = linhas[b.dataset.enviar]; enviarDocumento(t, d?.nome, tit, carregar); }));
