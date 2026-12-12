@@ -83,6 +83,8 @@ const ROTAS = [
   [/^#\/nota\/([\w-]+)$/, telaNotaEntrada],
   [/^#\/admin\/frete$/, telaAdminFrete],
   [/^#\/documentacao$/, telaDocumentacao],
+  [/^#\/licitacoes$/, () => telaSecao('licitacoes')],
+  [/^#\/licitacoes\/(abertas|acompanhando|config)$/, (m) => telaLicitacoes(m)],
   [/^#\/admin\/(empresa|usuarios|precos|nfe)$/, (m) => telaAdmin(m)],
 ];
 async function rotear() {
@@ -104,7 +106,7 @@ window.addEventListener('hashchange', rotear);
 
 // ---------- permissões por usuário ----------
 // Áreas que o administrador libera para cada usuário (Admin › Usuários e acessos). Sem lista definida = todas liberadas.
-const AREAS = [['orcamentos', 'Orçamentos'], ['vendas', 'Vendas e a receber'], ['clientes', 'Clientes'], ['produtos', 'Produtos (consulta)'], ['financeiro', 'Financeiro (resumo)'], ['editar_produtos', 'Editar produtos e preços'], ['emitir_nfe', 'Emitir e cancelar NF-e'], ['documentacao', 'Documentação (certidões)']];
+const AREAS = [['orcamentos', 'Orçamentos'], ['vendas', 'Vendas e a receber'], ['clientes', 'Clientes'], ['produtos', 'Produtos (consulta)'], ['financeiro', 'Financeiro (resumo)'], ['editar_produtos', 'Editar produtos e preços'], ['emitir_nfe', 'Emitir e cancelar NF-e'], ['documentacao', 'Documentação (certidões)'], ['licitacoes', 'Licitações']];
 // "Editar produtos" e "Emitir NF-e" só valem se o administrador marcar; as outras áreas valem quando não há lista definida.
 const AREAS_EXPLICITAS = ['editar_produtos', 'emitir_nfe', 'documentacao'];
 const pode = (area) => ehAdmin() || (AREAS_EXPLICITAS.includes(area) ? Array.isArray(S.perfil?.permissions) && S.perfil.permissions.includes(area) : !Array.isArray(S.perfil?.permissions) || S.perfil.permissions.includes(area));
@@ -113,8 +115,8 @@ const podeEditarProdutos = () => pode('editar_produtos');
 // Módulo liberado sem nenhum "nao:" = todas as telas dele liberadas (como antes). O banco só olha o módulo.
 const podeSub = (href) => ehAdmin() || !Array.isArray(S.perfil?.permissions) || !S.perfil.permissions.includes('nao:' + String(href).split('?')[0]);
 // Janela "Definir acessos" (Admin › Usuários e acessos): cada módulo com as telas dele. Telas só do administrador não aparecem.
-const GRUPOS_ACESSO = [['orcamentos', ['orcamentos']], ['vendas', ['vendas', 'logistica']], ['clientes', ['clientes']], ['produtos', ['produtos']], ['financeiro', ['financeiro']], ['emitir_nfe', ['notas']], ['documentacao', []]];
-const ROTULO_GRUPO = { orcamentos: 'Orçamentos', vendas: 'Vendas, a receber e logística', clientes: 'Clientes', produtos: 'Produtos', financeiro: 'Financeiro', emitir_nfe: 'Notas fiscais (emitir e cancelar)', documentacao: 'Documentação (certidões da empresa)' };
+const GRUPOS_ACESSO = [['orcamentos', ['orcamentos']], ['vendas', ['vendas', 'logistica']], ['clientes', ['clientes']], ['produtos', ['produtos']], ['financeiro', ['financeiro']], ['emitir_nfe', ['notas']], ['documentacao', []], ['licitacoes', ['licitacoes']]];
+const ROTULO_GRUPO = { orcamentos: 'Orçamentos', vendas: 'Vendas, a receber e logística', clientes: 'Clientes', produtos: 'Produtos', financeiro: 'Financeiro', emitir_nfe: 'Notas fiscais (emitir e cancelar)', documentacao: 'Documentação (certidões da empresa)', licitacoes: 'Licitações (busca no PNCP)' };
 function resumoAcessos(u) {
   const p = Array.isArray(u.permissions) ? u.permissions : null;
   const tem = (a) => (AREAS_EXPLICITAS.includes(a) ? !!p && p.includes(a) : !p || p.includes(a));
@@ -159,6 +161,7 @@ function areaDoEndereco(h) {
   if (/^#\/produto/.test(h)) return 'produtos';
   if (/^#\/financeiro/.test(h)) return 'financeiro';
   if (/^#\/documentacao/.test(h)) return 'documentacao';
+  if (/^#\/licitacoes/.test(h)) return 'licitacoes';
   return null;
 }
 
@@ -206,6 +209,7 @@ const barraVoltar = (titulo, base) => `<div class="topo-secao"><button class="bt
 
 // Barra de botões grandes com ícone (estilo sistema de balcão): um clique para cada área.
 const ICONES = {
+  licitacao: '<path d="M14 3l7 7-3 3-7-7z"/><path d="M11 6l-6 6 3 3 6-6"/><path d="M8 15l-5 5"/><path d="M13 21h8"/>',
   pasta: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 13l2 2 4-4"/>',
   caminhao: '<path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
   inicio: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
@@ -245,6 +249,7 @@ const SECOES = {
   financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
   admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1]]],
   logistica: ['Logística', [['#/logistica/painel', 'grafico', 'Painel de entregas'], ['#/logistica/entregas', 'caminhao', 'Entregas'], ['#/logistica/saidas', 'calendario', 'Saídas do carro'], ['#/admin/frete', 'preco', 'Frete e entregas (parâmetros)', 1]]],
+  licitacoes: ['Licitações', [['#/licitacoes/abertas', 'licitacao', 'Oportunidades em aberto'], ['#/licitacoes/acompanhando', 'quitada', 'Interesse e participando'], ['#/licitacoes/config', 'admin', 'Configurar busca', 1]]],
   notas: ['Notas fiscais', [['#/notas/emitidas', 'nota', 'NF emitidas (produtos)', 'nfe'], ['#/notas/servico', 'nota', 'NF emitidas (serviços)', 'nfe'], ['#/notas/canceladas', 'cancelada', 'NF canceladas', 'nfe'], ['#/notas/espelhos', 'espelho', 'Espelhos', 'nfe'], ['#/notas/avulsa', 'novo', 'Emitir NF-e avulsa', 'emit'], ['#/notas/servico/emitir', 'novo', 'Emitir NFS-e (serviço)', 'emit'], ['#/notas/xml', 'importar', 'Entrada por XML', 1], ['#/notas/pdf', 'foto', 'Entrada por PDF ou foto', 1], ['#/notas/lista', 'lista', 'Notas de entrada', 1]]],
 };
 // Com uma opção escolhida, mostra só o título + "← Voltar" (os outros botões somem); sem opção, mostra os botões.
@@ -256,6 +261,7 @@ function montarMenu(h) {
   const itens = [['#/', 'Início', 'inicio'], ['#/orcamentos', 'Orçamentos', 'orcamentos'], ['#/vendas', 'Vendas', 'vendas'], ['#/clientes', 'Clientes', 'clientes'], ['#/produtos', 'Produtos', 'produtos'], ['#/financeiro', 'Financeiro', 'financeiro']];
   if (pode('vendas')) itens.push(['#/logistica', 'Logística', 'caminhao']);
   if (ehAdmin() || pode('emitir_nfe')) itens.push(['#/notas', 'Notas fiscais', 'nota']);
+  if (pode('licitacoes')) itens.push(['#/licitacoes', 'Licitações', 'licitacao']);
   if (pode('documentacao')) itens.push(['#/documentacao', 'Documentação', 'pasta']);
   if (ehAdmin()) itens.push(['#/admin', 'Admin', 'admin']);
   for (let k = itens.length - 1; k > 0; k--) { const area = itens[k][0].slice(2); if (AREAS.some(([a]) => a === area) && !pode(area)) itens.splice(k, 1); }
@@ -2543,6 +2549,115 @@ async function telaComissoes() {
     }));
   };
   $('#mes').onchange = carregar; carregar().catch(falhou);
+}
+// ---------- Licitações (busca nacional no PNCP) ----------
+// A coleta roda no GitHub de hora em hora (workflow "Licitações") e grava em public.licitacoes; aqui a equipe filtra e marca.
+// Ordem: estados prioritários do Admin primeiro (padrão PB, BA, PI, TO, DF, MG), depois o resto do Brasil; dentro, o prazo que vence antes.
+const ESFERAS_LIC = { F: 'Federal', E: 'Estadual', M: 'Municipal', D: 'Distrital' };
+const STATUS_LIC = { nova: ['nova', ''], interesse: ['⭐ interesse', 'aberto'], participando: ['✅ participando', 'recebido'], descartada: ['descartada', 'vencido'] };
+const UFS_BR = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
+const UFS_PRIORIDADE_PADRAO = ['PB', 'BA', 'PI', 'TO', 'DF', 'MG'];
+const dataHoraBR = (v) => (v ? `${dataBR(v)} ${String(v).slice(11, 16)}` : '');
+function prazoLic(enc) {
+  if (!enc) return { txt: 'prazo não informado', cls: '', dias: 9999 };
+  const ms = new Date(String(enc).slice(0, 19)) - new Date(); const dias = Math.floor(ms / 864e5);
+  if (ms < 0) return { txt: 'encerrada', cls: 'vencido', dias: -1 };
+  const hora = String(enc).slice(11, 16);
+  if (String(enc).slice(0, 10) === hoje()) return { txt: `encerra hoje às ${hora}`, cls: 'vencido', dias: 0 };
+  return { txt: `encerra em ${dias + 1} ${dias + 1 === 1 ? 'dia' : 'dias'} (${dataBR(enc)} ${hora})`, cls: dias < 2 ? 'vencido' : dias < 7 ? 'aberto' : 'recebido', dias: dias + 1 };
+}
+async function telaLicitacoes(modo) {
+  if (modo === 'config') return telaLicitacoesConfig();
+  const emp = await ok(sb.from('company_settings').select('licitacoes_config,licitacoes_coleta').eq('id', 1).single());
+  const prio = (emp.licitacoes_config?.ufs_prioridade || UFS_PRIORIDADE_PADRAO).map((u) => String(u).toUpperCase());
+  const col = emp.licitacoes_coleta;
+  let q = sb.from('licitacoes').select('id,orgao,unidade,esfera,uf,municipio,modalidade,numero,objeto,valor_estimado,abertura_proposta,encerramento_proposta,situacao,link_pncp,link_origem,palavras,provavel_servico,status,observacao,status_por,status_em,criada_em');
+  q = modo === 'acompanhando' ? q.in('status', ['interesse', 'participando']) : q.or(`encerramento_proposta.is.null,encerramento_proposta.gte.${dhBahia().slice(0, 19)}`);
+  const todas = await ok(q.order('encerramento_proposta', { ascending: true, nullsFirst: false }).limit(5000));
+  const ordemUF = (uf) => { const i = prio.indexOf(uf); return i < 0 ? 99 : i; };
+  app.innerHTML = `${secao('licitacoes', '#/licitacoes/' + modo)}
+    <p class="dica" style="margin-top:0">Fonte: <b>PNCP</b> (Portal Nacional de Contratações Públicas), Brasil inteiro, órgãos federais, estaduais, municipais e do DF. Busca automática de hora em hora${col?.em ? ` · última: <b>${new Date(col.em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</b> (${col.encontradas} em aberto, ${col.novas} novas)${col.erros?.length ? ` · ⚠️ ${col.erros.length} falha(s) na busca` : ''}` : ' · ainda não rodou'}.
+    Municípios com até 20 mil habitantes podem publicar só no diário oficial até 04/2027: esses podem não aparecer aqui.</p>
+    <div class="linha">
+      <div style="flex:2 1 220px"><label>Buscar</label><input id="busca" placeholder="Objeto, órgão, município ou nº"></div>
+      <div style="flex:1 1 160px"><label>Estado</label><select id="ufSel"><option value="">Todos</option><option value="pri">Só prioritários (${prio.join(', ')})</option>${UFS_BR.map((u) => `<option>${u}</option>`).join('')}</select></div>
+      <div style="flex:1 1 140px"><label>Esfera</label><select id="esf"><option value="">Todas</option>${Object.entries(ESFERAS_LIC).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+      <div style="flex:1 1 150px"><label>Situação</label><select id="st">${modo === 'acompanhando' ? '<option value="">Interesse e participando</option><option value="interesse">Só interesse</option><option value="participando">Só participando</option>' : '<option value="ativas">Novas e marcadas</option><option value="nova">Só novas</option><option value="interesse">Interesse</option><option value="participando">Participando</option><option value="descartada">Descartadas</option>'}</select></div>
+      <div style="flex:1 1 130px"><label>Prazo</label><select id="prazo"><option value="">Qualquer</option><option value="3">Até 3 dias</option><option value="7">Até 7 dias</option><option value="15">Até 15 dias</option><option value="30">Até 30 dias</option></select></div>
+    </div>
+    <label class="acesso-item" style="margin-top:8px"><input type="checkbox" id="servicos"> <span>Mostrar também as que parecem <b>serviço</b> (limpeza urbana, terceirização, coleta de lixo…)</span></label>
+    <div id="kpis" class="grade" style="margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"></div><div id="lista"></div>`;
+  let limite = 150;
+  const filtrar = () => {
+    const t = $('#busca').value.trim().toLowerCase(), uf = $('#ufSel').value, esf = $('#esf').value, st = $('#st').value, pz = Number($('#prazo').value || 0), serv = $('#servicos').checked;
+    return todas.filter((l) => (serv || !l.provavel_servico || l.status !== 'nova')
+      && (!uf || (uf === 'pri' ? prio.includes(l.uf) : l.uf === uf)) && (!esf || l.esfera === esf)
+      && (modo === 'acompanhando' ? (!st || l.status === st) : st === 'ativas' ? l.status !== 'descartada' : l.status === st)
+      && (!pz || prazoLic(l.encerramento_proposta).dias <= pz)
+      && (!t || `${l.objeto} ${l.orgao} ${l.unidade} ${l.municipio} ${l.numero}`.toLowerCase().includes(t)))
+      .sort((a, b) => ordemUF(a.uf) - ordemUF(b.uf) || String(a.encerramento_proposta || '9').localeCompare(String(b.encerramento_proposta || '9')));
+  };
+  const cartao = (l) => {
+    const p = prazoLic(l.encerramento_proposta), [stTxt, stCls] = STATUS_LIC[l.status] || [l.status, ''];
+    const obj = l.objeto || ''; const curto = obj.length > 280 ? obj.slice(0, 280) + '…' : obj;
+    const btn = (s, rot) => l.status === s ? '' : `<button class="btn" data-marca="${l.id}" data-st="${s}" style="padding:5px 10px;font-size:13px">${rot}</button>`;
+    return `<div class="card lic${prio.includes(l.uf) ? ' lic-prio' : ''}" data-id="${l.id}">
+      <div class="lic-topo"><span class="selo ${p.cls}">${p.txt}</span> <b>${esc(l.uf || '')}</b> · ${esc(l.municipio || '')} · ${esc(ESFERAS_LIC[l.esfera] || l.esfera || '')} · ${esc(l.modalidade || '')}${l.status !== 'nova' ? ` <span class="selo ${stCls}">${stTxt}</span>` : ''}${l.provavel_servico ? ' <span class="selo">parece serviço</span>' : ''}</div>
+      <div class="lic-orgao">${esc(l.orgao || '')}${l.unidade && l.unidade !== l.orgao ? ` <small style="color:var(--muted)">· ${esc(l.unidade)}</small>` : ''}</div>
+      <div class="lic-obj clica" data-det="${l.id}" title="Ver tudo">${esc(curto)}</div>
+      <div class="lic-rodape"><span>${l.valor_estimado ? 'Valor estimado: <b>' + brl(l.valor_estimado) + '</b>' : '<small style="color:var(--muted)">valor não informado</small>'}${l.numero ? ` · nº ${esc(l.numero)}` : ''}${l.observacao ? ' · 📝' : ''}</span>
+        <span class="lic-acoes">${btn('interesse', '⭐ Interesse')}${btn('participando', '✅ Participando')}${btn('descartada', '✖ Descartar')}${l.status !== 'nova' ? btn('nova', '↩ Desmarcar') : ''}
+        ${l.link_origem ? `<a class="btn" href="${esc(l.link_origem)}" target="_blank" rel="noopener" style="padding:5px 10px;font-size:13px">Plataforma ↗</a>` : ''}${l.link_pncp ? `<a class="btn azul" href="${esc(l.link_pncp)}" target="_blank" rel="noopener" style="padding:5px 10px;font-size:13px">Edital no PNCP ↗</a>` : ''}</span></div></div>`;
+  };
+  const desenhar = () => {
+    const l = filtrar(); const em7 = l.filter((x) => prazoLic(x.encerramento_proposta).dias <= 7).length;
+    $('#kpis').innerHTML = `<div class="kpi"><small>Na lista</small><strong>${l.length}</strong></div><div class="kpi"><small>Encerram em até 7 dias</small><strong>${em7}</strong></div>
+      <div class="kpi"><small>Estados prioritários</small><strong>${l.filter((x) => prio.includes(x.uf)).length}</strong></div><div class="kpi"><small>Interesse / participando</small><strong>${todas.filter((x) => x.status === 'interesse').length} / ${todas.filter((x) => x.status === 'participando').length}</strong></div>`;
+    $('#lista').innerHTML = (l.slice(0, limite).map(cartao).join('') || `<p class="vazio">${todas.length ? 'Nenhuma licitação com esses filtros.' : modo === 'acompanhando' ? 'Nenhuma licitação marcada com interesse ou participando.' : 'Nenhuma licitação em aberto encontrada ainda. A busca roda de hora em hora.'}</p>`)
+      + (l.length > limite ? `<div class="acoes"><button class="btn" id="mais">Mostrar mais (${l.length - limite} restantes)</button></div>` : '');
+    if ($('#mais')) $('#mais').onclick = () => { limite += 150; desenhar(); };
+    $$('[data-marca]').forEach((b) => (b.onclick = () => marcar(Number(b.dataset.marca), b.dataset.st)));
+    $$('[data-det]').forEach((d) => (d.onclick = () => detalhe(Number(d.dataset.det))));
+  };
+  const marcar = async (id, status, observacao) => {
+    const l = todas.find((x) => x.id === id); const dados = { status, status_por: S.perfil.full_name, status_em: new Date().toISOString() };
+    if (observacao !== undefined) dados.observacao = observacao;
+    try { await ok(sb.from('licitacoes').update(dados).eq('id', id)); Object.assign(l, dados); aviso(status === l.status && observacao !== undefined ? 'Anotação salva.' : 'Marcada como ' + (STATUS_LIC[status]?.[0] || status) + '.'); desenhar(); } catch (err) { falhou(err); }
+  };
+  const detalhe = async (id) => {
+    const l = todas.find((x) => x.id === id); const p = prazoLic(l.encerramento_proposta);
+    const obs = await dialogo(`<h2 style="margin-top:0">${esc(l.orgao || 'Licitação')}</h2>
+      <p style="margin-top:0"><span class="selo ${p.cls}">${p.txt}</span> ${esc(l.uf || '')} · ${esc(l.municipio || '')} · ${esc(ESFERAS_LIC[l.esfera] || '')} · ${esc(l.modalidade || '')}${l.numero ? ' · nº ' + esc(l.numero) : ''}</p>
+      <p style="white-space:pre-wrap">${esc(l.objeto || '')}</p>
+      <p class="dica">${l.abertura_proposta ? `Propostas a partir de ${dataHoraBR(l.abertura_proposta)} · ` : ''}${l.encerramento_proposta ? `até ${dataHoraBR(l.encerramento_proposta)}` : ''}${l.valor_estimado ? ' · valor estimado ' + brl(l.valor_estimado) : ''}${l.situacao ? ' · ' + esc(l.situacao) : ''}<br>Achada pelas palavras: ${esc((l.palavras || []).join(', '))}${l.status_por ? `<br>Marcada por ${esc(l.status_por)} em ${new Date(l.status_em).toLocaleString('pt-BR')}` : ''}</p>
+      <div class="acoes" style="margin-top:0">${l.link_origem ? `<a class="btn" href="${esc(l.link_origem)}" target="_blank" rel="noopener">Abrir na plataforma ↗</a>` : ''}${l.link_pncp ? `<a class="btn azul" href="${esc(l.link_pncp)}" target="_blank" rel="noopener">Edital no PNCP ↗</a>` : ''}</div>
+      <label>Anotações da equipe</label><textarea id="dObs" rows="3" placeholder="Ex.: pedir catálogo, conferir habilitação, itens que atendemos">${esc(l.observacao || '')}</textarea>`, 'Salvar anotação', () => $('#dObs').value, () => $('.fundo-dialogo:last-child .dialogo').classList.add('largo'));
+    if (obs !== null && obs !== undefined && obs !== (l.observacao || '')) marcar(id, l.status, obs.trim() || null);
+  };
+  ['busca', 'ufSel', 'esf', 'st', 'prazo', 'servicos'].forEach((k) => ($('#' + k)[k === 'busca' ? 'oninput' : 'onchange'] = () => { limite = 150; desenhar(); }));
+  desenhar();
+}
+async function telaLicitacoesConfig() {
+  if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
+  const emp = await ok(sb.from('company_settings').select('licitacoes_config,licitacoes_coleta').eq('id', 1).single());
+  const c = emp.licitacoes_config || {}, col = emp.licitacoes_coleta;
+  const linhas = (a) => (a || []).join('\n');
+  app.innerHTML = `${secao('licitacoes', '#/licitacoes/config')}
+    <div class="card"><form id="fl">
+      <label>Estados prioritários, em ordem (siglas separadas por vírgula)</label><input name="ufs" value="${esc((c.ufs_prioridade || UFS_PRIORIDADE_PADRAO).join(', '))}">
+      <div class="linha"><div><label>Palavras-chave (uma por linha)</label><textarea name="palavras" rows="12">${esc(linhas(c.palavras))}</textarea>
+        <p class="dica">O PNCP é consultado com cada frase exata, no Brasil inteiro. Mais palavras = mais oportunidades (e mais coisa para descartar).</p></div>
+      <div><label>Parece serviço, não produto (uma por linha)</label><textarea name="exclusoes" rows="12">${esc(linhas(c.exclusoes))}</textarea>
+        <p class="dica">Licitações com estes termos não somem: ficam escondidas por padrão e aparecem marcando "Mostrar também as que parecem serviço".</p></div></div>
+      <p class="dica">Última busca: ${col?.em ? `${new Date(col.em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })} · ${col.encontradas} em aberto · ${col.novas} novas${col.erros?.length ? ' · falhas: ' + esc(col.erros.join(' | ')) : ''}` : 'ainda não rodou'}. As mudanças valem na próxima busca automática (de hora em hora).</p>
+      <div class="acoes"><button class="btn pri">Salvar configuração</button></div></form></div>`;
+  $('#fl').onsubmit = async (ev) => {
+    ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target));
+    const lista = (t) => [...new Set(String(t).split('\n').map((x) => x.trim()).filter(Boolean))];
+    const ufs = [...new Set(f.ufs.split(/[,;\s]+/).map((x) => x.trim().toUpperCase()).filter((x) => UFS_BR.includes(x)))];
+    const palavras = lista(f.palavras); if (!palavras.length) return aviso('Informe pelo menos uma palavra-chave.', true);
+    try { await ok(sb.from('company_settings').update({ licitacoes_config: { ufs_prioridade: ufs, palavras, exclusoes: lista(f.exclusoes) } }).eq('id', 1)); S.sujo = false; aviso('Configuração salva. Vale na próxima busca.'); } catch (err) { falhou(err); }
+  };
 }
 async function telaDespesas(modo) {
   if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Despesas: acesso restrito ao administrador.</p>'; return; }

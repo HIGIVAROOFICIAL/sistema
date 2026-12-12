@@ -1,0 +1,28 @@
+# Coleta de hora em hora as licitações em aberto no PNCP (Brasil inteiro, todas as esferas) para o módulo Licitações.
+# Também roda à mão em Actions › Licitações › Run workflow. Segredo: SUPABASE_ACCESS_TOKEN.
+name: Licitações (PNCP)
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: licitacoes
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PROJETO: mhwilrexiplamaziufmm
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Buscar no PNCP e gravar
+        run: python3 .github/scripts/licitacoes.py

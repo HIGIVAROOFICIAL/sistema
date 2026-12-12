@@ -131,6 +131,14 @@ tr.clica:hover td{background:#f7fafd}
 .acesso-subs{padding-left:22px}
 .acesso-sub-tit{font-size:12px;font-weight:700;color:var(--muted);margin:8px 0 2px;text-transform:uppercase}
 .acesso-item.desligado{opacity:.45;cursor:default}
+.lic{padding:12px 14px;margin:10px 0}
+.lic.lic-prio{border-left:4px solid var(--green, #6cc531)}
+.lic-topo{font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
+.lic-topo b{color:var(--ink)}
+.lic-orgao{font-weight:700;margin:6px 0 2px}
+.lic-obj{font-size:14px;line-height:1.45;color:var(--ink)}
+.lic-rodape{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center;margin-top:8px;font-size:13px}
+.lic-acoes{display:flex;flex-wrap:wrap;gap:6px}
 .preco-item label{font-size:12px}
 .campo-marca{display:flex;gap:8px;align-items:center}.campo-marca>input{flex:1 1 auto;min-width:0}.campo-marca label{display:flex;gap:5px;align-items:center;margin:0;color:var(--ink);white-space:nowrap;cursor:pointer}.campo-marca label input{width:auto}
 /* Curva ABC e validade */
