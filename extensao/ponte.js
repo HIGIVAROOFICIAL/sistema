@@ -1,7 +1,7 @@
 // Roda no site oficial (mundo isolado da extensão): entrega o pedido ao sites.js, mostra o aviso na tela e,
 // quando o sites.js pega o PDF, envia para o sistema pelos links de uso único (o captcha é sempre da pessoa).
 (async () => {
-  const FONTE = { 'servicos.receitafederal.gov.br': 'receita', 'certidoes.apps.tcu.gov.br': 'tcu', 'portalcertidoes.tjba.jus.br': 'tjba', 'gpi19.cloud.el.com.br': 'gpi', 'www.cnj.jus.br': 'cnj', 'certidoes-apf.apps.tcu.gov.br': 'tcuapf', 'certidoes.cgu.gov.br': 'cgu' }[location.host] || '';
+  const FONTE = { 'servicos.receitafederal.gov.br': 'receita', 'certidoes.apps.tcu.gov.br': 'tcu', 'portalcertidoes.tjba.jus.br': 'tjba', 'gpi19.cloud.el.com.br': 'gpi', 'www.cnj.jus.br': 'cnj', 'certidoes-apf.apps.tcu.gov.br': 'tcuapf', 'certidoes.cgu.gov.br': 'cgu', 'solucoes.receita.fazenda.gov.br': 'cartao' }[location.host] || '';
   // o pedido desta aba: mesma fonte e, no TCU, o tipo pelo endereço (contas irregulares x inidôneos); o mais recente
   const { pedidos = [] } = await chrome.storage.local.get('pedidos');
   const TIPO_TCU = /contas-julgadas-irregulares/.test(location.href) ? 'tcu_contas_irregulares' : /inidoneos/.test(location.href) ? 'tcu_inidoneos' : '';
@@ -69,8 +69,22 @@
   const entrega = () => window.postMessage({ higivaroPonte: 'pedido', pedido: { fonte: FONTE, tipo: pedido.tipo, titular: pedido.titular || 'pj', cnpj: pedido.cnpj, inscricao: pedido.inscricao || (FONTE === 'gpi' ? '0000140306' : ''), razao: pedido.razao || '', endereco: pedido.endereco || '', pessoa: pedido.titular === 'pf' ? pessoa : null } }, location.origin);
   entrega(); document.addEventListener('DOMContentLoaded', entrega, { once: true });
   faixa(FONTE === 'cnj' || FONTE === 'tcuapf' ? 'HIGIVARO: pesquisando e gerando a certidão sozinho, aguarde…'
+    : FONTE === 'cartao' ? 'HIGIVARO: CNPJ preenchido. Clique em Consultar e resolva a verificação se aparecer. O cartão vai sozinho para o sistema.'
     : FONTE === 'gpi' ? 'HIGIVARO: abrindo a emissão e preenchendo o CNPJ. Confira, clique em Imprimir e resolva a verificação se aparecer. A certidão vai sozinha para o sistema.'
     : 'HIGIVARO: dados preenchidos. Resolva o captcha (se aparecer) e clique em emitir. A certidão vai sozinha para o sistema.');
+
+  if (FONTE === 'cartao' && topo) {
+    const vigia = setInterval(async () => {
+      const p = document.getElementById('principal');
+      if (!/\/comprovante\/?$/.test(location.pathname) || !p || !/COMPROVANTE DE INSCRI/i.test(p.innerText || '')) return;
+      clearInterval(vigia);
+      await new Promise((ok) => setTimeout(ok, 1500));
+      document.getElementById('higivaro-faixa')?.remove(); // não sai no PDF
+      const r = await chrome.runtime.sendMessage({ acao: 'pdfDaAba' });
+      if (!r?.b64) return faixa('HIGIVARO: não consegui transformar o cartão em PDF (' + (r?.erro || 'sem resposta') + '). Use Imprimir > Salvar como PDF e envie pelo botão 📤 no sistema.', 'erro');
+      enviar(r.b64, {});
+    }, 1000);
+  }
 
   window.addEventListener('message', (e) => {
     if (e.source !== window || e.origin !== location.origin || e.data?.higivaroPonte !== 'pdf') return;

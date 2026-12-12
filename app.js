@@ -400,6 +400,7 @@ const TIPOS_DOC = {
   cnd_municipal: ['CND Municipal (Prefeitura de Barreiras)', PORTAL_BARREIRAS, 90, 'pj'],
   boletim_economico: ['Boletim de Atividade Econômica (Prefeitura)', PORTAL_BARREIRAS, 0, 'pj'],
   boletim_imobiliario: ['Boletim Imobiliário (Prefeitura)', PORTAL_BARREIRAS, 0, 'pj'],
+  cartao_cnpj: ['Cartão CNPJ (Receita)', 'https://solucoes.receita.fazenda.gov.br/Servicos/cnpjreva/Cnpjreva_Solicitacao.asp', 0, 'pj'],
   ccmei: ['CCMEI (Certificado do MEI)', 'https://www.gov.br/empresas-e-negocios/pt-br/empreendedor/servicos-para-mei/emissao-de-comprovante-ccmei', 0, 'pj'],
   falencia: ['Falência e recuperação judicial (TJBA)', 'https://portalcertidoes.tjba.jus.br/#/primeirograu', 30, 'pj'],
   insolvencia: ['Insolvência civil (TJBA)', 'https://portalcertidoes.tjba.jus.br/#/primeirograu', 30, 'pf'],
@@ -414,7 +415,8 @@ const TIPOS_DOC = {
 // no PC da empresa (TI/CERTIDOES-AUTOMATICAS.md): SEFAZ-BA e TCU recusam servidores de nuvem, então quem emite é o
 // navegador do app e quem guarda é esta página (guardarDocAuto), com o login de quem usa o PC.
 // A consulta consolidada do TCU cobre de uma vez TCU inidôneos, improbidade (CNJ) e CEIS/CNEP (CGU).
-const AUTO_DOC = { cnd_estadual: 'sefaz', tcu_consolidada: 'tcu', tcu_inidoneos: 'tcu', improbidade: 'tcu', ceis_cnep: 'tcu' };
+// CEIS/CNEP da empresa saiu daqui (11/12, pedido do dono): é a certidão da CGU com o CNPJ, pela extensão.
+const AUTO_DOC = { cnd_estadual: 'sefaz', tcu_consolidada: 'tcu', tcu_inidoneos: 'tcu', improbidade: 'tcu' };
 // Para a tarefa: quais automáticos estão vencendo (10 dias ou menos), vencidos ou nunca emitidos.
 window.docsAutoVencendo = async () => {
   const atuais = (await documentosAtuais()).filter((d) => (d.titular || 'pj') === 'pj');
@@ -424,7 +426,8 @@ window.docsAutoVencendo = async () => {
 // Para a tarefa: guarda um PDF (base64) emitido no site oficial, registrado em um ou mais tipos da empresa.
 window.guardarDocAuto = async ({ tipos, situacoes = {}, b64, emissao, validade, numero = null, obs = null }) => {
   if (!pode('documentacao')) throw new Error('sem acesso à Documentação');
-  if (!tipos?.length || tipos.some((t) => !AUTO_DOC[t])) throw new Error('tipo inválido');
+  tipos = (tipos || []).filter((t) => t !== 'ceis_cnep'); // a tarefa antiga ainda pode mandar
+  if (!tipos.length || tipos.some((t) => !AUTO_DOC[t])) throw new Error('tipo inválido');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(emissao || '') || !/^\d{4}-\d{2}-\d{2}$/.test(validade || '') || validade < emissao) throw new Error('datas inválidas');
   const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   if (String.fromCharCode(...bin.slice(0, 5)) !== '%PDF-') throw new Error('o arquivo não é PDF');
@@ -468,6 +471,7 @@ const EXT_DOC = {
   improbidade: { fonte: 'cnj', pf: true, site: 'https://www.cnj.jus.br/improbidade_adm/consultar_requerido.php' },
   ceis_cnep: { fonte: 'cgu', pf: true, site: 'https://certidoes.cgu.gov.br/' },
   tcu_consolidada: { fonte: 'tcuapf', site: 'https://certidoes-apf.apps.tcu.gov.br/' },
+  cartao_cnpj: { fonte: 'cartao', site: 'https://solucoes.receita.fazenda.gov.br/Servicos/cnpjreva/Cnpjreva_Solicitacao.asp' },
   falencia: { fonte: 'tjba', site: 'https://portalcertidoes.tjba.jus.br/#/primeirograu' },
   insolvencia: { fonte: 'tjba', pf: true, site: 'https://portalcertidoes.tjba.jus.br/#/primeirograu' },
   cnd_municipal: { fonte: 'gpi', site: PORTAL_BARREIRAS },
@@ -655,7 +659,8 @@ async function telaDocumentacao() {
       $('#lista_' + tit).innerHTML = linhas.slice(ini).map(([, t, d], j) => {
         const k = ini + j, site = TIPOS_DOC[t][1], auto = tit === 'pj' ? AUTO_DOC[t] : '';
         // Em dia (ou sem validade): só baixar. Vencendo em 10 dias, vencida ou sem nenhuma: aparecem as formas de emitir.
-        const renovar = !d || (d.validade && diasAte(d.validade) <= 10);
+        // CEIS/CNEP da empresa guardado da consulta do TCU: pede a certidão da CGU. Cartão CNPJ: novo a cada 30 dias.
+        const renovar = !d || (d.validade && diasAte(d.validade) <= 10) || (t === 'ceis_cnep' && tit === 'pj' && /\/tcu_consolidada\//.test(d.arquivo || '')) || (t === 'cartao_cnpj' && diasAte(d.emissao) < -30);
         const emitir = !renovar ? '' : auto === 'tcu' ? `<button class="btn pri" data-ext="tcu_consolidada" data-tit="pj" title="Emite agora a consulta consolidada do TCU (cobre inidôneos, improbidade/CNJ e CEIS/CNEP); sem captcha, sai sozinha">🧾 Emitir</button>`
           : auto ? '<span class="btn" style="cursor:default" title="Renova sozinho 10 dias antes de vencer (tarefa do Claude no PC da empresa)">🤖 automático</span>'
           : tit === 'pj' && CAPTCHA_DOC[t] ? `<button class="btn pri" data-captcha="${t}" title="O sistema mostra o captcha, você digita e o PDF já fica guardado">🧾 Emitir</button>`

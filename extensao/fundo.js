@@ -4,7 +4,10 @@ chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
 // A prefeitura (GPI) entrega a certidão como página HTML, não PDF. Aqui a página é convertida em PDF
 // igual ao "Salvar como PDF" do Chrome (Page.printToPDF), só na aba que pediu e só durante a conversão.
 chrome.runtime.onMessage.addListener((msg, sender, responder) => {
-  if (msg?.acao !== 'pdfDaAba' || !sender.tab?.id || !/^https:\/\/gpi19\.cloud\.el\.com\.br\/ServerExec\//.test(sender.tab.url || '') || /\/acessoBase\//.test(sender.tab.url || '')) return;
+  const u = sender.tab?.url || '';
+  const gpi = /^https:\/\/gpi19\.cloud\.el\.com\.br\/ServerExec\//.test(u) && !/\/acessoBase\//.test(u);
+  const cartao = /^https:\/\/solucoes\.receita\.fazenda\.gov\.br\/Servicos\/cnpjreva\/comprovante/.test(u);
+  if (msg?.acao !== 'pdfDaAba' || !sender.tab?.id || !(gpi || cartao)) return;
   const alvo = { tabId: sender.tab.id };
   (async () => {
     try {
@@ -51,7 +54,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
 });
 
 // "Emitir todas" do sistema: abre os sites oficiais em abas (só os endereços de emissão conhecidos).
-const SITES_OK = /^https:\/\/(servicos\.receitafederal\.gov\.br\/servico\/certidoes\/|certidoes\.apps\.tcu\.gov\.br\/|certidoes-apf\.apps\.tcu\.gov\.br\/|portalcertidoes\.tjba\.jus\.br\/|gpi19\.cloud\.el\.com\.br\/|www\.cnj\.jus\.br\/improbidade_adm\/|certidoes\.cgu\.gov\.br\/)/;
+const SITES_OK = /^https:\/\/(solucoes\.receita\.fazenda\.gov\.br\/Servicos\/cnpjreva\/|servicos\.receitafederal\.gov\.br\/servico\/certidoes\/|certidoes\.apps\.tcu\.gov\.br\/|certidoes-apf\.apps\.tcu\.gov\.br\/|portalcertidoes\.tjba\.jus\.br\/|gpi19\.cloud\.el\.com\.br\/|www\.cnj\.jus\.br\/improbidade_adm\/|certidoes\.cgu\.gov\.br\/)/;
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (msg?.acao !== 'abrir' || !/^https:\/\/higivarooficial\.github\.io\/sistema\//.test(sender.tab?.url || '')) return;
   (msg.urls || []).filter((u) => SITES_OK.test(String(u))).forEach((url, i) => chrome.tabs.create({ url, active: i === 0, openerTabId: sender.tab.id }));

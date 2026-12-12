@@ -30,9 +30,9 @@
         const d = JSON.parse(texto).dadosCertidao || {};
         if (!d.codigoControle) return;
         const r = await oFetch(`/api/publico/certidoes/${TCU_PDF[t[1]]}/${encodeURIComponent(d.codigoControle)}?download=true`);
-        if (!(r.headers.get('content-type') || '').includes('pdf')) return;
+        const buf = await r.arrayBuffer(); if (!ehPdf(buf)) return; // vem como application/octet-stream
         const neg = d.negativa ?? d.seNegativa ?? d.certidaoNegativa;
-        envia(b64(await r.arrayBuffer()), { numero: d.codigoControle, emissao: data(d.dataEmissao), validade: data(d.dataValidade), situacao: neg === true ? 'negativa' : neg === false ? 'positiva' : null });
+        envia(b64(buf), { numero: d.codigoControle, emissao: data(d.dataEmissao), validade: data(d.dataValidade), situacao: neg === true ? 'negativa' : neg === false ? 'positiva' : null });
       }
       if (pedido.fonte === 'cgu' && /\/api\/publico\/emissao\//.test(url)) {
         const j = JSON.parse(texto);
@@ -101,16 +101,18 @@
       // tela 1: tipo de pessoa e modelo; a pessoa clica em Avançar (captcha do Google)
       const radio = await espera(() => [...document.querySelectorAll('input[name=radioPessoa]')].find((r) => (pf() ? /F[ií]sica/i : /Jur/i).test(r.parentElement?.innerText || document.querySelector(`label[for="${r.id}"]`)?.innerText || '')));
       if (radio && !radio.checked) radio.click();
+      const ambas = await espera(() => document.getElementById('radioAmbas'), 8000);
+      if (ambas && !ambas.checked) ambas.click();
       const modelo = pf() ? /Insolv/i : /Fal[eê]ncia/i;
       const sel = await espera(() => { const s = document.querySelector('#selectModelo'); return s && [...s.options].some((o) => modelo.test(o.text)) ? s : null; }, 8000);
       if (sel) { const o = [...sel.options].find((x) => modelo.test(x.text)); sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); }
       // tela 2: dados pelo id do campo
       const p = pedido.pessoa || {};
       const valores = pf()
-        ? { nome: p.nome, cpf: p.cpf, rg: p.rg, orgao: p.orgao, nacionalidade: p.nacionalidade, selectEstadoCivil: p.estadoCivil, estadoCivil: p.estadoCivil, endereco: p.endereco, nomeMae: p.nomeMae, nomePai: p.nomePai }
+        ? { nome: p.nome, cpf: p.cpf, rg: p.rg, orgao: p.orgao, nacionalidade: p.nacionalidade, selectEstadoCivil: p.estadoCivil, estadoCivil: p.estadoCivil, endereco: p.endereco, filiacao1: p.nomeMae, filiacao2: p.nomePai, nomeMae: p.nomeMae, nomePai: p.nomePai }
         : { cnpj: pedido.cnpj, razaoSocial: pedido.razao, endereco: pedido.endereco };
       const feitos = new WeakSet();
-      aCada(() => { for (const [id, v] of Object.entries(valores)) { const el = document.getElementById(id); if (el && !feitos.has(el) && !el.value && el.offsetParent !== null) { feitos.add(el); poe(el, v); } } });
+      aCada(() => { for (const [id, v] of Object.entries(valores)) { const el = document.getElementById(id); const sel = el?.tagName === 'SELECT'; if (el && v && !feitos.has(el) && (sel ? ['', '99'].includes(el.value) : !el.value && el.offsetParent !== null)) { feitos.add(el); poe(el, v); } } });
     }
     if (f === 'gpi') {
       // Portal GWT. Abre o cartão certo (título em <p class="gpi-fav-card-title">); na CND marca o filtro CNPJ.
@@ -167,14 +169,17 @@
         const i = document.querySelector('#cpfCnpj, input[name=cpfCnpj]'); if (i && !i.value && !i.dataset.hgv) { i.dataset.hgv = '1'; poe(i, dig(doc())); }
       }, 300e3);
     }
+    if (f === 'cartao') {
+      const i = await espera(() => [...document.querySelectorAll('input[type=text]')].find((x) => x.maxLength === 18 && x.offsetParent !== null));
+      if (i && !i.value) poe(i, pedido.cnpj);
+      return;
+    }
     if (f === 'tcuapf') {
       // consulta consolidada do TCU (sem captcha): situação de cada cadastro e o PDF único que vale para todos
       const d = dig(pedido.cnpj), url = '/api/rest/publico/certidoes/' + d;
       const j = await (await oFetch(url, { headers: { Accept: 'application/json' } })).json();
       const sit = (tipo) => { const c = (j.certidoes || []).find((x) => x.tipo === tipo); return c?.situacao === 'NADA_CONSTA' ? 'negativa' : c?.situacao === 'CONSTA' ? 'positiva' : ''; };
       const extras = { tcu_inidoneos: sit('Inidôneos'), improbidade: sit('CNIA') };
-      if (sit('CEIS') === 'negativa' && sit('CNEP') === 'negativa') extras.ceis_cnep = 'negativa';
-      else if (sit('CEIS') === 'positiva' || sit('CNEP') === 'positiva') extras.ceis_cnep = 'positiva';
       const todas = (j.certidoes || []).every((c) => c.situacao === 'NADA_CONSTA');
       const r = await oFetch(url, { headers: { Accept: 'application/pdf', 'X-Slow-Request': 'true' } });
       await pegaBlob(await r.blob(), { situacao: todas ? 'negativa' : 'positiva', extras });
@@ -184,9 +189,11 @@
       // sem captcha: pesquisa e, sem nenhum registro, gera a certidão negativa (com registro, a positiva)
       const d = dig(doc()), tp = pf() ? 'F' : 'J';
       if (/validar=form/.test(location.search)) {
-        const txt = document.body.innerText;
-        const nada = /Nenhum Requerido encontrado/i.test(txt), registros = !nada && document.getElementById('btnCertidaoPositiva')?.offsetParent !== null;
-        if (!nada && !registros) return;
+        // o resultado chega depois do carregamento: espera aparecer "nenhum requerido" ou o botão da positiva
+        const nadaConsta = () => /Nenhum Requerido encontrado/i.test(document.body?.innerText || '');
+        const positiva = () => { const b = document.getElementById('btnCertidaoPositiva'); return b && b.offsetParent !== null; };
+        if (!(await espera(() => nadaConsta() || positiva(), 30000))) return;
+        const nada = nadaConsta();
         const tipo = nada ? 'N' : 'P';
         const r = await oFetch(`certidao.php?tipoCertidao=${tipo}&cpfCnpj=${d}&tipoPessoa=${tp}`);
         await pegaBlob(await r.blob(), { situacao: nada ? 'negativa' : 'positiva' });

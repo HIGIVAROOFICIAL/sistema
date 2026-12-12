@@ -38,6 +38,7 @@ const TIPOS: Record<string, [string, string]> = {
   cnd_municipal: ["CND Municipal (Prefeitura de Barreiras)", "https://gpi19.cloud.el.com.br/ServerExec/acessoBase/?idPortal=1AFF9FECC742DED8980F1F08BA1323B9"],
   boletim_economico: ["Boletim de Atividade Econômica (Prefeitura)", "https://gpi19.cloud.el.com.br/ServerExec/acessoBase/?idPortal=1AFF9FECC742DED8980F1F08BA1323B9"],
   boletim_imobiliario: ["Boletim Imobiliário (Prefeitura)", "https://gpi19.cloud.el.com.br/ServerExec/acessoBase/?idPortal=1AFF9FECC742DED8980F1F08BA1323B9"],
+  cartao_cnpj: ["Cartão CNPJ (Receita)", "https://solucoes.receita.fazenda.gov.br/Servicos/cnpjreva/Cnpjreva_Solicitacao.asp"],
   ccmei: ["CCMEI (Certificado do MEI)", "https://www.gov.br/empresas-e-negocios/pt-br/empreendedor/servicos-para-mei/emissao-de-comprovante-ccmei"],
   falencia: ["Falência e recuperação judicial (TJBA)", "https://portalcertidoes.tjba.jus.br/#/primeirograu"],
   insolvencia: ["Insolvência civil (TJBA)", "https://portalcertidoes.tjba.jus.br/#/primeirograu"],
