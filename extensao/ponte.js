@@ -38,13 +38,15 @@
     }
   }
 
-  // Prefeitura: a certidão abre numa aba como página HTML. Lê os dados do texto e pede ao fundo.js o PDF da aba
+  // Prefeitura: CND e boletins abrem numa aba como página HTML (relatório; qualquer endereço do portal fora do
+  // /acessoBase/, que é o próprio portal). Lê os dados do texto e pede ao fundo.js o PDF da aba
   // (antes de pôr qualquer faixa, para ela não sair impressa).
-  if (FONTE === 'gpi' && /\/tributarioclient\/reportHtml/.test(location.pathname)) {
+  if (FONTE === 'gpi' && /^\/ServerExec\//.test(location.pathname) && !/\/acessoBase\//.test(location.pathname)) {
     if (!topo) return;
     if (document.readyState !== 'complete') await new Promise((ok) => window.addEventListener('load', ok, { once: true }));
     await new Promise((ok) => setTimeout(ok, 800));
-    const t = document.body.innerText.replace(/\s+/g, ' ');
+    const t = (document.body?.innerText || '').replace(/\s+/g, ' ');
+    if (t.length < 80) return; // página vazia ou de erro, não é o relatório
     const iso = (s) => { const m = String(s || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
     const emissao = iso((t.match(/emitida em:?\s*(\d{2}\/\d{2}\/\d{4})/i) || [])[1]);
     const dias = +((t.match(/Validade de (\d+) dias/i) || [])[1] || 0);

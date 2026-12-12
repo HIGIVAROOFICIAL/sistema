@@ -4,7 +4,7 @@ chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
 // A prefeitura (GPI) entrega a certidão como página HTML, não PDF. Aqui a página é convertida em PDF
 // igual ao "Salvar como PDF" do Chrome (Page.printToPDF), só na aba que pediu e só durante a conversão.
 chrome.runtime.onMessage.addListener((msg, sender, responder) => {
-  if (msg?.acao !== 'pdfDaAba' || !sender.tab?.id || !/^https:\/\/gpi19\.cloud\.el\.com\.br\/ServerExec\/tributario\/tributarioclient\/reportHtml/.test(sender.tab.url || '')) return;
+  if (msg?.acao !== 'pdfDaAba' || !sender.tab?.id || !/^https:\/\/gpi19\.cloud\.el\.com\.br\/ServerExec\//.test(sender.tab.url || '') || /\/acessoBase\//.test(sender.tab.url || '')) return;
   const alvo = { tabId: sender.tab.id };
   (async () => {
     try {
