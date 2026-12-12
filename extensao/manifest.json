@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
   "name": "HIGIVARO Certidões",
-  "version": "1.3.3",
+  "version": "1.4.0",
   "description": "Preenche os sites de certidões pelo sistema HIGIVARO e guarda o PDF. O captcha é sempre seu.",
   "permissions": [
     "storage",
     "debugger"
   ],
   "host_permissions": [
-    "https://mhwilrexiplamaziufmm.supabase.co/*"
+    "https://mhwilrexiplamaziufmm.supabase.co/*",
+    "https://gpi19.cloud.el.com.br/*"
   ],
   "content_scripts": [
     {

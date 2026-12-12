@@ -19,3 +19,31 @@ chrome.runtime.onMessage.addListener((msg, sender, responder) => {
   })();
   return true; // resposta assíncrona
 });
+
+// Boletins da prefeitura saem como PDF de verdade numa aba nova (leitor de PDF do Chrome, onde os scripts da
+// extensão não entram). Com pedido da prefeitura pendente, o fundo baixa o mesmo endereço e, se for PDF, manda
+// ao sistema pelo link de uso único. Se for HTML (CND), quem cuida é o ponte.js. O ícone mostra OK ou "!".
+const vistos = new Set();
+chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
+  const url = info.url || (info.status === 'complete' ? tab.url : '');
+  if (!url || !/^https:\/\/gpi19\.cloud\.el\.com\.br\/ServerExec\//.test(url) || /\/acessoBase\//.test(url) || vistos.has(url)) return;
+  const { pedido } = await chrome.storage.local.get('pedido');
+  if (!pedido || pedido.fonte !== 'gpi' || Date.now() - pedido.ts > 30 * 60e3) return;
+  vistos.add(url);
+  try {
+    const r = await fetch(url, { credentials: 'include' });
+    const buf = await r.arrayBuffer();
+    if (String.fromCharCode(...new Uint8Array(buf.slice(0, 5))) !== '%PDF-') return; // página HTML: ponte.js
+    const up = await fetch(pedido.pdfUrl, { method: 'PUT', headers: { 'content-type': 'application/pdf', 'x-upsert': 'false' }, body: buf });
+    if (!up.ok) throw new Error('o sistema respondeu ' + up.status);
+    const { resultados = [] } = await chrome.storage.local.get('resultados');
+    await chrome.storage.local.set({ resultados: [...resultados, { tipo: pedido.tipo, base: pedido.base, meta: {} }] });
+    await chrome.storage.local.remove('pedido');
+    chrome.action.setBadgeBackgroundColor({ color: '#6cc531' }); chrome.action.setBadgeText({ text: 'OK' });
+    chrome.action.setTitle({ title: 'HIGIVARO Certidões: documento guardado no sistema' });
+  } catch (e) {
+    chrome.action.setBadgeBackgroundColor({ color: '#c0392b' }); chrome.action.setBadgeText({ text: '!' });
+    chrome.action.setTitle({ title: 'HIGIVARO Certidões: não consegui mandar o PDF (' + (e?.message || e) + '). Salve e envie pelo 📤.' });
+  }
+  setTimeout(() => chrome.action.setBadgeText({ text: '' }), 60e3);
+});
