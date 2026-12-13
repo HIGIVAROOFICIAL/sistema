@@ -1,0 +1,38 @@
+# Manda uma notificação de teste (mensagem fictícia de processo, marcada TESTE) para os aparelhos dos administradores.
+# Só roda à mão (Actions › Teste de notificação › Run workflow). Mostra quantos aparelhos cada administrador ativou,
+# grava o pedido no banco (company_settings.licitacoes_chat.teste_pedido) e chama a função chat-licitacoes (ação teste_aviso),
+# que só aceita o teste com esse pedido gravado há menos de 10 min. Segredo: SUPABASE_ACCESS_TOKEN.
+name: Teste de notificação
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    env:
+      PROJETO: mhwilrexiplamaziufmm
+      TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - name: Enviar notificação de teste
+        shell: bash
+        run: |
+          set -euo pipefail
+          consulta() {
+            jq -n --arg q "$1" '{query: $q}' | curl -sS --fail-with-body -X POST \
+              "https://api.supabase.com/v1/projects/${PROJETO}/database/query" \
+              -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" --data-binary @-
+          }
+          echo "Aparelhos com notificação ativada (administradores):"
+          # O repositório é público: o log mostra só a contagem e o tipo do aparelho, nunca o nome de ninguém.
+          consulta "select count(i.id) as aparelhos, string_agg(coalesce(i.aparelho, '?'), ', ') as quais
+            from public.profiles p left join public.push_inscricoes i on i.user_id = p.id
+            where p.role = 'admin' and p.active group by p.id" | jq -r 'to_entries[] | "  administrador \(.key + 1): \(.value.aparelhos) (\(.value.quais // "nenhum"))"'
+          consulta "update public.company_settings set licitacoes_chat = coalesce(licitacoes_chat, '{}'::jsonb) || jsonb_build_object('teste_pedido', now()) where id = 1" > /dev/null
+          r=$(curl -sS -X POST "https://${PROJETO}.supabase.co/functions/v1/chat-licitacoes" -H "Content-Type: application/json" -d '{"acao":"teste_aviso"}')
+          echo "Resultado: $r"
+          echo "$r" | jq -e '.ok == true' > /dev/null || { echo "::error::Teste não chegou a nenhum aparelho: $(echo "$r" | jq -r .motivo)"; exit 1; }
+          echo "::notice::$(echo "$r" | jq -r .motivo)"

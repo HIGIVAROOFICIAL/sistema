@@ -10,6 +10,7 @@
 // Processo incluído só pelo link (fonte "manual"): a cada leitura o sistema preenche órgão, número, objeto, município, UF,
 // modalidade, valor e fase a partir da própria página da plataforma.
 // Cada palavra-chave tem prioridade (urgente, importante, atenção): a mensagem fica com a cor da maior prioridade citada.
+//   { acao: "teste_aviso" } -> workflow "Teste de notificação": aviso de mensagem fictícia (marcada TESTE) para os aparelhos dos administradores.
 //   { acao: "teste_push" } -> botão "Enviar teste" (usuário logado): manda uma notificação para os aparelhos dele.
 // E-mail pelo Gmail da HIGIVARO (segredos GMAIL_USER e GMAIL_APP_PASSWORD, os mesmos da função boas-vindas).
 // Notificação no navegador e no celular (Web Push, script 53): segredo VAPID_KEYS, criado pelo workflow "Chaves de notificação".
@@ -299,12 +300,13 @@ async function pushServidor() {
   return (servidorPush = await webpush.ApplicationServer.new({ contactInformation: SITE, vapidKeys }));
 }
 // Manda os avisos para os aparelhos (de um usuário só, ou de todos os usuários ativos). Aparelho desativado (404/410) sai da lista.
-async function enviarPush(a: ReturnType<typeof adm>, avisos: Aviso[], soUsuario?: string) {
+async function enviarPush(a: ReturnType<typeof adm>, avisos: Aviso[], soUsuario?: string | string[]) {
   const srv = await pushServidor();
   if (!srv) return "push sem chaves";
   if (!avisos.length) return "nada a avisar";
   let q = a.from("push_inscricoes").select("id,user_id,endpoint,p256dh,auth,falhas");
-  if (soUsuario) q = q.eq("user_id", soUsuario);
+  if (Array.isArray(soUsuario)) q = q.in("user_id", soUsuario.length ? soUsuario : ["-"]);
+  else if (soUsuario) q = q.eq("user_id", soUsuario);
   const [{ data: subs }, { data: ativos }] = await Promise.all([q, a.from("profiles").select("id").eq("active", true)]);
   const ok = new Set((ativos || []).map((x: { id: string }) => x.id)), vistos = new Set<string>();
   let enviados = 0, falhas = 0;
@@ -366,6 +368,27 @@ async function rotina() {
   return resp({ ok: true, processos: log.length, log, email, push });
 }
 
+// Teste pedido pela T.I. (workflow "Teste de notificação"): só roda se o banco tiver company_settings.licitacoes_chat.teste_pedido
+// gravado há menos de 10 min (quem grava é o workflow, com o token do Supabase); usa uma vez e apaga. Manda um aviso no formato real
+// de mensagem de processo, marcado como TESTE, só para os aparelhos dos administradores.
+async function testeAviso() {
+  const a = adm();
+  const { data: emp } = await a.from("company_settings").select("licitacoes_chat").eq("id", 1).single();
+  const cfg = (emp?.licitacoes_chat || {}) as CfgChat & { teste_pedido?: string };
+  if (!cfg.teste_pedido || Date.now() - new Date(cfg.teste_pedido).getTime() > 600e3) return resp({ ok: false, motivo: "teste não pedido" }, 403);
+  const { teste_pedido: _, ...resto } = cfg;
+  await a.from("company_settings").update({ licitacoes_chat: resto }).eq("id", 1);
+  const { data: lic } = await a.from("licitacoes").select(CAMPOS).eq("chat_ativo", true).not("chat_url", "is", null).order("id", { ascending: false }).limit(1).maybeSingle();
+  const l = (lic || { id: 0, orgao: "Processo de teste", numero: null, objeto: null, uf: null, municipio: null, chat_url: "", chat_verificado_em: null, chat_novas: 0 }) as Lic;
+  const pal = palavrasDe(cfg), urg = pal.find((p) => prioDe(cfg, p) === "urgente") || pal[0] || "HIGIVARO";
+  const nova: Nova = { autor: "Pregoeiro", item: "1", enviada_em: new Date().toISOString(), destaque: true,
+    mensagem: `[TESTE DO SISTEMA, pode ignorar] Sr. fornecedor ${urg}, favor enviar a proposta ajustada do item 1 em até 2 horas.` };
+  const avisos = avisosChat([{ l, novas: [nova] }], { ...cfg, aviso: "todas" }).map((x) => ({ ...x, titulo: "TESTE · " + x.titulo, tag: "teste-chat" }));
+  const { data: adms } = await a.from("profiles").select("id").eq("role", "admin").eq("active", true);
+  const r = await enviarPush(a, avisos, (adms || []).map((x: { id: string }) => x.id));
+  return resp({ ok: r.startsWith("push: ") && !r.startsWith("push: 0"), motivo: r, processo: l.id, titulo: avisos[0]?.titulo });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -378,6 +401,7 @@ Deno.serve(async (req) => {
       const r = await enviarPush(adm(), [{ titulo: "🔔 Notificações ligadas", corpo: "Este aparelho vai receber os avisos do chat dos pregões do Sistema HIGIVARO.", url: `${SITE}#/licitacoes/chat`, tag: "teste" }], u.user.id);
       return resp({ ok: r.startsWith("push: ") && !r.startsWith("push: 0"), motivo: r });
     }
+    if (pedido.acao === "teste_aviso") return await testeAviso();
     if (pedido.acao === "verificar") {
       const usuario = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") || "" } } });
       const { data: u } = await usuario.auth.getUser();
