@@ -2885,7 +2885,11 @@ async function telaLicitacoes(modo) {
     } catch (err) { if ($('#dItens')) $('#dItens').innerHTML = `<p class="vazio">Não deu para buscar os itens agora: ${esc(err.message)}</p>`; }
     try {
       const arqs = (await pncpJSON(`${base}/arquivos`)) || [];
-      if ($('#dArq')) $('#dArq').innerHTML = arqs.length ? arqs.map((a) => `<a class="btn" style="margin:0 6px 6px 0" href="${esc(String(a.url || a.uri || '').replace('/pncp-api/v1/', '/api/pncp/v1/'))}" target="_blank" rel="noopener">📄 ${esc(a.titulo || a.tipoDocumentoNome || 'Arquivo')}</a>`).join('') : '<p class="vazio">Sem arquivos no PNCP.</p>';
+      // Mais novo primeiro, com a data em que o órgão publicou cada arquivo no PNCP (retificações e avisos aparecem no topo).
+      const nomeArq = (a) => String(a.titulo || a.tipoDocumentoNome || 'Arquivo').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+      if ($('#dArq')) $('#dArq').innerHTML = arqs.length ? `<div class="lic-arqs">${arqs.sort((x, y) => String(y.dataPublicacaoPncp || '').localeCompare(String(x.dataPublicacaoPncp || ''))).map((a, i) => `<a class="lic-arq${i === 0 && arqs.length > 1 ? ' novo' : ''}" href="${esc(String(a.url || a.uri || '').replace('/pncp-api/v1/', '/api/pncp/v1/'))}" target="_blank" rel="noopener">
+        <span>📄 <b>${esc(nomeArq(a))}</b>${a.tipoDocumentoNome && a.tipoDocumentoNome !== a.titulo ? ` <small>${esc(a.tipoDocumentoNome)}</small>` : ''}</span>
+        <small>${a.dataPublicacaoPncp ? `publicado em ${dataHoraBR(a.dataPublicacaoPncp)}` : 'sem data'}${i === 0 && arqs.length > 1 ? ' · <b>mais recente</b>' : ''}</small></a>`).join('')}</div>` : '<p class="vazio">Sem arquivos no PNCP.</p>';
     } catch (err) { if ($('#dArq')) $('#dArq').innerHTML = `<p class="vazio">Não deu para buscar os arquivos agora: ${esc(err.message)}</p>`; }
 
   };
