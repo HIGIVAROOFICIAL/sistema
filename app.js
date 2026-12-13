@@ -2566,76 +2566,198 @@ function prazoLic(enc) {
   if (String(enc).slice(0, 10) === hoje()) return { txt: `encerra hoje às ${hora}`, cls: 'vencido', dias: 0 };
   return { txt: `encerra em ${dias + 1} ${dias + 1 === 1 ? 'dia' : 'dias'} (${dataBR(enc)} ${hora})`, cls: dias < 2 ? 'vencido' : dias < 7 ? 'aberto' : 'recebido', dias: dias + 1 };
 }
+const PORTAIS_LIC = [[/comprasnet|compras\.gov/i, 'Compras.gov.br'], [/bll\.org/i, 'BLL'], [/licitanet/i, 'Licitanet'], [/portaldecompraspublicas/i, 'Portal de Compras Públicas'],
+  [/bnc\.org/i, 'BNC'], [/licitacoes-e|bb\.com/i, 'Licitações-e (BB)'], [/licitamais/i, 'Licita Mais Brasil'], [/bbmnet/i, 'BBMNET'], [/compras\.mg|portaldecompras\.mg/i, 'Compras MG'], [/comprasnet\.ba|saeb\.ba/i, 'Compras BA']];
+function portalLic(link) {
+  if (!link) return 'Não informado';
+  for (const [re, nome] of PORTAIS_LIC) if (re.test(link)) return nome;
+  try { return new URL(link).hostname.replace(/^www\./, ''); } catch { return 'Outro'; }
+}
+const FILTRO_LIC_VAZIO = { texto: '', id: '', unidade: '', numero: '', ufs: [], municipio: '', modalidades: [], esferas: [], status: [], portais: [], prazo: '', vmin: '', vmax: '', pubDe: '', pubAte: '', semRP: false, servicos: false };
 async function telaLicitacoes(modo) {
   if (modo === 'config') return telaLicitacoesConfig();
   const emp = await ok(sb.from('company_settings').select('licitacoes_config,licitacoes_coleta').eq('id', 1).single());
   const prio = (emp.licitacoes_config?.ufs_prioridade || UFS_PRIORIDADE_PADRAO).map((u) => String(u).toUpperCase());
   const col = emp.licitacoes_coleta;
-  let q = sb.from('licitacoes').select('id,orgao,unidade,esfera,uf,municipio,modalidade,numero,objeto,valor_estimado,abertura_proposta,encerramento_proposta,situacao,link_pncp,link_origem,palavras,provavel_servico,status,observacao,status_por,status_em,criada_em');
-  q = modo === 'acompanhando' ? q.in('status', ['interesse', 'participando']) : q.or(`encerramento_proposta.is.null,encerramento_proposta.gte.${dhBahia().slice(0, 19)}`);
-  const todas = await ok(q.order('encerramento_proposta', { ascending: true, nullsFirst: false }).limit(5000));
-  const ordemUF = (uf) => { const i = prio.indexOf(uf); return i < 0 ? 99 : i; };
-  app.innerHTML = `${secao('licitacoes', '#/licitacoes/' + modo)}
-    <p class="dica" style="margin-top:0">Fonte: <b>PNCP</b> (Portal Nacional de Contratações Públicas), Brasil inteiro, órgãos federais, estaduais, municipais e do DF. Busca automática às 10h e às 15h${col?.em ? ` · última: <b>${new Date(col.em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</b> (${col.encontradas} em aberto, ${col.novas} novas)${col.erros?.length ? ` · ⚠️ ${col.erros.length} falha(s) na busca` : ''}` : ' · ainda não rodou'}.
-    Municípios com até 20 mil habitantes podem publicar só no diário oficial até 04/2027: esses podem não aparecer aqui.</p>
-    <div class="linha">
-      <div style="flex:2 1 220px"><label>Buscar</label><input id="busca" placeholder="Objeto, órgão, município ou nº"></div>
-      <div style="flex:1 1 160px"><label>Estado</label><select id="ufSel"><option value="">Todos</option><option value="pri">Só prioritários (${prio.join(', ')})</option>${UFS_BR.map((u) => `<option>${u}</option>`).join('')}</select></div>
-      <div style="flex:1 1 140px"><label>Esfera</label><select id="esf"><option value="">Todas</option>${Object.entries(ESFERAS_LIC).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
-      <div style="flex:1 1 150px"><label>Situação</label><select id="st">${modo === 'acompanhando' ? '<option value="">Interesse e participando</option><option value="interesse">Só interesse</option><option value="participando">Só participando</option>' : '<option value="ativas">Novas e marcadas</option><option value="nova">Só novas</option><option value="interesse">Interesse</option><option value="participando">Participando</option><option value="descartada">Descartadas</option>'}</select></div>
-      <div style="flex:1 1 130px"><label>Prazo</label><select id="prazo"><option value="">Qualquer</option><option value="3">Até 3 dias</option><option value="7">Até 7 dias</option><option value="15">Até 15 dias</option><option value="30">Até 30 dias</option></select></div>
-    </div>
-    <label class="acesso-item" style="margin-top:8px"><input type="checkbox" id="servicos"> <span>Mostrar também as que parecem <b>serviço</b> (limpeza urbana, terceirização, coleta de lixo…)</span></label>
-    <div id="kpis" class="grade" style="margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"></div><div id="lista"></div>`;
-  let limite = 150;
-  const filtrar = () => {
-    const t = $('#busca').value.trim().toLowerCase(), uf = $('#ufSel').value, esf = $('#esf').value, st = $('#st').value, pz = Number($('#prazo').value || 0), serv = $('#servicos').checked;
-    return todas.filter((l) => (serv || !l.provavel_servico || l.status !== 'nova')
-      && (!uf || (uf === 'pri' ? prio.includes(l.uf) : l.uf === uf)) && (!esf || l.esfera === esf)
-      && (modo === 'acompanhando' ? (!st || l.status === st) : st === 'ativas' ? l.status !== 'descartada' : l.status === st)
-      && (!pz || prazoLic(l.encerramento_proposta).dias <= pz)
-      && (!t || `${l.objeto} ${l.orgao} ${l.unidade} ${l.municipio} ${l.numero}`.toLowerCase().includes(t)))
-      .sort((a, b) => ordemUF(a.uf) - ordemUF(b.uf) || String(a.encerramento_proposta || '9').localeCompare(String(b.encerramento_proposta || '9')));
+  let todas = [];
+  const carregar = async () => {
+    let q = sb.from('licitacoes').select('id,orgao,unidade,esfera,uf,municipio,modalidade,numero,objeto,valor_estimado,data_publicacao,abertura_proposta,encerramento_proposta,situacao,link_pncp,link_origem,palavras,provavel_servico,status,observacao,status_por,status_em,criada_em');
+    q = modo === 'acompanhando' ? q.in('status', ['interesse', 'participando']) : q.or(`encerramento_proposta.is.null,encerramento_proposta.gte.${dhBahia().slice(0, 19)}`);
+    todas = await ok(q.order('encerramento_proposta', { ascending: true, nullsFirst: false }).limit(5000));
+    todas.forEach((l) => (l._portal = portalLic(l.link_origem)));
   };
-  const cartao = (l) => {
-    const p = prazoLic(l.encerramento_proposta), [stTxt, stCls] = STATUS_LIC[l.status] || [l.status, ''];
-    const obj = l.objeto || ''; const curto = obj.length > 280 ? obj.slice(0, 280) + '…' : obj;
-    const btn = (s, rot) => l.status === s ? '' : `<button class="btn" data-marca="${l.id}" data-st="${s}" style="padding:5px 10px;font-size:13px">${rot}</button>`;
-    return `<div class="card lic${prio.includes(l.uf) ? ' lic-prio' : ''}" data-id="${l.id}">
-      <div class="lic-topo"><span class="selo ${p.cls}">${p.txt}</span> <b>${esc(l.uf || '')}</b> · ${esc(l.municipio || '')} · ${esc(ESFERAS_LIC[l.esfera] || l.esfera || '')} · ${esc(l.modalidade || '')}${l.status !== 'nova' ? ` <span class="selo ${stCls}">${stTxt}</span>` : ''}${l.provavel_servico ? ' <span class="selo">parece serviço</span>' : ''}</div>
-      <div class="lic-orgao">${esc(l.orgao || '')}${l.unidade && l.unidade !== l.orgao ? ` <small style="color:var(--muted)">· ${esc(l.unidade)}</small>` : ''}</div>
-      <div class="lic-obj clica" data-det="${l.id}" title="Ver tudo">${esc(curto)}</div>
-      <div class="lic-rodape"><span>${l.valor_estimado ? 'Valor estimado: <b>' + brl(l.valor_estimado) + '</b>' : '<small style="color:var(--muted)">valor não informado</small>'}${l.numero ? ` · nº ${esc(l.numero)}` : ''}${l.observacao ? ' · 📝' : ''}</span>
-        <span class="lic-acoes">${btn('interesse', '⭐ Interesse')}${btn('participando', '✅ Participando')}${btn('descartada', '✖ Descartar')}${l.status !== 'nova' ? btn('nova', '↩ Desmarcar') : ''}
-        ${l.link_origem ? `<a class="btn" href="${esc(l.link_origem)}" target="_blank" rel="noopener" style="padding:5px 10px;font-size:13px">Plataforma ↗</a>` : ''}${l.link_pncp ? `<a class="btn azul" href="${esc(l.link_pncp)}" target="_blank" rel="noopener" style="padding:5px 10px;font-size:13px">Edital no PNCP ↗</a>` : ''}</span></div></div>`;
+  await carregar();
+  const ordemUF = (uf) => { const i = prio.indexOf(uf); return i < 0 ? 99 : i; };
+  const chaveSalvos = 'lic_filtros_' + (S.perfil?.id || '');
+  const salvos = () => { try { return JSON.parse(localStorage.getItem(chaveSalvos) || '[]'); } catch { return []; } };
+  let F = { ...FILTRO_LIC_VAZIO, status: modo === 'acompanhando' ? [] : ['nova', 'interesse', 'participando'] };
+  let ordem = { col: '', asc: true }, limite = 100;
+  const unicos = (k) => [...new Set(todas.map((l) => l[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const multi = (id, rotulo, opcoes) => `<details class="multi" id="${id}"><summary>${rotulo}</summary><div class="multi-op">${opcoes.map(([v, t]) => `<label><input type="checkbox" value="${esc(v)}"> ${esc(t)}</label>`).join('') || '<small style="color:var(--muted)">nada ainda</small>'}</div></details>`;
+  const statusOp = modo === 'acompanhando' ? [['interesse', '⭐ Interesse'], ['participando', '✅ Participando']] : [['nova', 'Novas'], ['interesse', '⭐ Interesse'], ['participando', '✅ Participando'], ['descartada', 'Descartadas']];
+  app.innerHTML = `${secao('licitacoes', '#/licitacoes/' + modo)}
+    <div class="lic-cab"><div><h2 style="margin:0">${modo === 'acompanhando' ? 'Acompanhando' : 'Oportunidades'}</h2><small id="contagem" style="color:var(--muted)"></small></div>
+      <button class="btn" id="atualizar" title="Recarrega a lista (a busca no PNCP roda sozinha às 10h e às 15h)">⟳ Atualizar</button></div>
+    <div class="lic-barra">
+      <input id="busca" placeholder="Buscar produto, serviço, órgão, município ou cole o link do PNCP" autocomplete="off">
+      <button class="btn azul" id="buscar">🔍 Buscar</button>
+      <button class="btn" id="abreFiltros">⚙ Filtros <span id="pontoFiltro" class="ponto" hidden></span></button>
+      <button class="btn" id="verSalvos">🔖 Filtros salvos</button>
+      <button class="btn" id="salvar">💾 Salvar</button>
+    </div>
+    <div class="card lic-filtros" id="painel" hidden>
+      <div class="lic-grade">
+        <input id="fId" placeholder="Nº interno (ex.: 125)" inputmode="numeric">
+        <input id="fUnidade" placeholder="Órgão / unidade compradora">
+        <input id="fNumero" placeholder="Nº da compra (ex.: 56/2026)">
+        ${multi('fUfs', 'Estados (UFs)', [['__pri', `⭐ Prioritários (${prio.join(', ')})`], ...UFS_BR.map((u) => [u, u])])}
+        <input id="fMun" placeholder="Município" list="listaMun"><datalist id="listaMun">${unicos('municipio').map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
+        ${multi('fMod', 'Modalidades', unicos('modalidade').map((m) => [m, m]))}
+        ${multi('fSt', 'Situação', statusOp)}
+        ${multi('fEsf', 'Esferas', Object.entries(ESFERAS_LIC))}
+        ${multi('fPortal', 'Portal', unicos('_portal').map((m) => [m, m]))}
+        <select id="fPrazo"><option value="">Prazo: qualquer</option><option value="1">Encerra hoje/amanhã</option><option value="3">Até 3 dias</option><option value="7">Até 7 dias</option><option value="15">Até 15 dias</option><option value="30">Até 30 dias</option></select>
+        <input id="fVmin" placeholder="Valor mín. (R$)" inputmode="decimal">
+        <input id="fVmax" placeholder="Valor máx. (R$)" inputmode="decimal">
+        <div><label>Publicadas a partir de</label><input type="date" id="fPubDe"></div>
+        <div><label>Publicadas até</label><input type="date" id="fPubAte"></div>
+      </div>
+      <div class="lic-fim">
+        <span><label class="interruptor"><input type="checkbox" id="fSemRP"> Ocultar Registro de Preços</label>
+          <label class="interruptor"><input type="checkbox" id="fServ"> Mostrar as que parecem serviço</label></span>
+        <span><button class="btn" id="limpar">Limpar filtros</button> <button class="btn azul" id="aplicar">Aplicar</button></span>
+      </div>
+    </div>
+    <div class="tabela lic-tab"><table><thead><tr>
+      <th class="esconde-cel" data-ord="id">Nº</th><th data-ord="objeto">Objeto / Órgão</th><th class="esconde-cel" data-ord="modalidade">Modalidade</th>
+      <th data-ord="uf">Estado</th><th class="num" data-ord="valor_estimado">Valor</th><th class="esconde-cel" data-ord="abertura_proposta">Abertura</th>
+      <th data-ord="encerramento_proposta">Status</th><th>Ações</th></tr></thead><tbody id="lista"></tbody></table></div>
+    <div id="maisBox"></div>
+    <p class="dica">Fonte: <b>PNCP</b>, Brasil inteiro, órgãos federais, estaduais, municipais e do DF. Busca automática às 10h e às 15h${col?.em ? ` · última: <b>${new Date(col.em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</b> (${col.encontradas} em aberto, ${col.novas} novas)${col.erros?.length ? ` · ⚠️ ${col.erros.length} falha(s) na busca` : ''}` : ' · ainda não rodou'}.
+      Municípios com até 20 mil habitantes podem publicar só no diário oficial até 04/2027: esses podem não aparecer aqui.</p>`;
+
+  // ----- filtros: tela <-> objeto F -----
+  const lerMulti = (id) => $$(`#${id} input:checked`).map((c) => c.value);
+  const porMulti = (id, vals) => { $$(`#${id} input`).forEach((c) => (c.checked = vals.includes(c.value))); resumoMulti(id); };
+  const resumoMulti = (id) => { const d = $('#' + id), s = $('summary', d), base = s.dataset.base || (s.dataset.base = s.textContent); const v = $$(`#${id} input:checked`).map((c) => c.parentNode.textContent.trim()); s.textContent = v.length ? (v.length > 2 ? `${base}: ${v.length} selecionados` : v.join(', ')) : base; s.classList.toggle('tem', !!v.length); };
+  const num = (v) => { const n = parseFloat(String(v).replace(/\./g, '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
+  const lerTela = () => ({ texto: $('#busca').value.trim(), id: $('#fId').value.trim(), unidade: $('#fUnidade').value.trim(), numero: $('#fNumero').value.trim(),
+    ufs: lerMulti('fUfs'), municipio: $('#fMun').value.trim(), modalidades: lerMulti('fMod'), esferas: lerMulti('fEsf'), status: lerMulti('fSt'), portais: lerMulti('fPortal'),
+    prazo: $('#fPrazo').value, vmin: $('#fVmin').value.trim(), vmax: $('#fVmax').value.trim(), pubDe: $('#fPubDe').value, pubAte: $('#fPubAte').value, semRP: $('#fSemRP').checked, servicos: $('#fServ').checked });
+  const porTela = (f) => {
+    $('#busca').value = f.texto || ''; $('#fId').value = f.id || ''; $('#fUnidade').value = f.unidade || ''; $('#fNumero').value = f.numero || ''; $('#fMun').value = f.municipio || '';
+    porMulti('fUfs', f.ufs || []); porMulti('fMod', f.modalidades || []); porMulti('fEsf', f.esferas || []); porMulti('fSt', f.status || []); porMulti('fPortal', f.portais || []);
+    $('#fPrazo').value = f.prazo || ''; $('#fVmin').value = f.vmin || ''; $('#fVmax').value = f.vmax || ''; $('#fPubDe').value = f.pubDe || ''; $('#fPubAte').value = f.pubAte || '';
+    $('#fSemRP').checked = !!f.semRP; $('#fServ').checked = !!f.servicos;
+  };
+  const filtrosAtivos = () => { const f = lerTela(); return !!(f.id || f.unidade || f.numero || f.ufs.length || f.municipio || f.modalidades.length || f.esferas.length || f.portais.length || f.prazo || f.vmin || f.vmax || f.pubDe || f.pubAte || f.semRP || f.servicos || (modo !== 'acompanhando' && f.status.join() !== 'nova,interesse,participando') || (modo === 'acompanhando' && f.status.length)); };
+  const sem = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const filtrar = () => {
+    const f = F, ufs = f.ufs.flatMap((u) => (u === '__pri' ? prio : [u])), vmin = num(f.vmin), vmax = num(f.vmax), pz = Number(f.prazo || 0);
+    const link = f.texto.match(/editais\/(\d{14})\/(\d{4})\/(\d+)/);
+    const termos = link ? [] : sem(f.texto).split(/\s+/).filter(Boolean);
+    const l = todas.filter((x) => {
+      if (link) return (x.link_pncp || '').includes(`${link[1]}/${link[2]}/${link[3]}`);
+      if (!f.servicos && x.provavel_servico && x.status === 'nova') return false;
+      if (f.status.length && !f.status.includes(x.status)) return false;
+      if (f.id && String(x.id) !== f.id.replace(/\D/g, '')) return false;
+      if (f.unidade && !sem(`${x.orgao} ${x.unidade}`).includes(sem(f.unidade))) return false;
+      if (f.numero && !sem(x.numero).includes(sem(f.numero))) return false;
+      if (ufs.length && !ufs.includes(x.uf)) return false;
+      if (f.municipio && !sem(x.municipio).includes(sem(f.municipio))) return false;
+      if (f.modalidades.length && !f.modalidades.includes(x.modalidade)) return false;
+      if (f.esferas.length && !f.esferas.includes(x.esfera)) return false;
+      if (f.portais.length && !f.portais.includes(x._portal)) return false;
+      if (pz && prazoLic(x.encerramento_proposta).dias > pz) return false;
+      if (vmin !== null && !(Number(x.valor_estimado) >= vmin)) return false;
+      if (vmax !== null && !(Number(x.valor_estimado) <= vmax)) return false;
+      const pub = String(x.data_publicacao || '').slice(0, 10);
+      if (f.pubDe && (!pub || pub < f.pubDe)) return false;
+      if (f.pubAte && (!pub || pub > f.pubAte)) return false;
+      if (f.semRP && /registro\s+de\s+pre[cç]o/i.test(x.objeto || '')) return false;
+      if (termos.length) { const t = sem(`${x.objeto} ${x.orgao} ${x.unidade} ${x.municipio} ${x.numero} ${x.id}`); if (!termos.every((p) => t.includes(p))) return false; }
+      return true;
+    });
+    const c = ordem.col, s = ordem.asc ? 1 : -1;
+    if (!c) return l.sort((a, b) => ordemUF(a.uf) - ordemUF(b.uf) || String(a.encerramento_proposta || '9').localeCompare(String(b.encerramento_proposta || '9')));
+    return l.sort((a, b) => {
+      const va = a[c], vb = b[c];
+      if (va == null || va === '') return 1; if (vb == null || vb === '') return -1;
+      return (typeof va === 'number' || c === 'valor_estimado' || c === 'id' ? Number(va) - Number(vb) : String(va).localeCompare(String(vb), 'pt-BR')) * s;
+    });
+  };
+
+  // ----- tabela -----
+  const valorCurto = (v) => (v ? 'R$ ' + Math.round(Number(v)).toLocaleString('pt-BR') : '—');
+  const linha = (l) => {
+    const p = prazoLic(l.encerramento_proposta), obj = l.objeto || '', prioUF = prio.includes(l.uf);
+    const marca = (s, ic, tit) => `<button class="ic${l.status === s ? ' on' : ''}" data-marca="${l.id}" data-st="${l.status === s ? 'nova' : s}" title="${l.status === s ? 'Desmarcar' : tit}">${ic}</button>`;
+    const ir = l.link_origem || l.link_pncp;
+    return `<tr class="${l.status === 'descartada' ? 'lic-desc' : ''}">
+      <td class="esconde-cel"><a class="lic-num clica" data-det="${l.id}">#${l.id}</a></td>
+      <td class="clica" data-det="${l.id}"><div class="lic-obj1" title="${esc(obj)}">${esc(obj)}</div><div class="lic-org">${esc(l.orgao || '')}${l.provavel_servico ? ' · <i>parece serviço</i>' : ''}${l.observacao ? ' · 📝' : ''}</div></td>
+      <td class="esconde-cel"><span class="lic-mod">${esc(l.modalidade || '—')}</span></td>
+      <td><b${prioUF ? ' class="lic-uf-prio" title="Estado prioritário"' : ''}>${esc(l.uf || '')}</b><div class="lic-org">${esc(l.municipio || '')}</div></td>
+      <td class="num lic-valor">${valorCurto(l.valor_estimado)}</td>
+      <td class="esconde-cel">${l.abertura_proposta ? dataBR(l.abertura_proposta) : '—'}</td>
+      <td><span class="selo ${p.cls}" title="${l.encerramento_proposta ? 'Encerra ' + dataHoraBR(l.encerramento_proposta) : ''}">${p.dias === -1 ? 'Encerrada' : p.dias === 0 ? 'Encerra hoje' : p.dias === 9999 ? 'Sem prazo' : `Encerra em ${p.dias}d`}</span>${l.status !== 'nova' ? `<div class="lic-org">${STATUS_LIC[l.status]?.[0] || l.status}</div>` : ''}</td>
+      <td class="lic-acoes">${marca('interesse', '☆', 'Interesse')}${marca('participando', '✓', 'Participando')}${marca('descartada', '✕', 'Descartar')}${ir ? `<a class="ic" href="${esc(ir)}" target="_blank" rel="noopener" title="${l.link_origem ? 'Abrir na plataforma (' + esc(l._portal) + ')' : 'Edital no PNCP'}">↗</a>` : ''}</td></tr>`;
   };
   const desenhar = () => {
-    const l = filtrar(); const em7 = l.filter((x) => prazoLic(x.encerramento_proposta).dias <= 7).length;
-    $('#kpis').innerHTML = `<div class="kpi"><small>Na lista</small><strong>${l.length}</strong></div><div class="kpi"><small>Encerram em até 7 dias</small><strong>${em7}</strong></div>
-      <div class="kpi"><small>Estados prioritários</small><strong>${l.filter((x) => prio.includes(x.uf)).length}</strong></div><div class="kpi"><small>Interesse / participando</small><strong>${todas.filter((x) => x.status === 'interesse').length} / ${todas.filter((x) => x.status === 'participando').length}</strong></div>`;
-    $('#lista').innerHTML = (l.slice(0, limite).map(cartao).join('') || `<p class="vazio">${todas.length ? 'Nenhuma licitação com esses filtros.' : modo === 'acompanhando' ? 'Nenhuma licitação marcada com interesse ou participando.' : 'Nenhuma licitação em aberto encontrada ainda. A busca roda às 10h e às 15h.'}</p>`)
-      + (l.length > limite ? `<div class="acoes"><button class="btn" id="mais">Mostrar mais (${l.length - limite} restantes)</button></div>` : '');
-    if ($('#mais')) $('#mais').onclick = () => { limite += 150; desenhar(); };
-    $$('[data-marca]').forEach((b) => (b.onclick = () => marcar(Number(b.dataset.marca), b.dataset.st)));
+    const l = filtrar();
+    $('#contagem').textContent = `${l.length} resultado${l.length === 1 ? '' : 's'} · ${ordem.col ? 'ordenado pela coluna escolhida' : 'estados prioritários primeiro, depois o prazo que vence antes'}`;
+    $('#pontoFiltro').hidden = !filtrosAtivos();
+    $$('th[data-ord]').forEach((th) => { th.classList.toggle('ordem', th.dataset.ord === ordem.col); th.classList.toggle('desc', th.dataset.ord === ordem.col && !ordem.asc); });
+    const link = F.texto.match(/editais\/(\d{14})\/(\d{4})\/(\d+)/);
+    $('#lista').innerHTML = l.slice(0, limite).map(linha).join('') || `<tr><td colspan="8" class="vazio">${link ? `Esse edital não está na nossa lista (pode não ter as palavras-chave ou já ter encerrado). <a href="${esc(F.texto)}" target="_blank" rel="noopener">Abrir no PNCP ↗</a>` : todas.length ? 'Nenhuma licitação com esses filtros.' : modo === 'acompanhando' ? 'Nenhuma licitação marcada com interesse ou participando.' : 'Nenhuma licitação em aberto encontrada ainda. A busca roda às 10h e às 15h.'}</td></tr>`;
+    $('#maisBox').innerHTML = l.length > limite ? `<div class="acoes"><button class="btn" id="mais">Mostrar mais (${l.length - limite} restantes)</button></div>` : '';
+    if ($('#mais')) $('#mais').onclick = () => { limite += 100; desenhar(); };
+    $$('[data-marca]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); marcar(Number(b.dataset.marca), b.dataset.st); }));
     $$('[data-det]').forEach((d) => (d.onclick = () => detalhe(Number(d.dataset.det))));
   };
+  const aplicar = () => { F = lerTela(); limite = 100; desenhar(); };
   const marcar = async (id, status, observacao) => {
     const l = todas.find((x) => x.id === id); const dados = { status, status_por: S.perfil.full_name, status_em: new Date().toISOString() };
     if (observacao !== undefined) dados.observacao = observacao;
-    try { await ok(sb.from('licitacoes').update(dados).eq('id', id)); Object.assign(l, dados); aviso(status === l.status && observacao !== undefined ? 'Anotação salva.' : 'Marcada como ' + (STATUS_LIC[status]?.[0] || status) + '.'); desenhar(); } catch (err) { falhou(err); }
+    try { await ok(sb.from('licitacoes').update(dados).eq('id', id)); const anot = observacao !== undefined && status === l.status; Object.assign(l, dados); aviso(anot ? 'Anotação salva.' : status === 'nova' ? 'Marcação retirada.' : 'Marcada como ' + (STATUS_LIC[status]?.[0] || status) + '.'); desenhar(); } catch (err) { falhou(err); }
   };
   const detalhe = async (id) => {
     const l = todas.find((x) => x.id === id); const p = prazoLic(l.encerramento_proposta);
-    const obs = await dialogo(`<h2 style="margin-top:0">${esc(l.orgao || 'Licitação')}</h2>
+    const obs = await dialogo(`<h2 style="margin-top:0">#${l.id} · ${esc(l.orgao || 'Licitação')}</h2>
       <p style="margin-top:0"><span class="selo ${p.cls}">${p.txt}</span> ${esc(l.uf || '')} · ${esc(l.municipio || '')} · ${esc(ESFERAS_LIC[l.esfera] || '')} · ${esc(l.modalidade || '')}${l.numero ? ' · nº ' + esc(l.numero) : ''}</p>
+      ${l.unidade && l.unidade !== l.orgao ? `<p class="dica" style="margin-top:0">Unidade: ${esc(l.unidade)}</p>` : ''}
       <p style="white-space:pre-wrap">${esc(l.objeto || '')}</p>
-      <p class="dica">${l.abertura_proposta ? `Propostas a partir de ${dataHoraBR(l.abertura_proposta)} · ` : ''}${l.encerramento_proposta ? `até ${dataHoraBR(l.encerramento_proposta)}` : ''}${l.valor_estimado ? ' · valor estimado ' + brl(l.valor_estimado) : ''}${l.situacao ? ' · ' + esc(l.situacao) : ''}<br>Achada pelas palavras: ${esc((l.palavras || []).join(', '))}${l.status_por ? `<br>Marcada por ${esc(l.status_por)} em ${new Date(l.status_em).toLocaleString('pt-BR')}` : ''}</p>
+      <p class="dica">${l.abertura_proposta ? `Propostas a partir de ${dataHoraBR(l.abertura_proposta)} · ` : ''}${l.encerramento_proposta ? `até ${dataHoraBR(l.encerramento_proposta)}` : ''}${l.valor_estimado ? ' · valor estimado ' + brl(l.valor_estimado) : ''}${l.situacao ? ' · ' + esc(l.situacao) : ''} · portal: ${esc(l._portal)}<br>Achada pelas palavras: ${esc((l.palavras || []).join(', '))}${l.status_por ? `<br>Marcada por ${esc(l.status_por)} em ${new Date(l.status_em).toLocaleString('pt-BR')}` : ''}</p>
       <div class="acoes" style="margin-top:0">${l.link_origem ? `<a class="btn" href="${esc(l.link_origem)}" target="_blank" rel="noopener">Abrir na plataforma ↗</a>` : ''}${l.link_pncp ? `<a class="btn azul" href="${esc(l.link_pncp)}" target="_blank" rel="noopener">Edital no PNCP ↗</a>` : ''}</div>
       <label>Anotações da equipe</label><textarea id="dObs" rows="3" placeholder="Ex.: pedir catálogo, conferir habilitação, itens que atendemos">${esc(l.observacao || '')}</textarea>`, 'Salvar anotação', () => $('#dObs').value, () => $('.fundo-dialogo:last-child .dialogo').classList.add('largo'));
     if (obs !== null && obs !== undefined && obs !== (l.observacao || '')) marcar(id, l.status, obs.trim() || null);
   };
-  ['busca', 'ufSel', 'esf', 'st', 'prazo', 'servicos'].forEach((k) => ($('#' + k)[k === 'busca' ? 'oninput' : 'onchange'] = () => { limite = 150; desenhar(); }));
-  desenhar();
+
+  // ----- eventos -----
+  porTela(F);
+  $$('details.multi').forEach((d) => { d.addEventListener('change', () => resumoMulti(d.id)); });
+  document.addEventListener('click', function fecharMultis(e) { if (!document.body.contains($('#painel'))) return document.removeEventListener('click', fecharMultis); $$('details.multi[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; }); });
+  $('#buscar').onclick = aplicar; $('#aplicar').onclick = aplicar;
+  $('#busca').onkeydown = (e) => { if (e.key === 'Enter') aplicar(); };
+  $('#busca').oninput = () => { clearTimeout($('#busca')._t); $('#busca')._t = setTimeout(aplicar, 350); };
+  $('#abreFiltros').onclick = () => { $('#painel').hidden = !$('#painel').hidden; };
+  $('#limpar').onclick = () => { porTela({ ...FILTRO_LIC_VAZIO, texto: $('#busca').value, status: modo === 'acompanhando' ? [] : ['nova', 'interesse', 'participando'] }); aplicar(); };
+  $$('th[data-ord]').forEach((th) => (th.onclick = () => { const c = th.dataset.ord; ordem = ordem.col !== c ? { col: c, asc: c !== 'valor_estimado' } : ordem.asc === (c !== 'valor_estimado') ? { col: c, asc: !ordem.asc } : { col: '', asc: true }; desenhar(); }));
+  $('#atualizar').onclick = async () => { try { await carregar(); desenhar(); aviso('Lista atualizada.'); } catch (err) { falhou(err); } };
+  $('#salvar').onclick = async () => {
+    const nome = await dialogo(`<h2 style="margin-top:0">Salvar filtro</h2><p class="dica" style="margin-top:0">Guarda a busca e os filtros de agora para usar depois (fica salvo neste aparelho).</p><label>Nome</label><input id="dNome" placeholder="Ex.: Limpeza na Paraíba até 7 dias">`, 'Salvar', () => $('#dNome').value.trim() || undefined);
+    if (!nome) return;
+    const lista = salvos().filter((s) => s.nome !== nome); lista.push({ nome, f: lerTela() }); localStorage.setItem(chaveSalvos, JSON.stringify(lista)); aviso('Filtro salvo.');
+  };
+  $('#verSalvos').onclick = async () => {
+    const lista = salvos();
+    const esc_ = await dialogo(`<h2 style="margin-top:0">Filtros salvos</h2>${lista.length ? lista.map((s, i) => `<div class="lic-salvo"><button class="btn" data-usa="${i}" style="flex:1;text-align:left">${esc(s.nome)}</button><button class="btn" data-apaga="${i}" title="Apagar">🗑</button></div>`).join('') : '<p class="vazio">Nenhum filtro salvo ainda. Monte a busca e toque em 💾 Salvar.</p>'}`, 'Fechar', () => null, () => {
+      $$('[data-usa]').forEach((b) => (b.onclick = () => { porTela(lista[b.dataset.usa].f); aplicar(); $('.fundo-dialogo:last-child')._fechar(); }));
+      $$('[data-apaga]').forEach((b) => (b.onclick = () => { lista.splice(b.dataset.apaga, 1); localStorage.setItem(chaveSalvos, JSON.stringify(lista)); b.parentNode.remove(); }));
+    });
+    return esc_;
+  };
+  aplicar();
 }
 async function telaLicitacoesConfig() {
   if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
