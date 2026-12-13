@@ -68,6 +68,7 @@ const ROTAS = [
   [/^#\/financeiro\/quitadas$/, telaQuitadas],
   [/^#\/financeiro\/devolucoes$/, () => telaDevolucoes('financeiro')],
   [/^#\/financeiro\/comissoes$/, telaComissoes],
+  [/^#\/financeiro\/mei$/, telaMei],
   [/^#\/financeiro\/despesas$/, () => telaDespesas('lista')],
   [/^#\/financeiro\/despesas\/nova$/, () => telaDespesas('nova')],
   [/^#\/admin$/, () => telaSecao('admin')],
@@ -248,7 +249,7 @@ const SECOES = {
   vendas: ['Vendas', [['#/vendas/lista', 'vendas', 'Vendas do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/vendas/devolvidas', 'devolucao', 'Devoluções']]],
   clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados']]],
   produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
-  financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
+  financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
   admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1]]],
   logistica: ['Logística', [['#/logistica/painel', 'grafico', 'Painel de entregas'], ['#/logistica/entregas', 'caminhao', 'Entregas'], ['#/logistica/saidas', 'calendario', 'Saídas do carro'], ['#/admin/frete', 'preco', 'Frete e entregas (parâmetros)', 1]]],
   licitacoes: ['Licitações', [['#/licitacoes/abertas', 'licitacao', 'Oportunidades em aberto'], ['#/licitacoes/acompanhando', 'quitada', 'Interesse e participando'], ['#/licitacoes/chat', 'chat', 'Monitoramento de chat'], ['#/licitacoes/config', 'admin', 'Configurar busca', 1]]],
@@ -2498,6 +2499,104 @@ const mesRange = (m) => { const [y, mm] = m.split('-').map(Number); return [m + 
 // ---------- Comissões dos vendedores (só administrador) ----------
 // Base: vendas confirmadas do mês, sem bonificação. Percentual em Admin › Usuários e acessos.
 // "Lançar" cria uma despesa em aberto (Salários e comissões) por vendedor e mês; a mesma comissão não é lançada duas vezes.
+// Teto do MEI (14/12/2026, pedido do dono): faturamento do ano contra o teto (proporcional no ano da abertura), projeção,
+// relatório mensal das receitas brutas e o resumo para a declaração anual (DASN-SIMEI). Cálculo no banco: mei_faturamento (script 55).
+const MESES_BR = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+async function telaMei() {
+  if (!pode('financeiro')) { app.innerHTML = '<p class="vazio">Acesso restrito ao Financeiro.</p>'; return; }
+  const anoAtual = Number(hoje().slice(0, 4));
+  app.innerHTML = `${abasFinanceiro('mei')}<div class="linha" style="align-items:flex-end"><div style="flex:0 1 160px"><label>Ano</label><select id="mAno"></select></div>
+    ${ehAdmin() ? '<div style="flex:0 0 auto"><button class="btn" id="mCfg">✎ Teto e abertura</button></div>' : ''}</div><div id="mei"></div>`;
+  let d;
+  const carregar = async () => {
+    const ano = Number($('#mAno').value || anoAtual);
+    $('#mei').innerHTML = '<p class="vazio">Calculando…</p>';
+    try { d = await ok(sb.rpc('mei_faturamento', { p_ano: ano })); } catch (err) { $('#mei').innerHTML = `<p class="vazio">${esc(err.message || err)}</p>`; return; }
+    const teto = Number(d.teto), total = Number(d.total), pct = teto ? total / teto * 100 : 0, tol = r2(teto * 1.2);
+    const ini = d.inicio, fim = `${ano}-12-31`, h = hoje(), corrente = ano === anoAtual;
+    const dias = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1;
+    const decorridos = corrente ? Math.max(1, dias(ini, h)) : dias(ini, fim), totais = dias(ini, fim);
+    const projecao = corrente && h >= ini ? total / decorridos * totais : null;
+    const mesHoje = Number(h.slice(5, 7)), restantes = corrente ? 13 - mesHoje : 0;
+    const falta = r2(teto - total);
+    const cor = pct >= 100 ? '#7a1fa2' : pct >= 90 ? 'var(--red)' : pct >= 70 ? '#d98a00' : 'var(--green-d)';
+    const abertura = d.abertura ? d.abertura.split('-').reverse().join('/') : null;
+    const anoAbertura = d.abertura && Number(d.abertura.slice(0, 4)) === ano;
+    const situacao = pct > 120 ? `<b>Passou mais de 20% do teto.</b> O desenquadramento do MEI vale desde ${anoAbertura ? 'a abertura' : 'o início do ano'}, com imposto do Simples sobre todo o faturamento do período. Fale com o contador já.`
+      : pct > 100 ? `<b>Passou do teto, mas dentro da tolerância de 20% (até ${brl(tol)}).</b> O MEI segue até 31/12; paga-se o DAS complementar sobre o que passou e, a partir de 1º de janeiro, a empresa vira ME no Simples Nacional. Fale com o contador.`
+      : pct >= 90 ? `<b>Muito perto do teto.</b> Falta ${brl(falta)}. Acima de ${brl(teto)} a empresa sai do MEI; acima de ${brl(tol)} (20% a mais), sai desde ${anoAbertura ? 'a abertura' : 'o início do ano'}.`
+      : pct >= 70 ? `<b>Atenção:</b> já usou ${pct.toFixed(0)}% do teto. Acompanhe as vendas grandes e as licitações antes de fechar.`
+      : `Dentro do teto.`;
+    const linhas = d.meses.filter((m) => `${ano}-${String(m.mes).padStart(2, '0')}-31` >= ini.slice(0, 8) + '01' && (!corrente || m.mes <= mesHoje));
+    let acum = 0;
+    $('#mei').innerHTML = `<div class="card mei-card">
+        <div class="mei-topo"><div><small>Faturado em ${ano}</small><strong style="color:${cor}">${brl(total)}</strong><small>de ${brl(teto)} (${pct.toFixed(1).replace('.', ',')}% do teto)</small></div>
+          <div class="mei-falta"><small>${falta >= 0 ? 'Ainda pode faturar' : 'Passou do teto'}</small><strong>${brl(Math.abs(falta))}</strong>${corrente && falta > 0 && restantes ? `<small>≈ ${brl(falta / restantes)} por mês até dezembro</small>` : ''}</div></div>
+        <div class="mei-barra"><span style="width:${Math.min(100, pct)}%;background:${cor}"></span></div>
+        <p class="dica" style="margin:10px 0 0">${situacao}${projecao != null ? ` No ritmo atual, ${ano} fecha em <b>${brl(projecao)}</b> (${(projecao / teto * 100).toFixed(0)}% do teto)${projecao > teto && pct < 100 ? ': <b>⚠️ nesse ritmo passa do teto antes de 31/12</b>' : ''}.` : ''}</p>
+        <p style="color:var(--muted);font-size:13px;margin:8px 0 0">${anoAbertura ? `${ano} é o ano da abertura do CNPJ (${abertura}): o teto é ${brl(d.teto_anual / 12)} por mês desde ${MESES_BR[Number(d.abertura.slice(5, 7)) - 1]}, ${brl(teto)} no ano. A partir de ${ano + 1}, ${brl(d.teto_anual)} por ano.` : `Teto do MEI: ${brl(d.teto_anual)} por ano.`}
+          Contam as vendas confirmadas (sem bonificação e sem devolvidas) pela data da venda${abertura ? `, a partir de ${abertura}` : ''}, e as NFS-e de serviço.</p></div>
+      <div class="tabela"><table><thead><tr><th>Mês</th><th class="esconde-cel">Vendas</th><th class="num esconde-cel">Revenda com NF-e</th><th class="num esconde-cel">Revenda sem NF</th><th class="num esconde-cel">Serviços (NFS-e)</th><th class="num">Total</th><th class="num esconde-cel">Acumulado</th><th></th></tr></thead><tbody>
+        ${linhas.map((m) => { const t = Number(m.com_nf) + Number(m.sem_nf) + Number(m.servicos); acum += t;
+          return `<tr><td>${MESES_BR[m.mes - 1]}</td><td class="esconde-cel">${m.vendas}</td><td class="num esconde-cel">${brl(m.com_nf)}</td><td class="num esconde-cel">${brl(m.sem_nf)}</td><td class="num esconde-cel">${brl(m.servicos)}</td><td class="num"><b>${brl(t)}</b></td><td class="num esconde-cel">${brl(acum)}</td>
+            <td><button class="btn" data-rel="${m.mes}" title="Relatório mensal das receitas brutas (PDF)">📄 Relatório</button></td></tr>`; }).join('') || '<tr><td colspan="8" class="vazio">Sem meses neste ano (antes da abertura do CNPJ).</td></tr>'}
+      </tbody></table></div>
+      <div class="card"><b>📋 Declaração anual do MEI (DASN-SIMEI) de ${ano}</b> <small style="color:var(--muted)">· entregar até 31/05/${ano + 1}</small>
+        <div class="mei-dasn"><span>Receita bruta total<strong>${brl(total)}</strong></span><span>Comércio e indústria (revenda)<strong>${brl(d.meses.reduce((s, m) => s + Number(m.com_nf) + Number(m.sem_nf), 0))}</strong></span><span>Prestação de serviços<strong>${brl(d.meses.reduce((s, m) => s + Number(m.servicos), 0))}</strong></span></div>
+        <button class="btn" id="mAnual">📄 Resumo do ano (PDF)</button>
+        <p class="dica" style="margin:8px 0 0">O <b>relatório mensal das receitas brutas</b> é obrigatório para o MEI: preencha até o dia 20 do mês seguinte e guarde junto com as notas de compra e de venda. Os valores são os do sistema; confira com o contador antes de declarar.</p></div>`;
+    $$('[data-rel]').forEach((b) => (b.onclick = () => relatorioMensal(Number(b.dataset.rel)).catch(falhou)));
+    $('#mAnual').onclick = () => resumoAnual().catch(falhou);
+  };
+  const relatorioMensal = async (mes) => {
+    const m = d.meses[mes - 1], ano = d.ano, ref = `${String(mes).padStart(2, '0')}/${ano}`;
+    const com = Number(m.com_nf), sem = Number(m.sem_nf), sv = Number(m.servicos), tot = com + sem + sv;
+    await pdfTabela('Receitas brutas', `Período de apuração: ${ref}`, [['CNPJ', (S.empresa || {}).cnpj || '69.959.700/0001-04'], ['Total geral do mês', brl(tot)]],
+      ['RELATÓRIO MENSAL DAS RECEITAS BRUTAS (MEI)', 'Valor'], [
+        [{ content: 'I. REVENDA DE MERCADORIAS (COMÉRCIO)', styles: { fontStyle: 'bold' } }, ''],
+        ['1. Revenda de mercadorias com dispensa de emissão de documento fiscal', brl(sem)], ['2. Revenda de mercadorias com documento fiscal emitido', brl(com)],
+        [{ content: '3. Total das receitas com revenda de mercadorias (1 + 2)', styles: { fontStyle: 'bold' } }, brl(com + sem)],
+        [{ content: 'II. VENDA DE PRODUTOS INDUSTRIALIZADOS (INDÚSTRIA)', styles: { fontStyle: 'bold' } }, ''],
+        ['4. Venda de produtos industrializados com dispensa de emissão de documento fiscal', brl(0)], ['5. Venda de produtos industrializados com documento fiscal emitido', brl(0)],
+        [{ content: '6. Total das receitas com venda de produtos industrializados (4 + 5)', styles: { fontStyle: 'bold' } }, brl(0)],
+        [{ content: 'III. PRESTAÇÃO DE SERVIÇOS', styles: { fontStyle: 'bold' } }, ''],
+        ['7. Receita com prestação de serviços com dispensa de emissão de documento fiscal', brl(0)], ['8. Receita com prestação de serviços com documento fiscal emitido', brl(sv)],
+        [{ content: '9. Total das receitas com prestação de serviços (7 + 8)', styles: { fontStyle: 'bold' } }, brl(sv)],
+        [{ content: '10. TOTAL GERAL DAS RECEITAS BRUTAS NO MÊS (3 + 6 + 9)', styles: { fontStyle: 'bold' } }, { content: brl(tot), styles: { fontStyle: 'bold' } }],
+        ['', ''], ['Local e data: Barreiras-BA, ____/____/________', ''], ['Assinatura do empresário: ________________________________________', ''],
+        [{ content: 'Anexar a este relatório os documentos fiscais de compras de mercadorias e de entradas, e as notas fiscais emitidas no mês.', styles: { fontSize: 6.8, textColor: [96, 114, 138] } }, ''],
+      ], { 1: { halign: 'right', cellWidth: 38 } }, `receitas-brutas-${ano}-${String(mes).padStart(2, '0')}`);
+  };
+  const resumoAnual = async () => {
+    const ano = d.ano; let acum = 0;
+    const corpo = d.meses.filter((m) => Number(m.com_nf) + Number(m.sem_nf) + Number(m.servicos) > 0).map((m) => { const t = Number(m.com_nf) + Number(m.sem_nf) + Number(m.servicos); acum += t;
+      return [MESES_BR[m.mes - 1], brl(m.com_nf), brl(m.sem_nf), brl(m.servicos), brl(t), brl(acum)]; });
+    const rev = d.meses.reduce((s, m) => s + Number(m.com_nf) + Number(m.sem_nf), 0), sv = d.meses.reduce((s, m) => s + Number(m.servicos), 0);
+    await pdfTabela('Faturamento do MEI', `Ano ${ano}`, [['Receita bruta total', brl(d.total)], ['Comércio e indústria', brl(rev)], ['Serviços', brl(sv)], ['Teto do ano', brl(d.teto)]],
+      ['Mês', 'Revenda com NF-e', 'Revenda sem NF', 'Serviços (NFS-e)', 'Total do mês', 'Acumulado'], corpo,
+      { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right', fontStyle: 'bold' }, 5: { halign: 'right' } }, `faturamento-mei-${ano}`);
+  };
+  const anos = async () => {
+    const c = await ok(sb.from('company_settings').select('mei_config').eq('id', 1).single());
+    const ab = c.mei_config?.abertura ? Number(c.mei_config.abertura.slice(0, 4)) : anoAtual;
+    const lista = []; for (let a = anoAtual; a >= Math.min(ab, anoAtual); a--) lista.push(a);
+    $('#mAno').innerHTML = lista.map((a) => `<option>${a}</option>`).join('');
+    return c.mei_config || {};
+  };
+  let cfg = await anos();
+  $('#mAno').onchange = carregar;
+  if ($('#mCfg')) $('#mCfg').onclick = async () => {
+    const r = await dialogo(`<h2 style="margin-top:0">Teto do MEI</h2>
+      <label>Teto anual (R$)</label><input id="cTeto" type="number" step="0.01" value="${Number(cfg.teto_anual || 81000)}">
+      <label>Data de abertura do CNPJ</label><input id="cAb" type="date" value="${esc(cfg.abertura || '')}">
+      <p class="dica" style="margin:8px 0 0">No ano da abertura, o teto é proporcional: teto anual ÷ 12 × meses desde o mês da abertura (o mês da abertura conta inteiro). Só mude o teto se a lei mudar.</p>`,
+      'Salvar', () => ({ teto_anual: Number($('#cTeto').value), abertura: $('#cAb').value || null }));
+    if (!r) return;
+    if (!(r.teto_anual > 0)) return aviso('Informe o teto anual.', true);
+    try { await ok(sb.from('company_settings').update({ mei_config: r }).eq('id', 1)); cfg = await anos(); aviso('Teto do MEI salvo.'); carregar(); } catch (err) { falhou(err); }
+  };
+  carregar();
+}
 async function telaComissoes() {
   if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
   const mesAtual = hoje().slice(0, 7);

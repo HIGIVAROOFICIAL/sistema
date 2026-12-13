@@ -10,6 +10,7 @@
 //    - 📄 certidões vencendo em 10, 5, 2, 1 e 0 dias (às segundas, também as vencidas) — quem tem acesso à Documentação;
 //    - 📦 produto vendido nos últimos 90 dias que ficou com 5 unidades ou menos (avisa de novo só depois de repor) e
 //      ⏳ lote com saldo a 30 e a 7 dias da validade ou vencido — quem tem acesso a Produtos.
+//    - 📊 teto do MEI: faturamento do ano em 70%, 80%, 90%, 100% e 120% do teto (uma vez cada) — quem tem acesso ao Financeiro.
 // Os aparelhos são os de public.push_inscricoes (botão 🔔 Ativar do sistema). A chave do servidor é o segredo VAPID_KEYS.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import * as webpush from "jsr:@negrel/webpush@0.5";
@@ -232,6 +233,27 @@ async function validade(a: Adm, hoje: string): Promise<Grupo[]> {
   }] }];
 }
 
+// Teto do MEI (script 55): avisa uma vez quando o faturamento do ano passa de 70%, 80%, 90%, 100% e 120% do teto.
+const FAIXAS_MEI = [70, 80, 90, 100, 120];
+async function tetoMei(a: Adm, hoje: string): Promise<Grupo[]> {
+  const ano = Number(hoje.slice(0, 4));
+  const { data, error } = await a.rpc("mei_faturamento_calc", { p_ano: ano });
+  if (error) throw new Error(error.message);
+  const teto = Number(data?.teto || 0), total = Number(data?.total || 0);
+  if (!teto) return [];
+  const pct = total / teto * 100, passou = FAIXAS_MEI.filter((f) => pct >= f);
+  if (!passou.length) return [];
+  const chaves = passou.map((f) => `mei:${ano}:${f}`), feitos = await jaMandados(a, chaves);
+  const novas = chaves.filter((k) => !feitos.has(k));
+  if (!novas.length) return [];
+  const faixa = passou[passou.length - 1], falta = teto - total;
+  return [{ area: "financeiro", chaves: novas, avisos: [{
+    prio: faixa >= 90 ? "urgente" : "alta", url: `${SITE}#/financeiro/mei`, tag: "teto-mei",
+    titulo: faixa >= 100 ? `🚨 Faturamento passou do teto do MEI (${pct.toFixed(0)}%)` : `📊 Faturamento em ${pct.toFixed(0)}% do teto do MEI`,
+    corpo: `${ano}: ${brl(total)} de ${brl(teto)}. ` + (falta > 0 ? `Ainda pode faturar ${brl(falta)}.` : faixa >= 120 ? "Mais de 20% acima: fale com o contador já." : `Passou ${brl(-falta)}; até 20% acima o MEI segue até 31/12. Fale com o contador.`),
+  }] }];
+}
+
 // ---------- rodada ----------
 async function rotina() {
   const a = adm();
@@ -245,7 +267,7 @@ async function rotina() {
   const chaveDia = `diario:${hoje}`;
   if (hora >= 8 && !(await jaMandados(a, [chaveDia])).size) {
     await marcar(a, [chaveDia]);
-    for (const [nome, fn] of [["financeiro", () => financeiro(a, hoje, segunda)], ["certidoes", () => certidoes(a, hoje, segunda)], ["estoque", () => estoque(a, hoje)], ["validade", () => validade(a, hoje)]] as const) {
+    for (const [nome, fn] of [["financeiro", () => financeiro(a, hoje, segunda)], ["certidoes", () => certidoes(a, hoje, segunda)], ["estoque", () => estoque(a, hoje)], ["validade", () => validade(a, hoje)], ["mei", () => tetoMei(a, hoje)]] as const) {
       try { const g = await fn(); grupos.push(...g); log[nome] = g.length; } catch (e) { log[nome] = "erro: " + (e as Error).message; }
     }
     // Limpeza: marcas com mais de 120 dias (as de estoque ficam até o produto ser reposto).
