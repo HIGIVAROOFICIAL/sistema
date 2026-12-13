@@ -30,8 +30,9 @@ const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 export function plataformaChat(url: string): { id: string; nome: string; ok: boolean } {
   const u = String(url || "");
   if (/portaldecompraspublicas\.com\.br\/processos\//i.test(u)) return { id: "pcp", nome: "Portal de Compras Públicas", ok: true };
-  if (/bllcompras\.com\/Process\/ProcessView/i.test(u)) return { id: "bll", nome: "BLL", ok: true };
-  if (/bnccompras\.com\/Process\/ProcessView/i.test(u)) return { id: "bll", nome: "BNC", ok: true };
+  // BLL e BNC: página do processo (Process/ProcessView) ou sala de disputa com os lotes (BatchList).
+  if (/bllcompras\.com\/(Process\/ProcessView|BatchList)/i.test(u)) return { id: "bll", nome: "BLL", ok: true };
+  if (/bnccompras\.com\/(Process\/ProcessView|BatchList)/i.test(u)) return { id: "bll", nome: "BNC", ok: true };
   if (/licitanet\.com\.br\/sessao\/\d+/i.test(u)) return { id: "licitanet", nome: "Licitanet", ok: true };
   if (/comprasnet|compras\.gov\.br|cnetmobile/i.test(u)) return { id: "comprasgov", nome: "Compras.gov.br", ok: false };
   return { id: "", nome: "", ok: false };
@@ -121,7 +122,9 @@ export async function lerChat(url: string): Promise<Msg[]> {
   if (!p.ok) throw new Error("plataforma ainda não suportada (só Portal de Compras Públicas, BLL, BNC e Licitanet)");
   if (p.id === "pcp") return await comChave(mensagensPCP(await baixar(url)), "pcp");
   if (p.id === "bll") {
-    const origem = new URL(url).origin, cod = codigoBLL(await baixar(url));
+    // Na sala de disputa (BatchList) o param1 do link já é o código do processo; na página do processo, o código vem no botão de mensagens.
+    const u = new URL(url), origem = u.origin;
+    const cod = /\/BatchList/i.test(u.pathname) && u.searchParams.get("param1") ? u.searchParams.get("param1")! : codigoBLL(await baixar(url));
     const j = await baixar(`${origem}/BatchList/GetProcessMessageView?param1=${encodeURIComponent(cod)}`, { "X-Requested-With": "XMLHttpRequest", Accept: "application/json" });
     return await comChave(mensagensBLL(j), "bll");
   }

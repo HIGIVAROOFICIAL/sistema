@@ -2571,8 +2571,8 @@ function prazoLic(enc) {
 const PORTAIS_LIC = [[/comprasnet|compras\.gov/i, 'Compras.gov.br'], [/bll\.org|bllcompras/i, 'BLL'], [/licitanet/i, 'Licitanet'], [/portaldecompraspublicas/i, 'Portal de Compras Públicas'],
   [/bnc\.org|bnccompras/i, 'BNC'], [/licitacoes-e|bb\.com/i, 'Licitações-e (BB)'], [/licitamais/i, 'Licita Mais Brasil'], [/bbmnet/i, 'BBMNET'], [/compras\.mg|portaldecompras\.mg/i, 'Compras MG'], [/comprasnet\.ba|saeb\.ba/i, 'Compras BA']];
 // Chat do pregão: plataformas cuja sala pública dá para ler sem login (função chat-licitacoes, script 52).
-const CHAT_PLAT = [[/portaldecompraspublicas\.com\.br\/processos\//i, 'Portal de Compras Públicas', 1], [/bllcompras\.com\/Process\/ProcessView/i, 'BLL', 1],
-  [/bnccompras\.com\/Process\/ProcessView/i, 'BNC', 1], [/licitanet\.com\.br\/sessao\/\d+/i, 'Licitanet', 1], [/comprasnet|compras\.gov\.br|cnetmobile/i, 'Compras.gov.br', 0]];
+const CHAT_PLAT = [[/portaldecompraspublicas\.com\.br\/processos\//i, 'Portal de Compras Públicas', 1], [/bllcompras\.com\/(Process\/ProcessView|BatchList)/i, 'BLL', 1],
+  [/bnccompras\.com\/(Process\/ProcessView|BatchList)/i, 'BNC', 1], [/licitanet\.com\.br\/sessao\/\d+/i, 'Licitanet', 1], [/comprasnet|compras\.gov\.br|cnetmobile/i, 'Compras.gov.br', 0]];
 const platChat = (u) => { const p = CHAT_PLAT.find(([r]) => r.test(u || '')); return p ? { nome: p[1], ok: !!p[2] } : null; };
 const platChatTxt = (u) => { const p = platChat(u); return !u ? 'Sem link da plataforma: cole o endereço do processo.' : !p ? '⚠️ Plataforma não reconhecida: o monitor lê Portal de Compras Públicas, BLL, BNC e Licitanet.' : !p.ok ? `⚠️ ${p.nome}: a sala pública pede captcha, então o sistema não consegue ler. Acompanhe por lá.` : `Plataforma: <b>${p.nome}</b>. Lê a cada 5 min, de segunda a sábado, das 7h às 20h.`; };
 const horaBA = (v) => (v ? new Date(v).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '');
