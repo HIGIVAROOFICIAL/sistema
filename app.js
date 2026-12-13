@@ -85,6 +85,7 @@ const ROTAS = [
   [/^#\/documentacao$/, telaDocumentacao],
   [/^#\/licitacoes$/, () => telaSecao('licitacoes')],
   [/^#\/licitacoes\/(abertas|acompanhando|config)$/, (m) => telaLicitacoes(m)],
+  [/^#\/licitacoes\/chat$/, telaLicitacoesChat],
   [/^#\/admin\/(empresa|usuarios|precos|nfe)$/, (m) => telaAdmin(m)],
 ];
 async function rotear() {
@@ -209,6 +210,7 @@ const barraVoltar = (titulo, base) => `<div class="topo-secao"><button class="bt
 
 // Barra de botões grandes com ícone (estilo sistema de balcão): um clique para cada área.
 const ICONES = {
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.4A8 8 0 1 1 21 12z"/><path d="M8.5 11h7M8.5 14h4"/>',
   licitacao: '<path d="M14 3l7 7-3 3-7-7z"/><path d="M11 6l-6 6 3 3 6-6"/><path d="M8 15l-5 5"/><path d="M13 21h8"/>',
   pasta: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 13l2 2 4-4"/>',
   caminhao: '<path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
@@ -249,7 +251,7 @@ const SECOES = {
   financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
   admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1]]],
   logistica: ['Logística', [['#/logistica/painel', 'grafico', 'Painel de entregas'], ['#/logistica/entregas', 'caminhao', 'Entregas'], ['#/logistica/saidas', 'calendario', 'Saídas do carro'], ['#/admin/frete', 'preco', 'Frete e entregas (parâmetros)', 1]]],
-  licitacoes: ['Licitações', [['#/licitacoes/abertas', 'licitacao', 'Oportunidades em aberto'], ['#/licitacoes/acompanhando', 'quitada', 'Interesse e participando'], ['#/licitacoes/config', 'admin', 'Configurar busca', 1]]],
+  licitacoes: ['Licitações', [['#/licitacoes/abertas', 'licitacao', 'Oportunidades em aberto'], ['#/licitacoes/acompanhando', 'quitada', 'Interesse e participando'], ['#/licitacoes/chat', 'chat', 'Monitoramento de chat'], ['#/licitacoes/config', 'admin', 'Configurar busca', 1]]],
   notas: ['Notas fiscais', [['#/notas/emitidas', 'nota', 'NF emitidas (produtos)', 'nfe'], ['#/notas/servico', 'nota', 'NF emitidas (serviços)', 'nfe'], ['#/notas/canceladas', 'cancelada', 'NF canceladas', 'nfe'], ['#/notas/espelhos', 'espelho', 'Espelhos', 'nfe'], ['#/notas/avulsa', 'novo', 'Emitir NF-e avulsa', 'emit'], ['#/notas/servico/emitir', 'novo', 'Emitir NFS-e (serviço)', 'emit'], ['#/notas/xml', 'importar', 'Entrada por XML', 1], ['#/notas/pdf', 'foto', 'Entrada por PDF ou foto', 1], ['#/notas/lista', 'lista', 'Notas de entrada', 1]]],
 };
 // Com uma opção escolhida, mostra só o título + "← Voltar" (os outros botões somem); sem opção, mostra os botões.
@@ -2878,55 +2880,7 @@ async function telaLicitacoes(modo) {
     });
     if (obs !== null && obs !== undefined && obs !== (l.observacao || '')) marcar(chave, l.status, obs.trim() || null);
   };
-  // Chat do pregão: o sistema lê a sala pública da plataforma (sem login) a cada 5 min e avisa por e-mail. Só lê, nunca manda nada.
-  const painelChat = async (l) => {
-    const el = $('#dChat'); if (!el) return;
-    if (!l.id) { el.innerHTML = '<p class="dica" style="margin:0">Marque ⭐ Interesse ou ✓ Participando para poder monitorar o chat deste processo.</p>'; return; }
-    const url = l.chat_url || (platChat(l.link_origem) ? l.link_origem : '') || '', pode = ['interesse', 'participando'].includes(l.status);
-    const lerMsgs = async () => ok(sb.from('licitacoes_chat').select('autor,mensagem,item,enviada_em,destaque').eq('licitacao_id', l.id).order('enviada_em', { ascending: false }).order('id', { ascending: false }).limit(300));
-    const desenharChat = async () => {
-      const msgs = l.chat_url ? await lerMsgs().catch(() => []) : [];
-      if (!document.body.contains(el)) return;
-      const v = $('#cUrl')?.value ?? url;
-      el.innerHTML = `<div class="lic-chat-cfg">
-        <input id="cUrl" value="${esc(v)}" placeholder="Cole o link do processo na plataforma (Portal de Compras Públicas, BLL, BNC ou Licitanet)">
-        <div class="lic-chat-linha"><label class="interruptor"><input type="checkbox" id="cAtivo"${l.chat_ativo ? ' checked' : ''}${pode ? '' : ' disabled'}> Monitorar o chat e avisar por e-mail</label>
-        <span><button class="btn" id="cSalvar">Salvar</button> <button class="btn azul" id="cVer"${l.chat_url ? '' : ' disabled'}>⟳ Verificar agora</button></span></div>
-        <p class="dica" style="margin:6px 0 0"><span id="cPlat">${platChatTxt(v)}</span>
-          ${pode ? '' : ' Marque ⭐ Interesse ou ✓ Participando para ligar o monitor.'}
-          ${l.chat_verificado_em ? `<br>Última leitura: ${horaBA(l.chat_verificado_em)}` : ''}${l.chat_erro ? ` · <b style="color:var(--red)">${esc(l.chat_erro)}</b>` : ''}</p></div>
-        ${msgs.length ? `<div class="lic-chat-lista">${msgs.map((x) => `<div class="lic-msg${x.destaque ? ' destaque' : ''}"><small>${horaBA(x.enviada_em)}${x.autor ? ' · <b>' + esc(x.autor) + '</b>' : ''}${x.item ? ' · ' + esc(x.item) : ''}${x.destaque ? ' · <b>cita a HIGIVARO</b>' : ''}</small><div>${esc(x.mensagem)}</div></div>`).join('')}</div>`
-          : l.chat_url ? '<p class="vazio" style="margin:6px 0 0">Nenhuma mensagem lida ainda. Toque em ⟳ Verificar agora.</p>' : ''}`;
-      $('#cUrl').oninput = () => { $('#cPlat').innerHTML = platChatTxt($('#cUrl').value.trim()); };
-      $('#cSalvar').onclick = async () => {
-        const u = $('#cUrl').value.trim(), q = platChat(u), ativo = $('#cAtivo').checked;
-        if (u && !/^https?:\/\//i.test(u)) return aviso('Cole o link completo (começando com https://).', true);
-        if (ativo && !(q && q.ok)) return aviso(q ? q.nome + ' pede captcha: o sistema não consegue ler o chat de lá.' : 'Plataforma não reconhecida para o chat.', true);
-        try {
-          const dados = { chat_url: u || null, chat_ativo: !!(ativo && u) };
-          await ok(sb.from('licitacoes').update(dados).eq('id', l.id)); Object.assign(l, dados);
-          aviso(dados.chat_ativo ? 'Monitor do chat ligado.' : 'Salvo. Monitor do chat desligado.'); desenhar();
-          if (dados.chat_ativo && !l.chat_verificado_em) await verificarChat();
-          else await desenharChat();
-        } catch (err) { falhou(err); }
-      };
-      $('#cVer').onclick = verificarChat;
-    };
-    const verificarChat = async () => {
-      try {
-        const { data, error } = await sb.functions.invoke('chat-licitacoes', { body: { acao: 'verificar', id: l.id } });
-        if (error) { const d = await error.context?.json?.().catch(() => null); throw new Error(d?.motivo || error.message); }
-        if (!data?.ok) throw new Error(data?.motivo || 'não deu para ler o chat agora');
-        if (data.novas) { l.chat_novas = 0; await sb.from('licitacoes').update({ chat_novas: 0 }).eq('id', l.id); }
-        aviso(data.motivo || (data.primeira ? `Chat lido: ${data.guardadas} mensagem(ns) guardada(s).` : data.novas ? `${data.novas} mensagem(ns) nova(s).` : 'Nenhuma mensagem nova.'));
-      } catch (err) { aviso('Chat: ' + (err.message || err), true); }
-      const r = await sb.from('licitacoes').select('chat_verificado_em,chat_erro').eq('id', l.id).maybeSingle();
-      if (r.data) Object.assign(l, r.data);
-      await desenharChat();
-    };
-    await desenharChat();
-    if (l.chat_novas) { l.chat_novas = 0; sb.from('licitacoes').update({ chat_novas: 0 }).eq('id', l.id).then(() => desenhar()); }
-  };
+  const painelChat = (l) => painelChatLic(l, $('#dChat'), desenhar);
   // Itens e arquivos do edital, direto do PNCP. Os itens que têm a palavra buscada sobem e ficam destacados.
   const carregarItens = async (cnpj, ano, seq, termo) => {
     const base = `https://pncp.gov.br/api/pncp/v1/orgaos/${cnpj}/compras/${ano}/${seq}`;
@@ -2977,6 +2931,147 @@ async function telaLicitacoes(modo) {
   };
   aplicar();
 }
+// Lê o chat de um processo agora (botão "Verificar agora"): a função chat-licitacoes busca na plataforma e grava as novas.
+async function verificarChatLic(l, zerar) {
+  try {
+    const { data, error } = await sb.functions.invoke('chat-licitacoes', { body: { acao: 'verificar', id: l.id } });
+    if (error) { const d = await error.context?.json?.().catch(() => null); throw new Error(d?.motivo || error.message); }
+    if (!data?.ok) throw new Error(data?.motivo || 'não deu para ler o chat agora');
+    if (data.novas && zerar) { l.chat_novas = 0; await sb.from('licitacoes').update({ chat_novas: 0 }).eq('id', l.id); }
+    aviso(data.motivo || (data.primeira ? `Chat lido: ${data.guardadas} mensagem(ns) guardada(s).` : data.novas ? `${data.novas} mensagem(ns) nova(s).` : 'Nenhuma mensagem nova.'));
+  } catch (err) { aviso('Chat: ' + (err.message || err), true); }
+  const r = await sb.from('licitacoes').select('chat_verificado_em,chat_erro,chat_novas').eq('id', l.id).maybeSingle();
+  if (r.data) Object.assign(l, r.data);
+}
+// Chat do pregão: o sistema lê a sala pública da plataforma (sem login) a cada 5 min e avisa por e-mail. Só lê, nunca manda nada.
+async function painelChatLic(l, el, aoMudar = () => {}) {
+  if (!el) return;
+  if (!l.id) { el.innerHTML = '<p class="dica" style="margin:0">Marque ⭐ Interesse ou ✓ Participando para poder monitorar o chat deste processo.</p>'; return; }
+  const url = l.chat_url || (platChat(l.link_origem) ? l.link_origem : '') || '', pode = ['interesse', 'participando'].includes(l.status);
+  const lerMsgs = async () => ok(sb.from('licitacoes_chat').select('autor,mensagem,item,enviada_em,destaque').eq('licitacao_id', l.id).order('enviada_em', { ascending: false }).order('id', { ascending: false }).limit(300));
+  const desenharChat = async () => {
+    const msgs = l.chat_url ? await lerMsgs().catch(() => []) : [];
+    if (!document.body.contains(el)) return;
+    const v = $('#cUrl')?.value ?? url;
+    el.innerHTML = `<div class="lic-chat-cfg">
+      <input id="cUrl" value="${esc(v)}" placeholder="Cole o link do processo na plataforma (Portal de Compras Públicas, BLL, BNC ou Licitanet)">
+      <div class="lic-chat-linha"><label class="interruptor"><input type="checkbox" id="cAtivo"${l.chat_ativo ? ' checked' : ''}${pode ? '' : ' disabled'}> Monitorar o chat e avisar por e-mail</label>
+      <span><button class="btn" id="cSalvar">Salvar</button> <button class="btn azul" id="cVer"${l.chat_url ? '' : ' disabled'}>⟳ Verificar agora</button></span></div>
+      <p class="dica" style="margin:6px 0 0"><span id="cPlat">${platChatTxt(v)}</span>
+        ${pode ? '' : ' Marque ⭐ Interesse ou ✓ Participando para ligar o monitor.'}
+        ${l.chat_verificado_em ? `<br>Última leitura: ${horaBA(l.chat_verificado_em)}` : ''}${l.chat_erro ? ` · <b style="color:var(--red)">${esc(l.chat_erro)}</b>` : ''}</p></div>
+      ${msgs.length ? `<div class="lic-chat-lista">${msgs.map((x) => `<div class="lic-msg${x.destaque ? ' destaque' : ''}"><small>${horaBA(x.enviada_em)}${x.autor ? ' · <b>' + esc(x.autor) + '</b>' : ''}${x.item ? ' · ' + esc(x.item) : ''}${x.destaque ? ' · <b>cita a HIGIVARO</b>' : ''}</small><div>${esc(x.mensagem)}</div></div>`).join('')}</div>`
+        : l.chat_url ? '<p class="vazio" style="margin:6px 0 0">Nenhuma mensagem lida ainda. Toque em ⟳ Verificar agora.</p>' : ''}`;
+    $('#cUrl').oninput = () => { $('#cPlat').innerHTML = platChatTxt($('#cUrl').value.trim()); };
+    $('#cSalvar').onclick = async () => {
+      const u = $('#cUrl').value.trim(), q = platChat(u), ativo = $('#cAtivo').checked;
+      if (u && !/^https?:\/\//i.test(u)) return aviso('Cole o link completo (começando com https://).', true);
+      if (ativo && !(q && q.ok)) return aviso(q ? q.nome + ' pede captcha: o sistema não consegue ler o chat de lá.' : 'Plataforma não reconhecida para o chat.', true);
+      try {
+        const dados = { chat_url: u || null, chat_ativo: !!(ativo && u) };
+        await ok(sb.from('licitacoes').update(dados).eq('id', l.id)); Object.assign(l, dados);
+        aviso(dados.chat_ativo ? 'Monitor do chat ligado.' : 'Salvo. Monitor do chat desligado.'); aoMudar();
+        if (dados.chat_ativo && !l.chat_verificado_em) await verificarChat();
+        else await desenharChat();
+      } catch (err) { falhou(err); }
+    };
+    $('#cVer').onclick = verificarChat;
+  };
+  const verificarChat = async () => { await verificarChatLic(l, true); aoMudar(); await desenharChat(); };
+  await desenharChat();
+  if (l.chat_novas) { l.chat_novas = 0; sb.from('licitacoes').update({ chat_novas: 0 }).eq('id', l.id).then(() => aoMudar()); }
+}
+
+// Licitações › Monitoramento de chat: todos os processos com o chat lido pelo sistema, num lugar só (pedido do dono, 13/12).
+async function telaLicitacoesChat() {
+  let lics = [], feed = [];
+  const carregar = async () => {
+    lics = await ok(sb.from('licitacoes').select('id,orgao,unidade,uf,municipio,modalidade,numero,objeto,status,link_origem,encerramento_proposta,chat_url,chat_ativo,chat_verificado_em,chat_erro,chat_novas')
+      .in('status', ['interesse', 'participando']).order('id', { ascending: false }).limit(3000));
+    const ids = lics.filter((l) => l.chat_url).map((l) => l.id);
+    feed = ids.length ? await ok(sb.from('licitacoes_chat').select('licitacao_id,autor,mensagem,item,enviada_em,destaque').in('licitacao_id', ids).order('enviada_em', { ascending: false }).limit(80)) : [];
+  };
+  await carregar();
+  app.innerHTML = `${secao('licitacoes', '#/licitacoes/chat')}
+    <div class="lic-cab"><div><h2 style="margin:0">Monitoramento de chat</h2><small id="cResumo" style="color:var(--muted)"></small></div>
+      <span><button class="btn" id="cAtualiza">⟳ Atualizar</button> <button class="btn azul" id="cNovo">＋ Monitorar processo</button></span></div>
+    <p class="dica" style="margin-top:0">O sistema lê a sala pública do processo a cada 5 minutos, de segunda a sábado, das 7h às 20h, e manda e-mail quando chega mensagem nova (⚠️ quando cita a HIGIVARO ou o CNPJ).
+      Só lê: responder, mandar documento ou lance é sempre pela plataforma, com o login da empresa. Plataformas: Portal de Compras Públicas, BLL, BNC e Licitanet (Compras.gov.br pede captcha e fica de fora).</p>
+    <div class="tabela lic-tab lic-chat-tab"><table><thead><tr><th class="esconde-cel">Nº</th><th>Processo</th><th class="esconde-cel">Plataforma</th><th class="esconde-cel">Última leitura</th><th>Chat</th><th>Ações</th></tr></thead><tbody id="cLista"></tbody></table></div>
+    <div id="cPodem"></div>
+    <h3 style="margin:18px 0 8px">Últimas mensagens</h3><div id="cFeed"></div>`;
+  const porId = () => new Map(lics.map((l) => [l.id, l]));
+  const situacao = (l) => !l.chat_ativo ? '<span class="selo">desligado</span>' : l.chat_erro ? `<span class="selo vencido" title="${esc(l.chat_erro)}">erro na leitura</span>` : l.chat_novas ? `<span class="lic-chat novo">💬 ${l.chat_novas} nova${l.chat_novas === 1 ? '' : 's'}</span>` : l.chat_verificado_em ? '<span class="selo recebido">em dia</span>' : '<span class="selo">aguardando 1ª leitura</span>';
+  const desenhar = () => {
+    const mon = lics.filter((l) => l.chat_url).sort((a, b) => (b.chat_ativo - a.chat_ativo) || (b.chat_novas - a.chat_novas) || b.id - a.id);
+    const podem = lics.filter((l) => !l.chat_url && platChat(l.link_origem)?.ok);
+    const ativos = mon.filter((l) => l.chat_ativo), novas = ativos.reduce((t, l) => t + (l.chat_novas || 0), 0), erros = ativos.filter((l) => l.chat_erro).length;
+    $('#cResumo').textContent = `${ativos.length} processo${ativos.length === 1 ? '' : 's'} monitorado${ativos.length === 1 ? '' : 's'} · ${novas} mensage${novas === 1 ? 'm nova' : 'ns novas'}${erros ? ` · ${erros} com erro` : ''}`;
+    $('#cLista').innerHTML = mon.map((l) => `<tr${l.chat_ativo ? '' : ' class="lic-desc"'}>
+      <td class="esconde-cel"><a class="lic-num clica" data-chat="${l.id}">#${l.id}</a></td>
+      <td class="clica" data-chat="${l.id}"><div class="lic-obj1">${esc(l.orgao || 'Processo')}${l.numero ? ' · nº ' + esc(l.numero) : ''}</div><div class="lic-org">${esc([l.municipio, l.uf].filter(Boolean).join('/'))}${l.objeto && l.objeto !== l.orgao ? ' · ' + esc(String(l.objeto).slice(0, 120)) : ''}</div></td>
+      <td class="esconde-cel">${esc(platChat(l.chat_url)?.nome || portalLic(l.chat_url))}</td>
+      <td class="esconde-cel">${horaBA(l.chat_verificado_em) || '—'}</td>
+      <td>${situacao(l)}</td>
+      <td class="lic-acoes"><button class="ic" data-chat="${l.id}" title="Ver o chat">💬</button><button class="ic" data-ver="${l.id}" title="Verificar agora">⟳</button><button class="ic${l.chat_ativo ? ' on' : ''}" data-liga="${l.id}" title="${l.chat_ativo ? 'Desligar o monitor' : 'Ligar o monitor'}">${l.chat_ativo ? '⏸' : '▶'}</button><a class="ic" href="${esc(l.chat_url)}" target="_blank" rel="noopener" title="Abrir na plataforma">↗</a></td></tr>`).join('')
+      || '<tr><td colspan="6" class="vazio">Nenhum processo monitorado ainda. Toque em ＋ Monitorar processo.</td></tr>';
+    $('#cPodem').innerHTML = podem.length ? `<h3 style="margin:18px 0 8px">Dá para monitorar (marcados com interesse ou participando)</h3><div class="lic-podem">${podem.map((l) => `<div class="lic-podem-it"><span><b>#${l.id}</b> ${esc(l.orgao || '')}${l.numero ? ' · nº ' + esc(l.numero) : ''}<small> · ${esc(platChat(l.link_origem).nome)}</small></span><button class="btn" data-ligar="${l.id}">▶ Monitorar</button></div>`).join('')}</div>` : '';
+    const m = porId();
+    $('#cFeed').innerHTML = feed.length ? `<div class="lic-chat-lista lic-feed">${feed.map((x) => { const l = m.get(x.licitacao_id) || {}; return `<div class="lic-msg${x.destaque ? ' destaque' : ''}"><small><a class="clica" data-chat="${x.licitacao_id}"><b>#${x.licitacao_id} ${esc(String(l.orgao || '').slice(0, 60))}</b></a> · ${horaBA(x.enviada_em)}${x.autor ? ' · <b>' + esc(x.autor) + '</b>' : ''}${x.item ? ' · ' + esc(x.item) : ''}${x.destaque ? ' · <b>cita a HIGIVARO</b>' : ''}</small><div>${esc(x.mensagem)}</div></div>`; }).join('')}</div>` : '<p class="vazio">Nenhuma mensagem lida ainda.</p>';
+    $$('[data-chat]').forEach((b) => (b.onclick = () => abrir(Number(b.dataset.chat))));
+    $$('[data-ver]').forEach((b) => (b.onclick = async () => { const l = m.get(Number(b.dataset.ver)); await verificarChatLic(l, false); await recarregar(); }));
+    $$('[data-liga]').forEach((b) => (b.onclick = () => ligar(m.get(Number(b.dataset.liga)), !m.get(Number(b.dataset.liga)).chat_ativo)));
+    $$('[data-ligar]').forEach((b) => (b.onclick = () => { const l = m.get(Number(b.dataset.ligar)); l.chat_url = l.link_origem; ligar(l, true); }));
+  };
+  const recarregar = async () => { await carregar(); desenhar(); };
+  const ligar = async (l, ativo) => {
+    try {
+      await ok(sb.from('licitacoes').update({ chat_url: l.chat_url, chat_ativo: ativo }).eq('id', l.id)); l.chat_ativo = ativo;
+      aviso(ativo ? 'Monitor do chat ligado.' : 'Monitor do chat desligado.');
+      if (ativo && !l.chat_verificado_em) await verificarChatLic(l, false);
+      await recarregar();
+    } catch (err) { falhou(err); }
+  };
+  const abrir = async (id) => {
+    const l = porId().get(id); if (!l) return;
+    await dialogo(`<h2 style="margin-top:0">#${l.id} · ${esc(l.orgao || 'Processo')}</h2><p class="dica" style="margin-top:0">${esc([l.municipio, l.uf].filter(Boolean).join('/'))}${l.numero ? ' · nº ' + esc(l.numero) : ''}${l.objeto && l.objeto !== l.orgao ? '<br>' + esc(l.objeto) : ''}</p><div id="dChat"></div>`, 'Fechar', () => null, () => {
+      $('.fundo-dialogo:last-child .dialogo').classList.add('largo');
+      painelChatLic(l, $('#dChat'), () => {});
+    });
+    await recarregar();
+  };
+  $('#cAtualiza').onclick = () => recarregar().then(() => aviso('Lista atualizada.')).catch(falhou);
+  $('#cNovo').onclick = async () => {
+    const op = lics.filter((l) => !l.chat_ativo).map((l) => `<option value="${l.id}">#${l.id} · ${esc(String(l.orgao || '').slice(0, 70))}${l.numero ? ' · nº ' + esc(l.numero) : ''}</option>`).join('');
+    const r = await dialogo(`<h2 style="margin-top:0">Monitorar processo</h2>
+      <label>Processo da lista (marcados com interesse ou participando)</label>
+      <select id="nLic"><option value="">— processo fora da lista —</option>${op}</select>
+      <div id="nFora"><label>Nome do processo</label><input id="nNome" placeholder="Ex.: Prefeitura de Luís Eduardo Magalhães · PE 12/2026"></div>
+      <label>Link do processo na plataforma</label><input id="nUrl" placeholder="https://...">
+      <p class="dica" id="nPlat" style="margin:6px 0 0">${platChatTxt('')}</p>`, 'Monitorar', () => ({ id: Number($('#nLic').value) || null, nome: $('#nNome').value.trim(), url: $('#nUrl').value.trim() }), () => {
+      const lic = () => lics.find((l) => l.id === Number($('#nLic').value));
+      $('#nLic').onchange = () => { const l = lic(); $('#nFora').hidden = !!l; if (l) $('#nUrl').value = l.chat_url || (platChat(l.link_origem) ? l.link_origem : ''); $('#nPlat').innerHTML = platChatTxt($('#nUrl').value.trim()); };
+      $('#nUrl').oninput = () => { $('#nPlat').innerHTML = platChatTxt($('#nUrl').value.trim()); };
+    });
+    if (!r) return;
+    const q = platChat(r.url);
+    if (!/^https?:\/\//i.test(r.url)) return aviso('Cole o link completo do processo (começando com https://).', true);
+    if (!(q && q.ok)) return aviso(q ? q.nome + ' pede captcha: o sistema não consegue ler o chat de lá.' : 'Plataforma não reconhecida: o monitor lê Portal de Compras Públicas, BLL, BNC e Licitanet.', true);
+    try {
+      let l = r.id ? lics.find((x) => x.id === r.id) : null;
+      if (!l) {
+        if (!r.nome) return aviso('Dê um nome ao processo.', true);
+        const ja = await ok(sb.from('licitacoes').select('id,status').eq('chave', 'link:' + r.url).maybeSingle());
+        if (ja) { l = { id: ja.id }; if (!['interesse', 'participando'].includes(ja.status)) await ok(sb.from('licitacoes').update({ status: 'participando', status_por: S.perfil.full_name, status_em: new Date().toISOString() }).eq('id', ja.id)); }
+        else l = await ok(sb.from('licitacoes').insert({ fonte: 'manual', chave: 'link:' + r.url, orgao: r.nome, objeto: r.nome, link_origem: r.url, status: 'participando', status_por: S.perfil.full_name, status_em: new Date().toISOString(), chat_url: r.url, chat_ativo: true }).select('id').single());
+      }
+      l.chat_url = r.url;
+      await ligar(l, true);
+    } catch (err) { falhou(err); }
+  };
+  desenhar();
+}
+
 async function telaLicitacoesConfig() {
   if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
   const emp = await ok(sb.from('company_settings').select('licitacoes_config,licitacoes_coleta').eq('id', 1).single());

@@ -202,6 +202,12 @@ tr.lic-item-ok td{background:#f0f9e8}
 .lic-msg div{white-space:pre-wrap}
 .lic-msg.destaque{background:#fff3cd;border-color:#f0c36d}
 .lic-msg.destaque small b{color:#a15c00}
+.lic-podem{display:flex;flex-direction:column;gap:6px}
+.lic-podem-it{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:14px}
+.lic-podem-it small{color:var(--muted)}
+.lic-feed{max-height:none}
+.lic-feed a.clica{color:var(--ink);cursor:pointer;text-decoration:none}
+.lic-chat-tab td:nth-child(5){white-space:nowrap}
 @media (max-width:640px){.lic-barra .btn{flex:1 1 auto}
 .lic-tab{border:0;overflow:visible}.lic-tab table{background:transparent}.lic-tab thead{display:none}
 .lic-tab tbody,.lic-tab tr{display:block}

@@ -178,10 +178,10 @@ async function avisar(a: ReturnType<typeof adm>, blocos: { l: Lic; novas: Nova[]
     <div style="height:4px;background:#6cc531"></div><div style="padding:24px;color:#0d2a4a;font-size:14px;line-height:1.5">
     ${citada ? '<p style="padding:10px 12px;background:#fff3cd;border:1px solid #f0c36d;border-radius:8px;color:#7a4a00"><b>⚠️ Uma mensagem cita a HIGIVARO.</b> Confira na plataforma e responda dentro do prazo, se for o caso.</p>' : ""}
     ${corpo}<p style="font-size:12px;color:#60728a">O sistema só lê o chat público; responder, mandar documento ou lance é sempre pela plataforma, com o login da empresa.</p>
-    <p style="margin-top:16px"><a href="${SITE}#/licitacoes/acompanhando" style="background:#6cc531;color:#082a00;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:700">Abrir Licitações</a></p></div></div></div>`;
+    <p style="margin-top:16px"><a href="${SITE}#/licitacoes/chat" style="background:#6cc531;color:#082a00;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:700">Abrir o Monitoramento de chat</a></p></div></div></div>`;
   const smtp = new SMTPClient({ connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: user, password: pass } } });
   await smtp.send({ from: `Sistema HIGIVARO <${user}>`, to: para, subject: `${citada ? "⚠️ HIGIVARO citada no chat" : "💬 Chat do pregão"}: ${total} mensage${total === 1 ? "m nova" : "ns novas"}${blocos.length === 1 ? ` · #${blocos[0].l.id} ${blocos[0].l.orgao || ""}`.slice(0, 90) : ` em ${blocos.length} processos`}`,
-    html, content: `Mensagens novas no chat dos pregões. Veja em ${SITE}#/licitacoes/acompanhando` });
+    html, content: `Mensagens novas no chat dos pregões. Veja em ${SITE}#/licitacoes/chat` });
   await smtp.close();
   return "enviado para " + para.length;
 }
