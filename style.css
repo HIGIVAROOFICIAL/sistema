@@ -191,6 +191,17 @@ tr.lic-item-ok td{background:#f0f9e8}
 .lic-arq:hover{border-color:var(--azul)}
 .lic-arq small{color:var(--muted)}
 .lic-arq.novo{border-color:var(--green);background:#f6fbf1}
+.lic-chat{display:inline-block;text-transform:none;font-size:11px;font-weight:700;border-radius:999px;padding:0 7px;background:#e8f2fd;color:var(--azul)}
+.lic-chat.novo{background:var(--red);color:#fff}
+.lic-chat.erro{background:#fff3cd;color:#7a4a00}
+.lic-chat-cfg input#cUrl{margin:0 0 6px;width:100%}
+.lic-chat-linha{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.lic-chat-lista{max-height:340px;overflow:auto;margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.lic-msg{border:1px solid var(--line);background:#f7f9fc;border-radius:10px;padding:7px 10px;font-size:13px}
+.lic-msg small{color:var(--muted)}
+.lic-msg div{white-space:pre-wrap}
+.lic-msg.destaque{background:#fff3cd;border-color:#f0c36d}
+.lic-msg.destaque small b{color:#a15c00}
 @media (max-width:640px){.lic-barra .btn{flex:1 1 auto}
 .lic-tab{border:0;overflow:visible}.lic-tab table{background:transparent}.lic-tab thead{display:none}
 .lic-tab tbody,.lic-tab tr{display:block}
