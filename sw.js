@@ -8,7 +8,7 @@ self.addEventListener('push', (e) => {
   try { d = e.data ? e.data.json() : {}; } catch { d = { corpo: e.data ? e.data.text() : '' }; }
   const titulo = d.titulo || 'Sistema HIGIVARO';
   e.waitUntil((async () => {
-    await self.registration.showNotification(titulo, { body: d.corpo || '', icon: 'logo.png', badge: 'logo.png', tag: d.tag || undefined, renotify: !!d.tag, data: { url: d.url || './' } });
+    await self.registration.showNotification(titulo, { body: d.corpo || '', icon: 'icone-192.png', tag: d.tag || undefined, renotify: !!d.tag, data: { url: d.url || './' } });
     // Com o sistema aberto, mostra também o aviso dentro da tela.
     for (const c of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) c.postMessage({ tipo: 'push', titulo, corpo: d.corpo || '', url: d.url || '' });
   })());
