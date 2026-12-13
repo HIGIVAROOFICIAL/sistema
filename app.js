@@ -3078,8 +3078,6 @@ async function telaLicitacoesChat() {
   app.innerHTML = `${secao('licitacoes', '#/licitacoes/chat')}
     <div class="lic-cab"><div><h2 style="margin:0">Monitoramento de chat</h2><small id="cResumo" style="color:var(--muted)"></small></div>
       <span><button class="btn" id="cAtualiza">⟳ Atualizar</button> <button class="btn azul" id="cNovo">＋ Monitorar processo</button></span></div>
-    <p class="dica" style="margin-top:0">O sistema lê a sala pública do processo a cada 5 minutos, de segunda a sábado, das 7h às 20h, e avisa por e-mail e por notificação no navegador/celular quando chega mensagem nova (com a prioridade 🔴 🟠 🔵 quando cita uma palavra-chave). Para incluir um processo, basta colar o link: o sistema puxa número, órgão, município e objeto sozinho.
-      Só lê: responder, mandar documento ou lance é sempre pela plataforma, com o login da empresa. Plataformas: Portal de Compras Públicas, BLL, BNC e Licitanet (Compras.gov.br pede captcha e fica de fora).</p>
     <div id="cPushBox"></div><div id="cPalBox"></div>
     <div class="tabela lic-tab lic-chat-tab"><table><thead><tr><th class="esconde-cel">Nº</th><th>Processo</th><th class="esconde-cel">Plataforma</th><th class="esconde-cel">Última leitura</th><th>Chat</th><th>Ações</th></tr></thead><tbody id="cLista"></tbody></table></div>
     <div id="cPodem"></div>
