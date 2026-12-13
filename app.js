@@ -3097,7 +3097,7 @@ async function telaLicitacoesChat() {
       <td class="esconde-cel">${esc(platChat(l.chat_url)?.nome || portalLic(l.chat_url))}</td>
       <td class="esconde-cel">${horaBA(l.chat_verificado_em) || '—'}</td>
       <td>${situacao(l)}</td>
-      <td class="lic-acoes"><button class="ic" data-chat="${l.id}" title="Ver o chat">💬</button><button class="ic" data-ver="${l.id}" title="Verificar agora">⟳</button><button class="ic${l.chat_ativo ? ' on' : ''}" data-liga="${l.id}" title="${l.chat_ativo ? 'Desligar o monitor' : 'Ligar o monitor'}">${l.chat_ativo ? '⏸' : '▶'}</button><a class="ic" href="${esc(l.chat_url)}" target="_blank" rel="noopener" title="Abrir na plataforma">↗</a></td></tr>`).join('')
+      <td class="lic-acoes"><button class="ic" data-chat="${l.id}" title="Ver o chat">💬</button><button class="ic" data-ver="${l.id}" title="Verificar agora">⟳</button><button class="ic${l.chat_ativo ? ' on' : ''}" data-liga="${l.id}" title="${l.chat_ativo ? 'Desligar o monitor' : 'Ligar o monitor'}">${l.chat_ativo ? '⏸' : '▶'}</button><a class="ic" href="${esc(l.chat_url)}" target="_blank" rel="noopener" title="Abrir na plataforma">↗</a><button class="ic lic-tira" data-tira-chat="${l.id}" title="Excluir do monitoramento">🗑</button></td></tr>`).join('')
       || '<tr><td colspan="6" class="vazio">Nenhum processo monitorado ainda. Toque em ＋ Monitorar processo.</td></tr>';
     $('#cPodem').innerHTML = podem.length ? `<h3 style="margin:18px 0 8px">Dá para monitorar (marcados com interesse ou participando)</h3><div class="lic-podem">${podem.map((l) => `<div class="lic-podem-it"><span><b>#${l.id}</b> ${esc(l.orgao || '')}${l.numero ? ' · nº ' + esc(l.numero) : ''}<small> · ${esc(platChat(l.link_origem).nome)}</small></span><button class="btn" data-ligar="${l.id}">▶ Monitorar</button></div>`).join('')}</div>` : '';
     const ordemP = ordemPal();
@@ -3110,6 +3110,7 @@ async function telaLicitacoesChat() {
     $$('[data-ver]').forEach((b) => (b.onclick = async () => { const l = m.get(Number(b.dataset.ver)); await verificarChatLic(l, false); await recarregar(); }));
     $$('[data-liga]').forEach((b) => (b.onclick = () => ligar(m.get(Number(b.dataset.liga)), !m.get(Number(b.dataset.liga)).chat_ativo)));
     $$('[data-ligar]').forEach((b) => (b.onclick = () => { const l = m.get(Number(b.dataset.ligar)); l.chat_url = l.link_origem; ligar(l, true); }));
+    $$('[data-tira-chat]').forEach((b) => (b.onclick = () => excluir(m.get(Number(b.dataset.tiraChat)))));
   };
   const recarregar = async () => { await carregar(); desenhar(); };
   const editarPalavras = async () => {
@@ -3144,6 +3145,18 @@ async function telaLicitacoesChat() {
       aviso(ativo ? 'Monitor do chat ligado.' : 'Monitor do chat desligado.');
       if (ativo && !l.chat_verificado_em) await verificarChatLic(l, false);
       await recarregar();
+    } catch (err) { falhou(err); }
+  };
+  // Tira o processo do monitoramento (pedido do dono, 13/12). Processo incluído só pelo link sai também da lista de Licitações (descartada);
+  // o da busca do PNCP continua lá com a marcação que tinha. Para voltar, é só monitorar de novo.
+  const excluir = async (l) => {
+    if (!l) return;
+    const manual = l.fonte === 'manual';
+    if (!await confirmar(`Excluir o processo #${l.id} do monitoramento?\n${l.orgao || 'Processo'}${l.numero ? ' · nº ' + l.numero : ''}\nO sistema para de ler o chat e de avisar.${manual ? ' Como entrou só pelo link, ele sai também da lista de Licitações.' : ' Ele continua na lista de Licitações.'}`)) return;
+    try {
+      await ok(sb.from('licitacoes').update({ chat_url: null, chat_ativo: false, chat_novas: 0 }).eq('id', l.id));
+      if (manual) await ok(sb.from('licitacoes').update({ status: 'descartada', status_por: S.perfil.full_name, status_em: new Date().toISOString() }).eq('id', l.id));
+      aviso(`Processo #${l.id} excluído do monitoramento.`); await recarregar();
     } catch (err) { falhou(err); }
   };
   const abrir = async (id) => {
