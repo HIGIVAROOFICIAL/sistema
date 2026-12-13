@@ -1230,7 +1230,8 @@ async function telaClientes(modo) {
 // dentro do limite de crédito e, para CNPJ, situação ATIVA na Receita e empresa aberta há pelo menos N meses.
 const FORMAS_CARTAO = ['Cartão de crédito', 'Cartão de débito'];
 const FORMAS_PRAZO_ORC = ['Boleto', 'A prazo (fiado)']; // no orçamento, estas indicam que o cliente vai pagar depois
-const ehAPrazo = (forma, pago) => !pago && !FORMAS_CARTAO.includes(forma);
+// Pix aguardando o pagamento (vencimento até hoje) não é venda a prazo: não passa pela análise de crédito (script 56).
+const ehAPrazo = (forma, pago, venc) => !pago && !FORMAS_CARTAO.includes(forma) && !(forma === 'Pix' && (!venc || venc <= hoje()));
 const LINKS_CREDITO = [['https://www.pesquisaprotesto.com.br/', 'Protestos em cartório (todo o Brasil)'], ['https://pje1g-consulta.tjba.jus.br/', 'Processos no TJBA (PJe 1º grau)'], ['https://portaldatransparencia.gov.br/sancoes/consulta', 'Empresas punidas pelo governo (CEIS/CNEP)'], ['https://solucoes.receita.fazenda.gov.br/Servicos/certidaointernet/PJ/Emitir', 'Certidão federal (Receita/PGFN)']];
 // Justiça (script 42): API pública e gratuita do Diário de Justiça Eletrônico Nacional (CNJ), todos os tribunais.
 // Conta os processos dos últimos 3 anos em que o cliente é RÉU (polo passivo), separando os de cobrança.
@@ -1751,17 +1752,18 @@ async function confirmarVenda(q, itens) {
     ${falta.length ? `<p style="color:var(--red)"><b>Atenção, estoque insuficiente:</b><br>${falta.map((i) => '• ' + esc(i.description)).join('<br>')}</p>` : ''}
     <label>Forma de pagamento</label><select id="dForma">${FORMAS.map((f) => `<option ${f === q.payment_method ? 'selected' : ''}>${f}</option>`).join('')}</select>
     <label style="display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--ink)"><input type="checkbox" id="dPago" style="width:auto"> Já foi recebido (pago agora)</label>
-    <div id="dVencBox"><label>Vencimento (fica em "a receber" até ser pago)</label><input type="date" id="dVenc" value="${venc30}"></div><div id="dCred"></div>`,
+    <div id="dVencBox"><label>Vencimento (fica em "a receber" até ser pago)</label><input type="date" id="dVenc" value="${venc30}"></div>
+    <p class="dica" id="dPixDica" hidden style="margin:8px 0 0">💠 <b>Pix:</b> a venda fica em "a receber" até alguém confirmar que o Pix caiu no Cora (botão <b>✅ Já recebi</b> na venda). O QR Code do Pix sai no PDF da venda. Se o Pix já caiu, marque "Já foi recebido".</p><div id="dCred"></div>`,
     'Confirmar venda', () => {
       const v = { forma: $('#dForma').value, pago: $('#dPago').checked, venc: $('#dVenc').value };
-      if (ehAPrazo(v.forma, v.pago)) { if (!cred) { aviso('Aguarde a análise de crédito…', true); return; } if (!cred.ok && !ehAdmin()) { aviso('Venda a prazo bloqueada pela análise de crédito. Receba à vista ou peça ao administrador.', true); return; } }
+      if (ehAPrazo(v.forma, v.pago, v.venc)) { if (!cred) { aviso('Aguarde a análise de crédito…', true); return; } if (!cred.ok && !ehAdmin()) { aviso('Venda a prazo bloqueada pela análise de crédito. Receba à vista ou peça ao administrador.', true); return; } }
       return v;
     },
     () => {
-      const verCred = async () => { const box = $('#dCred'); if (!box) return; if (!ehAPrazo($('#dForma').value, $('#dPago').checked)) { box.innerHTML = ''; return; } if (!cred) { box.innerHTML = '<p class="dica">Analisando o crédito do cliente…</p>'; try { cred = await analiseCredito({ id: q.client_id, doc: q.client_doc, name: q.client_name }, q.total, true); } catch (e) { box.innerHTML = '<p class="dica">Não consegui analisar o crédito: ' + esc(e.message) + '</p>'; return; } } if ($('#dCred') && ehAPrazo($('#dForma').value, $('#dPago').checked)) $('#dCred').innerHTML = caixaCredito(cred); };
-      const sinc = () => { const avista = ['Pix', 'Dinheiro', 'Cartão de débito'].includes($('#dForma').value); $('#dPago').checked = avista; $('#dVencBox').hidden = $('#dPago').checked; verCred(); }; $('#dForma').onchange = sinc; $('#dPago').onchange = () => { $('#dVencBox').hidden = $('#dPago').checked; verCred(); }; sinc(); });
+      const verCred = async () => { const box = $('#dCred'); if (!box) return; if (!ehAPrazo($('#dForma').value, $('#dPago').checked, $('#dVenc').value)) { box.innerHTML = ''; return; } if (!cred) { box.innerHTML = '<p class="dica">Analisando o crédito do cliente…</p>'; try { cred = await analiseCredito({ id: q.client_id, doc: q.client_doc, name: q.client_name }, q.total, true); } catch (e) { box.innerHTML = '<p class="dica">Não consegui analisar o crédito: ' + esc(e.message) + '</p>'; return; } } if ($('#dCred') && ehAPrazo($('#dForma').value, $('#dPago').checked)) $('#dCred').innerHTML = caixaCredito(cred); };
+      const sinc = () => { const f = $('#dForma').value, avista = ['Dinheiro', 'Cartão de débito'].includes(f); $('#dPago').checked = avista; $('#dVenc').value = f === 'Pix' ? hoje() : venc30; $('#dPixDica').hidden = f !== 'Pix'; $('#dVencBox').hidden = $('#dPago').checked; verCred(); }; $('#dForma').onchange = sinc; $('#dPago').onchange = () => { $('#dVencBox').hidden = $('#dPago').checked; verCred(); }; $('#dVenc').onchange = verCred; sinc(); });
   if (!r) return;
-  if (ehAPrazo(r.forma, r.pago) && cred && !cred.ok && !await confirmar(`Liberar a venda a prazo mesmo com o crédito bloqueado?\n\n${cred.motivos.join('\n')}\n\nA liberação fica registrada com o seu nome.`, '✅ Sim, liberar')) return;
+  if (ehAPrazo(r.forma, r.pago, r.venc) && cred && !cred.ok && !await confirmar(`Liberar a venda a prazo mesmo com o crédito bloqueado?\n\n${cred.motivos.join('\n')}\n\nA liberação fica registrada com o seu nome.`, '✅ Sim, liberar')) return;
   try { const vid = await ok(sb.rpc('registrar_venda', { p_quote: q.id, p_forma: r.forma, p_pago: r.pago, p_vencimento: r.pago ? hoje() : r.venc || hoje() })); aviso('Venda registrada.'); location.hash = '#/venda/' + vid; } catch (e) { falhou(e); }
 }
 // Bonificação (pedido do dono, 09/12/2026): produto sai sem cobrança. Baixa o estoque como a venda, fica fora do
@@ -2277,7 +2279,7 @@ async function telaVenda(id) {
   ${v.status === 'confirmada' && v.bonificacao ? `<div class="card"><b>Pagamento</b> ${seloPagamento(v)}<br>Sem cobrança: os produtos saíram como bonificação (fora do faturamento e do "a receber"). A NF-e sai como remessa em bonificação.</div>` : ''}
   ${v.status === 'confirmada' && !v.bonificacao ? `<div class="card"><b>Pagamento</b> ${seloPagamento(v)}<br>
     ${esc(v.payment_method || 'forma não informada')} · vencimento ${dataBR(v.due_date) || '—'}${v.payment_status === 'recebido' ? ` · recebido em ${dataBR(v.received_at)}${v.received_by ? ' por ' + esc(v.received_by) : ''}` : ''}
-    <div class="acoes">${v.payment_status === 'aberto' ? '<button class="btn pri" id="receber">Marcar como recebido</button><button class="btn" id="vencimento">Mudar vencimento</button>' : ''}</div></div>` : ''}
+    <div class="acoes">${v.payment_status === 'aberto' && v.payment_method === 'Pix' ? '<button class="btn azul" id="pixVenda">💠 Pix (QR Code)</button>' : ''}${v.payment_status === 'aberto' ? '<button class="btn pri" id="receber">Marcar como recebido</button><button class="btn" id="vencimento">Mudar vencimento</button>' : ''}</div></div>` : ''}
   ${tabelaItens(itens, v.discount_percent)}<div id="custoInterno"></div>`;
   $('#pdf').onclick = () => pdfDocumento('PEDIDO DE VENDA', v, itens).catch(falhou);
   custosDosItens(itens, v.id).then((pm) => { if ($('#custoInterno')) $('#custoInterno').innerHTML = quadroCustoInterno(itens, v.discount_percent, pm); }).catch(() => {});
@@ -2285,6 +2287,7 @@ async function telaVenda(id) {
   enviosDaVenda(v, itens);
   if ($('#enviarME')) $('#enviarME').onclick = () => prepararEnvio(v, itens, () => enviosDaVenda(v, itens));
   const atualizar = async (dados, msg) => { try { await ok(sb.from('sales').update(dados).eq('id', id)); aviso(msg); telaVenda(id); } catch (e) { falhou(e); } };
+  if ($('#pixVenda')) $('#pixVenda').onclick = () => dialogoPix(v, () => atualizar({ payment_status: 'recebido', payment_method: 'Pix', received_at: hoje(), received_by: S.perfil.full_name }, 'Pix recebido: venda quitada.')).catch(falhou);
   if ($('#receber')) $('#receber').onclick = async () => {
     const r = await dialogo(`<h2 style="margin-top:0">Receber venda nº ${esc(v.number)}</h2><p>${esc(v.client_name)} · <b>${brl(v.total)}</b></p>
       <label>Forma de pagamento</label><select id="dForma">${FORMAS.map((f) => `<option ${f === v.payment_method ? 'selected' : ''}>${f}</option>`).join('')}</select>
@@ -2485,7 +2488,9 @@ async function telaAReceber() {
       <div class="kpi"><small>Vencido</small><strong style="color:var(--red)">${brl(soma(venc))}</strong></div>
       <div class="kpi"><small>A vencer</small><strong>${brl(soma(vs) - soma(venc))}</strong></div>
       <div class="kpi"><small>Vendas / clientes</small><strong>${vs.length} / ${clientes}</strong></div>`;
-    $('#lista').innerHTML = vs.map((v) => `<tr class="clica" onclick="location.hash='#/venda/${v.id}'"><td>${esc(v.number)}</td><td>${v.client_code ? `<small style="color:var(--muted)">${v.client_code}</small> ` : ''}${esc(v.client_name)}</td><td class="esconde-cel">${dataBR(v.date)}</td><td>${dataBR(v.due_date)}</td><td class="esconde-cel">${esc(v.payment_method || '')}</td><td class="num"><b>${brl(v.total)}</b></td><td>${seloPagamento(v)}</td></tr>`).join('') || '<tr><td colspan="7" class="vazio">Nada em aberto. 🎉</td></tr>';
+    $('#lista').innerHTML = vs.map((v) => `<tr class="clica" onclick="location.hash='#/venda/${v.id}'"><td>${esc(v.number)}</td><td>${v.client_code ? `<small style="color:var(--muted)">${v.client_code}</small> ` : ''}${esc(v.client_name)}</td><td class="esconde-cel">${dataBR(v.date)}</td><td>${dataBR(v.due_date)}</td><td class="esconde-cel">${esc(v.payment_method || '')}</td><td class="num"><b>${brl(v.total)}</b></td><td>${seloPagamento(v)}${v.payment_method === 'Pix' ? ` <button class="btn pix-mini" data-pix="${v.id}" title="QR Code e copia e cola do Pix">💠 Pix</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="vazio">Nada em aberto. 🎉</td></tr>';
+    $$('[data-pix]').forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); const v = vs.find((x) => x.id === b.dataset.pix);
+      dialogoPix(v, async () => { try { await ok(sb.from('sales').update({ payment_status: 'recebido', payment_method: 'Pix', received_at: hoje(), received_by: S.perfil.full_name }).eq('id', v.id)); aviso('Pix recebido: venda quitada.'); carregar(); } catch (e) { falhou(e); } }).catch(falhou); }));
   };
   let tt; $('#busca').oninput = () => { clearTimeout(tt); tt = setTimeout(carregar, 300); }; $('#sit').onchange = carregar;
   $('#relatorio').onclick = () => pdfReceber(atual, [$('#busca').value.trim() && 'Filtro: ' + $('#busca').value.trim(), $('#sit').selectedOptions[0].text].filter(Boolean).join(' • ')).catch(falhou);
@@ -5323,6 +5328,43 @@ async function pdfReceber(vendas, filtro) {
 }
 
 // PDF profissional (orçamento e venda): cabeçalho azul com logo, quadro do cliente, tabela listrada, totais em destaque e rodapé com página.
+// Pix "copia e cola" (BR Code do Banco Central, padrão EMV) com a chave da empresa (CNPJ, conta Cora), o valor e a identificação
+// do documento. Montado aqui, sem API e sem custo; a baixa continua pelo botão "Já recebi" (pedido do dono, 14/12/2026).
+function pixCopiaCola({ chave, nome, cidade, valor, txid }) {
+  const limpa = (t, n) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 ]/g, '').toUpperCase().trim().slice(0, n);
+  const f = (id, v) => id + String(v.length).padStart(2, '0') + v;
+  const id = String(txid || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 25) || '***';
+  const p = f('00', '01') + f('26', f('00', 'br.gov.bcb.pix') + f('01', chave)) + f('52', '0000') + f('53', '986') + (valor > 0 ? f('54', Number(valor).toFixed(2)) : '') +
+    f('58', 'BR') + f('59', limpa(nome, 25) || 'HIGIVARO') + f('60', limpa(cidade, 15) || 'BARREIRAS') + f('62', f('05', id)) + '6304';
+  let crc = 0xffff;
+  for (let i = 0; i < p.length; i++) { crc ^= p.charCodeAt(i) << 8; for (let k = 0; k < 8; k++) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff; }
+  return p + crc.toString(16).toUpperCase().padStart(4, '0');
+}
+const pixChave = (c) => String((c || {}).pix_chave || (c || {}).cnpj || '').replace(/\D/g, '');
+function pixDoc(c, valor, txid) {
+  const chave = pixChave(c); if (!chave || !(valor > 0) || !window.qrcode) return null;
+  const cc = pixCopiaCola({ chave, nome: 'HIGIVARO', cidade: 'Barreiras', valor, txid });
+  const q = window.qrcode(0, 'M'); q.addData(cc); q.make();
+  return { cc, q, png: q.createDataURL(8, 2), txid: String(txid).replace(/[^A-Za-z0-9]/g, '') };
+}
+// Janela do Pix de uma venda em aberto: QR Code, copia e cola, envio pelo WhatsApp e "Já recebi" (dá a baixa como Pix, hoje).
+async function dialogoPix(v, aoReceber) {
+  if (!S.empresa) S.empresa = await ok(sb.from('company_settings').select('*').eq('id', 1).maybeSingle());
+  const px = pixDoc(S.empresa, Number(v.total), 'VENDA' + v.number);
+  if (!px) return aviso('Não deu para montar o Pix: confira o CNPJ em Admin › Dados da empresa.', true);
+  const fone = String(v.client_phone || '').replace(/\D/g, ''), zap = fone.length >= 10 ? '55' + fone.replace(/^55(?=\d{10,11}$)/, '') : '';
+  const msg = `Olá, ${v.client_name || ''}! Segue o Pix da venda nº ${v.number} da HIGIVARO.\n\nValor: ${brl(v.total)}\n\nPix copia e cola:\n${px.cc}\n\nRecebedor: HIGIVARO · CNPJ ${S.empresa.cnpj || ''}. Qualquer dúvida, é só chamar. Obrigado!`;
+  const r = await dialogo(`<div class="pix-dlg"><h2>💠 Pix da venda nº ${esc(v.number)}</h2><small>${esc(v.client_name || '')}</small>
+      <div class="pix-valor">${brl(v.total)}</div><div class="pix-qr"><img src="${px.png}" alt="QR Code do Pix"></div>
+      <small style="display:block">Recebedor: <b>HIGIVARO</b> · CNPJ ${esc(S.empresa.cnpj || '')} · identificação <b>${px.txid}</b></small>
+      <div class="pix-cc">${esc(px.cc)}</div>
+      <div class="pix-bts"><button class="btn" type="button" id="pxCopia">📋 Copiar código</button><a class="btn azul" id="pxZap" target="_blank" rel="noopener" href="https://wa.me/${zap}?text=${encodeURIComponent(msg)}">📲 Enviar no WhatsApp</a></div>
+      ${zap ? '' : '<p class="dica" style="margin:8px 0 0">O cliente não tem telefone no cadastro: o WhatsApp abre para você escolher o contato.</p>'}</div>`,
+    aoReceber ? '✅ Já recebi' : 'Fechar', () => true, () => {
+      $('#pxCopia').onclick = async () => { try { await navigator.clipboard.writeText(px.cc); aviso('Código Pix copiado.'); } catch { aviso('Não deu para copiar: segure o código e copie.', true); } };
+    });
+  if (r && aoReceber) await aoReceber();
+}
 async function pdfDocumento(titulo, doc, itens, empresa) {
   const c = empresa || S.empresa || {};
   const ehVenda = titulo !== 'ORÇAMENTO';
@@ -5402,6 +5444,25 @@ async function pdfDocumento(titulo, doc, itens, empresa) {
   let yc = y + 11; linhasCond.forEach((ls) => ls.forEach((l) => { txt(l, M + 4, yc, { s: 8.3 }); yc += 4.4; }));
   y += Math.max(35, hCond + 6);
 
+  // Pague com Pix: só quando a forma de pagamento marcada é Pix (pedido do dono, 14/12/2026), no orçamento e na venda ainda não paga
+  // (QR com o valor total e a identificação do documento).
+  const ehPix = String(doc.payment_method || '').trim().toLowerCase() === 'pix';
+  const pagoJa = ehVenda && (doc.payment_status === 'recebido' || doc.status === 'devolvida' || doc.bonificacao);
+  const px = !ehPix || pagoJa ? null : pixDoc(c, r2(bruto * (1 - pct / 100)), (ehVenda ? 'VENDA' : 'ORC') + doc.number);
+  if (px) {
+    if (y + 38 > 278) { pdf.addPage(); y = 22; }
+    cor('setFillColor', [242, 249, 236]); cor('setDrawColor', VERDE); pdf.setLineWidth(0.5); pdf.roundedRect(M, y, L, 34, 2.5, 2.5, 'FD');
+    // QR desenhado em vetor (nítido na impressão): fundo branco e um quadrado por módulo escuro.
+    const n = px.q.getModuleCount(), lado = 28, mod = lado / (n + 2); pdf.setFillColor(255, 255, 255); pdf.rect(M + 3, y + 3, lado, lado, 'F'); pdf.setFillColor(0, 0, 0);
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (px.q.isDark(r, k)) pdf.rect(M + 3 + (k + 1) * mod, y + 3 + (r + 1) * mod, mod + 0.02, mod + 0.02, 'F');
+    const xp = M + 36;
+    txt('Pague com Pix', xp, y + 8, { s: 12, b: true, c: NAVY });
+    txt('Aponte a câmera do app do banco para o QR Code ou use o Pix copia e cola abaixo.', xp, y + 13.5, { s: 8.3, c: CINZA });
+    txt(`Valor: ${brl(r2(bruto * (1 - pct / 100)))}   •   Identificação: ${px.txid}   •   Recebedor: ${c.name || 'HIGIVARO'} · CNPJ ${c.cnpj || ''}`, xp, y + 18.5, { s: 8.3, b: true });
+    pdf.setFont('courier', 'normal'); pdf.setFontSize(6.4); cor('setTextColor', TINTA);
+    pdf.text(pdf.splitTextToSize(px.cc, L - 40), xp, y + 23.5);
+    y += 40;
+  }
   const obs = [doc.observations, c.observations_text].filter(Boolean).join('\n');
   if (obs) {
     const linhas = pdf.splitTextToSize(obs, L - 8);
