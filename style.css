@@ -363,3 +363,4 @@ body:has(.fundo-conf) #carregando{display:none}
 .diga{border-radius:10px;padding:10px 14px;margin:12px 0 4px;font-size:15px;line-height:1.45;border:1.5px dashed}
 .diga.ok{background:#f3fbee;border-color:#9fd17f;color:#2d5a12}
 .diga.ruim{background:#fff4f4;border-color:#e59a9a;color:#8a1f1f}
+.inicio-push{max-width:760px;margin:0 auto}.inicio-push:empty{display:none}

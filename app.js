@@ -352,7 +352,9 @@ sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') telaTrocarSe
 // Tela inicial: logo da HIGIVARO + janelas com os avisos do dia (vencimentos de hoje, atrasados, validade dos lotes).
 // Cada janela só aparece para quem tem acesso àquela área.
 async function telaInicio() {
-  app.innerHTML = `<div class="inicio-logo"><img src="logo-inicio.jpg" alt="HIGIVARO - Distribuidora de produtos de limpeza"></div>`;
+  app.innerHTML = `<div id="inicioPush" class="inicio-push"></div><div class="inicio-logo"><img src="logo-inicio.jpg" alt="HIGIVARO - Distribuidora de produtos de limpeza"></div>`;
+  // Notificações (14/12): a caixa de ativar aparece no Início enquanto o aparelho não recebe os avisos.
+  estadoPush().then((e) => { if (!['ligado', 'sem'].includes(e.st) && $('#inicioPush')) caixaPush($('#inicioPush'), 'inicio'); }).catch(() => {});
   // Avisos do dia: abrem toda vez que o usuário entra no sistema (login ou abrir o sistema); não repetem ao só voltar ao Início.
   if (S.avisosPendentes === true) { S.avisosPendentes = false; mostrarAvisos(); } // só logo depois de fazer o login
 }
@@ -2639,17 +2641,17 @@ async function testePush() {
   if (!data?.ok) throw new Error('a notificação de teste não saiu (' + (data?.motivo || 'sem resposta') + ')');
 }
 // Caixa "Notificações neste aparelho" (Monitoramento de chat).
-async function caixaPush(el) {
+async function caixaPush(el, onde = 'chat') {
   if (!el) return;
   let e; try { e = await estadoPush(); } catch { e = { st: 'desligado' }; }
   const txt = { iphone: 'No iPhone: abra o sistema no Safari, toque em <b>Compartilhar › Adicionar à Tela de Início</b>, abra o HIGIVARO pelo ícone e ative aqui.',
     sem: 'Este navegador não recebe notificações. Use o Chrome, o Edge, o Safari (iPhone com o app na tela de início) ou o Firefox.',
     bloqueado: 'As notificações estão <b>bloqueadas</b> neste navegador. Toque no cadeado ao lado do endereço, libere "Notificações" e volte aqui.',
-    desligado: 'Receba um aviso na tela (como o WhatsApp) quando chegar mensagem no chat, mesmo com o sistema fechado.',
-    ligado: '✅ <b>Ativas neste aparelho.</b> Os avisos seguem a regra das palavras-chave abaixo.' }[e.st];
+    desligado: 'Aviso na tela, mesmo com o sistema fechado: prazo das licitações, chat dos pregões, vendas atrasadas, contas do dia, certidões, estoque e validade.',
+    ligado: onde === 'chat' ? '✅ <b>Ativas neste aparelho.</b> Os avisos do chat seguem a regra das palavras-chave abaixo.' : '✅ <b>Ativas neste aparelho.</b>' }[e.st];
   el.innerHTML = `<div class="card lic-palavras"><div><b>📱 Notificações neste aparelho</b><div class="dica" style="margin:6px 0 0">${txt}</div></div>
     <span class="lic-push-bt">${e.st === 'desligado' ? '<button class="btn azul" id="pAtivar">🔔 Ativar</button>' : ''}${e.st === 'ligado' ? '<button class="btn" id="pTeste">Enviar teste</button> <button class="btn" id="pDesl">Desativar</button>' : ''}</span></div>`;
-  const acao = (id, fn, msg) => { if ($(id)) $(id).onclick = async () => { try { await fn(); if (msg) aviso(msg); } catch (err) { aviso(err.message || String(err), true); } caixaPush(el); }; };
+  const acao = (id, fn, msg) => { if ($(id)) $(id).onclick = async () => { try { await fn(); if (msg) aviso(msg); } catch (err) { aviso(err.message || String(err), true); } caixaPush(el, onde); }; };
   acao('#pAtivar', async () => { await ativarPush(); await testePush().catch(() => {}); }, 'Notificações ativadas neste aparelho. Mandei um aviso de teste.');
   acao('#pTeste', testePush, 'Aviso de teste enviado. Deve aparecer em alguns segundos.');
   acao('#pDesl', desativarPush, 'Notificações desativadas neste aparelho.');
