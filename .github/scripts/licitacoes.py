@@ -32,7 +32,7 @@ CONFIG_PADRAO = {
 }
 
 
-def http_json(url, dados=None, cabecalhos=None, tentativas=3, espera=45):
+def http_json(url, dados=None, cabecalhos=None, tentativas=3, espera=30):
     erro = None
     for t in range(tentativas):
         try:
@@ -126,16 +126,31 @@ def main():
         if r and r[0].get('c'):
             cfg.update({k: v for k, v in r[0]['c'].items() if v})
         existentes = {x['chave'] for x in (sql("select chave from public.licitacoes where fonte = 'pncp'") or [])}
+        # Rodada de reserva (às 10h40 e 15h40): só busca se a das 10h/15h não deu certo.
+        if os.environ.get('RESERVA') == '1':
+            c = (sql("select licitacoes_coleta as c from public.company_settings where id = 1") or [{}])[0].get('c') or {}
+            if c.get('em') and not c.get('erros') and (datetime.now(timezone.utc) - datetime.fromisoformat(c['em'])).total_seconds() < 3 * 3600:
+                print('A busca anterior deu certo; a rodada de reserva não precisa buscar.')
+                return
     palavras = [p.strip() for p in cfg.get('palavras', []) if p.strip()]
     exclusoes = [p.strip().lower() for p in cfg.get('exclusoes', []) if p.strip()]
 
-    achados, erros = {}, []
+    achados, erros, seguidas = {}, [], 0
     for p in palavras:
         try:
             lote = buscar(p)
+            seguidas = 0
         except Exception as e:
             erros.append(f'busca "{p}": {e}')
-            print('ERRO', erros[-1])
+            print('ERRO', erros[-1], flush=True)
+            seguidas += 1
+            if seguidas >= 2 and not achados:
+                # O PNCP às vezes não responde a alguns servidores do GitHub: para logo, registra e deixa para a rodada de reserva.
+                msg = 'O PNCP não respondeu a este servidor do GitHub; a busca tenta de novo na rodada de reserva (40 min depois).'
+                print(msg, flush=True)
+                if not SECO:
+                    sql(f"update public.company_settings set licitacoes_coleta = coalesce(licitacoes_coleta, '{{}}'::jsonb) || {literal(json.dumps({'erros': [msg], 'falhou_em': datetime.now(timezone.utc).isoformat(timespec='seconds')}, ensure_ascii=False))}::jsonb where id = 1")
+                sys.exit(msg)
             continue
         print(f'"{p}": {len(lote)} ({time.monotonic() - INICIO:.0f}s)', flush=True)
         for it in lote:

@@ -4,7 +4,8 @@ name: Licitações (PNCP)
 
 on:
   schedule:
-    - cron: '0 13,18 * * *'   # 10h e 15h de Brasília (UTC-3); o GitHub pode atrasar alguns minutos
+    - cron: '0 13,18 * * *'    # 10h e 15h de Brasília (UTC-3); o GitHub pode atrasar alguns minutos
+    - cron: '40 13,18 * * *'   # reserva às 10h40 e 15h40: só busca se a anterior falhou (o PNCP às vezes não responde a um servidor do GitHub)
   workflow_dispatch:
 
 concurrency:
@@ -22,6 +23,7 @@ jobs:
       PROJETO: mhwilrexiplamaziufmm
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       PYTHONUNBUFFERED: '1'
+      RESERVA: ${{ github.event.schedule == '40 13,18 * * *' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
       - name: Buscar no PNCP e gravar
