@@ -164,6 +164,8 @@ main:has(.lic-tab){max-width:1500px}
 .lic-obj1{font-weight:600;min-width:260px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
 .lic-org{font-size:12px;color:var(--muted);text-transform:uppercase;margin-top:2px}
 .lic-buscando{color:var(--muted);font-weight:400}
+.lic-km{white-space:nowrap;color:var(--ink)}
+.lic-km-cel{display:none;text-transform:none;white-space:nowrap}
 .lic-tab .selo{white-space:nowrap}
 .lic-tab td:nth-child(4){min-width:110px}
 .lic-tab td.lic-acoes{min-width:128px}
@@ -190,9 +192,10 @@ tr.lic-item-ok td{background:#f0f9e8}
 .lic-tab tr{display:grid;grid-template-columns:1fr auto;gap:6px 10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
 .lic-tab td{display:block;padding:0;border:0}.lic-tab td.esconde-cel{display:none}
 .lic-tab td:nth-child(2){grid-column:1/-1}
+.lic-km-cel{display:inline}
 .lic-tab td:nth-child(4){display:flex;gap:6px;align-items:baseline}.lic-tab td:nth-child(4) .lic-org{max-width:40vw}
 .lic-tab td.lic-valor{text-align:right}
-.lic-tab td:nth-child(7){display:flex;gap:6px;align-items:center;flex-wrap:wrap}.lic-tab td:nth-child(7) .lic-org{margin:0}
+.lic-tab td:nth-child(8){display:flex;gap:6px;align-items:center;flex-wrap:wrap}.lic-tab td:nth-child(8) .lic-org{margin:0}
 .lic-tab td.lic-acoes{text-align:right}
 .lic-obj1{min-width:0;-webkit-line-clamp:3}
 .lic-tab td.vazio{grid-column:1/-1}}

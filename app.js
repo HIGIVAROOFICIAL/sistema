@@ -2609,7 +2609,16 @@ async function pncpJSON(url, quieto) {
   if (!r.ok) throw new Error('O PNCP respondeu ' + r.status + '. Tente de novo em instantes.');
   return r.json();
 }
-const FILTRO_LIC_VAZIO = { texto: '', id: '', unidade: '', numero: '', ufs: [], municipio: '', modalidades: [], esferas: [], status: [], situacoes: SIT_PADRAO, portais: [], vmin: '', vmax: '', pubDe: '', pubAte: '', semRP: false, servicos: false };
+// Distância por estrada de Barreiras (sede) até cada município, pelo código IBGE: calculada uma vez em 13/12/2026 com o
+// OpenStreetMap (OSRM) em dados/distancias-barreiras.json. Número negativo = estimativa (linha reta × 1,3; ilhas e sem rota).
+let DIST_BARREIRAS = null;
+async function carregarDistancias() {
+  if (!DIST_BARREIRAS) { try { DIST_BARREIRAS = await (await window.fetchQuieto('dados/distancias-barreiras.json?v=20261213')).json(); } catch { DIST_BARREIRAS = {}; } }
+  return DIST_BARREIRAS;
+}
+const kmLic = (l) => { const v = DIST_BARREIRAS?.[String(l.codigo_ibge || '')]; return v === undefined || v === null ? null : Math.abs(v); };
+const kmTxt = (l) => { const v = DIST_BARREIRAS?.[String(l.codigo_ibge || '')]; return v === undefined || v === null ? '' : v < 0 ? `~${(-v).toLocaleString('pt-BR')} km` : `${v.toLocaleString('pt-BR')} km`; };
+const FILTRO_LIC_VAZIO = { kmMax: '', texto: '', id: '', unidade: '', numero: '', ufs: [], municipio: '', modalidades: [], esferas: [], status: [], situacoes: SIT_PADRAO, portais: [], vmin: '', vmax: '', pubDe: '', pubAte: '', semRP: false, servicos: false };
 
 async function telaLicitacoes(modo) {
   if (modo === 'config') return telaLicitacoesConfig();
@@ -2623,7 +2632,7 @@ async function telaLicitacoes(modo) {
     todas = await ok(q.order('encerramento_proposta', { ascending: true, nullsFirst: false }).limit(5000));
     todas.forEach((l) => (l._portal = portalLic(l.link_origem)));
   };
-  await carregar();
+  await Promise.all([carregar(), carregarDistancias()]);
   const ordemUF = (uf) => { const i = prio.indexOf(uf); return i < 0 ? 99 : i; };
   const chaveSalvos = 'lic_filtros_' + (S.perfil?.id || '');
   const salvos = () => { try { return JSON.parse(localStorage.getItem(chaveSalvos) || '[]'); } catch { return []; } };
@@ -2657,6 +2666,7 @@ async function telaLicitacoes(modo) {
         ${multi('fSt', 'Marcação da equipe', marcaOp)}
         ${multi('fEsf', 'Esferas', Object.entries(ESFERAS_LIC))}
         ${multi('fPortal', 'Portal', [...new Set([...PORTAIS_LIC.map((p) => p[1]), ...unicos('_portal')])].sort((a, b) => a.localeCompare(b, 'pt-BR')).map((m) => [m, m]))}
+        <input id="fKm" placeholder="Distância de Barreiras até (km)" inputmode="numeric">
         <input id="fVmin" placeholder="Valor mín. (R$)" inputmode="decimal">
         <input id="fVmax" placeholder="Valor máx. (R$)" inputmode="decimal">
         <div><label>Publicadas a partir de</label><input type="date" id="fPubDe"></div>
@@ -2670,7 +2680,7 @@ async function telaLicitacoes(modo) {
     </div>
     <div class="tabela lic-tab"><table><thead><tr>
       <th class="esconde-cel" data-ord="id">Nº</th><th data-ord="objeto">Objeto / Órgão</th><th class="esconde-cel" data-ord="modalidade">Modalidade</th>
-      <th data-ord="uf">Estado</th><th class="num" data-ord="valor_estimado">Valor</th><th class="esconde-cel" data-ord="abertura_proposta">Abertura</th>
+      <th data-ord="uf">Estado</th><th class="num esconde-cel" data-ord="_km" title="Distância por estrada de Barreiras">Distância</th><th class="num" data-ord="valor_estimado">Valor</th><th class="esconde-cel" data-ord="abertura_proposta">Abertura</th>
       <th data-ord="encerramento_proposta">Status</th><th>Ações</th></tr></thead><tbody id="lista"></tbody></table></div>
     <div id="maisBox"></div>
     <p class="dica">Fonte: <b>PNCP</b>, Brasil inteiro, órgãos federais, estaduais, municipais e do DF. Busca automática às 10h e às 15h${col?.em ? ` · última: <b>${new Date(col.em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</b> (${col.encontradas} em aberto, ${col.novas} novas)${col.erros?.length ? ` · ⚠️ ${col.erros.length} falha(s) na busca` : ''}` : ' · ainda não rodou'}.
@@ -2683,14 +2693,14 @@ async function telaLicitacoes(modo) {
   const num = (v) => { const n = parseFloat(String(v).replace(/\./g, '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
   const lerTela = () => ({ texto: $('#busca').value.trim(), id: $('#fId').value.trim(), unidade: $('#fUnidade').value.trim(), numero: $('#fNumero').value.trim(),
     ufs: lerMulti('fUfs'), municipio: $('#fMun').value.trim(), modalidades: lerMulti('fMod'), esferas: lerMulti('fEsf'), status: lerMulti('fSt'), situacoes: lerMulti('fSit'), portais: lerMulti('fPortal'),
-    vmin: $('#fVmin').value.trim(), vmax: $('#fVmax').value.trim(), pubDe: $('#fPubDe').value, pubAte: $('#fPubAte').value, semRP: $('#fSemRP').checked, servicos: $('#fServ').checked });
+    kmMax: $('#fKm').value.trim(), vmin: $('#fVmin').value.trim(), vmax: $('#fVmax').value.trim(), pubDe: $('#fPubDe').value, pubAte: $('#fPubAte').value, semRP: $('#fSemRP').checked, servicos: $('#fServ').checked });
   const porTela = (f) => {
     $('#busca').value = f.texto || ''; $('#fId').value = f.id || ''; $('#fUnidade').value = f.unidade || ''; $('#fNumero').value = f.numero || ''; $('#fMun').value = f.municipio || '';
     porMulti('fUfs', f.ufs || []); porMulti('fMod', f.modalidades || []); porMulti('fEsf', f.esferas || []); porMulti('fSt', f.status || []); porMulti('fSit', f.situacoes || SIT_PADRAO); porMulti('fPortal', f.portais || []);
-    $('#fVmin').value = f.vmin || ''; $('#fVmax').value = f.vmax || ''; $('#fPubDe').value = f.pubDe || ''; $('#fPubAte').value = f.pubAte || '';
+    $('#fKm').value = f.kmMax || ''; $('#fVmin').value = f.vmin || ''; $('#fVmax').value = f.vmax || ''; $('#fPubDe').value = f.pubDe || ''; $('#fPubAte').value = f.pubAte || '';
     $('#fSemRP').checked = !!f.semRP; $('#fServ').checked = !!f.servicos;
   };
-  const filtrosAtivos = () => { const f = lerTela(); return !!(f.id || f.unidade || f.numero || f.ufs.length || f.municipio || f.modalidades.length || f.esferas.length || f.portais.length || f.situacoes.join() !== SIT_PADRAO.join() || f.vmin || f.vmax || f.pubDe || f.pubAte || f.semRP || f.servicos || (modo !== 'acompanhando' && f.status.join() !== 'nova,interesse,participando') || (modo === 'acompanhando' && f.status.length)); };
+  const filtrosAtivos = () => { const f = lerTela(); return !!(f.id || f.unidade || f.numero || f.ufs.length || f.municipio || f.modalidades.length || f.esferas.length || f.portais.length || f.situacoes.join() !== SIT_PADRAO.join() || f.kmMax || f.vmin || f.vmax || f.pubDe || f.pubAte || f.semRP || f.servicos || (modo !== 'acompanhando' && f.status.join() !== 'nova,interesse,participando') || (modo === 'acompanhando' && f.status.length)); };
   const sem = semAcento;
   const filtrar = () => {
     const f = F, ufs = f.ufs.flatMap((u) => (u === '__pri' ? prio : [u])), vmin = num(f.vmin), vmax = num(f.vmax);
@@ -2709,6 +2719,7 @@ async function telaLicitacoes(modo) {
       if (f.modalidades.length && !f.modalidades.includes(x.modalidade)) return false;
       if (f.esferas.length && !f.esferas.includes(x.esfera)) return false;
       if (f.portais.length && !f.portais.includes(x._portal)) return false;
+      if (f.kmMax && !(kmLic(x) !== null && kmLic(x) <= Number(soDig(f.kmMax)))) return false;
       if (vmin !== null && !(Number(x.valor_estimado) >= vmin)) return false;
       if (vmax !== null && !(Number(x.valor_estimado) <= vmax)) return false;
       const pub = String(x.data_publicacao || '').slice(0, 10);
@@ -2721,9 +2732,9 @@ async function telaLicitacoes(modo) {
     const c = ordem.col, s = ordem.asc ? 1 : -1;
     if (!c) return vivo ? l : l.sort((a, b) => ordemUF(a.uf) - ordemUF(b.uf) || String(a.encerramento_proposta || '9').localeCompare(String(b.encerramento_proposta || '9')));
     return l.sort((a, b) => {
-      const va = a[c], vb = b[c];
+      const va = c === '_km' ? kmLic(a) : a[c], vb = c === '_km' ? kmLic(b) : b[c];
       if (va == null || va === '') return 1; if (vb == null || vb === '') return -1;
-      return (typeof va === 'number' || c === 'valor_estimado' || c === 'id' ? Number(va) - Number(vb) : String(va).localeCompare(String(vb), 'pt-BR')) * s;
+      return (typeof va === 'number' || c === 'valor_estimado' || c === 'id' || c === '_km' ? Number(va) - Number(vb) : String(va).localeCompare(String(vb), 'pt-BR')) * s;
     });
   };
 
@@ -2737,7 +2748,8 @@ async function telaLicitacoes(modo) {
       <td class="esconde-cel"><a class="lic-num clica" data-det="${esc(l.chave)}">${l.id ? '#' + l.id : '<small>PNCP</small>'}</a></td>
       <td class="clica" data-det="${esc(l.chave)}"><div class="lic-obj1" title="${esc(obj)}">${esc(obj)}</div><div class="lic-org">${l._vivo ? `<span class="lic-match${l._exata ? ' exata' : ''}">${l._exata ? 'Expressão exata' : 'Palavras separadas'}</span> ` : ''}${esc(l.orgao || '')}${l.provavel_servico ? ' · <i>parece serviço</i>' : ''}${l.observacao ? ' · 📝' : ''}</div></td>
       <td class="esconde-cel"><span class="lic-mod">${esc(l.modalidade || '—')}</span></td>
-      <td><b${prioUF ? ' class="lic-uf-prio" title="Estado prioritário"' : ''}>${esc(l.uf || '')}</b><div class="lic-org">${esc(l.municipio || '')}</div></td>
+      <td><b${prioUF ? ' class="lic-uf-prio" title="Estado prioritário"' : ''}>${esc(l.uf || '')}</b><div class="lic-org">${esc(l.municipio || '')}${kmTxt(l) ? `<span class="lic-km-cel"> · ${kmTxt(l)}</span>` : ''}</div></td>
+      <td class="num esconde-cel lic-km">${kmTxt(l) || '—'}</td>
       <td class="num lic-valor" data-valor="${esc(l.chave)}">${l.valor_estimado ? valorCurto(l.valor_estimado) : l._vivo && !l._completo ? '<small class="lic-buscando">buscando…</small>' : '<small style="color:var(--muted)">não informado</small>'}</td>
       <td class="esconde-cel">${l.abertura_proposta ? dataBR(l.abertura_proposta) : '—'}</td>
       <td><span class="selo ${p.cls}" title="${l.encerramento_proposta ? 'Encerra ' + dataHoraBR(l.encerramento_proposta) : ''}">${p.dias === -1 ? 'Encerrada' : p.dias === 0 ? 'Encerra hoje' : p.dias === 9999 ? 'Sem prazo' : `Encerra em ${p.dias}d`}</span>${l.status !== 'nova' ? `<div class="lic-org">${STATUS_LIC[l.status]?.[0] || l.status}</div>` : ''}</td>
@@ -2750,7 +2762,7 @@ async function telaLicitacoes(modo) {
     if ($('#sairVivo')) $('#sairVivo').onclick = () => { $('#busca').value = ''; aplicar(); };
     $('#pontoFiltro').hidden = !filtrosAtivos();
     $$('th[data-ord]').forEach((th) => { th.classList.toggle('ordem', th.dataset.ord === ordem.col); th.classList.toggle('desc', th.dataset.ord === ordem.col && !ordem.asc); });
-    $('#lista').innerHTML = l.slice(0, limite).map(linha).join('') || `<tr><td colspan="8" class="vazio">${vivo ? 'Nada no PNCP com essa busca e esses filtros. Tente outra palavra ou tire filtros.' : todas.length ? 'Nenhuma licitação com esses filtros.' : modo === 'acompanhando' ? 'Nenhuma licitação marcada com interesse ou participando.' : 'Nenhuma licitação em aberto encontrada ainda. A busca roda às 10h e às 15h.'}</td></tr>`;
+    $('#lista').innerHTML = l.slice(0, limite).map(linha).join('') || `<tr><td colspan="9" class="vazio">${vivo ? 'Nada no PNCP com essa busca e esses filtros. Tente outra palavra ou tire filtros.' : todas.length ? 'Nenhuma licitação com esses filtros.' : modo === 'acompanhando' ? 'Nenhuma licitação marcada com interesse ou participando.' : 'Nenhuma licitação em aberto encontrada ainda. A busca roda às 10h e às 15h.'}</td></tr>`;
     $('#maisBox').innerHTML = l.length > limite ? `<div class="acoes"><button class="btn" id="mais">Mostrar mais (${l.length - limite} restantes)</button></div>` : '';
     if ($('#mais')) $('#mais').onclick = () => { limite += 100; desenhar(); };
     if (vivo) completarVivo(l.slice(0, limite));
@@ -2847,6 +2859,7 @@ async function telaLicitacoes(modo) {
     const obs = await dialogo(`<h2 style="margin-top:0">${l.id ? '#' + l.id + ' · ' : ''}${esc(l.orgao || 'Licitação')}</h2>
       <p style="margin-top:0"><span class="selo ${p.cls}">${p.txt}</span> ${esc(l.uf || '')} · ${esc(l.municipio || '')} · ${esc(ESFERAS_LIC[l.esfera] || '')} · ${esc(l.modalidade || '')}${l.numero ? ' · nº ' + esc(l.numero) : ''}</p>
       ${l.unidade && l.unidade !== l.orgao ? `<p class="dica" style="margin-top:0">Unidade: ${esc(l.unidade)}</p>` : ''}
+      ${kmTxt(l) ? `<p style="margin:0 0 8px">🚚 <b>${kmTxt(l)}</b> de Barreiras até ${esc(l.municipio || '')}${String(kmTxt(l)).startsWith('~') ? ' (estimativa)' : ' por estrada'}</p>` : ''}
       <p style="white-space:pre-wrap">${esc(l.objeto || '')}</p>
       <p class="dica">${l.abertura_proposta ? `Propostas a partir de ${dataHoraBR(l.abertura_proposta)} · ` : ''}${l.encerramento_proposta ? `até ${dataHoraBR(l.encerramento_proposta)}` : ''}${l.valor_estimado ? ' · valor estimado ' + brl(l.valor_estimado) : ''}${l.situacao ? ' · ' + esc(l.situacao) : ''} · portal: ${esc(l._portal)}${l.palavras?.length ? '<br>Achada pelas palavras: ' + esc(l.palavras.join(', ')) : ''}${l.status_por ? `<br>Marcada por ${esc(l.status_por)} em ${new Date(l.status_em).toLocaleString('pt-BR')}` : ''}</p>
       <div class="acoes" style="margin-top:0">${l.link_origem ? `<a class="btn" href="${esc(l.link_origem)}" target="_blank" rel="noopener">Abrir na plataforma ↗</a>` : ''}${l.link_pncp ? `<a class="btn azul" href="${esc(l.link_pncp)}" target="_blank" rel="noopener">Edital no PNCP ↗</a>` : ''}</div>
