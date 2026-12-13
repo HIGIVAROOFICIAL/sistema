@@ -249,6 +249,11 @@ def main():
             link_origem = coalesce(excluded.link_origem, licitacoes.link_origem),
             palavras = array(select distinct unnest(licitacoes.palavras || excluded.palavras)),
             provavel_servico = excluded.provavel_servico, srp = coalesce(excluded.srp, licitacoes.srp), atualizada_em = now()""")
+    # Faxina (pedido do dono, 13/12/2026): apaga todas as que encerraram há mais de 30 dias, marcadas ou não,
+    # para o banco gratuito não encher.
+    r = sql("delete from public.licitacoes where encerramento_proposta < now() - interval '30 days' returning 1") or []
+    resumo['apagadas'] = len(r)
+    print(f'faxina: {len(r)} encerradas há mais de 30 dias apagadas', flush=True)
     sql(f"update public.company_settings set licitacoes_coleta = {literal(json.dumps(resumo, ensure_ascii=False))}::jsonb where id = 1")
     if erros and not linhas:
         sys.exit('Nenhuma licitação coletada: ' + '; '.join(erros))
