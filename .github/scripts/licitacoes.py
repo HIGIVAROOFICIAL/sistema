@@ -161,7 +161,8 @@ def main():
             'valor_estimado': it.get('valor_global'), 'data_publicacao': it.get('data_publicacao_pncp'),
             'abertura_proposta': data_br(it.get('data_inicio_vigencia')), 'encerramento_proposta': data_br(it.get('data_fim_vigencia')),
             'situacao': it.get('situacao_nome'),
-            'link_pncp': f'{PNCP}/app/editais/{cnpj}/{ano}/{seq}' if cnpj and ano and seq else None, 'link_origem': None,
+            'link_pncp': f'{PNCP}/app/editais/{cnpj}/{ano}/{seq}' if cnpj and ano and seq else None,
+            'link_origem': it.get('link_sistema_origem') or it.get('link_processo_eletronico'), 'srp': it.get('srp'),
             'palavras': sorted(a['palavras']),
             'provavel_servico': any(x in texto.lower() for x in exclusoes),
             '_alvo': (cnpj, ano, seq) if cnpj and ano and seq else None,
@@ -189,7 +190,7 @@ def main():
             break
         if d:
             completos += 1
-            linha['link_origem'] = d.get('linkSistemaOrigem') or d.get('linkProcessoEletronico')
+            linha['link_origem'] = d.get('linkSistemaOrigem') or d.get('linkProcessoEletronico') or linha['link_origem']
             linha['valor_estimado'] = d.get('valorTotalEstimado') or linha['valor_estimado']
             linha['abertura_proposta'] = data_br(d.get('dataAberturaProposta')) or linha['abertura_proposta']
             linha['encerramento_proposta'] = data_br(d.get('dataEncerramentoProposta')) or linha['encerramento_proposta']
@@ -216,7 +217,7 @@ def main():
 
     colunas = ('fonte text, chave text, orgao text, orgao_cnpj text, unidade text, esfera text, uf text, municipio text, codigo_ibge text, '
                'modalidade text, numero text, objeto text, valor_estimado numeric, data_publicacao timestamptz, abertura_proposta timestamp, '
-               'encerramento_proposta timestamp, situacao text, link_pncp text, link_origem text, palavras text[], provavel_servico boolean')
+               'encerramento_proposta timestamp, situacao text, link_pncp text, link_origem text, palavras text[], provavel_servico boolean, srp boolean')
     nomes = [c.split()[0] for c in colunas.split(', ')]
     for i in range(0, len(linhas), 150):
         lote = json.dumps(linhas[i:i + 150], ensure_ascii=False)
@@ -232,7 +233,7 @@ def main():
             situacao = coalesce(excluded.situacao, licitacoes.situacao),
             link_origem = coalesce(excluded.link_origem, licitacoes.link_origem),
             palavras = array(select distinct unnest(licitacoes.palavras || excluded.palavras)),
-            provavel_servico = excluded.provavel_servico, atualizada_em = now()""")
+            provavel_servico = excluded.provavel_servico, srp = coalesce(excluded.srp, licitacoes.srp), atualizada_em = now()""")
     sql(f"update public.company_settings set licitacoes_coleta = {literal(json.dumps(resumo, ensure_ascii=False))}::jsonb where id = 1")
     if erros and not linhas:
         sys.exit('Nenhuma licitação coletada: ' + '; '.join(erros))

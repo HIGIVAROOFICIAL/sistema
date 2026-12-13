@@ -175,6 +175,13 @@ details.multi summary.tem{color:var(--ink);font-weight:600}
 .lic-acoes .ic.on{background:var(--azul);border-color:var(--azul);color:#fff}
 tr.lic-desc td{opacity:.5}
 .lic-salvo{display:flex;gap:6px;margin:6px 0}
+.lic-vivo{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;background:#e8f2fd;border:1px solid #c5ddf7;border-radius:12px;padding:8px 12px;margin-bottom:12px;font-size:14px;color:var(--ink)}
+.lic-vivo .btn{padding:5px 10px;font-size:13px}
+.lic-match{display:inline-block;text-transform:none;font-size:11px;font-weight:600;border-radius:999px;padding:0 7px;background:#eef1f5;color:var(--muted)}
+.lic-match.exata{background:#e4f5d8;color:var(--green-d)}
+.lic-itens{max-height:360px;overflow:auto}
+.lic-itens td{font-size:13px;vertical-align:top}
+tr.lic-item-ok td{background:#f0f9e8}
 @media (max-width:640px){.lic-barra .btn{flex:1 1 auto}
 .lic-tab{border:0;overflow:visible}.lic-tab table{background:transparent}.lic-tab thead{display:none}
 .lic-tab tbody,.lic-tab tr{display:block}

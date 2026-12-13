@@ -3,7 +3,7 @@
 // uma janelinha com a roda girando e o que está sendo feito. Toda busca na internet passa por aqui (fetch) e o
 // processamento local pesado usa carregando(msg, fn). Fica ANTES do createClient para o Supabase usar o fetch com aviso.
 const carga = { n: 0, t: null, msgs: [] };
-const msgDaUrl = (u) => { u = String(u?.url || u || ''); return u.includes('localhost:8765/nfse') ? 'Comunicando com o Sistema Nacional da NFS-e…' : u.includes('localhost:8765') ? 'Comunicando com a SEFAZ pelo programa do PC…' : /comunicaapi/.test(u) ? 'Consultando processos na Justiça (CNJ)…' : /functions\/v1\/cnd-ba/.test(u) ? 'Emitindo a certidão de débitos na SEFAZ-BA…' : /cnpj/i.test(u) ? 'Consultando o CNPJ…' : /\/cep\//.test(u) ? 'Consultando o CEP…' : /ibge|nominatim|osrm/.test(u) ? 'Consultando o endereço…' : ''; };
+const msgDaUrl = (u) => { u = String(u?.url || u || ''); return u.includes('localhost:8765/nfse') ? 'Comunicando com o Sistema Nacional da NFS-e…' : u.includes('localhost:8765') ? 'Comunicando com a SEFAZ pelo programa do PC…' : /pncp\.gov\.br/.test(u) ? 'Consultando o PNCP (Portal Nacional de Contratações)…' : /comunicaapi/.test(u) ? 'Consultando processos na Justiça (CNJ)…' : /functions\/v1\/cnd-ba/.test(u) ? 'Emitindo a certidão de débitos na SEFAZ-BA…' : /cnpj/i.test(u) ? 'Consultando o CNPJ…' : /\/cep\//.test(u) ? 'Consultando o CEP…' : /ibge|nominatim|osrm/.test(u) ? 'Consultando o endereço…' : ''; };
 function mostrarCarga() { const el = document.getElementById('carregando'); if (!el) return; document.getElementById('carregandoMsg').textContent = carga.msgs.at(-1) || 'Buscando informações…'; el.hidden = false; }
 function cargaIni(msg) { if (msg) carga.msgs.push(msg); if (carga.n++ === 0) carga.t = setTimeout(mostrarCarga, 400); else if (msg) mostrarCargaSeAberta(); }
 function mostrarCargaSeAberta() { const el = document.getElementById('carregando'); if (el && !el.hidden) mostrarCarga(); }
@@ -2573,7 +2573,44 @@ function portalLic(link) {
   for (const [re, nome] of PORTAIS_LIC) if (re.test(link)) return nome;
   try { return new URL(link).hostname.replace(/^www\./, ''); } catch { return 'Outro'; }
 }
-const FILTRO_LIC_VAZIO = { texto: '', id: '', unidade: '', numero: '', ufs: [], municipio: '', modalidades: [], esferas: [], status: [], portais: [], prazo: '', vmin: '', vmax: '', pubDe: '', pubAte: '', semRP: false, servicos: false };
+const MODALIDADES_PNCP = { 6: 'Pregão - Eletrônico', 7: 'Pregão - Presencial', 8: 'Dispensa', 9: 'Inexigibilidade', 4: 'Concorrência - Eletrônica', 5: 'Concorrência - Presencial',
+  12: 'Credenciamento', 10: 'Manifestação de Interesse', 11: 'Pré-qualificação', 1: 'Leilão - Eletrônico', 13: 'Leilão - Presencial', 2: 'Diálogo Competitivo', 3: 'Concurso' };
+const SITUACOES_LIC = [['aberta', 'Aberta'], ['enc2', 'Encerra em até 2 dias'], ['futura', 'Futura (ainda não abriu)'], ['encerrada', 'Encerrada']];
+const SIT_PADRAO = ['aberta', 'futura'];
+function situacaoLic(l) {
+  const agora = dhBahia().slice(0, 16), ab = String(l.abertura_proposta || '').slice(0, 16), en = String(l.encerramento_proposta || '').slice(0, 16);
+  if (en && en < agora) return 'encerrada';
+  if (ab && ab > agora) return 'futura';
+  return 'aberta';
+}
+// Edital do PNCP (resultado da busca) no formato da tabela public.licitacoes.
+function licDoPNCP(it, exata) {
+  const m = String(it.item_url || '').match(/compras\/(\d{14})\/(\d{4})\/(\d+)/);
+  const [cnpj, ano, seq] = m ? m.slice(1) : [it.orgao_cnpj, it.ano, it.numero_sequencial];
+  return { id: null, fonte: 'pncp', chave: it.numero_controle_pncp, orgao: it.orgao_nome, orgao_cnpj: cnpj, unidade: it.unidade_nome, esfera: it.esfera_id, uf: it.uf,
+    municipio: it.municipio_nome, codigo_ibge: it.codigo_ibge || null, modalidade: it.modalidade_licitacao_nome, numero: it.numero ? `${it.numero}/${it.ano}` : it.title, objeto: it.description || it.title || '',
+    valor_estimado: it.valor_global || null, data_publicacao: it.data_publicacao_pncp || null, abertura_proposta: it.data_inicio_vigencia || null, encerramento_proposta: it.data_fim_vigencia || null,
+    situacao: it.situacao_nome, link_pncp: cnpj ? `https://pncp.gov.br/app/editais/${cnpj}/${ano}/${seq}` : null, link_origem: it.link_sistema_origem || it.link_processo_eletronico || null,
+    srp: it.srp ?? null, palavras: [], provavel_servico: false, status: 'nova', _exata: exata, _vivo: true };
+}
+// Edital da API de consulta do PNCP (link colado na busca).
+function licDaConsulta(d) {
+  const o = d.orgaoEntidade || {}, u = d.unidadeOrgao || {};
+  return { id: null, fonte: 'pncp', chave: d.numeroControlePNCP, orgao: o.razaoSocial, orgao_cnpj: o.cnpj, unidade: u.nomeUnidade, esfera: o.esferaId, uf: u.ufSigla, municipio: u.municipioNome,
+    codigo_ibge: u.codigoIbge || null, modalidade: d.modalidadeNome, numero: d.numeroCompra, objeto: d.objetoCompra || '', valor_estimado: d.valorTotalEstimado || null,
+    data_publicacao: d.dataPublicacaoPncp || null, abertura_proposta: d.dataAberturaProposta || null, encerramento_proposta: d.dataEncerramentoProposta || null, situacao: d.situacaoCompraNome,
+    link_pncp: `https://pncp.gov.br/app/editais/${o.cnpj}/${d.anoCompra}/${d.sequencialCompra}`, link_origem: d.linkSistemaOrigem || d.linkProcessoEletronico || null,
+    srp: d.srp ?? null, palavras: [], provavel_servico: false, status: 'nova', _exata: true, _vivo: true };
+}
+async function pncpJSON(url) {
+  const r = await fetch(url, { headers: { Accept: 'application/json' } });
+  if (r.status === 429) throw new Error('O PNCP pediu uma pausa (muitas consultas seguidas). Espere 1 minuto e tente de novo.');
+  if (r.status === 204) return null;
+  if (!r.ok) throw new Error('O PNCP respondeu ' + r.status + '. Tente de novo em instantes.');
+  return r.json();
+}
+const FILTRO_LIC_VAZIO = { texto: '', id: '', unidade: '', numero: '', ufs: [], municipio: '', modalidades: [], esferas: [], status: [], situacoes: SIT_PADRAO, portais: [], vmin: '', vmax: '', pubDe: '', pubAte: '', semRP: false, servicos: false };
+
 async function telaLicitacoes(modo) {
   if (modo === 'config') return telaLicitacoesConfig();
   const emp = await ok(sb.from('company_settings').select('licitacoes_config,licitacoes_coleta').eq('id', 1).single());
@@ -2581,7 +2618,7 @@ async function telaLicitacoes(modo) {
   const col = emp.licitacoes_coleta;
   let todas = [];
   const carregar = async () => {
-    let q = sb.from('licitacoes').select('id,orgao,unidade,esfera,uf,municipio,modalidade,numero,objeto,valor_estimado,data_publicacao,abertura_proposta,encerramento_proposta,situacao,link_pncp,link_origem,palavras,provavel_servico,status,observacao,status_por,status_em,criada_em');
+    let q = sb.from('licitacoes').select('id,chave,srp,orgao,unidade,esfera,uf,municipio,modalidade,numero,objeto,valor_estimado,data_publicacao,abertura_proposta,encerramento_proposta,situacao,link_pncp,link_origem,palavras,provavel_servico,status,observacao,status_por,status_em,criada_em');
     q = modo === 'acompanhando' ? q.in('status', ['interesse', 'participando']) : q.or(`encerramento_proposta.is.null,encerramento_proposta.gte.${dhBahia().slice(0, 19)}`);
     todas = await ok(q.order('encerramento_proposta', { ascending: true, nullsFirst: false }).limit(5000));
     todas.forEach((l) => (l._portal = portalLic(l.link_origem)));
@@ -2590,21 +2627,24 @@ async function telaLicitacoes(modo) {
   const ordemUF = (uf) => { const i = prio.indexOf(uf); return i < 0 ? 99 : i; };
   const chaveSalvos = 'lic_filtros_' + (S.perfil?.id || '');
   const salvos = () => { try { return JSON.parse(localStorage.getItem(chaveSalvos) || '[]'); } catch { return []; } };
-  let F = { ...FILTRO_LIC_VAZIO, status: modo === 'acompanhando' ? [] : ['nova', 'interesse', 'participando'] };
+  const marcaPadrao = modo === 'acompanhando' ? [] : ['nova', 'interesse', 'participando'];
+  let F = { ...FILTRO_LIC_VAZIO, status: marcaPadrao };
   let ordem = { col: '', asc: true }, limite = 100;
+  let vivo = null; // resultados da busca ao vivo no PNCP: { texto, link, lista, total, exatas }
   const unicos = (k) => [...new Set(todas.map((l) => l[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const multi = (id, rotulo, opcoes) => `<details class="multi" id="${id}"><summary>${rotulo}</summary><div class="multi-op">${opcoes.map(([v, t]) => `<label><input type="checkbox" value="${esc(v)}"> ${esc(t)}</label>`).join('') || '<small style="color:var(--muted)">nada ainda</small>'}</div></details>`;
-  const statusOp = modo === 'acompanhando' ? [['interesse', '⭐ Interesse'], ['participando', '✅ Participando']] : [['nova', 'Novas'], ['interesse', '⭐ Interesse'], ['participando', '✅ Participando'], ['descartada', 'Descartadas']];
+  const marcaOp = modo === 'acompanhando' ? [['interesse', '⭐ Interesse'], ['participando', '✅ Participando']] : [['nova', 'Novas'], ['interesse', '⭐ Interesse'], ['participando', '✅ Participando'], ['descartada', 'Descartadas']];
   app.innerHTML = `${secao('licitacoes', '#/licitacoes/' + modo)}
     <div class="lic-cab"><div><h2 style="margin:0">${modo === 'acompanhando' ? 'Acompanhando' : 'Oportunidades'}</h2><small id="contagem" style="color:var(--muted)"></small></div>
       <button class="btn" id="atualizar" title="Recarrega a lista (a busca no PNCP roda sozinha às 10h e às 15h)">⟳ Atualizar</button></div>
     <div class="lic-barra">
-      <input id="busca" placeholder="Buscar produto, serviço, órgão, município ou cole o link do PNCP" autocomplete="off">
+      <input id="busca" type="search" placeholder="Buscar produto, serviço ou órgão no PNCP (Brasil inteiro) ou cole o link do PNCP" autocomplete="off">
       <button class="btn azul" id="buscar">🔍 Buscar</button>
       <button class="btn" id="abreFiltros">⚙ Filtros <span id="pontoFiltro" class="ponto" hidden></span></button>
       <button class="btn" id="verSalvos">🔖 Filtros salvos</button>
       <button class="btn" id="salvar">💾 Salvar</button>
     </div>
+    <div id="faixaVivo"></div>
     <div class="card lic-filtros" id="painel" hidden>
       <div class="lic-grade">
         <input id="fId" placeholder="Nº interno (ex.: 125)" inputmode="numeric">
@@ -2612,11 +2652,11 @@ async function telaLicitacoes(modo) {
         <input id="fNumero" placeholder="Nº da compra (ex.: 56/2026)">
         ${multi('fUfs', 'Estados (UFs)', [['__pri', `⭐ Prioritários (${prio.join(', ')})`], ...UFS_BR.map((u) => [u, u])])}
         <input id="fMun" placeholder="Município" list="listaMun"><datalist id="listaMun">${unicos('municipio').map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
-        ${multi('fMod', 'Modalidades', unicos('modalidade').map((m) => [m, m]))}
-        ${multi('fSt', 'Situação', statusOp)}
+        ${multi('fMod', 'Modalidades', [...new Set([...Object.values(MODALIDADES_PNCP), ...unicos('modalidade')])].map((m) => [m, m]))}
+        ${multi('fSit', 'Situação', SITUACOES_LIC)}
+        ${multi('fSt', 'Marcação da equipe', marcaOp)}
         ${multi('fEsf', 'Esferas', Object.entries(ESFERAS_LIC))}
-        ${multi('fPortal', 'Portal', unicos('_portal').map((m) => [m, m]))}
-        <select id="fPrazo"><option value="">Prazo: qualquer</option><option value="1">Encerra hoje/amanhã</option><option value="3">Até 3 dias</option><option value="7">Até 7 dias</option><option value="15">Até 15 dias</option><option value="30">Até 30 dias</option></select>
+        ${multi('fPortal', 'Portal', [...new Set([...PORTAIS_LIC.map((p) => p[1]), ...unicos('_portal')])].sort((a, b) => a.localeCompare(b, 'pt-BR')).map((m) => [m, m]))}
         <input id="fVmin" placeholder="Valor mín. (R$)" inputmode="decimal">
         <input id="fVmax" placeholder="Valor máx. (R$)" inputmode="decimal">
         <div><label>Publicadas a partir de</label><input type="date" id="fPubDe"></div>
@@ -2642,23 +2682,24 @@ async function telaLicitacoes(modo) {
   const resumoMulti = (id) => { const d = $('#' + id), s = $('summary', d), base = s.dataset.base || (s.dataset.base = s.textContent); const v = $$(`#${id} input:checked`).map((c) => c.parentNode.textContent.trim()); s.textContent = v.length ? (v.length > 2 ? `${base}: ${v.length} selecionados` : v.join(', ')) : base; s.classList.toggle('tem', !!v.length); };
   const num = (v) => { const n = parseFloat(String(v).replace(/\./g, '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
   const lerTela = () => ({ texto: $('#busca').value.trim(), id: $('#fId').value.trim(), unidade: $('#fUnidade').value.trim(), numero: $('#fNumero').value.trim(),
-    ufs: lerMulti('fUfs'), municipio: $('#fMun').value.trim(), modalidades: lerMulti('fMod'), esferas: lerMulti('fEsf'), status: lerMulti('fSt'), portais: lerMulti('fPortal'),
-    prazo: $('#fPrazo').value, vmin: $('#fVmin').value.trim(), vmax: $('#fVmax').value.trim(), pubDe: $('#fPubDe').value, pubAte: $('#fPubAte').value, semRP: $('#fSemRP').checked, servicos: $('#fServ').checked });
+    ufs: lerMulti('fUfs'), municipio: $('#fMun').value.trim(), modalidades: lerMulti('fMod'), esferas: lerMulti('fEsf'), status: lerMulti('fSt'), situacoes: lerMulti('fSit'), portais: lerMulti('fPortal'),
+    vmin: $('#fVmin').value.trim(), vmax: $('#fVmax').value.trim(), pubDe: $('#fPubDe').value, pubAte: $('#fPubAte').value, semRP: $('#fSemRP').checked, servicos: $('#fServ').checked });
   const porTela = (f) => {
     $('#busca').value = f.texto || ''; $('#fId').value = f.id || ''; $('#fUnidade').value = f.unidade || ''; $('#fNumero').value = f.numero || ''; $('#fMun').value = f.municipio || '';
-    porMulti('fUfs', f.ufs || []); porMulti('fMod', f.modalidades || []); porMulti('fEsf', f.esferas || []); porMulti('fSt', f.status || []); porMulti('fPortal', f.portais || []);
-    $('#fPrazo').value = f.prazo || ''; $('#fVmin').value = f.vmin || ''; $('#fVmax').value = f.vmax || ''; $('#fPubDe').value = f.pubDe || ''; $('#fPubAte').value = f.pubAte || '';
+    porMulti('fUfs', f.ufs || []); porMulti('fMod', f.modalidades || []); porMulti('fEsf', f.esferas || []); porMulti('fSt', f.status || []); porMulti('fSit', f.situacoes || SIT_PADRAO); porMulti('fPortal', f.portais || []);
+    $('#fVmin').value = f.vmin || ''; $('#fVmax').value = f.vmax || ''; $('#fPubDe').value = f.pubDe || ''; $('#fPubAte').value = f.pubAte || '';
     $('#fSemRP').checked = !!f.semRP; $('#fServ').checked = !!f.servicos;
   };
-  const filtrosAtivos = () => { const f = lerTela(); return !!(f.id || f.unidade || f.numero || f.ufs.length || f.municipio || f.modalidades.length || f.esferas.length || f.portais.length || f.prazo || f.vmin || f.vmax || f.pubDe || f.pubAte || f.semRP || f.servicos || (modo !== 'acompanhando' && f.status.join() !== 'nova,interesse,participando') || (modo === 'acompanhando' && f.status.length)); };
-  const sem = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const filtrosAtivos = () => { const f = lerTela(); return !!(f.id || f.unidade || f.numero || f.ufs.length || f.municipio || f.modalidades.length || f.esferas.length || f.portais.length || f.situacoes.join() !== SIT_PADRAO.join() || f.vmin || f.vmax || f.pubDe || f.pubAte || f.semRP || f.servicos || (modo !== 'acompanhando' && f.status.join() !== 'nova,interesse,participando') || (modo === 'acompanhando' && f.status.length)); };
+  const sem = semAcento;
   const filtrar = () => {
-    const f = F, ufs = f.ufs.flatMap((u) => (u === '__pri' ? prio : [u])), vmin = num(f.vmin), vmax = num(f.vmax), pz = Number(f.prazo || 0);
-    const link = f.texto.match(/editais\/(\d{14})\/(\d{4})\/(\d+)/);
-    const termos = link ? [] : sem(f.texto).split(/\s+/).filter(Boolean);
-    const l = todas.filter((x) => {
-      if (link) return (x.link_pncp || '').includes(`${link[1]}/${link[2]}/${link[3]}`);
-      if (!f.servicos && x.provavel_servico && x.status === 'nova') return false;
+    const f = F, ufs = f.ufs.flatMap((u) => (u === '__pri' ? prio : [u])), vmin = num(f.vmin), vmax = num(f.vmax);
+    const agora = dhBahia().slice(0, 16), em2 = new Date(Date.now() + 2 * 864e5 - 3 * 36e5).toISOString().slice(0, 16);
+    const termos = vivo ? [] : sem(f.texto).split(/\s+/).filter(Boolean);
+    const l = (vivo ? vivo.lista : todas).filter((x) => {
+      if (vivo?.link) return true;
+      if (!vivo && !f.servicos && x.provavel_servico && x.status === 'nova') return false;
+      if (f.situacoes.length) { const s = situacaoLic(x), en = String(x.encerramento_proposta || '').slice(0, 16); if (!(f.situacoes.includes(s) || (f.situacoes.includes('enc2') && s === 'aberta' && en && en >= agora && en <= em2))) return false; }
       if (f.status.length && !f.status.includes(x.status)) return false;
       if (f.id && String(x.id) !== f.id.replace(/\D/g, '')) return false;
       if (f.unidade && !sem(`${x.orgao} ${x.unidade}`).includes(sem(f.unidade))) return false;
@@ -2668,18 +2709,17 @@ async function telaLicitacoes(modo) {
       if (f.modalidades.length && !f.modalidades.includes(x.modalidade)) return false;
       if (f.esferas.length && !f.esferas.includes(x.esfera)) return false;
       if (f.portais.length && !f.portais.includes(x._portal)) return false;
-      if (pz && prazoLic(x.encerramento_proposta).dias > pz) return false;
       if (vmin !== null && !(Number(x.valor_estimado) >= vmin)) return false;
       if (vmax !== null && !(Number(x.valor_estimado) <= vmax)) return false;
       const pub = String(x.data_publicacao || '').slice(0, 10);
       if (f.pubDe && (!pub || pub < f.pubDe)) return false;
       if (f.pubAte && (!pub || pub > f.pubAte)) return false;
-      if (f.semRP && /registro\s+de\s+pre[cç]o/i.test(x.objeto || '')) return false;
+      if (f.semRP && (x.srp || /registro\s+de\s+pre[cç]o/i.test(x.objeto || ''))) return false;
       if (termos.length) { const t = sem(`${x.objeto} ${x.orgao} ${x.unidade} ${x.municipio} ${x.numero} ${x.id}`); if (!termos.every((p) => t.includes(p))) return false; }
       return true;
     });
     const c = ordem.col, s = ordem.asc ? 1 : -1;
-    if (!c) return l.sort((a, b) => ordemUF(a.uf) - ordemUF(b.uf) || String(a.encerramento_proposta || '9').localeCompare(String(b.encerramento_proposta || '9')));
+    if (!c) return vivo ? l : l.sort((a, b) => ordemUF(a.uf) - ordemUF(b.uf) || String(a.encerramento_proposta || '9').localeCompare(String(b.encerramento_proposta || '9')));
     return l.sort((a, b) => {
       const va = a[c], vb = b[c];
       if (va == null || va === '') return 1; if (vb == null || vb === '') return -1;
@@ -2691,11 +2731,11 @@ async function telaLicitacoes(modo) {
   const valorCurto = (v) => (v ? 'R$ ' + Math.round(Number(v)).toLocaleString('pt-BR') : '—');
   const linha = (l) => {
     const p = prazoLic(l.encerramento_proposta), obj = l.objeto || '', prioUF = prio.includes(l.uf);
-    const marca = (s, ic, tit) => `<button class="ic${l.status === s ? ' on' : ''}" data-marca="${l.id}" data-st="${l.status === s ? 'nova' : s}" title="${l.status === s ? 'Desmarcar' : tit}">${ic}</button>`;
+    const marca = (s, ic, tit) => `<button class="ic${l.status === s ? ' on' : ''}" data-marca="${esc(l.chave)}" data-st="${l.status === s ? 'nova' : s}" title="${l.status === s ? 'Desmarcar' : tit}">${ic}</button>`;
     const ir = l.link_origem || l.link_pncp;
     return `<tr class="${l.status === 'descartada' ? 'lic-desc' : ''}">
-      <td class="esconde-cel"><a class="lic-num clica" data-det="${l.id}">#${l.id}</a></td>
-      <td class="clica" data-det="${l.id}"><div class="lic-obj1" title="${esc(obj)}">${esc(obj)}</div><div class="lic-org">${esc(l.orgao || '')}${l.provavel_servico ? ' · <i>parece serviço</i>' : ''}${l.observacao ? ' · 📝' : ''}</div></td>
+      <td class="esconde-cel"><a class="lic-num clica" data-det="${esc(l.chave)}">${l.id ? '#' + l.id : '<small>PNCP</small>'}</a></td>
+      <td class="clica" data-det="${esc(l.chave)}"><div class="lic-obj1" title="${esc(obj)}">${esc(obj)}</div><div class="lic-org">${l._vivo ? `<span class="lic-match${l._exata ? ' exata' : ''}">${l._exata ? 'Expressão exata' : 'Palavras separadas'}</span> ` : ''}${esc(l.orgao || '')}${l.provavel_servico ? ' · <i>parece serviço</i>' : ''}${l.observacao ? ' · 📝' : ''}</div></td>
       <td class="esconde-cel"><span class="lic-mod">${esc(l.modalidade || '—')}</span></td>
       <td><b${prioUF ? ' class="lic-uf-prio" title="Estado prioritário"' : ''}>${esc(l.uf || '')}</b><div class="lic-org">${esc(l.municipio || '')}</div></td>
       <td class="num lic-valor">${valorCurto(l.valor_estimado)}</td>
@@ -2705,32 +2745,117 @@ async function telaLicitacoes(modo) {
   };
   const desenhar = () => {
     const l = filtrar();
-    $('#contagem').textContent = `${l.length} resultado${l.length === 1 ? '' : 's'} · ${ordem.col ? 'ordenado pela coluna escolhida' : 'estados prioritários primeiro, depois o prazo que vence antes'}`;
+    $('#contagem').textContent = `${l.length} resultado${l.length === 1 ? '' : 's'} · ${ordem.col ? 'ordenado pela coluna escolhida' : vivo ? 'expressão exata primeiro, depois as mais recentes' : 'estados prioritários primeiro, depois o prazo que vence antes'}`;
+    $('#faixaVivo').innerHTML = vivo ? `<div class="lic-vivo"><span>🔎 Busca no PNCP, Brasil inteiro: <b>"${esc(vivo.texto)}"</b>${vivo.link ? ' (edital do link colado)' : ` · ${vivo.exatas} com a expressão exata${vivo.total > vivo.lista.length ? ` · mostrando as ${vivo.lista.length} mais recentes de ${vivo.total.toLocaleString('pt-BR')}` : ''}`}</span> <button class="btn" id="sairVivo">✕ Voltar para a lista do dia</button></div>` : '';
+    if ($('#sairVivo')) $('#sairVivo').onclick = () => { $('#busca').value = ''; aplicar(); };
     $('#pontoFiltro').hidden = !filtrosAtivos();
     $$('th[data-ord]').forEach((th) => { th.classList.toggle('ordem', th.dataset.ord === ordem.col); th.classList.toggle('desc', th.dataset.ord === ordem.col && !ordem.asc); });
-    const link = F.texto.match(/editais\/(\d{14})\/(\d{4})\/(\d+)/);
-    $('#lista').innerHTML = l.slice(0, limite).map(linha).join('') || `<tr><td colspan="8" class="vazio">${link ? `Esse edital não está na nossa lista (pode não ter as palavras-chave ou já ter encerrado). <a href="${esc(F.texto)}" target="_blank" rel="noopener">Abrir no PNCP ↗</a>` : todas.length ? 'Nenhuma licitação com esses filtros.' : modo === 'acompanhando' ? 'Nenhuma licitação marcada com interesse ou participando.' : 'Nenhuma licitação em aberto encontrada ainda. A busca roda às 10h e às 15h.'}</td></tr>`;
+    $('#lista').innerHTML = l.slice(0, limite).map(linha).join('') || `<tr><td colspan="8" class="vazio">${vivo ? 'Nada no PNCP com essa busca e esses filtros. Tente outra palavra ou tire filtros.' : todas.length ? 'Nenhuma licitação com esses filtros.' : modo === 'acompanhando' ? 'Nenhuma licitação marcada com interesse ou participando.' : 'Nenhuma licitação em aberto encontrada ainda. A busca roda às 10h e às 15h.'}</td></tr>`;
     $('#maisBox').innerHTML = l.length > limite ? `<div class="acoes"><button class="btn" id="mais">Mostrar mais (${l.length - limite} restantes)</button></div>` : '';
     if ($('#mais')) $('#mais').onclick = () => { limite += 100; desenhar(); };
-    $$('[data-marca]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); marcar(Number(b.dataset.marca), b.dataset.st); }));
-    $$('[data-det]').forEach((d) => (d.onclick = () => detalhe(Number(d.dataset.det))));
+    $$('[data-marca]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); marcar(b.dataset.marca, b.dataset.st); }));
+    $$('[data-det]').forEach((d) => (d.onclick = () => detalhe(d.dataset.det)));
   };
-  const aplicar = () => { F = lerTela(); limite = 100; desenhar(); };
-  const marcar = async (id, status, observacao) => {
-    const l = todas.find((x) => x.id === id); const dados = { status, status_por: S.perfil.full_name, status_em: new Date().toISOString() };
+  const acha = (chave) => (vivo?.lista || []).find((x) => x.chave === chave) || todas.find((x) => x.chave === chave);
+  const juntarMarcas = (lista) => { const por = new Map(todas.map((x) => [x.chave, x])); return lista.map((x) => (por.has(x.chave) ? Object.assign(por.get(x.chave), { _vivo: true, _exata: x._exata, link_origem: por.get(x.chave).link_origem || x.link_origem }) : x)); };
+  // Busca ao vivo: o navegador consulta o PNCP direto (sem custo). Primeiro a expressão exata (no objeto e nos itens do edital),
+  // depois as palavras separadas; acento não importa. Estados, esferas e modalidades vão na própria consulta; o resto filtra aqui.
+  const buscarVivo = async (texto) => {
+    const link = texto.match(/editais\/(\d{14})\/(\d{4})\/(\d+)/);
+    if (link) {
+      const d = await pncpJSON(`https://pncp.gov.br/api/consulta/v1/orgaos/${link[1]}/compras/${link[2]}/${link[3]}`);
+      if (!d) throw new Error('Edital não encontrado no PNCP.');
+      vivo = { texto, link: true, lista: juntarMarcas([licDaConsulta(d)]), total: 1, exatas: 1 };
+      return;
+    }
+    const sit = F.situacoes.length ? F.situacoes : SIT_PADRAO, status = [];
+    if (sit.some((s) => s !== 'encerrada')) status.push('recebendo_proposta');
+    if (sit.includes('encerrada')) status.push('encerradas');
+    const ufs = F.ufs.flatMap((u) => (u === '__pri' ? prio : [u])), ids = Object.entries(MODALIDADES_PNCP).filter(([, n]) => F.modalidades.includes(n)).map(([k]) => k);
+    const base = { tipos_documento: 'edital', ordenacao: '-data', tam_pagina: 100 };
+    if (ufs.length) base.ufs = ufs.join('|');
+    if (F.esferas.length) base.esferas = F.esferas.join('|');
+    if (ids.length) base.modalidades = ids.join('|');
+    const consulta = async (q, st, paginas) => {
+      let itens = [], total = 0;
+      for (let p = 1; p <= paginas; p++) {
+        const d = await pncpJSON('https://pncp.gov.br/api/search/?' + new URLSearchParams({ ...base, q, status: st, pagina: p }));
+        total = d?.total || 0; itens = itens.concat(d?.items || []);
+        if (!d?.items?.length || itens.length >= total) break;
+      }
+      return { itens, total };
+    };
+    const vistos = new Set(), lista = []; let total = 0, exatas = 0;
+    const junta = (itens, exata) => itens.forEach((it) => { if (it.cancelado || !it.numero_controle_pncp || vistos.has(it.numero_controle_pncp)) return; vistos.add(it.numero_controle_pncp); lista.push(licDoPNCP(it, exata)); if (exata) exatas++; });
+    for (const st of status) {
+      const ex = await consulta(`"${texto.replace(/"/g, '')}"`, st, 5); junta(ex.itens, true); total += ex.total;
+      if (/\s/.test(texto.trim())) { const pal = await consulta(texto.replace(/"/g, ''), st, 3); junta(pal.itens, false); total += Math.max(0, pal.total - ex.total); }
+    }
+    vivo = { texto, link: false, lista: juntarMarcas(lista), total, exatas };
+  };
+  const aplicar = async () => {
+    F = lerTela(); limite = 100;
+    const texto = F.texto.trim();
+    if (!texto || /^#\d+$/.test(texto)) { vivo = null; if (texto) { F.id = texto; F.texto = ''; } return desenhar(); }
+    try { await buscarVivo(texto); } catch (err) { aviso(err.message || String(err), true); vivo = null; }
+    desenhar();
+    if (vivo?.link && vivo.lista[0]) detalhe(vivo.lista[0].chave);
+  };
+
+  const marcar = async (chave, status, observacao) => {
+    const l = acha(chave); const dados = { status, status_por: S.perfil.full_name, status_em: new Date().toISOString() };
     if (observacao !== undefined) dados.observacao = observacao;
-    try { await ok(sb.from('licitacoes').update(dados).eq('id', id)); const anot = observacao !== undefined && status === l.status; Object.assign(l, dados); aviso(anot ? 'Anotação salva.' : status === 'nova' ? 'Marcação retirada.' : 'Marcada como ' + (STATUS_LIC[status]?.[0] || status) + '.'); desenhar(); } catch (err) { falhou(err); }
+    try {
+      if (!l.id) { // resultado da busca ao vivo que ainda não está guardado: grava o edital com a marcação
+        const ja = await ok(sb.from('licitacoes').select('id,status,observacao').eq('chave', chave).maybeSingle());
+        if (ja) Object.assign(l, ja);
+        else {
+          const novo = Object.fromEntries(Object.entries(l).filter(([k]) => !k.startsWith('_') && k !== 'id'));
+          novo.palavras = vivo?.texto && !vivo.link ? ['busca: ' + vivo.texto] : [];
+          const r = await ok(sb.from('licitacoes').insert({ ...novo, ...dados }).select('id').single());
+          Object.assign(l, dados, { id: r.id, _portal: portalLic(l.link_origem) }); todas.push(l);
+          aviso(observacao !== undefined && status === 'nova' ? 'Anotação salva.' : 'Marcada como ' + (STATUS_LIC[status]?.[0] || status) + '.'); return desenhar();
+        }
+      }
+      await ok(sb.from('licitacoes').update(dados).eq('id', l.id)); const anot
+ = observacao !== undefined && status === l.status; if (!todas.includes(l)) todas.push(l); Object.assign(l, dados); aviso(anot ? 'Anotação salva.' : status === 'nova' ? 'Marcação retirada.' : 'Marcada como ' + (STATUS_LIC[status]?.[0] || status) + '.'); desenhar();
+    } catch (err) { falhou(err); }
   };
-  const detalhe = async (id) => {
-    const l = todas.find((x) => x.id === id); const p = prazoLic(l.encerramento_proposta);
-    const obs = await dialogo(`<h2 style="margin-top:0">#${l.id} · ${esc(l.orgao || 'Licitação')}</h2>
+  const detalhe = async (chave) => {
+    const l = acha(chave); if (!l) return; const p = prazoLic(l.encerramento_proposta); l._portal = l._portal || portalLic(l.link_origem);
+    const m = String(l.link_pncp || '').match(/editais\/(\d{14})\/(\d{4})\/(\d+)/);
+    const termo = vivo && !vivo.link ? vivo.texto : F.texto;
+    const obs = await dialogo(`<h2 style="margin-top:0">${l.id ? '#' + l.id + ' · ' : ''}${esc(l.orgao || 'Licitação')}</h2>
       <p style="margin-top:0"><span class="selo ${p.cls}">${p.txt}</span> ${esc(l.uf || '')} · ${esc(l.municipio || '')} · ${esc(ESFERAS_LIC[l.esfera] || '')} · ${esc(l.modalidade || '')}${l.numero ? ' · nº ' + esc(l.numero) : ''}</p>
       ${l.unidade && l.unidade !== l.orgao ? `<p class="dica" style="margin-top:0">Unidade: ${esc(l.unidade)}</p>` : ''}
       <p style="white-space:pre-wrap">${esc(l.objeto || '')}</p>
-      <p class="dica">${l.abertura_proposta ? `Propostas a partir de ${dataHoraBR(l.abertura_proposta)} · ` : ''}${l.encerramento_proposta ? `até ${dataHoraBR(l.encerramento_proposta)}` : ''}${l.valor_estimado ? ' · valor estimado ' + brl(l.valor_estimado) : ''}${l.situacao ? ' · ' + esc(l.situacao) : ''} · portal: ${esc(l._portal)}<br>Achada pelas palavras: ${esc((l.palavras || []).join(', '))}${l.status_por ? `<br>Marcada por ${esc(l.status_por)} em ${new Date(l.status_em).toLocaleString('pt-BR')}` : ''}</p>
+      <p class="dica">${l.abertura_proposta ? `Propostas a partir de ${dataHoraBR(l.abertura_proposta)} · ` : ''}${l.encerramento_proposta ? `até ${dataHoraBR(l.encerramento_proposta)}` : ''}${l.valor_estimado ? ' · valor estimado ' + brl(l.valor_estimado) : ''}${l.situacao ? ' · ' + esc(l.situacao) : ''} · portal: ${esc(l._portal)}${l.palavras?.length ? '<br>Achada pelas palavras: ' + esc(l.palavras.join(', ')) : ''}${l.status_por ? `<br>Marcada por ${esc(l.status_por)} em ${new Date(l.status_em).toLocaleString('pt-BR')}` : ''}</p>
       <div class="acoes" style="margin-top:0">${l.link_origem ? `<a class="btn" href="${esc(l.link_origem)}" target="_blank" rel="noopener">Abrir na plataforma ↗</a>` : ''}${l.link_pncp ? `<a class="btn azul" href="${esc(l.link_pncp)}" target="_blank" rel="noopener">Edital no PNCP ↗</a>` : ''}</div>
-      <label>Anotações da equipe</label><textarea id="dObs" rows="3" placeholder="Ex.: pedir catálogo, conferir habilitação, itens que atendemos">${esc(l.observacao || '')}</textarea>`, 'Salvar anotação', () => $('#dObs').value, () => $('.fundo-dialogo:last-child .dialogo').classList.add('largo'));
-    if (obs !== null && obs !== undefined && obs !== (l.observacao || '')) marcar(id, l.status, obs.trim() || null);
+      ${m ? '<h3 style="margin:14px 0 6px">Itens do edital</h3><div id="dItens"><p class="carregando"></p></div><h3 style="margin:14px 0 6px">Arquivos</h3><div id="dArq"><p class="carregando"></p></div>' : ''}
+      <label>Anotações da equipe</label><textarea id="dObs" rows="3" placeholder="Ex.: pedir catálogo, conferir habilitação, itens que atendemos">${esc(l.observacao || '')}</textarea>`, 'Salvar anotação', () => $('#dObs').value, () => {
+      $('.fundo-dialogo:last-child .dialogo').classList.add('largo');
+      if (m) carregarItens(m[1], m[2], m[3], termo);
+    });
+    if (obs !== null && obs !== undefined && obs !== (l.observacao || '')) marcar(chave, l.status, obs.trim() || null);
+  };
+  // Itens e arquivos do edital, direto do PNCP. Os itens que têm a palavra buscada sobem e ficam destacados.
+  const carregarItens = async (cnpj, ano, seq, termo) => {
+    const base = `https://pncp.gov.br/api/pncp/v1/orgaos/${cnpj}/compras/${ano}/${seq}`;
+    try {
+      let itens = [];
+      for (let p = 1; p <= 10; p++) { const lote = (await pncpJSON(`${base}/itens?pagina=${p}&tamanhoPagina=50`)) || []; itens = itens.concat(lote); if (lote.length < 50) break; }
+      const t = semAcento(termo).split(/\s+/).filter((x) => x.length > 2), bate = (d) => !!t.length && t.every((x) => semAcento(d).includes(x));
+      const total = itens.reduce((s, i) => s + (Number(i.valorTotal) || 0), 0), achados = itens.filter((i) => bate(i.descricao)).length;
+      const el = $('#dItens'); if (!el) return;
+      el.innerHTML = itens.length ? `${achados ? `<p class="dica" style="margin:0 0 6px">"${esc(termo)}" aparece em <b>${achados}</b> ${achados === 1 ? 'item' : 'itens'} (em destaque, no topo).</p>` : ''}<div class="tabela lic-itens"><table><thead><tr><th>Nº</th><th>Descrição</th><th class="num">Qtd</th><th class="num esconde-cel">Unitário</th><th class="num">Total</th></tr></thead><tbody>${
+        itens.sort((a, b) => bate(b.descricao) - bate(a.descricao) || a.numeroItem - b.numeroItem).map((i) => `<tr${bate(i.descricao) ? ' class="lic-item-ok"' : ''}><td>${i.numeroItem}</td><td>${esc(i.descricao || '')}</td><td class="num">${(Number(i.quantidade) || 0).toLocaleString('pt-BR')} ${esc(i.unidadeMedida || '')}</td><td class="num esconde-cel">${i.valorUnitarioEstimado ? brl(i.valorUnitarioEstimado) : '—'}</td><td class="num">${i.valorTotal ? brl(i.valorTotal) : '—'}</td></tr>`).join('')
+      }</tbody>${total ? `<tfoot><tr><td colspan="4" class="num"><b>Total geral</b></td><td class="num"><b>${brl(total)}</b></td></tr></tfoot>` : ''}</table></div>` : '<p class="vazio">O órgão não publicou os itens no PNCP.</p>';
+    } catch (err) { if ($('#dItens')) $('#dItens').innerHTML = `<p class="vazio">Não deu para buscar os itens agora: ${esc(err.message)}</p>`; }
+    try {
+      const arqs = (await pncpJSON(`${base}/arquivos`)) || [];
+      if ($('#dArq')) $('#dArq').innerHTML = arqs.length ? arqs.map((a) => `<a class="btn" style="margin:0 6px 6px 0" href="${esc(String(a.url || a.uri || '').replace('/pncp-api/v1/', '/api/pncp/v1/'))}" target="_blank" rel="noopener">📄 ${esc(a.titulo || a.tipoDocumentoNome || 'Arquivo')}</a>`).join('') : '<p class="vazio">Sem arquivos no PNCP.</p>';
+    } catch (err) { if ($('#dArq')) $('#dArq').innerHTML = `<p class="vazio">Não deu para buscar os arquivos agora: ${esc(err.message)}</p>`; }
+
   };
 
   // ----- eventos -----
@@ -2739,11 +2864,11 @@ async function telaLicitacoes(modo) {
   document.addEventListener('click', function fecharMultis(e) { if (!document.body.contains($('#painel'))) return document.removeEventListener('click', fecharMultis); $$('details.multi[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; }); });
   $('#buscar').onclick = aplicar; $('#aplicar').onclick = aplicar;
   $('#busca').onkeydown = (e) => { if (e.key === 'Enter') aplicar(); };
-  $('#busca').oninput = () => { clearTimeout($('#busca')._t); $('#busca')._t = setTimeout(aplicar, 350); };
+  $('#busca').oninput = () => { if (!$('#busca').value.trim() && vivo) aplicar(); };
   $('#abreFiltros').onclick = () => { $('#painel').hidden = !$('#painel').hidden; };
-  $('#limpar').onclick = () => { porTela({ ...FILTRO_LIC_VAZIO, texto: $('#busca').value, status: modo === 'acompanhando' ? [] : ['nova', 'interesse', 'participando'] }); aplicar(); };
+  $('#limpar').onclick = () => { porTela({ ...FILTRO_LIC_VAZIO, texto: $('#busca').value, status: marcaPadrao }); aplicar(); };
   $$('th[data-ord]').forEach((th) => (th.onclick = () => { const c = th.dataset.ord; ordem = ordem.col !== c ? { col: c, asc: c !== 'valor_estimado' } : ordem.asc === (c !== 'valor_estimado') ? { col: c, asc: !ordem.asc } : { col: '', asc: true }; desenhar(); }));
-  $('#atualizar').onclick = async () => { try { await carregar(); desenhar(); aviso('Lista atualizada.'); } catch (err) { falhou(err); } };
+  $('#atualizar').onclick = async () => { try { await carregar(); await aplicar(); aviso('Lista atualizada.'); } catch (err) { falhou(err); } };
   $('#salvar').onclick = async () => {
     const nome = await dialogo(`<h2 style="margin-top:0">Salvar filtro</h2><p class="dica" style="margin-top:0">Guarda a busca e os filtros de agora para usar depois (fica salvo neste aparelho).</p><label>Nome</label><input id="dNome" placeholder="Ex.: Limpeza na Paraíba até 7 dias">`, 'Salvar', () => $('#dNome').value.trim() || undefined);
     if (!nome) return;
