@@ -2575,13 +2575,16 @@ const CHAT_PLAT = [[/portaldecompraspublicas\.com\.br\/processos\//i, 'Portal de
   [/bnccompras\.com\/(Process\/ProcessView|BatchList)/i, 'BNC', 1], [/licitanet\.com\.br\/(sessao|sala-disputa)\/\d+/i, 'Licitanet', 1], [/comprasnet|compras\.gov\.br|cnetmobile/i, 'Compras.gov.br', 0]];
 const platChat = (u) => { const p = CHAT_PLAT.find(([r]) => r.test(u || '')); return p ? { nome: p[1], ok: !!p[2] } : null; };
 const platChatTxt = (u) => { const p = platChat(u); return !u ? 'Sem link da plataforma: cole o endereço do processo.' : !p ? '⚠️ Plataforma não reconhecida: o monitor lê Portal de Compras Públicas, BLL, BNC e Licitanet.' : !p.ok ? `⚠️ ${p.nome}: a sala pública pede captcha, então o sistema não consegue ler. Acompanhe por lá.` : `Plataforma: <b>${p.nome}</b>. Lê a cada 5 min, de segunda a sábado, das 7h às 20h.`; };
-// Palavras-chave do chat (company_settings.licitacoes_chat.destaques; aviso "todas" ou "palavras"). Só o administrador edita.
+// Palavras-chave do chat (company_settings.licitacoes_chat.destaques; prioridades por palavra; aviso "todas", "palavras" ou "urgentes"). Só o administrador edita.
 const PALAVRAS_CHAT_PADRAO = ['HIGIVARO', '69.959.700', '69959700'];
 let cfgChatCache = null;
 async function cfgChat(forcar) { if (!cfgChatCache || forcar) cfgChatCache = (await ok(sb.from('company_settings').select('licitacoes_chat').eq('id', 1).single())).licitacoes_chat || {}; return cfgChatCache; }
 const palavrasChat = (c) => (c?.destaques?.length ? c.destaques : PALAVRAS_CHAT_PADRAO);
-const citaChat = (txt, pal) => { const t = semAcento(txt); return pal.filter((p) => t.includes(semAcento(p))); };
-const msgChatHtml = (x, pal, topo = '') => { const c = citaChat(x.mensagem, pal); return `<div class="lic-msg${c.length ? ' destaque' : ''}"><small>${topo}${horaBA(x.enviada_em)}${x.autor ? ' · <b>' + esc(x.autor) + '</b>' : ''}${x.item ? ' · ' + esc(x.item) : ''}${c.length ? ' · <b>cita: ' + esc(c.join(', ')) + '</b>' : ''}</small><div>${esc(x.mensagem)}</div></div>`; };
+// Prioridade de cada palavra-chave (company_settings.licitacoes_chat.prioridades; sem prioridade = importante).
+const PRIO_CHAT = { urgente: { n: 3, ic: '🔴', rot: 'Urgente' }, alta: { n: 2, ic: '🟠', rot: 'Importante' }, normal: { n: 1, ic: '🔵', rot: 'Atenção' } };
+const prioChat = (cfg, p) => cfg?.prioridades?.[p] || 'alta';
+const analisaChat = (txt, cfg) => { const t = semAcento(txt), palavras = palavrasChat(cfg).filter((p) => t.includes(semAcento(p))); const prio = palavras.map((p) => prioChat(cfg, p)).sort((a, b) => PRIO_CHAT[b].n - PRIO_CHAT[a].n)[0] || null; return { palavras, prio }; };
+const msgChatHtml = (x, cfg, topo = '') => { const c = analisaChat(x.mensagem, cfg), P = c.prio && PRIO_CHAT[c.prio]; return `<div class="lic-msg${P ? ' prio-' + c.prio : ''}"><small>${topo}${horaBA(x.enviada_em)}${x.autor ? ' · <b>' + esc(x.autor) + '</b>' : ''}${x.item ? ' · ' + esc(x.item) : ''}${P ? ` · <b>${P.ic} ${P.rot}: ${esc(c.palavras.join(', '))}</b>` : ''}</small><div>${esc(x.mensagem)}</div></div>`; };
 // ---------- notificações no navegador e no celular (Web Push, script 53; service worker sw.js) ----------
 const pushSuporte = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const ehIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -2599,7 +2602,7 @@ if ('serviceWorker' in navigator) {
 // Aviso dentro da tela (pop-up), quando chega notificação com o sistema aberto.
 function popupAviso(d) {
   let caixa = $('#popups'); if (!caixa) { caixa = document.createElement('div'); caixa.id = 'popups'; document.body.appendChild(caixa); }
-  const el = document.createElement('div'); el.className = 'popup-aviso' + (String(d.titulo).startsWith('⚠️') ? ' alerta' : '');
+  const el = document.createElement('div'); el.className = 'popup-aviso' + (String(d.titulo).startsWith('🔴') ? ' urgente' : /^(⚠️|🟠)/.test(String(d.titulo)) ? ' alerta' : '');
   el.innerHTML = `<b>${esc(d.titulo || 'Sistema HIGIVARO')}</b><div>${esc(d.corpo || '')}</div><span><button class="btn azul" data-a="ver">Ver</button> <button class="btn" data-a="x">Fechar</button></span>`;
   const fechar = () => el.remove();
   $('[data-a="x"]', el).onclick = fechar;
@@ -3022,7 +3025,7 @@ async function verificarChatLic(l, zerar) {
 // Chat do pregão: o sistema lê a sala pública da plataforma (sem login) a cada 5 min e avisa por e-mail. Só lê, nunca manda nada.
 async function painelChatLic(l, el, aoMudar = () => {}) {
   if (!el) return;
-  const pal = palavrasChat(await cfgChat().catch(() => ({})));
+  const cfgC = await cfgChat().catch(() => ({}));
   if (!l.id) { el.innerHTML = '<p class="dica" style="margin:0">Marque ⭐ Interesse ou ✓ Participando para poder monitorar o chat deste processo.</p>'; return; }
   const url = l.chat_url || (platChat(l.link_origem) ? l.link_origem : '') || '', pode = ['interesse', 'participando'].includes(l.status);
   const lerMsgs = async () => ok(sb.from('licitacoes_chat').select('autor,mensagem,item,enviada_em,destaque').eq('licitacao_id', l.id).order('enviada_em', { ascending: false }).order('id', { ascending: false }).limit(300));
@@ -3037,7 +3040,7 @@ async function painelChatLic(l, el, aoMudar = () => {}) {
       <p class="dica" style="margin:6px 0 0"><span id="cPlat">${platChatTxt(v)}</span>
         ${pode ? '' : ' Marque ⭐ Interesse ou ✓ Participando para ligar o monitor.'}
         ${l.chat_verificado_em ? `<br>Última leitura: ${horaBA(l.chat_verificado_em)}` : ''}${l.chat_erro ? ` · <b style="color:var(--red)">${esc(l.chat_erro)}</b>` : ''}</p></div>
-      ${msgs.length ? `<div class="lic-chat-lista">${msgs.map((x) => msgChatHtml(x, pal)).join('')}</div>`
+      ${msgs.length ? `<div class="lic-chat-lista">${msgs.map((x) => msgChatHtml(x, cfgC)).join('')}</div>`
         : l.chat_url ? '<p class="vazio" style="margin:6px 0 0">Nenhuma mensagem lida ainda. Toque em ⟳ Verificar agora.</p>' : ''}`;
     $('#cUrl').oninput = () => { $('#cPlat').innerHTML = platChatTxt($('#cUrl').value.trim()); };
     $('#cSalvar').onclick = async () => {
@@ -3062,19 +3065,20 @@ async function painelChatLic(l, el, aoMudar = () => {}) {
 // Licitações › Monitoramento de chat: todos os processos com o chat lido pelo sistema, num lugar só (pedido do dono, 13/12).
 async function telaLicitacoesChat() {
   let lics = [], feed = [], cfg = {}, pal = PALAVRAS_CHAT_PADRAO;
+  const AVISO_TXT = { todas: 'e-mail e notificação a cada mensagem nova; as que citam palavra-chave vêm com a prioridade', palavras: 'e-mail e notificação só quando uma palavra-chave for citada', urgentes: 'e-mail e notificação só quando uma palavra 🔴 urgente for citada' };
   const carregar = async () => {
     cfg = await cfgChat(true); pal = palavrasChat(cfg);
-    lics = await ok(sb.from('licitacoes').select('id,orgao,unidade,uf,municipio,modalidade,numero,objeto,status,link_origem,encerramento_proposta,chat_url,chat_ativo,chat_verificado_em,chat_erro,chat_novas')
+    lics = await ok(sb.from('licitacoes').select('id,fonte,orgao,unidade,uf,municipio,codigo_ibge,modalidade,numero,objeto,situacao,valor_estimado,status,link_origem,encerramento_proposta,chat_url,chat_ativo,chat_verificado_em,chat_erro,chat_novas')
       .in('status', ['interesse', 'participando']).order('id', { ascending: false }).limit(3000));
     const ids = lics.filter((l) => l.chat_url).map((l) => l.id);
     feed = ids.length ? await ok(sb.from('licitacoes_chat').select('licitacao_id,autor,mensagem,item,enviada_em,destaque').in('licitacao_id', ids).order('enviada_em', { ascending: false }).limit(80)) : [];
   };
-  await carregar();
+  await Promise.all([carregar(), carregarDistancias()]);
   setTimeout(() => caixaPush($('#cPushBox')), 0);
   app.innerHTML = `${secao('licitacoes', '#/licitacoes/chat')}
     <div class="lic-cab"><div><h2 style="margin:0">Monitoramento de chat</h2><small id="cResumo" style="color:var(--muted)"></small></div>
       <span><button class="btn" id="cAtualiza">⟳ Atualizar</button> <button class="btn azul" id="cNovo">＋ Monitorar processo</button></span></div>
-    <p class="dica" style="margin-top:0">O sistema lê a sala pública do processo a cada 5 minutos, de segunda a sábado, das 7h às 20h, e avisa por e-mail e por notificação no navegador/celular quando chega mensagem nova (⚠️ quando cita uma palavra-chave).
+    <p class="dica" style="margin-top:0">O sistema lê a sala pública do processo a cada 5 minutos, de segunda a sábado, das 7h às 20h, e avisa por e-mail e por notificação no navegador/celular quando chega mensagem nova (com a prioridade 🔴 🟠 🔵 quando cita uma palavra-chave). Para incluir um processo, basta colar o link: o sistema puxa número, órgão, município e objeto sozinho.
       Só lê: responder, mandar documento ou lance é sempre pela plataforma, com o login da empresa. Plataformas: Portal de Compras Públicas, BLL, BNC e Licitanet (Compras.gov.br pede captcha e fica de fora).</p>
     <div id="cPushBox"></div><div id="cPalBox"></div>
     <div class="tabela lic-tab lic-chat-tab"><table><thead><tr><th class="esconde-cel">Nº</th><th>Processo</th><th class="esconde-cel">Plataforma</th><th class="esconde-cel">Última leitura</th><th>Chat</th><th>Ações</th></tr></thead><tbody id="cLista"></tbody></table></div>
@@ -3089,18 +3093,19 @@ async function telaLicitacoesChat() {
     $('#cResumo').textContent = `${ativos.length} processo${ativos.length === 1 ? '' : 's'} monitorado${ativos.length === 1 ? '' : 's'} · ${novas} mensage${novas === 1 ? 'm nova' : 'ns novas'}${erros ? ` · ${erros} com erro` : ''}`;
     $('#cLista').innerHTML = mon.map((l) => `<tr${l.chat_ativo ? '' : ' class="lic-desc"'}>
       <td class="esconde-cel"><a class="lic-num clica" data-chat="${l.id}">#${l.id}</a></td>
-      <td class="clica" data-chat="${l.id}"><div class="lic-obj1">${esc(l.orgao || 'Processo')}${l.numero ? ' · nº ' + esc(l.numero) : ''}</div><div class="lic-org">${esc([l.municipio, l.uf].filter(Boolean).join('/'))}${l.objeto && l.objeto !== l.orgao ? ' · ' + esc(String(l.objeto).slice(0, 120)) : ''}</div></td>
+      <td class="clica" data-chat="${l.id}"><div class="lic-obj1">${esc(l.orgao || 'Processo')}${l.numero ? ' · nº ' + esc(l.numero) : ''}</div><div class="lic-org">${esc([l.municipio, l.uf].filter(Boolean).join('/'))}${kmTxt(l) ? ' · ' + kmTxt(l) + ' de Barreiras' : ''}${l.modalidade ? ' · ' + esc(l.modalidade) : ''}${l.situacao && l.fonte === 'manual' ? ' · ' + esc(l.situacao) : ''}</div>${l.objeto && l.objeto !== l.orgao ? `<div class="lic-chat-obj">${esc(String(l.objeto).slice(0, 220))}</div>` : ''}</td>
       <td class="esconde-cel">${esc(platChat(l.chat_url)?.nome || portalLic(l.chat_url))}</td>
       <td class="esconde-cel">${horaBA(l.chat_verificado_em) || '—'}</td>
       <td>${situacao(l)}</td>
       <td class="lic-acoes"><button class="ic" data-chat="${l.id}" title="Ver o chat">💬</button><button class="ic" data-ver="${l.id}" title="Verificar agora">⟳</button><button class="ic${l.chat_ativo ? ' on' : ''}" data-liga="${l.id}" title="${l.chat_ativo ? 'Desligar o monitor' : 'Ligar o monitor'}">${l.chat_ativo ? '⏸' : '▶'}</button><a class="ic" href="${esc(l.chat_url)}" target="_blank" rel="noopener" title="Abrir na plataforma">↗</a></td></tr>`).join('')
       || '<tr><td colspan="6" class="vazio">Nenhum processo monitorado ainda. Toque em ＋ Monitorar processo.</td></tr>';
     $('#cPodem').innerHTML = podem.length ? `<h3 style="margin:18px 0 8px">Dá para monitorar (marcados com interesse ou participando)</h3><div class="lic-podem">${podem.map((l) => `<div class="lic-podem-it"><span><b>#${l.id}</b> ${esc(l.orgao || '')}${l.numero ? ' · nº ' + esc(l.numero) : ''}<small> · ${esc(platChat(l.link_origem).nome)}</small></span><button class="btn" data-ligar="${l.id}">▶ Monitorar</button></div>`).join('')}</div>` : '';
-    $('#cPalBox').innerHTML = `<div class="card lic-palavras"><div><b>🔔 Palavras-chave do chat</b> <small>· ${cfg.aviso === 'palavras' ? 'e-mail e notificação só quando uma delas for citada' : 'e-mail e notificação a cada mensagem nova; quando uma delas é citada, vêm com ⚠️'}</small>
-      <div class="lic-chips">${pal.map((p) => `<span class="lic-chip">${esc(p)}</span>`).join('')}</div></div>${ehAdmin() ? '<button class="btn" id="cPal">✎ Editar</button>' : ''}</div>`;
+    const ordemP = ordemPal();
+    $('#cPalBox').innerHTML = `<div class="card lic-palavras"><div><b>🔔 Palavras-chave do chat</b> <small>· ${AVISO_TXT[cfg.aviso] || AVISO_TXT.todas}</small>
+      <div class="lic-chips">${ordemP.map((p) => `<span class="lic-chip prio-${prioChat(cfg, p)}" title="${PRIO_CHAT[prioChat(cfg, p)].rot}">${PRIO_CHAT[prioChat(cfg, p)].ic} ${esc(p)}</span>`).join('')}</div></div>${ehAdmin() ? '<button class="btn" id="cPal">✎ Editar</button>' : ''}</div>`;
     if ($('#cPal')) $('#cPal').onclick = editarPalavras;
     const m = porId();
-    $('#cFeed').innerHTML = feed.length ? `<div class="lic-chat-lista lic-feed">${feed.map((x) => { const l = m.get(x.licitacao_id) || {}; return msgChatHtml(x, pal, `<a class="clica" data-chat="${x.licitacao_id}"><b>#${x.licitacao_id} ${esc(String(l.orgao || '').slice(0, 60))}</b></a> · `); }).join('')}</div>` : '<p class="vazio">Nenhuma mensagem lida ainda.</p>';
+    $('#cFeed').innerHTML = feed.length ? `<div class="lic-chat-lista lic-feed">${feed.map((x) => { const l = m.get(x.licitacao_id) || {}; return msgChatHtml(x, cfg, `<a class="clica" data-chat="${x.licitacao_id}"><b>#${x.licitacao_id} ${esc(String(l.orgao || '').slice(0, 60))}</b></a> · `); }).join('')}</div>` : '<p class="vazio">Nenhuma mensagem lida ainda.</p>';
     $$('[data-chat]').forEach((b) => (b.onclick = () => abrir(Number(b.dataset.chat))));
     $$('[data-ver]').forEach((b) => (b.onclick = async () => { const l = m.get(Number(b.dataset.ver)); await verificarChatLic(l, false); await recarregar(); }));
     $$('[data-liga]').forEach((b) => (b.onclick = () => ligar(m.get(Number(b.dataset.liga)), !m.get(Number(b.dataset.liga)).chat_ativo)));
@@ -3108,21 +3113,31 @@ async function telaLicitacoesChat() {
   };
   const recarregar = async () => { await carregar(); desenhar(); };
   const editarPalavras = async () => {
+    const linhaP = (p = '', pr = 'alta') => `<div class="lic-pal-linha"><input class="pPal" value="${esc(p)}" placeholder="Palavra ou frase"><select class="pPrio">${Object.entries(PRIO_CHAT).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `<option value="${k}"${k === pr ? ' selected' : ''}>${v.ic} ${v.rot}</option>`).join('')}</select><button class="btn" type="button" data-tira title="Tirar">🗑</button></div>`;
     const r = await dialogo(`<h2 style="margin-top:0">🔔 Palavras-chave do chat</h2>
-      <p class="dica" style="margin-top:0">Quando uma mensagem do chat citar uma destas palavras, ela fica em destaque e o e-mail chega com ⚠️ e a palavra no assunto. Maiúscula e acento não importam.</p>
-      <label>Uma por linha</label><textarea id="pPal" rows="9" placeholder="HIGIVARO&#10;69.959.700&#10;diligência&#10;convocado">${esc(pal.join('\n'))}</textarea>
-      <label>Quando avisar (e-mail e notificação no navegador/celular)</label>
-      <label class="interruptor"><input type="radio" name="pAviso" value="todas"${cfg.aviso !== 'palavras' ? ' checked' : ''}> A cada mensagem nova (as que citam palavra-chave vêm em destaque)</label>
-      <label class="interruptor"><input type="radio" name="pAviso" value="palavras"${cfg.aviso === 'palavras' ? ' checked' : ''}> Só quando citar uma palavra-chave</label>`, 'Salvar', () => ({
-      destaques: [...new Set($('#pPal').value.split('\n').map((x) => x.trim()).filter(Boolean))], aviso: $('input[name="pAviso"]:checked')?.value || 'todas' }));
+      <p class="dica" style="margin-top:0">Quando uma mensagem do chat citar uma destas palavras, ela fica com a cor da prioridade e o aviso chega com a prioridade e a palavra no título. Maiúscula e acento não importam.<br>🔴 <b>Urgente</b>: agir na hora (convocação, diligência, prazo). 🟠 <b>Importante</b>: ver no dia. 🔵 <b>Atenção</b>: só acompanhar.</p>
+      <div id="pLista">${ordemPal().map((p) => linhaP(p, prioChat(cfg, p))).join('')}</div>
+      <button class="btn" type="button" id="pMais">＋ Adicionar palavra</button>
+      <label style="margin-top:12px">Quando avisar (e-mail e notificação no navegador/celular)</label>
+      ${Object.entries({ todas: 'A cada mensagem nova (as que citam palavra-chave vêm com a prioridade)', palavras: 'Só quando citar uma palavra-chave', urgentes: 'Só quando citar uma palavra 🔴 urgente' }).map(([k, t]) => `<label class="interruptor"><input type="radio" name="pAviso" value="${k}"${(cfg.aviso || 'todas') === k ? ' checked' : ''}> ${t}</label>`).join('')}`, 'Salvar', () => {
+      const prioridades = {}, destaques = [];
+      $$('#pLista .lic-pal-linha').forEach((d) => { const p = $('.pPal', d).value.trim(); if (p && !destaques.includes(p)) { destaques.push(p); prioridades[p] = $('.pPrio', d).value; } });
+      return { destaques, prioridades, aviso: $('input[name="pAviso"]:checked')?.value || 'todas' };
+    }, () => {
+      $('.fundo-dialogo:last-child .dialogo').classList.add('largo');
+      const ligaTira = () => $$('#pLista [data-tira]').forEach((b) => (b.onclick = () => b.parentNode.remove()));
+      $('#pMais').onclick = () => { $('#pLista').insertAdjacentHTML('beforeend', linhaP()); ligaTira(); $('#pLista .lic-pal-linha:last-child .pPal').focus(); };
+      ligaTira();
+    });
     if (!r) return;
     if (!r.destaques.length) return aviso('Informe pelo menos uma palavra-chave.', true);
     try {
       const atual = await cfgChat(true);
-      await ok(sb.from('company_settings').update({ licitacoes_chat: { ...atual, destaques: r.destaques, aviso: r.aviso } }).eq('id', 1));
+      await ok(sb.from('company_settings').update({ licitacoes_chat: { ...atual, destaques: r.destaques, prioridades: r.prioridades, aviso: r.aviso } }).eq('id', 1));
       aviso('Palavras-chave salvas. Valem na próxima leitura do chat.'); await recarregar();
     } catch (err) { falhou(err); }
   };
+  const ordemPal = () => [...pal].sort((a, b) => PRIO_CHAT[prioChat(cfg, b)].n - PRIO_CHAT[prioChat(cfg, a)].n);
   const ligar = async (l, ativo) => {
     try {
       await ok(sb.from('licitacoes').update({ chat_url: l.chat_url, chat_ativo: ativo }).eq('id', l.id)); l.chat_ativo = ativo;
@@ -3145,11 +3160,11 @@ async function telaLicitacoesChat() {
     const r = await dialogo(`<h2 style="margin-top:0">Monitorar processo</h2>
       <label>Processo da lista (marcados com interesse ou participando)</label>
       <select id="nLic"><option value="">— processo fora da lista —</option>${op}</select>
-      <div id="nFora"><label>Nome do processo</label><input id="nNome" placeholder="Ex.: Prefeitura de Luís Eduardo Magalhães · PE 12/2026"></div>
-      <label>Link do processo na plataforma</label><input id="nUrl" placeholder="https://...">
-      <p class="dica" id="nPlat" style="margin:6px 0 0">${platChatTxt('')}</p>`, 'Monitorar', () => ({ id: Number($('#nLic').value) || null, nome: $('#nNome').value.trim(), url: $('#nUrl').value.trim() }), () => {
+      <label>Link do processo na plataforma</label><input id="nUrl" placeholder="Cole aqui o link do processo (https://...)">
+      <p class="dica" style="margin:6px 0 0">Só o link basta: o sistema puxa sozinho o número, o órgão, o município e o objeto.</p>
+      <p class="dica" id="nPlat" style="margin:6px 0 0">${platChatTxt('')}</p>`, 'Monitorar', () => ({ id: Number($('#nLic').value) || null, url: $('#nUrl').value.trim() }), () => {
       const lic = () => lics.find((l) => l.id === Number($('#nLic').value));
-      $('#nLic').onchange = () => { const l = lic(); $('#nFora').hidden = !!l; if (l) $('#nUrl').value = l.chat_url || (platChat(l.link_origem) ? l.link_origem : ''); $('#nPlat').innerHTML = platChatTxt($('#nUrl').value.trim()); };
+      $('#nLic').onchange = () => { const l = lic(); if (l) $('#nUrl').value = l.chat_url || (platChat(l.link_origem) ? l.link_origem : ''); $('#nPlat').innerHTML = platChatTxt($('#nUrl').value.trim()); };
       $('#nUrl').oninput = () => { $('#nPlat').innerHTML = platChatTxt($('#nUrl').value.trim()); };
     });
     if (!r) return;
@@ -3159,10 +3174,9 @@ async function telaLicitacoesChat() {
     try {
       let l = r.id ? lics.find((x) => x.id === r.id) : null;
       if (!l) {
-        if (!r.nome) return aviso('Dê um nome ao processo.', true);
         const ja = await ok(sb.from('licitacoes').select('id,status').eq('chave', 'link:' + r.url).maybeSingle());
         if (ja) { l = { id: ja.id }; if (!['interesse', 'participando'].includes(ja.status)) await ok(sb.from('licitacoes').update({ status: 'participando', status_por: S.perfil.full_name, status_em: new Date().toISOString() }).eq('id', ja.id)); }
-        else l = await ok(sb.from('licitacoes').insert({ fonte: 'manual', chave: 'link:' + r.url, orgao: r.nome, objeto: r.nome, link_origem: r.url, status: 'participando', status_por: S.perfil.full_name, status_em: new Date().toISOString(), chat_url: r.url, chat_ativo: true }).select('id').single());
+        else l = await ok(sb.from('licitacoes').insert({ fonte: 'manual', chave: 'link:' + r.url, orgao: `Processo da ${q.nome} (lendo os dados…)`, link_origem: r.url, status: 'participando', status_por: S.perfil.full_name, status_em: new Date().toISOString(), chat_url: r.url, chat_ativo: true }).select('id').single());
       }
       l.chat_url = r.url;
       await ligar(l, true);
