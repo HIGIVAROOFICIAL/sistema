@@ -5,7 +5,7 @@
 // Compras.gov.br não: a sala pública de lá exige captcha (e a T.I. não resolve captcha).
 //   { acao: "rotina" } -> pg_cron a cada 5 min, seg a sáb, 7h às 19h55 (script 52), sem login: lê os processos marcados
 //       "Monitorar chat", grava as mensagens novas em public.licitacoes_chat e manda e-mail aos administradores
-//       (assunto com ⚠️ quando a mensagem cita a HIGIVARO ou o CNPJ). Na primeira leitura de um processo só guarda, sem e-mail.
+//       (assunto com ⚠️ quando a mensagem cita uma palavra-chave; ou só essas, se o administrador escolher). Na primeira leitura de um processo só guarda, sem e-mail.
 //   { acao: "verificar", id } -> botão "Verificar agora" da tela (usuário logado com acesso a Licitações).
 // E-mail pelo Gmail da HIGIVARO (segredos GMAIL_USER e GMAIL_APP_PASSWORD, os mesmos da função boas-vindas).
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -21,6 +21,10 @@ const resp = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 const adm = () => createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const DESTAQUE_PADRAO = ["HIGIVARO", "69.959.700", "69959700"];
+// Palavras-chave do chat (tela Monitoramento de chat, só o administrador edita): a mensagem que cita uma delas fica em destaque
+// e o e-mail sai com ⚠️ e a palavra no assunto. aviso "todas" = e-mail a cada mensagem nova; "palavras" = só quando citar uma palavra-chave.
+type CfgChat = { ultima?: string; destaques?: string[]; aviso?: "todas" | "palavras" };
+const palavrasDe = (cfg: CfgChat) => (cfg.destaques?.length ? cfg.destaques : DESTAQUE_PADRAO).map((p) => String(p).trim()).filter(Boolean);
 const MAX_POR_RODADA = 40;
 
 // ---------- leitura das plataformas (início) ----------
@@ -135,15 +139,15 @@ export async function lerChat(url: string): Promise<Msg[]> {
 // ---------- leitura das plataformas (fim) ----------
 
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+const citadas = (texto: string, palavras: string[]) => { const t = semAcento(texto); return palavras.filter((p) => t.includes(semAcento(p))); };
 type Lic = { id: number; orgao: string | null; numero: string | null; objeto: string | null; uf: string | null; municipio: string | null; chat_url: string; chat_verificado_em: string | null; chat_novas: number };
 
 async function verificar(a: ReturnType<typeof adm>, l: Lic, destaques: string[]) {
   const agora = new Date().toISOString();
   try {
     const msgs = await lerChat(l.chat_url);
-    const marca = destaques.map(semAcento).filter(Boolean);
     const linhas = msgs.map((m) => ({ licitacao_id: l.id, msg_chave: m.chave, autor: m.autor, mensagem: m.mensagem.slice(0, 8000), item: m.item, enviada_em: m.enviada_em,
-      destaque: marca.some((d) => semAcento(m.mensagem).includes(d)) }));
+      destaque: citadas(m.mensagem, destaques).length > 0 }));
     const { data: novas, error } = linhas.length
       ? await a.from("licitacoes_chat").upsert(linhas, { onConflict: "licitacao_id,msg_chave", ignoreDuplicates: true }).select("autor,mensagem,item,enviada_em,destaque")
       : { data: [], error: null };
@@ -161,30 +165,34 @@ async function verificar(a: ReturnType<typeof adm>, l: Lic, destaques: string[])
 const dhBR = (s: string | null) => s ? new Date(s).toLocaleString("pt-BR", { timeZone: "America/Bahia", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 type Nova = { autor: string | null; mensagem: string; item: string | null; enviada_em: string | null; destaque: boolean };
 
-async function avisar(a: ReturnType<typeof adm>, blocos: { l: Lic; novas: Nova[] }[]) {
+async function avisar(a: ReturnType<typeof adm>, todos: { l: Lic; novas: Nova[] }[], cfg: CfgChat) {
+  const pal = palavrasDe(cfg);
+  // Só as palavras-chave: e-mail apenas com as mensagens que citam alguma; sem nenhuma, não manda.
+  const blocos = cfg.aviso === "palavras" ? todos.map((b) => ({ ...b, novas: b.novas.filter((m) => citadas(m.mensagem, pal).length) })).filter((b) => b.novas.length) : todos;
   const user = Deno.env.get("GMAIL_USER"), pass = Deno.env.get("GMAIL_APP_PASSWORD");
   if (!user || !pass || !blocos.length) return "sem e-mail";
   const { data: admins } = await a.from("profiles").select("email").eq("role", "admin").eq("active", true);
   const para = [...new Set([user, ...(admins || []).map((x: { email: string }) => x.email).filter(Boolean)])];
-  const total = blocos.reduce((s, b) => s + b.novas.length, 0), citada = blocos.some((b) => b.novas.some((m) => m.destaque));
+  const total = blocos.reduce((s, b) => s + b.novas.length, 0);
+  const achadas = [...new Set(blocos.flatMap((b) => b.novas.flatMap((m) => citadas(m.mensagem, pal))))], citada = achadas.length > 0;
   const corpo = blocos.map(({ l, novas }) => {
     const ordem = [...novas].sort((x, y) => String(x.enviada_em).localeCompare(String(y.enviada_em))).slice(-30);
     return `<div style="margin:0 0 18px"><div style="font-weight:700">#${l.id} · ${esc(l.orgao || "")}${l.numero ? " · nº " + esc(l.numero) : ""}</div>
       <div style="font-size:12px;color:#60728a;margin-bottom:6px">${esc(l.municipio || "")}${l.uf ? "/" + esc(l.uf) : ""} · ${esc(String(l.objeto || "").slice(0, 140))}</div>
       ${novas.length > ordem.length ? `<div style="font-size:12px;color:#60728a">(${novas.length - ordem.length} mais antigas no sistema)</div>` : ""}
-      ${ordem.map((m) => `<div style="padding:8px 10px;margin:4px 0;border-radius:8px;${m.destaque ? "background:#fff3cd;border:1px solid #f0c36d" : "background:#f4f7fb;border:1px solid #dfe7f0"}">
-        <div style="font-size:12px;color:#60728a">${dhBR(m.enviada_em)}${m.autor ? " · <b>" + esc(m.autor) + "</b>" : ""}${m.item ? " · " + esc(m.item) : ""}${m.destaque ? ' · <b style="color:#a15c00">cita a HIGIVARO</b>' : ""}</div>
-        <div style="white-space:pre-wrap">${esc(m.mensagem)}</div></div>`).join("")}
+      ${ordem.map((m) => { const c = citadas(m.mensagem, pal); return `<div style="padding:8px 10px;margin:4px 0;border-radius:8px;${c.length ? "background:#fff3cd;border:1px solid #f0c36d" : "background:#f4f7fb;border:1px solid #dfe7f0"}">
+        <div style="font-size:12px;color:#60728a">${dhBR(m.enviada_em)}${m.autor ? " · <b>" + esc(m.autor) + "</b>" : ""}${m.item ? " · " + esc(m.item) : ""}${c.length ? ' · <b style="color:#a15c00">cita: ' + esc(c.join(", ")) + "</b>" : ""}</div>
+        <div style="white-space:pre-wrap">${esc(m.mensagem)}</div></div>`; }).join("")}
       <a href="${esc(l.chat_url)}" style="font-size:13px;color:#2f86de">Abrir o processo na plataforma</a></div>`;
   }).join("");
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;background:#f4f7fb;padding:24px"><div style="max-width:620px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #dfe7f0">
     <div style="background:#032344;padding:20px 24px;color:#fff"><div style="font-size:22px;font-weight:800">HIGI<span style="color:#6cc531">VARO</span></div><div style="font-size:12px;color:#b9cde4">Licitações · chat dos pregões</div></div>
     <div style="height:4px;background:#6cc531"></div><div style="padding:24px;color:#0d2a4a;font-size:14px;line-height:1.5">
-    ${citada ? '<p style="padding:10px 12px;background:#fff3cd;border:1px solid #f0c36d;border-radius:8px;color:#7a4a00"><b>⚠️ Uma mensagem cita a HIGIVARO.</b> Confira na plataforma e responda dentro do prazo, se for o caso.</p>' : ""}
+    ${citada ? '<p style="padding:10px 12px;background:#fff3cd;border:1px solid #f0c36d;border-radius:8px;color:#7a4a00"><b>⚠️ Palavra-chave citada no chat: ${esc(achadas.join(", "))}.</b> Confira na plataforma e responda dentro do prazo, se for o caso.</p>' : ""}
     ${corpo}<p style="font-size:12px;color:#60728a">O sistema só lê o chat público; responder, mandar documento ou lance é sempre pela plataforma, com o login da empresa.</p>
     <p style="margin-top:16px"><a href="${SITE}#/licitacoes/chat" style="background:#6cc531;color:#082a00;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:700">Abrir o Monitoramento de chat</a></p></div></div></div>`;
   const smtp = new SMTPClient({ connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: user, password: pass } } });
-  await smtp.send({ from: `Sistema HIGIVARO <${user}>`, to: para, subject: `${citada ? "⚠️ HIGIVARO citada no chat" : "💬 Chat do pregão"}: ${total} mensage${total === 1 ? "m nova" : "ns novas"}${blocos.length === 1 ? ` · #${blocos[0].l.id} ${blocos[0].l.orgao || ""}`.slice(0, 90) : ` em ${blocos.length} processos`}`,
+  await smtp.send({ from: `Sistema HIGIVARO <${user}>`, to: para, subject: `${citada ? `⚠️ Chat cita ${achadas.slice(0, 3).join(", ")}` : "💬 Chat do pregão"}: ${total} mensage${total === 1 ? "m nova" : "ns novas"}${blocos.length === 1 ? ` · #${blocos[0].l.id} ${blocos[0].l.orgao || ""}`.slice(0, 90) : ` em ${blocos.length} processos`}`,
     html, content: `Mensagens novas no chat dos pregões. Veja em ${SITE}#/licitacoes/chat` });
   await smtp.close();
   return "enviado para " + para.length;
@@ -195,7 +203,7 @@ const CAMPOS = "id,orgao,numero,objeto,uf,municipio,chat_url,chat_verificado_em,
 async function rotina() {
   const a = adm();
   const { data: emp } = await a.from("company_settings").select("licitacoes_chat").eq("id", 1).single();
-  const cfg = (emp?.licitacoes_chat || {}) as { ultima?: string; destaques?: string[] };
+  const cfg = (emp?.licitacoes_chat || {}) as CfgChat;
   // Proteção: no máximo uma rodada a cada 2 minutos, chame quem chamar.
   if (cfg.ultima && Date.now() - new Date(cfg.ultima).getTime() < 120e3) return resp({ ok: true, motivo: "rodou há pouco" });
   await a.from("company_settings").update({ licitacoes_chat: { ...cfg, ultima: new Date().toISOString() } }).eq("id", 1);
@@ -203,13 +211,13 @@ async function rotina() {
     .order("chat_verificado_em", { ascending: true, nullsFirst: true }).limit(MAX_POR_RODADA);
   const blocos: { l: Lic; novas: Nova[] }[] = [], log: unknown[] = [];
   for (const l of (lics || []) as Lic[]) {
-    const r = await verificar(a, l, cfg.destaques || DESTAQUE_PADRAO);
+    const r = await verificar(a, l, palavrasDe(cfg));
     log.push({ id: l.id, lidas: r.lidas, novas: r.novas.length, erro: r.erro });
     if (r.novas.length) blocos.push({ l, novas: r.novas as Nova[] });
     await new Promise((s) => setTimeout(s, 800));
   }
   let email = "nada novo";
-  try { if (blocos.length) email = await avisar(a, blocos); } catch (e) { email = "falhou: " + String((e as Error).message || e); }
+  try { if (blocos.length) email = await avisar(a, blocos, cfg); } catch (e) { email = "falhou: " + String((e as Error).message || e); }
   return resp({ ok: true, processos: log.length, log, email });
 }
 
@@ -229,7 +237,7 @@ Deno.serve(async (req) => {
       if (!l?.chat_url) return resp({ ok: false, motivo: "cole antes o link do processo na plataforma" }, 400);
       if (l.chat_verificado_em && Date.now() - new Date(l.chat_verificado_em).getTime() < 20e3) return resp({ ok: true, motivo: "verificado agora há pouco" });
       const { data: emp } = await a.from("company_settings").select("licitacoes_chat").eq("id", 1).single();
-      const r = await verificar(a, l as Lic, emp?.licitacoes_chat?.destaques || DESTAQUE_PADRAO);
+      const r = await verificar(a, l as Lic, palavrasDe((emp?.licitacoes_chat || {}) as CfgChat));
       if (r.erro) return resp({ ok: false, motivo: r.erro });
       return resp({ ok: true, lidas: r.lidas, novas: r.novas.length, primeira: r.primeira, guardadas: r.guardadas });
     }
