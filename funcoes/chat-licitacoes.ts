@@ -7,9 +7,12 @@
 //       "Monitorar chat", grava as mensagens novas em public.licitacoes_chat e manda e-mail aos administradores
 //       (assunto com ⚠️ quando a mensagem cita uma palavra-chave; ou só essas, se o administrador escolher). Na primeira leitura de um processo só guarda, sem e-mail.
 //   { acao: "verificar", id } -> botão "Verificar agora" da tela (usuário logado com acesso a Licitações).
+//   { acao: "teste_push" } -> botão "Enviar teste" (usuário logado): manda uma notificação para os aparelhos dele.
 // E-mail pelo Gmail da HIGIVARO (segredos GMAIL_USER e GMAIL_APP_PASSWORD, os mesmos da função boas-vindas).
+// Notificação no navegador e no celular (Web Push, script 53): segredo VAPID_KEYS, criado pelo workflow "Chaves de notificação".
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
+import * as webpush from "jsr:@negrel/webpush@0.5";
 
 const SITE = "https://higivarooficial.github.io/sistema/";
 const cors = {
@@ -165,10 +168,15 @@ async function verificar(a: ReturnType<typeof adm>, l: Lic, destaques: string[])
 const dhBR = (s: string | null) => s ? new Date(s).toLocaleString("pt-BR", { timeZone: "America/Bahia", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 type Nova = { autor: string | null; mensagem: string; item: string | null; enviada_em: string | null; destaque: boolean };
 
-async function avisar(a: ReturnType<typeof adm>, todos: { l: Lic; novas: Nova[] }[], cfg: CfgChat) {
+type Bloco = { l: Lic; novas: Nova[] };
+// Só as palavras-chave: avisa apenas as mensagens que citam alguma; sem nenhuma, não avisa.
+const filtrarAviso = (todos: Bloco[], cfg: CfgChat) => {
   const pal = palavrasDe(cfg);
-  // Só as palavras-chave: e-mail apenas com as mensagens que citam alguma; sem nenhuma, não manda.
-  const blocos = cfg.aviso === "palavras" ? todos.map((b) => ({ ...b, novas: b.novas.filter((m) => citadas(m.mensagem, pal).length) })).filter((b) => b.novas.length) : todos;
+  return cfg.aviso === "palavras" ? todos.map((b) => ({ ...b, novas: b.novas.filter((m) => citadas(m.mensagem, pal).length) })).filter((b) => b.novas.length) : todos;
+};
+
+async function avisar(a: ReturnType<typeof adm>, todos: Bloco[], cfg: CfgChat) {
+  const pal = palavrasDe(cfg), blocos = filtrarAviso(todos, cfg);
   const user = Deno.env.get("GMAIL_USER"), pass = Deno.env.get("GMAIL_APP_PASSWORD");
   if (!user || !pass || !blocos.length) return "sem e-mail";
   const { data: admins } = await a.from("profiles").select("email").eq("role", "admin").eq("active", true);
@@ -188,7 +196,7 @@ async function avisar(a: ReturnType<typeof adm>, todos: { l: Lic; novas: Nova[] 
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;background:#f4f7fb;padding:24px"><div style="max-width:620px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #dfe7f0">
     <div style="background:#032344;padding:20px 24px;color:#fff"><div style="font-size:22px;font-weight:800">HIGI<span style="color:#6cc531">VARO</span></div><div style="font-size:12px;color:#b9cde4">Licitações · chat dos pregões</div></div>
     <div style="height:4px;background:#6cc531"></div><div style="padding:24px;color:#0d2a4a;font-size:14px;line-height:1.5">
-    ${citada ? '<p style="padding:10px 12px;background:#fff3cd;border:1px solid #f0c36d;border-radius:8px;color:#7a4a00"><b>⚠️ Palavra-chave citada no chat: ${esc(achadas.join(", "))}.</b> Confira na plataforma e responda dentro do prazo, se for o caso.</p>' : ""}
+    ${citada ? `<p style="padding:10px 12px;background:#fff3cd;border:1px solid #f0c36d;border-radius:8px;color:#7a4a00"><b>⚠️ Palavra-chave citada no chat: ${esc(achadas.join(", "))}.</b> Confira na plataforma e responda dentro do prazo, se for o caso.</p>` : ""}
     ${corpo}<p style="font-size:12px;color:#60728a">O sistema só lê o chat público; responder, mandar documento ou lance é sempre pela plataforma, com o login da empresa.</p>
     <p style="margin-top:16px"><a href="${SITE}#/licitacoes/chat" style="background:#6cc531;color:#082a00;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:700">Abrir o Monitoramento de chat</a></p></div></div></div>`;
   const smtp = new SMTPClient({ connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: user, password: pass } } });
@@ -196,6 +204,59 @@ async function avisar(a: ReturnType<typeof adm>, todos: { l: Lic; novas: Nova[] 
     html, content: `Mensagens novas no chat dos pregões. Veja em ${SITE}#/licitacoes/chat` });
   await smtp.close();
   return "enviado para " + para.length;
+}
+
+// ---------- notificação no navegador e no celular (Web Push) ----------
+type Aviso = { titulo: string; corpo: string; url: string; tag: string };
+let servidorPush: webpush.ApplicationServer | null | undefined;
+async function pushServidor() {
+  if (servidorPush !== undefined) return servidorPush;
+  const k = Deno.env.get("VAPID_KEYS");
+  if (!k) return (servidorPush = null);
+  const vapidKeys = await webpush.importVapidKeys(JSON.parse(k), { extractable: false });
+  return (servidorPush = await webpush.ApplicationServer.new({ contactInformation: SITE, vapidKeys }));
+}
+// Manda os avisos para os aparelhos (de um usuário só, ou de todos os usuários ativos). Aparelho desativado (404/410) sai da lista.
+async function enviarPush(a: ReturnType<typeof adm>, avisos: Aviso[], soUsuario?: string) {
+  const srv = await pushServidor();
+  if (!srv) return "push sem chaves";
+  if (!avisos.length) return "nada a avisar";
+  let q = a.from("push_inscricoes").select("id,user_id,endpoint,p256dh,auth,falhas");
+  if (soUsuario) q = q.eq("user_id", soUsuario);
+  const [{ data: subs }, { data: ativos }] = await Promise.all([q, a.from("profiles").select("id").eq("active", true)]);
+  const ok = new Set((ativos || []).map((x: { id: string }) => x.id)), vistos = new Set<string>();
+  let enviados = 0, falhas = 0;
+  for (const s of (subs || []) as { id: number; user_id: string; endpoint: string; p256dh: string; auth: string; falhas: number }[]) {
+    if (!ok.has(s.user_id) || vistos.has(s.endpoint)) continue;
+    vistos.add(s.endpoint);
+    const alvo = srv.subscribe({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } });
+    try {
+      for (const av of avisos) await alvo.pushTextMessage(JSON.stringify(av), { urgency: webpush.Urgency.High, ttl: 6 * 3600, topic: av.tag.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) });
+      enviados++;
+      await a.from("push_inscricoes").update({ usada_em: new Date().toISOString(), falhas: 0 }).eq("id", s.id);
+    } catch (e) {
+      falhas++;
+      const st = (e as { response?: Response }).response?.status;
+      if (st === 404 || st === 410 || s.falhas >= 20) await a.from("push_inscricoes").delete().eq("id", s.id);
+      else await a.from("push_inscricoes").update({ falhas: s.falhas + 1 }).eq("id", s.id);
+    }
+  }
+  return `push: ${enviados} aparelho(s)${falhas ? `, ${falhas} falha(s)` : ""}`;
+}
+// Um aviso por processo: título com a palavra-chave citada (se houver) e a mensagem mais recente no corpo.
+function avisosChat(todos: Bloco[], cfg: CfgChat): Aviso[] {
+  const pal = palavrasDe(cfg);
+  return filtrarAviso(todos, cfg).map(({ l, novas }) => {
+    const ordem = [...novas].sort((x, y) => String(y.enviada_em).localeCompare(String(x.enviada_em)));
+    const achadas = [...new Set(ordem.flatMap((m) => citadas(m.mensagem, pal)))];
+    const principal = ordem.find((m) => citadas(m.mensagem, pal).length) || ordem[0];
+    const quem = `#${l.id} ${l.orgao || ""}`.slice(0, 60);
+    return {
+      titulo: achadas.length ? `⚠️ Chat cita ${achadas.slice(0, 3).join(", ")} · ${quem}` : `💬 ${novas.length === 1 ? "Mensagem nova" : novas.length + " mensagens novas"} · ${quem}`,
+      corpo: `${principal.autor ? principal.autor + ": " : ""}${principal.mensagem}`.slice(0, 220),
+      url: `${SITE}#/licitacoes/chat`, tag: `chat-${l.id}`,
+    };
+  });
 }
 
 const CAMPOS = "id,orgao,numero,objeto,uf,municipio,chat_url,chat_verificado_em,chat_novas";
@@ -216,9 +277,12 @@ async function rotina() {
     if (r.novas.length) blocos.push({ l, novas: r.novas as Nova[] });
     await new Promise((s) => setTimeout(s, 800));
   }
-  let email = "nada novo";
-  try { if (blocos.length) email = await avisar(a, blocos, cfg); } catch (e) { email = "falhou: " + String((e as Error).message || e); }
-  return resp({ ok: true, processos: log.length, log, email });
+  let email = "nada novo", push = "nada novo";
+  if (blocos.length) {
+    try { push = await enviarPush(a, avisosChat(blocos, cfg)); } catch (e) { push = "falhou: " + String((e as Error).message || e); }
+    try { email = await avisar(a, blocos, cfg); } catch (e) { email = "falhou: " + String((e as Error).message || e); }
+  }
+  return resp({ ok: true, processos: log.length, log, email, push });
 }
 
 Deno.serve(async (req) => {
@@ -226,6 +290,13 @@ Deno.serve(async (req) => {
   try {
     const pedido = await req.json().catch(() => ({}));
     if (pedido.acao === "rotina") return await rotina();
+    if (pedido.acao === "teste_push") {
+      const usuario = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") || "" } } });
+      const { data: u } = await usuario.auth.getUser();
+      if (!u?.user) return resp({ ok: false, motivo: "faça login no sistema" }, 401);
+      const r = await enviarPush(adm(), [{ titulo: "🔔 Notificações ligadas", corpo: "Este aparelho vai receber os avisos do chat dos pregões do Sistema HIGIVARO.", url: `${SITE}#/licitacoes/chat`, tag: "teste" }], u.user.id);
+      return resp({ ok: r.startsWith("push: ") && !r.startsWith("push: 0"), motivo: r });
+    }
     if (pedido.acao === "verificar") {
       const usuario = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") || "" } } });
       const { data: u } = await usuario.auth.getUser();

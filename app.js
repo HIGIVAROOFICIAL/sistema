@@ -2582,6 +2582,75 @@ async function cfgChat(forcar) { if (!cfgChatCache || forcar) cfgChatCache = (aw
 const palavrasChat = (c) => (c?.destaques?.length ? c.destaques : PALAVRAS_CHAT_PADRAO);
 const citaChat = (txt, pal) => { const t = semAcento(txt); return pal.filter((p) => t.includes(semAcento(p))); };
 const msgChatHtml = (x, pal, topo = '') => { const c = citaChat(x.mensagem, pal); return `<div class="lic-msg${c.length ? ' destaque' : ''}"><small>${topo}${horaBA(x.enviada_em)}${x.autor ? ' · <b>' + esc(x.autor) + '</b>' : ''}${x.item ? ' · ' + esc(x.item) : ''}${c.length ? ' · <b>cita: ' + esc(c.join(', ')) + '</b>' : ''}</small><div>${esc(x.mensagem)}</div></div>`; };
+// ---------- notificações no navegador e no celular (Web Push, script 53; service worker sw.js) ----------
+const pushSuporte = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const ehIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const appInstalado = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const b64u = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4)), (c) => c.charCodeAt(0));
+const nomeAparelho = () => { const u = navigator.userAgent; return `${/iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : 'Outro'} · ${/Edg\//.test(u) ? 'Edge' : /OPR\//.test(u) ? 'Opera' : /SamsungBrowser/.test(u) ? 'Samsung' : /Firefox/.test(u) ? 'Firefox' : /Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : 'navegador'}${appInstalado() ? ' (app)' : ''}`; };
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    const d = e.data || {};
+    if (d.tipo === 'push') popupAviso(d);
+    if (d.tipo === 'abrir' && d.url) { const h = String(d.url).split('#')[1]; if (h) location.hash = '#' + h; }
+  });
+}
+// Aviso dentro da tela (pop-up), quando chega notificação com o sistema aberto.
+function popupAviso(d) {
+  let caixa = $('#popups'); if (!caixa) { caixa = document.createElement('div'); caixa.id = 'popups'; document.body.appendChild(caixa); }
+  const el = document.createElement('div'); el.className = 'popup-aviso' + (String(d.titulo).startsWith('⚠️') ? ' alerta' : '');
+  el.innerHTML = `<b>${esc(d.titulo || 'Sistema HIGIVARO')}</b><div>${esc(d.corpo || '')}</div><span><button class="btn azul" data-a="ver">Ver</button> <button class="btn" data-a="x">Fechar</button></span>`;
+  const fechar = () => el.remove();
+  $('[data-a="x"]', el).onclick = fechar;
+  $('[data-a="ver"]', el).onclick = () => { const h = String(d.url || '').split('#')[1]; if (h) location.hash = '#' + h; fechar(); };
+  caixa.prepend(el); setTimeout(fechar, 60000);
+}
+async function regPush() { await navigator.serviceWorker.register('sw.js'); return navigator.serviceWorker.ready; }
+async function estadoPush() {
+  if (!pushSuporte()) return { st: ehIOS() && !appInstalado() ? 'iphone' : 'sem' };
+  if (Notification.permission === 'denied') return { st: 'bloqueado' };
+  const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && (await reg.pushManager.getSubscription());
+  if (!sub || Notification.permission !== 'granted') return { st: 'desligado' };
+  const salvo = await sb.from('push_inscricoes').select('id').eq('endpoint', sub.endpoint).maybeSingle();
+  return { st: salvo.data ? 'ligado' : 'desligado', sub };
+}
+async function ativarPush() {
+  if ((await Notification.requestPermission()) !== 'granted') throw new Error('O navegador não deixou mostrar notificações. Libere nas configurações do site e tente de novo.');
+  const chave = (await ok(sb.from('company_settings').select('push_publica').eq('id', 1).single())).push_publica;
+  if (!chave) throw new Error('As chaves de notificação ainda estão sendo criadas. Tente de novo em alguns minutos.');
+  const reg = await regPush(); let sub = await reg.pushManager.getSubscription();
+  const nova = () => reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(chave) });
+  try { sub = sub || (await nova()); } catch { if (sub) await sub.unsubscribe(); sub = await nova(); }
+  const j = sub.toJSON();
+  await sb.from('push_inscricoes').delete().eq('endpoint', j.endpoint);
+  await ok(sb.from('push_inscricoes').insert({ user_id: S.user.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, aparelho: nomeAparelho() }));
+}
+async function desativarPush() {
+  const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && (await reg.pushManager.getSubscription());
+  if (sub) { await sb.from('push_inscricoes').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
+}
+async function testePush() {
+  const { data, error } = await sb.functions.invoke('chat-licitacoes', { body: { acao: 'teste_push' } });
+  if (error) { const d = await error.context?.json?.().catch(() => null); throw new Error(d?.motivo || error.message); }
+  if (!data?.ok) throw new Error('a notificação de teste não saiu (' + (data?.motivo || 'sem resposta') + ')');
+}
+// Caixa "Notificações neste aparelho" (Monitoramento de chat).
+async function caixaPush(el) {
+  if (!el) return;
+  let e; try { e = await estadoPush(); } catch { e = { st: 'desligado' }; }
+  const txt = { iphone: 'No iPhone: abra o sistema no Safari, toque em <b>Compartilhar › Adicionar à Tela de Início</b>, abra o HIGIVARO pelo ícone e ative aqui.',
+    sem: 'Este navegador não recebe notificações. Use o Chrome, o Edge, o Safari (iPhone com o app na tela de início) ou o Firefox.',
+    bloqueado: 'As notificações estão <b>bloqueadas</b> neste navegador. Toque no cadeado ao lado do endereço, libere "Notificações" e volte aqui.',
+    desligado: 'Receba um aviso na tela (como o WhatsApp) quando chegar mensagem no chat, mesmo com o sistema fechado.',
+    ligado: '✅ <b>Ativas neste aparelho.</b> Os avisos seguem a regra das palavras-chave abaixo.' }[e.st];
+  el.innerHTML = `<div class="card lic-palavras"><div><b>📱 Notificações neste aparelho</b><div class="dica" style="margin:6px 0 0">${txt}</div></div>
+    <span class="lic-push-bt">${e.st === 'desligado' ? '<button class="btn azul" id="pAtivar">🔔 Ativar</button>' : ''}${e.st === 'ligado' ? '<button class="btn" id="pTeste">Enviar teste</button> <button class="btn" id="pDesl">Desativar</button>' : ''}</span></div>`;
+  const acao = (id, fn, msg) => { if ($(id)) $(id).onclick = async () => { try { await fn(); if (msg) aviso(msg); } catch (err) { aviso(err.message || String(err), true); } caixaPush(el); }; };
+  acao('#pAtivar', async () => { await ativarPush(); await testePush().catch(() => {}); }, 'Notificações ativadas neste aparelho. Mandei um aviso de teste.');
+  acao('#pTeste', testePush, 'Aviso de teste enviado. Deve aparecer em alguns segundos.');
+  acao('#pDesl', desativarPush, 'Notificações desativadas neste aparelho.');
+}
 const horaBA = (v) => (v ? new Date(v).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '');
 function portalLic(link) {
   if (!link) return 'Não informado';
@@ -3001,12 +3070,13 @@ async function telaLicitacoesChat() {
     feed = ids.length ? await ok(sb.from('licitacoes_chat').select('licitacao_id,autor,mensagem,item,enviada_em,destaque').in('licitacao_id', ids).order('enviada_em', { ascending: false }).limit(80)) : [];
   };
   await carregar();
+  setTimeout(() => caixaPush($('#cPushBox')), 0);
   app.innerHTML = `${secao('licitacoes', '#/licitacoes/chat')}
     <div class="lic-cab"><div><h2 style="margin:0">Monitoramento de chat</h2><small id="cResumo" style="color:var(--muted)"></small></div>
       <span><button class="btn" id="cAtualiza">⟳ Atualizar</button> <button class="btn azul" id="cNovo">＋ Monitorar processo</button></span></div>
-    <p class="dica" style="margin-top:0">O sistema lê a sala pública do processo a cada 5 minutos, de segunda a sábado, das 7h às 20h, e manda e-mail quando chega mensagem nova (⚠️ quando cita uma palavra-chave).
+    <p class="dica" style="margin-top:0">O sistema lê a sala pública do processo a cada 5 minutos, de segunda a sábado, das 7h às 20h, e avisa por e-mail e por notificação no navegador/celular quando chega mensagem nova (⚠️ quando cita uma palavra-chave).
       Só lê: responder, mandar documento ou lance é sempre pela plataforma, com o login da empresa. Plataformas: Portal de Compras Públicas, BLL, BNC e Licitanet (Compras.gov.br pede captcha e fica de fora).</p>
-    <div id="cPalBox"></div>
+    <div id="cPushBox"></div><div id="cPalBox"></div>
     <div class="tabela lic-tab lic-chat-tab"><table><thead><tr><th class="esconde-cel">Nº</th><th>Processo</th><th class="esconde-cel">Plataforma</th><th class="esconde-cel">Última leitura</th><th>Chat</th><th>Ações</th></tr></thead><tbody id="cLista"></tbody></table></div>
     <div id="cPodem"></div>
     <h3 style="margin:18px 0 8px">Últimas mensagens</h3><div id="cFeed"></div>`;
@@ -3026,7 +3096,7 @@ async function telaLicitacoesChat() {
       <td class="lic-acoes"><button class="ic" data-chat="${l.id}" title="Ver o chat">💬</button><button class="ic" data-ver="${l.id}" title="Verificar agora">⟳</button><button class="ic${l.chat_ativo ? ' on' : ''}" data-liga="${l.id}" title="${l.chat_ativo ? 'Desligar o monitor' : 'Ligar o monitor'}">${l.chat_ativo ? '⏸' : '▶'}</button><a class="ic" href="${esc(l.chat_url)}" target="_blank" rel="noopener" title="Abrir na plataforma">↗</a></td></tr>`).join('')
       || '<tr><td colspan="6" class="vazio">Nenhum processo monitorado ainda. Toque em ＋ Monitorar processo.</td></tr>';
     $('#cPodem').innerHTML = podem.length ? `<h3 style="margin:18px 0 8px">Dá para monitorar (marcados com interesse ou participando)</h3><div class="lic-podem">${podem.map((l) => `<div class="lic-podem-it"><span><b>#${l.id}</b> ${esc(l.orgao || '')}${l.numero ? ' · nº ' + esc(l.numero) : ''}<small> · ${esc(platChat(l.link_origem).nome)}</small></span><button class="btn" data-ligar="${l.id}">▶ Monitorar</button></div>`).join('')}</div>` : '';
-    $('#cPalBox').innerHTML = `<div class="card lic-palavras"><div><b>🔔 Palavras-chave do chat</b> <small>· ${cfg.aviso === 'palavras' ? 'e-mail só quando uma delas for citada' : 'e-mail a cada mensagem nova; quando uma delas é citada, vem com ⚠️ no assunto'}</small>
+    $('#cPalBox').innerHTML = `<div class="card lic-palavras"><div><b>🔔 Palavras-chave do chat</b> <small>· ${cfg.aviso === 'palavras' ? 'e-mail e notificação só quando uma delas for citada' : 'e-mail e notificação a cada mensagem nova; quando uma delas é citada, vêm com ⚠️'}</small>
       <div class="lic-chips">${pal.map((p) => `<span class="lic-chip">${esc(p)}</span>`).join('')}</div></div>${ehAdmin() ? '<button class="btn" id="cPal">✎ Editar</button>' : ''}</div>`;
     if ($('#cPal')) $('#cPal').onclick = editarPalavras;
     const m = porId();
@@ -3041,7 +3111,7 @@ async function telaLicitacoesChat() {
     const r = await dialogo(`<h2 style="margin-top:0">🔔 Palavras-chave do chat</h2>
       <p class="dica" style="margin-top:0">Quando uma mensagem do chat citar uma destas palavras, ela fica em destaque e o e-mail chega com ⚠️ e a palavra no assunto. Maiúscula e acento não importam.</p>
       <label>Uma por linha</label><textarea id="pPal" rows="9" placeholder="HIGIVARO&#10;69.959.700&#10;diligência&#10;convocado">${esc(pal.join('\n'))}</textarea>
-      <label>Quando mandar e-mail</label>
+      <label>Quando avisar (e-mail e notificação no navegador/celular)</label>
       <label class="interruptor"><input type="radio" name="pAviso" value="todas"${cfg.aviso !== 'palavras' ? ' checked' : ''}> A cada mensagem nova (as que citam palavra-chave vêm em destaque)</label>
       <label class="interruptor"><input type="radio" name="pAviso" value="palavras"${cfg.aviso === 'palavras' ? ' checked' : ''}> Só quando citar uma palavra-chave</label>`, 'Salvar', () => ({
       destaques: [...new Set($('#pPal').value.split('\n').map((x) => x.trim()).filter(Boolean))], aviso: $('input[name="pAviso"]:checked')?.value || 'todas' }));

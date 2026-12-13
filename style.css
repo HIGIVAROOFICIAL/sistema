@@ -211,6 +211,12 @@ tr.lic-item-ok td{background:#f0f9e8}
 .lic-palavras{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:12px 14px;margin-bottom:12px}
 .lic-palavras small{color:var(--muted)}
 .lic-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.lic-push-bt{white-space:nowrap}
+#popups{position:fixed;top:12px;right:12px;z-index:9999;display:flex;flex-direction:column;gap:8px;max-width:min(380px,calc(100vw - 24px))}
+.popup-aviso{background:#fff;border:1px solid var(--line);border-left:5px solid var(--azul);border-radius:12px;box-shadow:0 10px 30px rgba(3,35,68,.22);padding:12px 14px;font-size:14px;color:var(--ink);display:flex;flex-direction:column;gap:6px}
+.popup-aviso.alerta{border-left-color:var(--amber);background:#fffbea}
+.popup-aviso span{display:flex;gap:6px;justify-content:flex-end}
+.popup-aviso .btn{padding:5px 12px;font-size:13px}
 .lic-chip{background:#fff3cd;border:1px solid #f0c36d;color:#7a4a00;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600}
 @media (max-width:640px){.lic-barra .btn{flex:1 1 auto}
 .lic-tab{border:0;overflow:visible}.lic-tab table{background:transparent}.lic-tab thead{display:none}

@@ -1,0 +1,56 @@
+# Gera, UMA vez, as chaves das notificações no navegador e no celular (Web Push / VAPID).
+# - A chave privada vai direto para o segredo VAPID_KEYS do Supabase (não aparece no log nem no repositório).
+# - A chave pública vai para company_settings.push_publica (o navegador precisa dela para ativar as notificações).
+# Se as chaves já existem, não faz nada (trocar a chave derruba todos os aparelhos já ativados).
+# Roda quando este arquivo muda no main, ou à mão (Actions › Chaves de notificação › Run workflow).
+name: Chaves de notificação
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/push-chaves.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    env:
+      PROJETO: mhwilrexiplamaziufmm
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Gerar e guardar as chaves
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_ACCESS_TOKEN}" ]; then echo "::error::Falta o segredo SUPABASE_ACCESS_TOKEN."; exit 1; fi
+          sql() {
+            jq -n --arg q "$1" '{query: $q}' | curl -sS --fail-with-body -X POST \
+              "https://api.supabase.com/v1/projects/${PROJETO}/database/query" \
+              -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" -H "Content-Type: application/json" --data-binary @-
+          }
+          sql "alter table public.company_settings add column if not exists push_publica text;" > /dev/null
+          atual=$(sql "select coalesce(push_publica, '') as p from public.company_settings where id = 1;" | jq -r '.[0].p // ""')
+          segredo=$(curl -sS -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" "https://api.supabase.com/v1/projects/${PROJETO}/secrets" | jq -r '[.[].name] | index("VAPID_KEYS") != null')
+          if [ -n "$atual" ] && [ "$segredo" = "true" ]; then echo "::notice::As chaves já existem. Nada a fazer."; exit 0; fi
+          cat > /tmp/gerar.ts <<'TS'
+          import * as webpush from "jsr:@negrel/webpush@0.5";
+          const k = await webpush.generateVapidKeys({ extractable: true });
+          await Deno.writeTextFile("/tmp/vapid.json", JSON.stringify(await webpush.exportVapidKeys(k)));
+          await Deno.writeTextFile("/tmp/publica.txt", await webpush.exportApplicationServerKey(k));
+          TS
+          deno run --allow-write=/tmp --allow-net /tmp/gerar.ts
+          echo "::add-mask::$(jq -r '.privateKey.d' /tmp/vapid.json)"
+          jq -n --rawfile v /tmp/vapid.json '[{name: "VAPID_KEYS", value: ($v | rtrimstr("\n"))}]' | curl -sS --fail-with-body -X POST \
+            "https://api.supabase.com/v1/projects/${PROJETO}/secrets" \
+            -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" -H "Content-Type: application/json" --data-binary @- > /dev/null
+          pub=$(cat /tmp/publica.txt)
+          sql "update public.company_settings set push_publica = '${pub}' where id = 1;" > /dev/null
+          rm -f /tmp/vapid.json /tmp/publica.txt
+          echo "::notice::Chaves de notificação criadas (pública em company_settings.push_publica, privada no segredo VAPID_KEYS)."
