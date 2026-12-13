@@ -33,7 +33,8 @@ export function plataformaChat(url: string): { id: string; nome: string; ok: boo
   // BLL e BNC: página do processo (Process/ProcessView) ou sala de disputa com os lotes (BatchList).
   if (/bllcompras\.com\/(Process\/ProcessView|BatchList)/i.test(u)) return { id: "bll", nome: "BLL", ok: true };
   if (/bnccompras\.com\/(Process\/ProcessView|BatchList)/i.test(u)) return { id: "bll", nome: "BNC", ok: true };
-  if (/licitanet\.com\.br\/sessao\/\d+/i.test(u)) return { id: "licitanet", nome: "Licitanet", ok: true };
+  // Licitanet: sala pública (licitanet.com.br/sessao/N) ou link do portal (portal.licitanet.com.br/sala-disputa/N), mesmo número.
+  if (/licitanet\.com\.br\/(sessao|sala-disputa)\/\d+/i.test(u)) return { id: "licitanet", nome: "Licitanet", ok: true };
   if (/comprasnet|compras\.gov\.br|cnetmobile/i.test(u)) return { id: "comprasgov", nome: "Compras.gov.br", ok: false };
   return { id: "", nome: "", ok: false };
 }
@@ -128,7 +129,7 @@ export async function lerChat(url: string): Promise<Msg[]> {
     const j = await baixar(`${origem}/BatchList/GetProcessMessageView?param1=${encodeURIComponent(cod)}`, { "X-Requested-With": "XMLHttpRequest", Accept: "application/json" });
     return await comChave(mensagensBLL(j), "bll");
   }
-  const id = url.match(/sessao\/(\d+)/i)![1];
+  const id = url.match(/(?:sessao|sala-disputa)\/(\d+)/i)![1];
   return mensagensLicitanet(await baixar(`https://licitanet.com.br/sessao/${id}`)).lista;
 }
 // ---------- leitura das plataformas (fim) ----------
