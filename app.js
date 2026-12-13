@@ -9,7 +9,7 @@ function cargaIni(msg) { if (msg) carga.msgs.push(msg); if (carga.n++ === 0) car
 function mostrarCargaSeAberta() { const el = document.getElementById('carregando'); if (el && !el.hidden) mostrarCarga(); }
 function cargaFim(msg) { if (msg) { const i = carga.msgs.lastIndexOf(msg); if (i >= 0) carga.msgs.splice(i, 1); } if (--carga.n <= 0) { carga.n = 0; carga.msgs = []; clearTimeout(carga.t); const el = document.getElementById('carregando'); if (el) el.hidden = true; } else mostrarCargaSeAberta(); }
 async function carregando(msg, fn) { cargaIni(msg); try { return await (typeof fn === 'function' ? fn() : fn); } finally { cargaFim(msg); } }
-{ const f0 = window.fetch.bind(window); window.fetch = (...a) => { const m = msgDaUrl(a[0]); cargaIni(m); return f0(...a).finally(() => cargaFim(m)); }; }
+{ const f0 = window.fetch.bind(window); window.fetchQuieto = f0; window.fetch = (...a) => { const m = msgDaUrl(a[0]); cargaIni(m); return f0(...a).finally(() => cargaFim(m)); }; }
 
 const sb = supabase.createClient(HGV.url, HGV.chave);
 const $ = (s, el = document) => el.querySelector(s);
@@ -2602,8 +2602,8 @@ function licDaConsulta(d) {
     link_pncp: `https://pncp.gov.br/app/editais/${o.cnpj}/${d.anoCompra}/${d.sequencialCompra}`, link_origem: d.linkSistemaOrigem || d.linkProcessoEletronico || null,
     srp: d.srp ?? null, palavras: [], provavel_servico: false, status: 'nova', _exata: true, _vivo: true };
 }
-async function pncpJSON(url) {
-  const r = await fetch(url, { headers: { Accept: 'application/json' } });
+async function pncpJSON(url, quieto) {
+  const r = await (quieto ? window.fetchQuieto : fetch)(url, { headers: { Accept: 'application/json' } });
   if (r.status === 429) throw new Error('O PNCP pediu uma pausa (muitas consultas seguidas). Espere 1 minuto e tente de novo.');
   if (r.status === 204) return null;
   if (!r.ok) throw new Error('O PNCP respondeu ' + r.status + '. Tente de novo em instantes.');
@@ -2738,7 +2738,7 @@ async function telaLicitacoes(modo) {
       <td class="clica" data-det="${esc(l.chave)}"><div class="lic-obj1" title="${esc(obj)}">${esc(obj)}</div><div class="lic-org">${l._vivo ? `<span class="lic-match${l._exata ? ' exata' : ''}">${l._exata ? 'Expressão exata' : 'Palavras separadas'}</span> ` : ''}${esc(l.orgao || '')}${l.provavel_servico ? ' · <i>parece serviço</i>' : ''}${l.observacao ? ' · 📝' : ''}</div></td>
       <td class="esconde-cel"><span class="lic-mod">${esc(l.modalidade || '—')}</span></td>
       <td><b${prioUF ? ' class="lic-uf-prio" title="Estado prioritário"' : ''}>${esc(l.uf || '')}</b><div class="lic-org">${esc(l.municipio || '')}</div></td>
-      <td class="num lic-valor">${valorCurto(l.valor_estimado)}</td>
+      <td class="num lic-valor" data-valor="${esc(l.chave)}">${l.valor_estimado ? valorCurto(l.valor_estimado) : l._vivo && !l._completo ? '<small class="lic-buscando">buscando…</small>' : '<small style="color:var(--muted)">não informado</small>'}</td>
       <td class="esconde-cel">${l.abertura_proposta ? dataBR(l.abertura_proposta) : '—'}</td>
       <td><span class="selo ${p.cls}" title="${l.encerramento_proposta ? 'Encerra ' + dataHoraBR(l.encerramento_proposta) : ''}">${p.dias === -1 ? 'Encerrada' : p.dias === 0 ? 'Encerra hoje' : p.dias === 9999 ? 'Sem prazo' : `Encerra em ${p.dias}d`}</span>${l.status !== 'nova' ? `<div class="lic-org">${STATUS_LIC[l.status]?.[0] || l.status}</div>` : ''}</td>
       <td class="lic-acoes">${marca('interesse', '☆', 'Interesse')}${marca('participando', '✓', 'Participando')}${marca('descartada', '✕', 'Descartar')}${ir ? `<a class="ic" href="${esc(ir)}" target="_blank" rel="noopener" title="${l.link_origem ? 'Abrir na plataforma (' + esc(l._portal) + ')' : 'Edital no PNCP'}">↗</a>` : ''}</td></tr>`;
@@ -2753,6 +2753,7 @@ async function telaLicitacoes(modo) {
     $('#lista').innerHTML = l.slice(0, limite).map(linha).join('') || `<tr><td colspan="8" class="vazio">${vivo ? 'Nada no PNCP com essa busca e esses filtros. Tente outra palavra ou tire filtros.' : todas.length ? 'Nenhuma licitação com esses filtros.' : modo === 'acompanhando' ? 'Nenhuma licitação marcada com interesse ou participando.' : 'Nenhuma licitação em aberto encontrada ainda. A busca roda às 10h e às 15h.'}</td></tr>`;
     $('#maisBox').innerHTML = l.length > limite ? `<div class="acoes"><button class="btn" id="mais">Mostrar mais (${l.length - limite} restantes)</button></div>` : '';
     if ($('#mais')) $('#mais').onclick = () => { limite += 100; desenhar(); };
+    if (vivo) completarVivo(l.slice(0, limite));
     $$('[data-marca]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); marcar(b.dataset.marca, b.dataset.st); }));
     $$('[data-det]').forEach((d) => (d.onclick = () => detalhe(d.dataset.det)));
   };
@@ -2792,6 +2793,24 @@ async function telaLicitacoes(modo) {
       if (/\s/.test(texto.trim())) { const pal = await consulta(texto.replace(/"/g, ''), st, 3); junta(pal.itens, false); total += Math.max(0, pal.total - ex.total); }
     }
     vivo = { texto, link: false, lista: juntarMarcas(lista), total, exatas };
+  };
+  // A busca do PNCP quase nunca traz o valor: completa, um por vez e sem a janela "carregando", as linhas que estão na tela.
+  let rodadaCompletar = 0;
+  const completarVivo = async (linhas) => {
+    const minha = ++rodadaCompletar;
+    for (const l of linhas.filter((x) => x._vivo && !x._completo && !x.valor_estimado).slice(0, 60)) {
+      if (minha !== rodadaCompletar || !document.body.contains($('#lista'))) return;
+      const m = String(l.link_pncp || '').match(/editais\/(\d{14})\/(\d{4})\/(\d+)/); l._completo = true;
+      if (m) {
+        try {
+          const d = await pncpJSON(`https://pncp.gov.br/api/consulta/v1/orgaos/${m[1]}/compras/${m[2]}/${m[3]}`, true);
+          if (d) { l.valor_estimado = d.valorTotalEstimado || null; l.link_origem = l.link_origem || d.linkSistemaOrigem || null; l.abertura_proposta = l.abertura_proposta || d.dataAberturaProposta || null; l.encerramento_proposta = d.dataEncerramentoProposta || l.encerramento_proposta; l.srp = l.srp ?? d.srp; }
+        } catch { l._completo = false; return; } // o PNCP pediu pausa: para e tenta de novo no próximo desenho
+      }
+      const td = $(`td[data-valor="${CSS.escape(l.chave)}"]`);
+      if (td) td.innerHTML = l.valor_estimado ? valorCurto(l.valor_estimado) : '<small style="color:var(--muted)">não informado</small>';
+      await new Promise((r) => setTimeout(r, 450));
+    }
   };
   const aplicar = async () => {
     F = lerTela(); limite = 100;
