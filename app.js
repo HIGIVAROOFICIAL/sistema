@@ -5347,19 +5347,17 @@ function pixDoc(c, valor, txid) {
   const q = window.qrcode(0, 'M'); q.addData(cc); q.make();
   return { cc, q, png: q.createDataURL(8, 2), txid: String(txid).replace(/[^A-Za-z0-9]/g, '') };
 }
-// Janela do Pix de uma venda em aberto: QR Code, copia e cola, envio pelo WhatsApp e "Já recebi" (dá a baixa como Pix, hoje).
+// Janela do Pix de uma venda em aberto: QR Code, copia e cola e "Já recebi" (dá a baixa como Pix, hoje). Sem envio pelo sistema:
+// quem manda para o cliente é o usuário (pedido do dono, 14/12/2026).
 async function dialogoPix(v, aoReceber) {
   if (!S.empresa) S.empresa = await ok(sb.from('company_settings').select('*').eq('id', 1).maybeSingle());
   const px = pixDoc(S.empresa, Number(v.total), 'VENDA' + v.number);
   if (!px) return aviso('Não deu para montar o Pix: confira o CNPJ em Admin › Dados da empresa.', true);
-  const fone = String(v.client_phone || '').replace(/\D/g, ''), zap = fone.length >= 10 ? '55' + fone.replace(/^55(?=\d{10,11}$)/, '') : '';
-  const msg = `Olá, ${v.client_name || ''}! Segue o Pix da venda nº ${v.number} da HIGIVARO.\n\nValor: ${brl(v.total)}\n\nPix copia e cola:\n${px.cc}\n\nRecebedor: HIGIVARO · CNPJ ${S.empresa.cnpj || ''}. Qualquer dúvida, é só chamar. Obrigado!`;
   const r = await dialogo(`<div class="pix-dlg"><h2>💠 Pix da venda nº ${esc(v.number)}</h2><small>${esc(v.client_name || '')}</small>
       <div class="pix-valor">${brl(v.total)}</div><div class="pix-qr"><img src="${px.png}" alt="QR Code do Pix"></div>
       <small style="display:block">Recebedor: <b>HIGIVARO</b> · CNPJ ${esc(S.empresa.cnpj || '')} · identificação <b>${px.txid}</b></small>
       <div class="pix-cc">${esc(px.cc)}</div>
-      <div class="pix-bts"><button class="btn" type="button" id="pxCopia">📋 Copiar código</button><a class="btn azul" id="pxZap" target="_blank" rel="noopener" href="https://wa.me/${zap}?text=${encodeURIComponent(msg)}">📲 Enviar no WhatsApp</a></div>
-      ${zap ? '' : '<p class="dica" style="margin:8px 0 0">O cliente não tem telefone no cadastro: o WhatsApp abre para você escolher o contato.</p>'}</div>`,
+      <div class="pix-bts"><button class="btn" type="button" id="pxCopia">📋 Copiar código</button></div></div>`,
     aoReceber ? '✅ Já recebi' : 'Fechar', () => true, () => {
       $('#pxCopia').onclick = async () => { try { await navigator.clipboard.writeText(px.cc); aviso('Código Pix copiado.'); } catch { aviso('Não deu para copiar: segure o código e copie.', true); } };
     });
