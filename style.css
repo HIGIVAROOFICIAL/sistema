@@ -384,3 +384,56 @@ body:has(.fundo-conf) #carregando{display:none}
 .pix-cc{font-family:ui-monospace,monospace;font-size:11px;background:#f4f7fb;border:1px dashed #b9c8da;border-radius:8px;padding:8px;word-break:break-all;text-align:left;color:#32465f;margin-top:8px;max-height:90px;overflow:auto}
 .pix-bts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.pix-bts .btn{flex:1 1 150px;text-align:center;text-decoration:none}
 .btn.pix-mini{padding:3px 8px;font-size:12px;min-height:0}
+/* Clientes sumidos (57) */
+.rec-resumo{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.so-cel{display:none}
+@media (max-width:640px){.so-cel{display:inline}}
+/* Contratos e empenhos (58) */
+.ct-card{display:block;color:inherit;text-decoration:none;transition:box-shadow .15s}
+.ct-card:hover{box-shadow:0 4px 16px rgba(3,35,68,.12)}
+.ct-card .mei-barra{height:10px;margin:10px 0 6px}
+.ct-topo{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ct-valor{display:flex;flex-direction:column;text-align:right}
+.ct-valor small{color:var(--muted);font-size:12px}.ct-valor strong{font-size:20px}
+.ct-resumo{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:10px 0}
+.ct-resumo .card{margin:0;display:flex;flex-direction:column;gap:2px}
+.ct-resumo small{color:var(--muted);font-size:12px}.ct-resumo strong{font-size:20px}
+.ct-acoes{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.ct-acoes .btn{padding:6px 10px;font-size:13px}
+@media (max-width:760px){.ct-resumo{grid-template-columns:1fr 1fr}.ct-valor{text-align:left}}
+/* Fluxo de caixa (59) */
+.cx-marca{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted);flex:1 1 260px}
+.cx-marca input{width:auto}
+.cx-alerta{background:#fde4e4;border:1px solid #f3b8b8;color:#8a1f1f}
+.cx-atras{display:flex;flex-direction:column;gap:4px;font-size:14px}
+.cx-movs{display:flex;flex-direction:column;gap:2px;margin-top:4px}
+.cx-movs a{font-size:13px;color:var(--muted);text-decoration:none}.cx-movs a:hover{color:var(--azul)}
+.graf-saldo{position:relative;margin-top:8px}
+.graf-saldo svg{width:100%;height:auto;display:block;touch-action:pan-y}
+.gs-linha{fill:none;stroke:var(--azul);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.gs-linha.neg{stroke:var(--red)}
+.gs-zero{stroke:#9fb0c4;stroke-width:1;stroke-dasharray:4 4}
+.gs-grade{stroke:#e8eef5;stroke-width:1}
+.gs-eixo{fill:var(--muted);font-size:12px}
+.gs-mira{stroke:#9fb0c4;stroke-width:1}
+.gs-ponto{fill:var(--azul);stroke:#fff;stroke-width:2}.gs-ponto.neg{fill:var(--red)}
+.gs-dica{position:absolute;top:0;transform:translateX(-50%);background:var(--navy);color:#fff;font-size:12px;line-height:1.35;padding:6px 8px;border-radius:8px;pointer-events:none;white-space:nowrap}
+/* Pedido pelo cliente (60) */
+.pc-aviso{background:#e3effc;border-radius:10px;padding:10px 12px}
+.pc-topo{display:flex;align-items:center;gap:12px;background:var(--navy);color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.pc-topo img{width:72px;height:48px;object-fit:cover;border-radius:8px}
+.pc-topo div{display:flex;flex-direction:column}.pc-topo small{color:#b9cde4}
+.pc-filtros select{flex:0 1 240px}
+#pcLista{display:flex;flex-direction:column;gap:8px;margin-top:10px;padding-bottom:80px}
+.pc-prod{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.pc-prod.tem{border-color:var(--green);box-shadow:0 0 0 1px var(--green)}
+.pc-info{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pc-info small{color:var(--muted);font-size:12px}
+.pc-preco{font-weight:700;color:var(--ink)}
+.pc-atac{font-weight:600;color:var(--muted);font-size:12px;background:#eef3f9;border-radius:99px;padding:1px 7px;white-space:nowrap}
+.pc-atac.on{background:#e5f6d8;color:var(--green-d)}
+.pc-qtd{display:flex;align-items:center;gap:4px;flex:0 0 auto}
+.pc-qtd button{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:#f4f7fb;font-size:20px;color:var(--ink);cursor:pointer}
+.pc-qtd input{width:52px;text-align:center;padding:8px 4px;margin:0}
+.pc-barra{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;box-shadow:0 -4px 16px rgba(3,35,68,.15);padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:6}
+.pc-fim{text-align:center;max-width:480px;margin:40px auto}

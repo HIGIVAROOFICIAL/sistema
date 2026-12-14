@@ -11,6 +11,13 @@
 //    - 📦 produto vendido nos últimos 90 dias que ficou com 5 unidades ou menos (avisa de novo só depois de repor) e
 //      ⏳ lote com saldo a 30 e a 7 dias da validade ou vencido — quem tem acesso a Produtos.
 //    - 📊 teto do MEI: faturamento do ano em 70%, 80%, 90%, 100% e 120% do teto (uma vez cada) — quem tem acesso ao Financeiro.
+//    - 👋 clientes sumidos (script 57): cliente que passou 1,5 vez o intervalo de costume sem comprar (ou comprou uma vez só
+//      e já faz 30 dias); avisa uma vez por cliente até ele comprar de novo — quem tem acesso a Vendas.
+//    - 📑 contratos e atas (script 58): empenho com entrega em 5, 2, 1 e 0 dias ou atrasado; vigência terminando em 60, 30
+//      e 7 dias ou terminada — quem tem acesso a Licitações.
+//    - 💸 fluxo de caixa (script 59): se o saldo previsto fica negativo nos próximos 7 dias — só o administrador.
+// 3) Pedido novo pelo link do cliente (script 60): o banco chama { acao: "pedido", id } na hora; avisa uma vez quem tem
+//    acesso a Orçamentos (só vale para orçamento de origem "cliente" criado há menos de 15 minutos).
 // Os aparelhos são os de public.push_inscricoes (botão 🔔 Ativar do sistema). A chave do servidor é o segredo VAPID_KEYS.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import * as webpush from "jsr:@negrel/webpush@0.5";
@@ -254,6 +261,79 @@ async function tetoMei(a: Adm, hoje: string): Promise<Grupo[]> {
   }] }];
 }
 
+// Clientes sumidos (script 57): avisa uma vez por cliente e por "última compra" (comprou de novo, pode avisar de novo).
+type Recompra = { chave: string; nome: string; compras: number; ultima: string; dias_sem: number; intervalo: number | null; situacao: string };
+async function recompra(a: Adm): Promise<Grupo[]> {
+  const { data, error } = await a.rpc("clientes_recompra_calc");
+  if (error) throw new Error(error.message);
+  const sumidos = ((data || []) as Recompra[]).filter((c) => c.situacao === "sumido");
+  const chave = (c: Recompra) => `sumido:${c.chave}:${c.ultima}`.slice(0, 200);
+  const feitos = await jaMandados(a, sumidos.map(chave));
+  const novos = sumidos.filter((c) => !feitos.has(chave(c)));
+  if (!novos.length) return [];
+  return [{ area: "vendas", chaves: novos.map(chave), avisos: [{
+    prio: "normal", url: `${SITE}#/vendas/recompra`, tag: "sumidos",
+    titulo: `👋 ${plural(novos.length, "cliente sumido", "clientes sumidos")}: hora de chamar`,
+    corpo: novos.slice(0, 3).map((c) => `${curto(c.nome, 28)} (${c.dias_sem} dias sem comprar${c.intervalo ? `, costuma a cada ${c.intervalo}` : ", comprou 1 vez"})`).join("; ") + (novos.length > 3 ? ` e mais ${novos.length - 3}` : ""),
+  }] }];
+}
+
+// Contratos e atas (script 58): prazo de entrega dos empenhos e fim da vigência.
+async function contratos(a: Adm, hoje: string): Promise<Grupo[]> {
+  const [{ data: emps, error: e1 }, { data: cts, error: e2 }] = await Promise.all([
+    a.from("empenhos").select("id,numero,prazo,contratos!inner(id,orgao,numero,situacao)").eq("situacao", "aberto").not("prazo", "is", null).lte("prazo", somaDias(hoje, 5)).limit(500),
+    a.from("contratos").select("id,orgao,numero,tipo,fim").eq("situacao", "vigente").not("fim", "is", null).lte("fim", somaDias(hoje, 60)).limit(500),
+  ]);
+  if (e1 || e2) throw new Error((e1 || e2)!.message);
+  type Emp = { id: number; numero: string | null; prazo: string; contratos: { id: number; orgao: string; numero: string | null } };
+  const le = ((emps || []) as unknown as Emp[]).map((e) => { const d = difDias(String(e.prazo).slice(0, 10), hoje); return { e, d, chave: `empenho:${e.id}:${d < 0 ? "atrasado" : d === 0 ? "0" : d === 1 ? "1" : d <= 2 ? "2" : "5"}` }; });
+  type Ct = { id: number; orgao: string; numero: string | null; tipo: string; fim: string };
+  const lc = ((cts || []) as Ct[]).map((c) => { const d = difDias(String(c.fim).slice(0, 10), hoje); return { c, d, chave: `contrato:${c.id}:${d < 0 ? "fim" : d <= 7 ? "7" : d <= 30 ? "30" : "60"}` }; });
+  const feitos = await jaMandados(a, [...le, ...lc].map((x) => x.chave));
+  const ne = le.filter((x) => !feitos.has(x.chave)).sort((x, y) => x.d - y.d), nc = lc.filter((x) => !feitos.has(x.chave)).sort((x, y) => x.d - y.d);
+  const grupos: Grupo[] = [];
+  const quando = (d: number) => d < 0 ? `atrasado ${-d} ${d === -1 ? "dia" : "dias"}` : d === 0 ? "entrega hoje" : d === 1 ? "entrega amanhã" : `entrega em ${d} dias`;
+  if (ne.length) grupos.push({ area: "licitacoes", chaves: ne.map((x) => x.chave), avisos: [{
+    prio: ne.some((x) => x.d <= 1) ? "urgente" : "alta", url: `${SITE}#/licitacoes/contratos`, tag: "empenhos",
+    titulo: `📦 ${plural(ne.length, "empenho para entregar", "empenhos para entregar")}${ne.some((x) => x.d < 0) ? " (com atraso)" : ""}`,
+    corpo: ne.slice(0, 3).map((x) => `${curto(x.e.contratos?.orgao, 30)}${x.e.numero ? " · empenho " + x.e.numero : ""}: ${quando(x.d)}`).join("; ") + (ne.length > 3 ? ` e mais ${ne.length - 3}` : ""),
+  }] });
+  if (nc.length) grupos.push({ area: "licitacoes", chaves: nc.map((x) => x.chave), avisos: [{
+    prio: "normal", url: `${SITE}#/licitacoes/contratos`, tag: "vigencia",
+    titulo: `📑 ${plural(nc.length, "contrato/ata terminando", "contratos/atas terminando")}`,
+    corpo: nc.slice(0, 3).map((x) => `${curto(x.c.orgao, 30)}${x.c.numero ? " · " + x.c.numero : ""}: ${x.d < 0 ? "vigência terminou" : x.d === 0 ? "termina hoje" : `termina em ${x.d} dias (${dataBR(String(x.c.fim))})`}`).join("; ") + (nc.length > 3 ? ` e mais ${nc.length - 3}` : ""),
+  }] });
+  return grupos;
+}
+
+// Fluxo de caixa (script 59): saldo de hoje + a receber − a pagar, dia a dia, nos próximos 7 dias.
+// Conta a pagar atrasada entra hoje; venda atrasada não entra (não dá para contar com ela).
+async function caixa(a: Adm, hoje: string): Promise<Grupo[]> {
+  const { data, error } = await a.rpc("fluxo_caixa_calc", { p_dias: 7 });
+  if (error) throw new Error(error.message);
+  if (data?.saldo_hoje == null) return [];
+  const movs = (data.movimentos || []) as { tipo: string; data: string; valor: number }[];
+  let saldo = Number(data.saldo_hoje);
+  for (let i = 0; i <= 7; i++) {
+    const dia = somaDias(hoje, i);
+    for (const m of movs) {
+      const d = String(m.data).slice(0, 10);
+      if (m.tipo === "saida" && (d === dia || (i === 0 && d < hoje))) saldo -= Number(m.valor || 0);
+      if (m.tipo === "entrada" && d === dia) saldo += Number(m.valor || 0);
+    }
+    if (saldo < -0.005) {
+      const chave = `caixa:${dia}`;
+      if ((await jaMandados(a, [chave])).size) return [];
+      return [{ area: "financeiro", soAdmin: true, chaves: [chave], avisos: [{
+        prio: i <= 2 ? "urgente" : "alta", url: `${SITE}#/financeiro/caixa`, tag: "caixa",
+        titulo: `💸 Caixa fica negativo ${i === 0 ? "hoje" : i === 1 ? "amanhã" : "em " + dataBR(dia)}`,
+        corpo: `Saldo previsto: ${brl(saldo)}. Veja o que dá para receber antes ou adiar no Fluxo de caixa.`,
+      }] }];
+    }
+  }
+  return [];
+}
+
 // ---------- rodada ----------
 async function rotina() {
   const a = adm();
@@ -267,13 +347,19 @@ async function rotina() {
   const chaveDia = `diario:${hoje}`;
   if (hora >= 8 && !(await jaMandados(a, [chaveDia])).size) {
     await marcar(a, [chaveDia]);
-    for (const [nome, fn] of [["financeiro", () => financeiro(a, hoje, segunda)], ["certidoes", () => certidoes(a, hoje, segunda)], ["estoque", () => estoque(a, hoje)], ["validade", () => validade(a, hoje)], ["mei", () => tetoMei(a, hoje)]] as const) {
+    for (const [nome, fn] of [["financeiro", () => financeiro(a, hoje, segunda)], ["certidoes", () => certidoes(a, hoje, segunda)], ["estoque", () => estoque(a, hoje)], ["validade", () => validade(a, hoje)], ["mei", () => tetoMei(a, hoje)], ["sumidos", () => recompra(a)], ["contratos", () => contratos(a, hoje)], ["caixa", () => caixa(a, hoje)]] as const) {
       try { const g = await fn(); grupos.push(...g); log[nome] = g.length; } catch (e) { log[nome] = "erro: " + (e as Error).message; }
     }
     // Limpeza: marcas com mais de 120 dias (as de estoque ficam até o produto ser reposto).
     await a.from("avisos_enviados").delete().lt("criado_em", new Date(Date.now() - 120 * 864e5).toISOString()).not("chave", "like", "estoque:%");
   }
   if (!grupos.length) return resp({ ok: true, log, enviados: 0 });
+  const enviados = await distribuir(a, grupos, log);
+  return resp({ ok: true, log, avisos: grupos.reduce((s, g) => s + g.avisos.length, 0), enviados });
+}
+
+// Manda cada grupo para os aparelhos de quem tem acesso à área e marca as chaves.
+async function distribuir(a: Adm, grupos: Grupo[], log: Record<string, unknown>) {
   const [{ data: perfis }, { data: inscr }] = await Promise.all([
     a.from("profiles").select("id,role,active,access_status,permissions"), a.from("push_inscricoes").select("id,user_id,endpoint,p256dh,auth,falhas")]);
   const ps = (perfis || []) as Perfil[], insc = (inscr || []) as Inscricao[];
@@ -283,7 +369,26 @@ async function rotina() {
     try { enviados += await enviar(a, insc, quem, g.avisos); } catch (e) { log.envio = "erro: " + (e as Error).message; continue; }
     await marcar(a, g.chaves); // só marca depois de enviar: se o envio falhar, tenta na próxima rodada
   }
-  return resp({ ok: true, log, avisos: grupos.reduce((s, g) => s + g.avisos.length, 0), enviados });
+  return enviados;
+}
+
+// ---------- 3) pedido novo pelo link do cliente ----------
+async function pedidoNovo(id: unknown) {
+  if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) return resp({ ok: false, motivo: "pedido inválido" }, 400);
+  const a = adm(), chave = `pedido:${id}`;
+  const { data: q, error } = await a.from("quotes").select("id,number,client_name,total,items_count,origem,created_at").eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!q || q.origem !== "cliente" || Date.now() - Date.parse(q.created_at) > 15 * 60e3) return resp({ ok: true, motivo: "nada a avisar" });
+  if ((await jaMandados(a, [chave])).size) return resp({ ok: true, motivo: "já avisado" });
+  const { data: itens } = await a.from("quote_items").select("description").eq("quote_id", id).order("total", { ascending: false }).limit(3);
+  const nomes = (itens || []).map((i: { description: string }) => curto(i.description, 26)).join(", ");
+  const log: Record<string, unknown> = {};
+  const enviados = await distribuir(a, [{ area: "orcamentos", chaves: [chave], avisos: [{
+    prio: "alta", url: `${SITE}#/orcamento/${id}`, tag: `pedido-${q.number}`,
+    titulo: `🛒 Pedido novo pelo link · ${brl(q.total)}`,
+    corpo: `${curto(q.client_name, 40)}: ${plural(Number(q.items_count) || 0, "item", "itens")}${nomes ? " (" + nomes + (Number(q.items_count) > 3 ? "…" : "") + ")" : ""}. Orçamento nº ${q.number} em rascunho para conferir.`,
+  }] }], log);
+  return resp({ ok: true, enviados, log });
 }
 
 Deno.serve(async (req) => {
@@ -291,6 +396,7 @@ Deno.serve(async (req) => {
   try {
     const pedido = await req.json().catch(() => ({}));
     if (pedido.acao === "rotina") return await rotina();
+    if (pedido.acao === "pedido") return await pedidoNovo(pedido.id);
     return resp({ ok: false, motivo: "ação desconhecida" }, 400);
   } catch (e) {
     return resp({ ok: false, motivo: String((e as Error).message || e) }, 500);
