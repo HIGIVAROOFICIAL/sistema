@@ -1382,7 +1382,7 @@ async function quadroCredito(c) {
         <div class="acoes"><button type="button" class="btn azul" id="crSalvar">💾 Salvar crédito</button><button type="button" class="btn" id="crCnpj">🔄 Consultar agora (Receita, Justiça e SEFAZ)</button><button type="button" class="btn" id="crRegras">⚙ Regras gerais</button></div>` : `<div class="acoes"><button type="button" class="btn" id="crCnpj">🔄 Consultar agora (Receita, Justiça e SEFAZ)</button></div>`}
       <div id="crFichaBox"></div>
       <p class="dica" style="margin-top:10px">🤖 Consultados sozinhos: Receita Federal, Justiça (CNJ) e certidão estadual (SEFAZ-BA) quando o cliente entra no orçamento ou na venda; CEIS/CNEP (com a chave do Portal da Transparência) a cada 7 dias; dívida ativa da União (PGFN) toda segunda; e, para quem compra a prazo, uma conferência por semana com aviso no celular se algo piorar. 🔎 <b>Protesto, SPC/Serasa e as certidões federal e municipal não têm consulta gratuita automática</b>; para cliente novo, confira à mão: ${LINKS_CREDITO.map(([u, t]) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join(' · ')}. Achou restrição? Bloqueie acima e escreva o motivo.</p>`;
-    fichaDoCliente(c, $('#crFichaBox'));
+    fichaDoCliente(c, $('#crFichaBox'), () => desenhar());
 
     $('#crCnpj').onclick = () => desenhar(true);
     if ($('#crSalvar')) $('#crSalvar').onclick = async () => {
@@ -1426,18 +1426,83 @@ function linhasCredito63(a) {
   return h;
 }
 // Ficha cadastral no cadastro do cliente: o que ele mandou e o link.
-async function fichaDoCliente(c, box) {
+let FICHA_ABERTA = false;
+const REF_ST = { em_dia: ['✅', 'Paga em dia'], atrasa: ['⚠️', 'Atrasa'], nao_confirmou: ['❔', 'Não confirmou'] };
+async function fichaDoCliente(c, box, redesenhar) {
   if (!box) return;
   let f = null;
-  try { f = (await ok(sb.from('credito_fichas').select('dados,aceite_em,enviada_em,navegador').eq('client_id', c.id).not('enviada_em', 'is', null).order('enviada_em', { ascending: false }).limit(1)))[0]; } catch { f = null; }
-  const d = f?.dados || {}, refs = Array.isArray(d.referencias) ? d.referencias : [];
+  try { f = (await ok(sb.from('credito_fichas').select('id,dados,aceite_em,enviada_em,navegador,conferencia,conferida_em,referencias_check').eq('client_id', c.id).not('enviada_em', 'is', null).order('enviada_em', { ascending: false }).limit(1)))[0]; } catch { f = null; }
+  const d = f?.dados || {}, refs = Array.isArray(d.referencias) ? d.referencias : [], chk = Array.isArray(f?.referencias_check) ? f.referencias_check : [];
+  const cf = f?.conferencia || {}, rc = cf.receita || {}, rp = cf.responsavel || {}, pg = cf.pgfn_resp;
+  let pr = null;
+  try { pr = (await ok(sb.from('credito_clientes').select('protesto_status,protesto_valor,protesto_obs,protesto_em,protesto_por').eq('client_id', c.id).limit(1)))[0] || null; } catch { pr = null; }
+  const docC = String(c.doc || '').replace(/\D/g, ''), cpfR = String(d.cpf_responsavel || '').replace(/\D/g, '');
+  const diasPr = pr?.protesto_em ? Math.floor((Date.now() - new Date(pr.protesto_em)) / 864e5) : null;
+  const protesto = `<div class="cr-prot"><b>🔎 Protesto em cartório</b> <small>(pesquisa grátis com captcha, feita à mão)</small>
+      <div class="cr-prot-st">${!pr?.protesto_status ? '❔ Ainda não pesquisado.' : pr.protesto_status === 'tem' ? `❌ <b>Tem protesto</b>${pr.protesto_valor ? ': ' + brl(pr.protesto_valor) : ''}` : '✅ Sem protesto'}${pr?.protesto_status ? ` <small>· ${esc(pr.protesto_por || '')} · ${new Date(pr.protesto_em).toLocaleDateString('pt-BR')}${pr.protesto_obs ? ' · ' + esc(pr.protesto_obs) : ''}</small>${diasPr > 90 ? ' <b class="cr-prot-velho">⏳ há ' + diasPr + ' dias: pesquise de novo</b>' : ''}` : ''}</div>
+      <div class="cr-ref-b">${docC ? `<button type="button" class="btn" data-pp="${docC}">🔎 Pesquisar ${docC.length === 14 ? 'o CNPJ' : 'o CPF'}</button>` : ''}${cpfR.length === 11 && cpfR !== docC ? `<button type="button" class="btn" data-pp="${cpfR}">🔎 Pesquisar o CPF do responsável</button>` : ''}
+        <button type="button" class="btn${pr?.protesto_status === 'nada' ? ' azul' : ''}" data-pr="nada">✅ Sem protesto</button><button type="button" class="btn${pr?.protesto_status === 'tem' ? ' azul' : ''}" data-pr="tem">⚠️ Tem protesto</button>${pr?.protesto_status ? '<button type="button" class="btn" data-pr="" title="Desmarcar">✖</button>' : ''}</div>
+      <small class="dica">O botão copia o número e abre o pesquisaprotesto.com.br: cole, resolva o "não sou robô" e marque o resultado aqui. Entra na nota.</small></div>`;
   const campos = [['responsavel', 'Responsável'], ['cargo', 'Cargo'], ['cpf_responsavel', 'CPF do responsável'], ['fone', 'Telefone'], ['email', 'E-mail'], ['endereco', 'Endereço de entrega'], ['atividade', 'Atividade'], ['desde', 'Funciona desde'], ['compra_mensal', 'Compra por mês (estimada)'], ['pagamento', 'Como quer pagar'], ['banco', 'Banco'], ['agencia', 'Agência'], ['observacao', 'Observação']];
-  box.innerHTML = `${f ? `<details class="cr-ficha"><summary>📝 Ficha cadastral enviada em ${new Date(f.enviada_em).toLocaleString('pt-BR').slice(0, 17)} (com autorização de consulta)</summary>
-      <table class="cr-ficha-t">${campos.filter(([k]) => d[k]).map(([k, t]) => `<tr><th>${t}</th><td>${esc(d[k])}</td></tr>`).join('')}
-      ${refs.map((r, i) => `<tr><th>Referência ${i + 1}</th><td>${esc(r.empresa)}${r.contato ? ' · ' + esc(r.contato) : ''}${r.fone ? ' · ' + esc(r.fone) : ''}</td></tr>`).join('')}</table>
-      <small style="color:var(--muted)">Ligue para as referências antes de liberar um limite maior.</small></details>` : ''}
-    <div class="acoes"><button type="button" class="btn" id="crFicha">📝 ${f ? 'Link da ficha cadastral' : 'Pedir a ficha cadastral (link para o cliente)'}</button></div>`;
+  const li = (ic, t) => `<li>${ic} ${esc(t)}</li>`;
+  let conf = '';
+  if (f) {
+    const itens = [...(rc.divergencias || []).map((t) => li('❌', t)), ...(rc.avisos || []).map((t) => li('⚠️', t)), ...(rc.conferidos || []).map((t) => li('✅', t))];
+    if (d.responsavel) {
+      if (rp.jud_erro) itens.push(li('⏳', rp.jud_erro));
+      else if (rp.jud_cobrancas != null) itens.push(rp.jud_cobrancas > 0 ? li('❌', `responsável com ${rp.jud_cobrancas} processo(s) de cobrança na Justiça, pelo nome (pode ser homônimo: confira)`) : li('✅', `responsável sem processo de cobrança na Justiça${rp.jud_outros ? ` (${rp.jud_outros} outro(s) processo(s))` : ''}`));
+    }
+    if (rp.ceis_qtd != null) itens.push(rp.ceis_qtd > 0 ? li('❌', `responsável punido pelo governo (CEIS/CNEP): ${rp.ceis_qtd} sanção(ões)`) : li('✅', 'responsável sem punição no CEIS/CNEP'));
+    if (pg) itens.push(Number(pg.cobranca) > 0 ? li('❌', `responsável na dívida ativa da União: ${brl(pg.cobranca)} em cobrança (pelo nome e parte do CPF)`) : li('✅', 'responsável fora da dívida ativa da União (PGFN)'));
+    else if (String(d.cpf_responsavel || '').replace(/\D/g, '').length === 11) itens.push(li('⏳', 'dívida ativa do responsável (PGFN): confere na próxima segunda'));
+    conf = `<div class="cr-conf"><b>🔎 Conferência automática</b>${f.conferida_em ? ` <small>${new Date(f.conferida_em).toLocaleString('pt-BR').slice(0, 17)}</small>` : ' <small>(ainda não conferida)</small>'}
+      ${itens.length ? `<ul>${itens.join('')}</ul>` : '<p class="dica" style="margin:4px 0">Nada para conferir ainda.</p>'}</div>
+      ${refs.length ? `<div class="cr-refs"><b>📞 Referências: ligue e marque</b><small> (entra na nota)</small>${refs.map((r, i) => {
+        const k = chk[i] || {}, st = REF_ST[k.status];
+        return `<div class="cr-ref" data-i="${i}"><div><b>${esc(r.empresa || 'Referência ' + (i + 1))}</b>${r.contato ? ' · ' + esc(r.contato) : ''}${r.fone ? ` · <a href="tel:${esc(String(r.fone).replace(/[^\d+]/g, ''))}">${esc(r.fone)}</a>` : ''}
+          ${st ? `<small class="cr-ref-st">${st[0]} ${st[1]}${k.por ? ' · ' + esc(k.por) : ''}${k.em ? ' · ' + new Date(k.em).toLocaleDateString('pt-BR') : ''}${k.obs ? ' · ' + esc(k.obs) : ''}</small>` : ''}</div>
+          <div class="cr-ref-b">${Object.entries(REF_ST).map(([v, [ic, t]]) => `<button type="button" class="btn${k.status === v ? ' azul' : ''}" data-st="${v}">${ic} ${t}</button>`).join('')}${st ? '<button type="button" class="btn" data-st="" title="Desmarcar">✖</button>' : ''}</div></div>`;
+      }).join('')}</div>` : ''}`;
+  }
+  box.innerHTML = `${f ? `<details class="cr-ficha"${FICHA_ABERTA ? ' open' : ''}><summary>📝 Ficha cadastral enviada em ${new Date(f.enviada_em).toLocaleString('pt-BR').slice(0, 17)} (com autorização de consulta)</summary>
+      ${conf}
+      <table class="cr-ficha-t">${campos.filter(([k]) => d[k]).map(([k, t]) => `<tr><th>${t}</th><td>${esc(d[k])}</td></tr>`).join('')}</table></details>` : ''}
+    ${protesto}
+    <div class="acoes"><button type="button" class="btn" id="crFicha">📝 ${f ? 'Link da ficha cadastral' : 'Pedir a ficha cadastral (link para o cliente)'}</button>${f ? '<button type="button" class="btn" id="crFichaConf">🔄 Conferir a ficha de novo</button>' : ''}</div>`;
   $('#crFicha', box).onclick = () => dialogoFichaLink(c).catch(falhou);
+  const recarregar = () => { if (redesenhar) redesenhar(); else fichaDoCliente(c, box); };
+  $$('[data-pp]', box).forEach((b) => b.onclick = () => {
+    const n = b.dataset.pp;
+    navigator.clipboard?.writeText(n).then(() => aviso('Número copiado: cole no site e resolva o "não sou robô".'), () => aviso('Número: ' + n));
+    window.open('https://www.pesquisaprotesto.com.br/', '_blank', 'noopener');
+  });
+  $$('[data-pr]', box).forEach((b) => b.onclick = async () => {
+    const st = b.dataset.pr || null;
+    let valor = null, obs = null;
+    if (st === 'tem') {
+      const v = prompt('Valor total dos protestos (R$), se aparecer:', ''); if (v === null) return;
+      valor = v.trim() ? numBR(v.replace(/[^\d.,]/g, '')) : null;
+      obs = prompt('Cartório / observação (opcional):', ''); if (obs === null) return;
+    }
+    try { await ok(sb.rpc('credito_protesto_marcar', { p_client: c.id, p_status: st, p_valor: valor, p_obs: obs })); aviso(st ? 'Protesto marcado. A nota já considera.' : 'Marcação desfeita.'); recarregar(); } catch (e) { falhou(e); }
+  });
+  if (!f) return;
+  const det = $('details', box); det.ontoggle = () => { FICHA_ABERTA = det.open; };
+  const depois = () => { FICHA_ABERTA = true; recarregar(); };
+  $('#crFichaConf', box).onclick = async (ev) => {
+    const b = ev.currentTarget; b.disabled = true; b.textContent = '⏳ Conferindo (até 1 minuto)…';
+    try {
+      const { data, error } = await sb.functions.invoke('credito', { body: { acao: 'ficha', id: f.id, forcar: true } });
+      if (error || !data?.ok) throw new Error(data?.motivo || 'conferência indisponível agora');
+      aviso(data.divergencias ? `Ficha conferida: ${data.divergencias} divergência(s) com a Receita.` : 'Ficha conferida.'); depois();
+    } catch (e) { b.disabled = false; b.textContent = '🔄 Conferir a ficha de novo'; falhou(e); }
+  };
+  $$('.cr-ref', box).forEach((el) => $$('button[data-st]', el).forEach((b) => b.onclick = async () => {
+    const st = b.dataset.st || null;
+    let obs = null;
+    if (st === 'atrasa' || st === 'nao_confirmou') { obs = prompt(st === 'atrasa' ? 'Quanto atrasa? Algo mais? (opcional)' : 'O que aconteceu? (opcional)', ''); if (obs === null) return; }
+    try { await ok(sb.rpc('credito_ficha_referencia', { p_ficha: f.id, p_idx: Number(el.dataset.i), p_status: st, p_obs: obs })); aviso(st ? 'Referência marcada. A nota já considera.' : 'Marcação desfeita.'); depois(); } catch (e) { falhou(e); }
+  }));
 }
 async function dialogoFichaLink(c) {
   let t = await ok(sb.rpc('credito_ficha_link', { p_client: c.id }));

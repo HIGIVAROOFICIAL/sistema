@@ -5,6 +5,8 @@ CPF/CNPJ dos clientes e grava só os achados com public.credito_registrar_pgfn. 
 "Crédito (PGFN)". O repositório é público: o log mostra só contagens, nunca nome nem documento.
 CNPJ: compara a raiz (8 primeiros dígitos), porque a dívida é da empresa. CPF: a PGFN publica só os 6 dígitos do meio,
 então só vale com o nome igual.
+Script 64: confere também o responsável de cada ficha cadastral recebida (CPF + nome), gravado com
+public.credito_registrar_pgfn_resp.
 """
 import csv, io, json, os, random, re, string, subprocess, sys, tempfile, time, unicodedata, urllib.request
 
@@ -13,8 +15,10 @@ TOKEN = os.environ.get('SUPABASE_ACCESS_TOKEN', '')
 FORCAR = os.environ.get('FORCAR', '0') == '1'
 BASE = 'https://dadosabertos.pgfn.gov.br/'
 UA = 'Mozilla/5.0 (HIGIVARO sistema; consulta de credito)'
-# Teste local: CLIENTES_JSON (lista [{id,nome,doc}]) e ZIPS_LOCAIS (caminhos separados por vírgula); não grava nada.
+# Teste local: CLIENTES_JSON (lista [{id,nome,doc}]), FICHAS_JSON (lista [{id,nome,cpf}]) e ZIPS_LOCAIS (caminhos separados
+# por vírgula); não grava nada.
 TESTE_CLIENTES = os.environ.get('CLIENTES_JSON')
+TESTE_FICHAS = os.environ.get('FICHAS_JSON')
 TESTE_ZIPS = os.environ.get('ZIPS_LOCAIS')
 
 
@@ -73,6 +77,7 @@ def ultimo_trimestre():
 def main():
     if TESTE_CLIENTES:
         clientes = json.load(open(TESTE_CLIENTES))
+        fichas = json.load(open(TESTE_FICHAS)) if TESTE_FICHAS else []
         ref, zips = 'teste', TESTE_ZIPS.split(',')
     else:
         if not TOKEN:
@@ -81,15 +86,23 @@ def main():
         ref, zips = ultimo_trimestre()
         est = sql("""select coalesce(credito_config->>'pgfn_referencia', '') ref,
                             (select count(*) from public.clients c where credito_config->>'pgfn_em' is null
-                               or c.created_at > (credito_config->>'pgfn_em')::timestamptz) novos
+                               or c.created_at > (credito_config->>'pgfn_em')::timestamptz)
+                          + (select count(*) from public.credito_fichas f where f.enviada_em is not null
+                               and (credito_config->>'pgfn_em' is null or f.enviada_em > (credito_config->>'pgfn_em')::timestamptz)) novos
                        from public.company_settings where id = 1""")[0]
         if not FORCAR and est['ref'] == ref and int(est['novos']) == 0:
             print(f'Lista da PGFN ({ref}) já conferida e nenhum cliente novo: nada a fazer.')
             return
         clientes = sql("""select id, name nome, regexp_replace(coalesce(doc, ''), '\\D', '', 'g') doc from public.clients
                            where length(regexp_replace(coalesce(doc, ''), '\\D', '', 'g')) in (11, 14)""") or []
-    print(f'Referência: {ref} · arquivos: {len(zips)} · clientes com CPF/CNPJ: {len(clientes)}')
-    if not clientes:
+        # a ficha mais recente de cada cliente, com CPF do responsável
+        fichas = sql("""select distinct on (client_id) id, dados->>'responsavel' nome,
+                                 regexp_replace(coalesce(dados->>'cpf_responsavel', ''), '\\D', '', 'g') cpf
+                            from public.credito_fichas where enviada_em is not null
+                           order by client_id, enviada_em desc""") or []
+        fichas = [f for f in fichas if len(f['cpf'] or '') == 11 and (f['nome'] or '').strip()]
+    print(f'Referência: {ref} · arquivos: {len(zips)} · clientes com CPF/CNPJ: {len(clientes)} · fichas com CPF: {len(fichas)}')
+    if not clientes and not fichas:
         return
 
     por_raiz, por_cpf = {}, {}
@@ -99,7 +112,12 @@ def main():
             por_raiz.setdefault(f'{d[0:2]}.{d[2:5]}.{d[5:8]}/', []).append(c)
         else:
             por_cpf.setdefault(f'XXX{d[3:6]}.{d[6:9]}XX', []).append(c)
-    padroes = list(por_raiz) + [p + ';' for p in por_cpf]
+    por_resp = {}
+    for f in fichas:
+        d = f['cpf']
+        por_resp.setdefault(f'XXX{d[3:6]}.{d[6:9]}XX', []).append(f)
+    padroes = list(por_raiz) + [p + ';' for p in set(por_cpf) | set(por_resp)]
+    achados_resp = {}
 
     achados = {}
     with tempfile.TemporaryDirectory() as tmp:
@@ -130,13 +148,24 @@ def main():
                     alvos = por_raiz.get(doc_f[:11], [])
                 elif doc_f in por_cpf:
                     alvos = [c for c in por_cpf[doc_f] if norm(c['nome']) == nome]
+                try:
+                    valor = float(row[14].replace(',', '.'))
+                except ValueError:
+                    valor = 0.0
+                cobra = row[9].strip().lower() == 'em cobrança'
+                if '/' not in doc_f:
+                    for f in por_resp.get(doc_f, []):
+                        if norm(f['nome']) != nome:
+                            continue
+                        a = achados_resp.setdefault(f['id'], {'ficha_id': f['id'], 'inscricoes': 0, 'valor': 0.0, 'cobranca': 0.0, 'ajuizadas': 0})
+                        a['inscricoes'] += 1
+                        a['valor'] += valor
+                        if cobra:
+                            a['cobranca'] += valor
+                            a['ajuizadas'] += row[13].strip().upper() == 'SIM'
+                        n += 1
                 for c in alvos:
-                    try:
-                        valor = float(row[14].replace(',', '.'))
-                    except ValueError:
-                        valor = 0.0
                     a = achados.setdefault(c['id'], {'client_id': c['id'], 'inscricoes': 0, 'valor': 0.0, 'cobranca': 0.0, 'ajuizadas': 0, 'detalhes': []})
-                    cobra = row[9].strip().lower() == 'em cobrança'
                     a['inscricoes'] += 1
                     a['valor'] += valor
                     if cobra:
@@ -147,7 +176,7 @@ def main():
                                           'data': row[12], 'ajuizado': row[13].strip().upper() == 'SIM', 'valor': round(valor, 2),
                                           'devedor': row[2]})
                     n += 1
-            print(f'{origem}: {n} inscrição(ões) de clientes')
+            print(f'{origem}: {n} inscrição(ões) de clientes e responsáveis')
             if not TESTE_ZIPS:
                 os.remove(caminho)
 
@@ -156,13 +185,20 @@ def main():
         a['valor'], a['cobranca'] = round(a['valor'], 2), round(a['cobranca'], 2)
         a['detalhes'] = sorted(a['detalhes'], key=lambda d: (d['tipo_situacao'] != 'Em cobrança', -d['valor']))[:15]
         lista.append(a)
-    print(f'Clientes na dívida ativa: {len(lista)} de {len(clientes)}')
+    resp = [dict(a, valor=round(a['valor'], 2), cobranca=round(a['cobranca'], 2)) for a in achados_resp.values()]
+    print(f'Clientes na dívida ativa: {len(lista)} de {len(clientes)} · responsáveis: {len(resp)} de {len(fichas)}')
     if TESTE_CLIENTES:
         print(json.dumps(lista, ensure_ascii=False)[:2000])
+        print(json.dumps(resp, ensure_ascii=False)[:2000])
         return
-    ids = ','.join("'" + c['id'] + "'" for c in clientes)
-    r = sql(f"select public.credito_registrar_pgfn({literal(ref)}, array[{ids}]::uuid[], {literal(json.dumps(lista, ensure_ascii=False))}::jsonb) r")
-    print('Gravado:', json.dumps(r[0]['r'] if r else None))
+    if fichas:  # antes dos clientes: credito_registrar_pgfn grava a referência que o salto do começo compara
+        ids_f = ','.join(str(int(f['id'])) for f in fichas)
+        r = sql(f"select public.credito_registrar_pgfn_resp({literal(ref)}, array[{ids_f}]::bigint[], {literal(json.dumps(resp))}::jsonb) r")
+        print('Responsáveis gravados, alertas novos:', json.dumps(r[0]['r'] if r else None))
+    if clientes:
+        ids = ','.join("'" + c['id'] + "'" for c in clientes)
+        r = sql(f"select public.credito_registrar_pgfn({literal(ref)}, array[{ids}]::uuid[], {literal(json.dumps(lista, ensure_ascii=False))}::jsonb) r")
+        print('Gravado:', json.dumps(r[0]['r'] if r else None))
 
 
 if __name__ == '__main__':

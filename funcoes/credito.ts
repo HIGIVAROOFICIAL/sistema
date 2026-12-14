@@ -6,6 +6,8 @@
 //                     O banco (credito_vigia_gravar) compara com o que havia e cria os alertas; a função avisos manda no celular.
 // { acao: "ceis", client_id?, doc }  chamada pela tela (precisa de login): consulta CEIS/CNEP agora.
 // { acao: "status" }  diz se a chave do Portal da Transparência foi cadastrada.
+// { acao: "ficha", id, forcar? }  conferência da ficha cadastral (script 64): o banco chama quando a ficha chega (sem login,
+//                     só vale para ficha enviada há menos de 15 minutos e ainda não conferida); com login dá para conferir de novo.
 // A chave da API do Portal da Transparência fica só no segredo PORTAL_TRANSPARENCIA_CHAVE das Edge Functions
 // (o dono pede em portaldatransparencia.gov.br/api-de-dados/cadastrar-email e cadastra no painel do Supabase).
 // verify_jwt desligado (lista SEM_JWT do workflow): "vigiar" só mexe nos clientes vencidos de conferência; as outras ações
@@ -94,6 +96,60 @@ async function ceisCnep(doc: string) {
   return { qtd: detalhes.length, detalhes: detalhes.slice(0, 20) };
 }
 
+// ---------- ficha cadastral (script 64) ----------
+const palavras = (t: string) => normNome(t).trim().split(/\s+/).filter((w) => w.length > 1 && !["DA", "DE", "DO", "DAS", "DOS", "E"].includes(w));
+const mesmoNome = (a: string, b: string) => { const x = palavras(a), y = palavras(b); return x.length >= 2 && y.length >= 2 && x[0] === y[0] && x[x.length - 1] === y[y.length - 1]; };
+async function conferirFicha(id: number, forcar: boolean) {
+  const a = adm();
+  const { data: fi, error } = await a.rpc("credito_ficha_para_conferir", { p_ficha: id, p_forcar: forcar });
+  if (error) throw error;
+  if (!fi) return { ok: false, motivo: "nada a conferir" };
+  const d = fi.dados || {}, doc = String(fi.doc || ""), resp = String(d.responsavel || "").trim();
+  const receitaR: Record<string, unknown> = { divergencias: [] as string[], avisos: [] as string[], conferidos: [] as string[] };
+  const div = receitaR.divergencias as string[], avs = receitaR.avisos as string[], okk = receitaR.conferidos as string[];
+  if (doc.length === 14) {
+    // deno-lint-ignore no-explicit-any
+    let r: any = null;
+    try { r = await getJson(`https://brasilapi.com.br/api/cnpj/v1/${doc}`); } catch { r = null; }
+    if (r) {
+      const sit = String(r.descricao_situacao_cadastral || "").toLowerCase();
+      if (sit && sit !== "ativa") div.push(`CNPJ com situação ${sit.toUpperCase()} na Receita`);
+      // deno-lint-ignore no-explicit-any
+      const socios = ((r.qsa || []) as any[]).map((q) => String(q.nome_socio || ""));
+      if (resp) {
+        const socio = socios.some((n) => mesmoNome(n, resp)) || (!socios.length && mesmoNome(String(r.razao_social || ""), resp)) ||
+          (!socios.length && palavras(resp).every((w) => palavras(String(r.razao_social || "")).includes(w)));
+        receitaR.socio = socios.length || socio ? socio : null;
+        if (socio) okk.push("o responsável é sócio ou dono da empresa");
+        else if (socios.length) avs.push(`o responsável (${resp}) não está no quadro de sócios: confirme se pode assinar pela empresa`);
+      }
+      const cidade = String(r.municipio || "").trim();
+      if (cidade && d.endereco) {
+        if (normNome(d.endereco).includes(normNome(cidade).trim())) okk.push(`endereço em ${cidade}-${r.uf || ""}, como no CNPJ`);
+        else div.push(`o endereço de entrega não é em ${cidade}-${r.uf || ""} (cidade do CNPJ)`);
+      }
+      const fones = [r.ddd_telefone_1, r.ddd_telefone_2].map((t) => so(t).slice(-8)).filter((t) => t.length === 8);
+      if (fones.length && d.fone) (fones.includes(so(d.fone).slice(-8)) ? okk : avs).push(fones.includes(so(d.fone).slice(-8)) ? "telefone igual ao do CNPJ" : "telefone diferente do cadastrado no CNPJ (normal se for celular do comprador)");
+      if (r.email && d.email) (String(r.email).toLowerCase() === String(d.email).toLowerCase() ? okk : avs).push(String(r.email).toLowerCase() === String(d.email).toLowerCase() ? "e-mail igual ao do CNPJ" : "e-mail diferente do cadastrado no CNPJ");
+      const ano = Number(String(d.desde || "").match(/(19|20)\d{2}/)?.[0] || 0), abre = Number(String(r.data_inicio_atividade || "").slice(0, 4));
+      if (ano && abre) (ano < abre - 1 ? div : okk).push(ano < abre - 1 ? `diz que funciona desde ${ano}, mas o CNPJ foi aberto em ${abre}` : `funciona desde ${abre} (confere)`);
+      receitaR.cidade = cidade; receitaR.abertura = r.data_inicio_atividade || null;
+    } else avs.push("Receita indisponível agora: confira de novo depois");
+  }
+  const responsavel: Record<string, unknown> = {};
+  if (palavras(resp).length >= 2) {
+    try { const j = await justica(resp); if (j) Object.assign(responsavel, { jud_cobrancas: j.cobrancas, jud_outros: j.outros, processos: j.processos.slice(0, 10) }); }
+    catch { responsavel.jud_erro = "Justiça (CNJ) indisponível agora"; }
+  }
+  const cpf = so(d.cpf_responsavel);
+  if (cpf.length === 11 && chave()) {
+    try { const c = await ceisCnep(cpf); if (c) Object.assign(responsavel, { ceis_qtd: c.qtd, ceis: c.detalhes }); } catch { responsavel.ceis_erro = "CEIS/CNEP indisponível agora"; }
+  }
+  const { error: e2 } = await a.rpc("credito_ficha_conferencia", { p_ficha: id, p: { receita: receitaR, responsavel, em: new Date().toISOString() } });
+  if (e2) throw e2;
+  return { ok: true, divergencias: div.length, avisos: avs.length };
+}
+
 async function vigiar() {
   const a = adm(), inicio = Date.now(), log = { conferidos: 0, alertas: 0, falhas: 0, sem_chave_ceis: !chave() };
   const { data: lista, error } = await a.rpc("credito_vigiar_lista", { p_qtd: 25 });
@@ -124,6 +180,8 @@ Deno.serve(async (req) => {
     // deno-lint-ignore no-explicit-any
     const pedido: any = await req.json().catch(() => ({}));
     if (pedido.acao === "vigiar") return await vigiar();
+    const idFicha = Number(pedido.id);
+    if (pedido.acao === "ficha" && !pedido.forcar) return resp(Number.isInteger(idFicha) && idFicha > 0 ? await conferirFicha(idFicha, false) : { ok: false, motivo: "id inválido" });
     // daqui em diante: só quem entrou no sistema
     const usuario = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") || "" } } });
     const { data: u } = await usuario.auth.getUser();
@@ -131,6 +189,7 @@ Deno.serve(async (req) => {
     const { data: liberado } = await usuario.rpc("eh_liberado");
     if (!liberado) return resp({ ok: false, motivo: "sem acesso" }, 403);
     if (pedido.acao === "status") return resp({ ok: true, ceis_chave: !!chave() });
+    if (pedido.acao === "ficha") return resp(Number.isInteger(idFicha) && idFicha > 0 ? await conferirFicha(idFicha, true) : { ok: false, motivo: "id inválido" });
     if (pedido.acao === "ceis") {
       const doc = so(pedido.doc);
       if (doc.length !== 11 && doc.length !== 14) return resp({ ok: false, motivo: "CPF/CNPJ inválido" }, 400);
