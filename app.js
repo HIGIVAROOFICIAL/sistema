@@ -5706,13 +5706,30 @@ async function telaPedidoCliente(token) {
   let tb; $('#pcBusca').oninput = () => { clearTimeout(tb); tb = setTimeout(() => { limite = 40; desenhar(); }, 200); };
   $('#pcGrupo').onchange = () => { limite = 40; desenhar(); };
   $('#pcRevisar').onclick = async () => {
-    const ids = Object.keys(car).sort((a, b) => porId[a].descricao.localeCompare(porId[b].descricao));
-    const tot = ids.reduce((s, k) => s + car[k] * preco(porId[k], car[k]), 0);
-    const obs = await dialogo(`<h2 style="margin-top:0">Revisar pedido</h2><div class="tabela" style="max-height:50vh;overflow:auto"><table><thead><tr><th>Produto</th><th class="num">Qtd</th><th class="num">Preço</th><th class="num">Total</th></tr></thead><tbody>
-      ${ids.map((k) => { const p = porId[k], q = car[k], v = preco(p, q); return `<tr><td>${esc(p.descricao)}${q >= MIN && p.atacado > 0 ? ' <small class="pc-atac on">atacado</small>' : ''}</td><td class="num">${q}</td><td class="num">${brl(v)}</td><td class="num">${brl(q * v)}</td></tr>`; }).join('')}
-      </tbody></table></div><p class="total" style="margin:8px 0">Total ${brl(tot)}</p>
+    // Na revisão o cliente ainda muda a quantidade ou tira o item; o carrinho e a lista acompanham.
+    const linhaRev = (k) => { const p = porId[k], q = car[k], v = preco(p, q);
+      return `<div class="pc-rev" data-id="${k}"><div class="pc-info"><b>${esc(p.descricao)}</b><small>${brl(v)} cada${q >= MIN && p.atacado > 0 ? ' <span class="pc-atac on">atacado</span>' : p.atacado > 0 ? ` · ${MIN}+ un.: ${brl(p.atacado)}` : ''}</small></div>
+        <div class="pc-rev-dir"><div class="pc-qtd"><button type="button" data-rm="-1" aria-label="Menos">−</button><input inputmode="numeric" value="${q}" aria-label="Quantidade"><button type="button" data-rm="1" aria-label="Mais">+</button></div>
+        <div class="pc-rev-tot"><b>${brl(q * v)}</b><button type="button" class="pc-tira" data-tira>🗑 Remover</button></div></div></div>`; };
+    const totRev = () => brl(Object.keys(car).reduce((s, k) => s + car[k] * preco(porId[k], car[k]), 0));
+    const montarRev = () => {
+      const box = $('#pcRevLista'); if (!box) return;
+      const ids = Object.keys(car).sort((a, b) => porId[a].descricao.localeCompare(porId[b].descricao));
+      if (!ids.length) { const f = box.closest('.fundo-dialogo'); if (f?._fechar) f._fechar(); return; }
+      box.innerHTML = ids.map(linhaRev).join('');
+      $('#pcRevTot').textContent = 'Total ' + totRev();
+      $$('.pc-rev', box).forEach((el) => { const k = el.dataset.id, inp = $('input', el);
+        const muda = (q) => { q = Math.max(0, Math.min(99999, Math.floor(Number(q) || 0))); if (q) car[k] = q; else delete car[k]; guardar(); resumo(); montarRev(); };
+        $$('[data-rm]', el).forEach((b) => (b.onclick = () => muda((car[k] || 0) + Number(b.dataset.rm))));
+        inp.onchange = () => muda(inp.value);
+        $('[data-tira]', el).onclick = () => muda(0); });
+    };
+    const obs = await dialogo(`<h2 style="margin-top:0">Revisar pedido</h2><p style="color:var(--muted);font-size:13px;margin:-6px 0 8px">Ajuste as quantidades ou toque em 🗑 para tirar um item.</p>
+      <div id="pcRevLista" class="pc-rev-lista"></div><p class="total" id="pcRevTot" style="margin:8px 0"></p>
       <label>Observação (opcional)</label><textarea id="pcObs" rows="2" maxlength="500" placeholder="Ex.: entregar pela manhã, pagar no boleto…"></textarea>
-      <p style="color:var(--muted);font-size:13px;margin:6px 0 0">Os preços podem ser confirmados pela HIGIVARO. Frete e forma de pagamento são combinados depois.</p>`, '✅ Enviar pedido', () => $('#pcObs').value.trim());
+      <p style="color:var(--muted);font-size:13px;margin:6px 0 0">Os preços podem ser confirmados pela HIGIVARO. Frete e forma de pagamento são combinados depois.</p>`, '✅ Enviar pedido', () => (Object.keys(car).length ? $('#pcObs').value.trim() : undefined), montarRev);
+    desenhar();
+    const ids = Object.keys(car);
     if (obs === null) return;
     const b = $('#pcRevisar'); b.disabled = true;
     try {

@@ -442,3 +442,10 @@ body:has(.fundo-conf) #carregando{display:none}
 .pc-foto.sem{cursor:default;background:#f4f7fb}.pc-foto.sem img{display:none}
 .pc-prod .pc-info{flex:1 1 auto}
 .pc-foto-grande{display:block;width:100%;max-width:320px;margin:0 auto;border-radius:12px;background:#fff}
+.pc-rev-lista{display:flex;flex-direction:column;gap:8px;max-height:50vh;overflow:auto;padding:2px}
+.pc-rev{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:#fff}
+.pc-rev .pc-info{flex:1 1 auto}.pc-rev .pc-info b{font-size:14px}
+.pc-rev-dir{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.pc-rev-tot{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:86px}
+.pc-tira{border:0;background:none;color:var(--red);font-size:13px;padding:2px 0;cursor:pointer}
+@media (max-width:560px){.pc-rev{flex-direction:column;align-items:stretch}.pc-rev-dir{justify-content:space-between}}
