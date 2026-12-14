@@ -1193,20 +1193,22 @@ async function clientePorDoc(dig) {
   return cs[0] || null;
 }
 // Dados públicos do CNPJ: BrasilAPI (nome e situação) + CNPJ.ws (e-mail e telefone, que a BrasilAPI quase nunca traz).
+// Porte do CNPJ (script 66): MEI, ME (código 1), EPP (3) ou DEMAIS (5); natureza jurídica 1xxx = órgão público.
+const porteCnpj = (mei, cod) => (mei ? 'MEI' : ({ 1: 'ME', 3: 'EPP', 5: 'DEMAIS' })[Number(cod)] || '');
 async function buscarCnpj(c) {
   try {
     const r = await fetch('https://brasilapi.com.br/api/cnpj/v1/' + c).catch(() => null);
     if (!r || !r.ok) { // reserva: cnpj.ws (quando a BrasilAPI falha ou ainda não tem o CNPJ)
       const w = await fetch('https://publica.cnpj.ws/cnpj/' + c).catch(() => null); if (!w || !w.ok) return null;
       const d = await w.json(), e = d.estabelecimento || {};
-      return { nome: d.razao_social || e.nome_fantasia || '', email: e.email ? String(e.email).toLowerCase() : '', fone: e.telefone1 ? String((e.ddd1 || '') + e.telefone1).replace(/\D/g, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '', situacao: String(e.situacao_cadastral || 'encontrado').toLowerCase(), abertura: e.data_inicio_atividade || '', endereco: [e.tipo_logradouro && e.logradouro ? e.tipo_logradouro + ' ' + e.logradouro : e.logradouro, e.numero, e.bairro, e.cidade?.nome && e.cidade.nome + '-' + (e.estado?.sigla || '')].filter(Boolean).join(', ') };
+      return { porte: porteCnpj(d.simples?.mei === 'Sim', d.porte?.id), natureza_cod: String(d.natureza_juridica?.id || '').replace(/\D/g, ''), natureza: d.natureza_juridica?.descricao || '', nome: d.razao_social || e.nome_fantasia || '', email: e.email ? String(e.email).toLowerCase() : '', fone: e.telefone1 ? String((e.ddd1 || '') + e.telefone1).replace(/\D/g, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '', situacao: String(e.situacao_cadastral || 'encontrado').toLowerCase(), abertura: e.data_inicio_atividade || '', endereco: [e.tipo_logradouro && e.logradouro ? e.tipo_logradouro + ' ' + e.logradouro : e.logradouro, e.numero, e.bairro, e.cidade?.nome && e.cidade.nome + '-' + (e.estado?.sigla || '')].filter(Boolean).join(', ') };
     }
     const d = await r.json();
     let email = d.email, fone = d.ddd_telefone_1;
     if (!email || !fone) {
       try { const e = (await (await fetch('https://publica.cnpj.ws/cnpj/' + c)).json()).estabelecimento || {}; email = email || e.email; fone = fone || (e.telefone1 ? (e.ddd1 || '') + e.telefone1 : ''); } catch { /* segue */ }
     }
-    return { nome: d.razao_social || d.nome_fantasia || '', email: email ? String(email).toLowerCase() : '', fone: fone ? String(fone).replace(/\D/g, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '', situacao: (d.descricao_situacao_cadastral || 'encontrado').toLowerCase(), abertura: d.data_inicio_atividade || '', endereco: [d.logradouro, d.numero, d.bairro, d.municipio && d.municipio + '-' + d.uf].filter(Boolean).join(', ') };
+    return { porte: porteCnpj(d.opcao_pelo_mei === true, d.codigo_porte), natureza_cod: String(d.codigo_natureza_juridica || ''), natureza: d.natureza_juridica || '', nome: d.razao_social || d.nome_fantasia || '', email: email ? String(email).toLowerCase() : '', fone: fone ? String(fone).replace(/\D/g, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '', situacao: (d.descricao_situacao_cadastral || 'encontrado').toLowerCase(), abertura: d.data_inicio_atividade || '', endereco: [d.logradouro, d.numero, d.bairro, d.municipio && d.municipio + '-' + d.uf].filter(Boolean).join(', ') };
   } catch { return null; }
 }
 // Cria o cliente (o banco gera o código) ou atualiza o cadastro existente. Se o CPF/CNPJ já existir, reaproveita.
@@ -1283,12 +1285,16 @@ async function analiseCredito(cli, valor = 0, forcar = false) {
   const doc = String(a.doc || ''), novo = !a.cliente_id, rg = a.regras || {}, dia = 864e5;
   if (doc.length !== 11 && doc.length !== 14) return a;
   const velho = (t, d) => forcar || novo || !t || Date.now() - new Date(t).getTime() > d * dia;
-  if (doc.length === 14 && velho(a.consultado_em, Number(rg.consulta_dias) || 30)) {
+  if (doc.length === 14 && (velho(a.consultado_em, Number(rg.consulta_dias) || 30) || !a.porte)) {
     const r = await buscarCnpj(doc);
     if (r) {
       nomeRF = r.nome || ''; const sit = r.situacao === 'encontrado' ? '' : r.situacao;
-      if (novo) Object.assign(a, { situacao: sit, abertura: r.abertura || null, consultado_em: new Date().toISOString() });
-      else { await ok(sb.rpc('credito_registrar_cnpj', { p_client: a.cliente_id, p_situacao: sit, p_abertura: r.abertura || null })); mudou = true; }
+      if (novo) Object.assign(a, { situacao: sit, abertura: r.abertura || null, consultado_em: new Date().toISOString(), porte: r.porte || null, natureza: r.natureza || null, publico: String(r.natureza_cod || '').startsWith('1') });
+      else {
+        await ok(sb.rpc('credito_registrar_cnpj', { p_client: a.cliente_id, p_situacao: sit, p_abertura: r.abertura || null }));
+        if (r.porte || r.natureza_cod) await ok(sb.rpc('credito_registrar_porte', { p_client: a.cliente_id, p_porte: r.porte || null, p_natureza_cod: r.natureza_cod || null, p_natureza: r.natureza || null }));
+        mudou = true;
+      }
     } else falhas.push('Receita Federal: consulta do CNPJ indisponível agora');
   }
   // Justiça e SEFAZ ao mesmo tempo
@@ -1345,6 +1351,7 @@ async function analiseCredito(cli, valor = 0, forcar = false) {
     else if (a.cnd_situacao === 'nao_emitida') (doc.length === 14 ? mot : av).push(doc.length === 14 ? 'a SEFAZ-BA não emitiu a certidão negativa da empresa (indica débito ou cadastro irregular no Estado)' + ct : 'a SEFAZ-BA não emitiu a certidão negativa deste CPF' + ct);
     else if (a.cnd_situacao === 'positiva_efeito_negativa') av.push('certidão estadual positiva com efeito de negativa: tem débito parcelado ou suspenso' + ct);
     if (a.ceis_qtd > 0) (doc.length === 14 ? mot : av).push(doc.length === 14 ? 'empresa punida pelo governo (CEIS/CNEP): ' + a.ceis_qtd + ' registro(s) em vigor' : a.ceis_qtd + ' registro(s) no CEIS/CNEP com este CPF');
+    if (a.publico) { av.unshift('órgão público: venda por empenho, sem trava de crédito (os pontos abaixo são só informação)', ...mot); mot.length = 0; }
     Object.assign(a, { motivos: mot, avisos: av, ok: !mot.length });
   }
   if (falhas.length) a.avisos = [...(a.avisos || []), ...falhas];
@@ -1410,7 +1417,8 @@ async function quadroCredito(c) {
         <label>Bloquear quem tem venda vencida há mais de (dias)</label><input id="rgDias" inputmode="numeric" value="${rg.dias_atraso ?? 5}">
         <label>CNPJ aberto há menos de (meses) não compra a prazo</label><input id="rgMeses" inputmode="numeric" value="${rg.meses_min ?? 6}">
         <div class="linha"><div><label>Limite automático: no máximo R$</label><input id="rgTeto" inputmode="decimal" value="${String(rg.teto_sugerido ?? 5000).replace('.', ',')}"></div><div><label>Fator (× maior compra paga em dia)</label><input id="rgFator" inputmode="decimal" value="${String(rg.fator_sugerido ?? 1.5).replace('.', ',')}"></div></div>
-        <p class="dica">Valem para orçamentos e vendas. O CNPJ é reconsultado na Receita a cada 30 dias. O limite de quem compra a prazo é ajustado sozinho todo dia às 10h50: sobe com as compras pagas em dia (no máximo o dobro por vez, até o teto) e cai com atraso. Para manter um limite seu, marque 🔒 Fixar o limite no cliente.</p>`, 'Salvar regras', () => ({ limite_padrao: num($('#rgLim').value), dias_atraso: Math.round(num($('#rgDias').value)), meses_min: Math.round(num($('#rgMeses').value)), teto_sugerido: num($('#rgTeto').value), fator_sugerido: num($('#rgFator').value) || 1.5 }));
+        <div class="linha"><div><label>Limite automático de MEI: no máximo R$</label><input id="rgMei" inputmode="decimal" value="${String(rg.teto_mei ?? 2000).replace('.', ',')}"></div><div><label>De ME (microempresa): no máximo R$</label><input id="rgMe" inputmode="decimal" value="${String(rg.teto_me ?? 10000).replace('.', ',')}"></div></div>
+        <p class="dica">Valem para orçamentos e vendas. O CNPJ é reconsultado na Receita a cada 30 dias. O limite de quem compra a prazo é ajustado sozinho todo dia às 10h50: sobe com as compras pagas em dia (no máximo o dobro por vez, até o teto) e cai com atraso ou quando o cliente passa a pagar cada vez mais tarde. MEI e ME têm teto próprio (o porte vem da Receita); órgão público não passa pela trava (o empenho é a garantia). Para manter um limite seu, marque 🔒 Fixar o limite no cliente.</p>`, 'Salvar regras', () => ({ limite_padrao: num($('#rgLim').value), dias_atraso: Math.round(num($('#rgDias').value)), meses_min: Math.round(num($('#rgMeses').value)), teto_sugerido: num($('#rgTeto').value), fator_sugerido: num($('#rgFator').value) || 1.5, teto_mei: num($('#rgMei').value), teto_me: num($('#rgMe').value) }));
       if (!r) return; try { await ok(sb.rpc('credito_definir_regras', { p: r })); aviso('Regras de crédito salvas.'); desenhar(); } catch (e) { falhou(e); }
     };
   };

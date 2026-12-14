@@ -30,16 +30,20 @@ async function getJson(url: string, cab: Record<string, string> = {}, tempo = 20
   return await r.json();
 }
 
+// Porte do CNPJ (script 66): MEI, ME (código 1), EPP (3) ou DEMAIS (5).
+const porteDe = (mei: boolean, cod: unknown) => mei ? "MEI" : ({ 1: "ME", 3: "EPP", 5: "DEMAIS" } as Record<number, string>)[Number(cod)] || "";
 // Receita: BrasilAPI e, se falhar, CNPJ.ws (dados públicos).
 async function receita(cnpj: string) {
   try {
     const d = await getJson(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`);
-    return { situacao: String(d.descricao_situacao_cadastral || "").toLowerCase(), abertura: d.data_inicio_atividade || null, nome: d.razao_social || "" };
+    return { situacao: String(d.descricao_situacao_cadastral || "").toLowerCase(), abertura: d.data_inicio_atividade || null, nome: d.razao_social || "",
+      porte: porteDe(d.opcao_pelo_mei === true, d.codigo_porte), natureza_cod: String(d.codigo_natureza_juridica || ""), natureza: d.natureza_juridica || "" };
   } catch { /* tenta a outra */ }
   try {
     const d = await getJson(`https://publica.cnpj.ws/cnpj/${cnpj}`);
     const e = d.estabelecimento || {};
-    return { situacao: String(e.situacao_cadastral || "").toLowerCase(), abertura: e.data_inicio_atividade || null, nome: d.razao_social || "" };
+    return { situacao: String(e.situacao_cadastral || "").toLowerCase(), abertura: e.data_inicio_atividade || null, nome: d.razao_social || "",
+      porte: porteDe(d.simples?.mei === "Sim", d.porte?.id), natureza_cod: String(d.natureza_juridica?.id || "").replace(/\D/g, ""), natureza: d.natureza_juridica?.descricao || "" };
   } catch { return null; }
 }
 
@@ -161,7 +165,10 @@ async function vigiar() {
     try {
       if (c.doc.length === 14) {
         const r = await receita(c.doc);
-        if (r) { p.cnpj = { situacao: r.situacao, abertura: r.abertura }; if (r.nome) nome = r.nome; }
+        if (r) {
+          p.cnpj = { situacao: r.situacao, abertura: r.abertura }; if (r.nome) nome = r.nome;
+          if (r.porte || r.natureza_cod) await a.rpc("credito_registrar_porte", { p_client: c.client_id, p_porte: r.porte, p_natureza_cod: r.natureza_cod, p_natureza: r.natureza });
+        }
       }
       try { const j = await justica(nome); if (j) p.jud = j; } catch { log.falhas++; }
       try { const s = await ceisCnep(c.doc); if (s) p.ceis = s; } catch { log.falhas++; }

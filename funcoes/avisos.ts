@@ -347,7 +347,7 @@ async function creditoAlertas(a: Adm): Promise<{ grupos: Grupo[]; ids: number[] 
   const linhas = ls.map((x) => `${curto(x.clients?.name, 28)}: ${x.texto}`);
   return { ids: ls.map((x) => x.id), grupos: [{ area: "vendas", soAdmin: true, chaves: [], avisos: [{
     prio: grave ? "alta" : "normal", url: `${SITE}#/clientes/credito`, tag: "credito",
-    titulo: ls.length === 1 ? (ls[0].tipo === "ficha" ? "📝 Ficha cadastral de crédito" : ls[0].tipo === "ficha_conf" ? "📝 Ficha de crédito com divergência" : ls[0].tipo === "protesto_lembrete" ? "🔎 Pesquisar protesto de novo" : ls[0].tipo === "protesto" ? "🛡️ Protesto em cartório" : ls[0].tipo === "limite" ? "💳 Limite de crédito ajustado" : "🛡️ Alerta de crédito") : `🛡️ ${plural(ls.length, "alerta", "alertas")} de crédito`,
+    titulo: ls.length === 1 ? (ls[0].tipo === "ficha" ? "📝 Ficha cadastral de crédito" : ls[0].tipo === "ficha_conf" ? "📝 Ficha de crédito com divergência" : ls[0].tipo === "protesto_lembrete" ? "🔎 Pesquisar protesto de novo" : ls[0].tipo === "tendencia" ? "📉 Cliente pagando cada vez mais tarde" : ls[0].tipo === "protesto" ? "🛡️ Protesto em cartório" : ls[0].tipo === "limite" ? "💳 Limite de crédito ajustado" : "🛡️ Alerta de crédito") : `🛡️ ${plural(ls.length, "alerta", "alertas")} de crédito`,
     corpo: linhas.slice(0, 3).join(" · ") + (linhas.length > 3 ? ` · e mais ${linhas.length - 3}` : ""),
   }] }] };
 }
