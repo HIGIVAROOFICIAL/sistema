@@ -5,6 +5,8 @@
 //   numero, emissao (dd/mm/aaaa hh:mm), razao, validade_dias
 // "nao_emitida" = a SEFAZ não gerou a certidão (pela regra dela, isso acontece quando há débito ou falta cadastro).
 // Erro de rede/site fora do ar volta ok:false (a tela não trava a venda por isso).
+// A tela chama com ?forceFunctionRegion=sa-east-1 (São Paulo): o site da SEFAZ-BA não aceita conexão de fora do Brasil.
+// Cada passo tem limite de 20 s, para a falha aparecer logo em vez de pendurar a tela.
 // Só usuários logados e liberados no sistema usam esta função. Não guarda nada: quem grava é a tela (rpc credito_registrar_cnd).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -17,6 +19,7 @@ const resp = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: 
 const BASE = "https://servicos.sefaz.ba.gov.br/sistemas/DSCRE";
 const PAGINA = BASE + "/Modulos/Publico/EmissaoCertidao.aspx";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
+const limite = () => AbortSignal.timeout(20000);
 
 const latin1 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return s; };
 async function inflar(b: Uint8Array): Promise<Uint8Array> {
@@ -55,7 +58,7 @@ Deno.serve(async (req) => {
     if (doc.length !== 14 && doc.length !== 11) return resp({ ok: false, motivo: "CPF/CNPJ inválido" });
     const fmt = doc.length === 14 ? doc.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") : doc.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
 
-    const g = await fetch(PAGINA, { headers: { "User-Agent": UA } });
+    const g = await fetch(PAGINA, { headers: { "User-Agent": UA }, signal: limite() });
     if (!g.ok) return resp({ ok: false, motivo: "site da SEFAZ-BA respondeu " + g.status });
     let ck = cookiesDe(g); const t = await g.text();
     const body = new URLSearchParams({
@@ -65,14 +68,14 @@ Deno.serve(async (req) => {
       "ctl00$PHConteudo$TxtNumCNPJ": doc.length === 14 ? fmt : "",
       "ctl00$PHConteudo$TxtNumCPF": doc.length === 11 ? fmt : "",
     });
-    const p = await fetch(PAGINA, { method: "POST", headers: { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded", Cookie: ck.join("; "), Referer: PAGINA }, body, redirect: "manual" });
+    const p = await fetch(PAGINA, { method: "POST", headers: { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded", Cookie: ck.join("; "), Referer: PAGINA }, body, redirect: "manual", signal: limite() });
     ck = [...ck, ...cookiesDe(p)]; const html = await p.text();
     if (!/Relatorio\.aspx/.test(html)) {
       const msg = (html.match(/PHConteudo_div_mensagem[^>]*>([\s\S]{0,1500}?)<\/div>/) || [])[1] || "";
       const limpo = msg.replace(/<[^>]+>/g, " ").replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(Number(n))).replace(/\s+/g, " ").trim();
       return resp({ ok: true, situacao: "nao_emitida", mensagem: limpo.slice(0, 300) });
     }
-    const r = await fetch(BASE + "/Relatorios/Relatorio.aspx", { headers: { "User-Agent": UA, Cookie: ck.join("; "), Referer: PAGINA } });
+    const r = await fetch(BASE + "/Relatorios/Relatorio.aspx", { headers: { "User-Agent": UA, Cookie: ck.join("; "), Referer: PAGINA }, signal: limite() });
     if (!(r.headers.get("content-type") || "").includes("pdf")) return resp({ ok: true, situacao: "nao_emitida", mensagem: "a SEFAZ-BA não gerou o PDF da certidão" });
     const tx = await textoPdf(new Uint8Array(await r.arrayBuffer()));
     if (!tx.includes(fmt)) return resp({ ok: false, motivo: "a certidão devolvida não é deste CPF/CNPJ" });
@@ -85,6 +88,8 @@ Deno.serve(async (req) => {
       validade_dias: Number((tx.match(/v.lida por (\d+) dias/) || [])[1]) || 60,
     });
   } catch (e) {
-    return resp({ ok: false, motivo: String((e as Error)?.message || e) });
+    const m = String((e as Error)?.message || e);
+    if ((e as Error)?.name === "TimeoutError" || /timed out|connect/i.test(m)) return resp({ ok: false, motivo: "o site da SEFAZ-BA não respondeu (fora do ar ou lento)" });
+    return resp({ ok: false, motivo: m.slice(0, 200) });
   }
 });

@@ -1263,9 +1263,12 @@ async function consultaJudicial(nome) {
   const lista = [...procs.values()].sort((a, b) => (a.cobranca === b.cobranca ? String(b.data).localeCompare(String(a.data)) : a.cobranca ? -1 : 1));
   return { cobrancas: lista.filter((p) => p.cobranca).length, outros: lista.filter((p) => !p.cobranca).length, processos: lista.slice(0, 30) };
 }
+// Sites do governo (SEFAZ-BA, Portal da Transparência, CNJ) recusam conexão de fora do Brasil: as funções que os consultam
+// rodam na região de São Paulo (sem isso o Supabase escolhe a região, às vezes nos EUA, e a consulta fica pendurada).
+const REGIAO_BR = '?forceFunctionRegion=sa-east-1';
 // Certidão de débitos tributários da SEFAZ-BA (script 43), emitida pela função cnd-ba no servidor (o site da SEFAZ não aceita chamada direta do navegador).
 async function consultaCndBA(doc) {
-  const { data, error } = await sb.functions.invoke('cnd-ba', { body: { doc: soDig(doc) } });
+  const { data, error } = await sb.functions.invoke('cnd-ba' + REGIAO_BR, { body: { doc: soDig(doc) } });
   if (error || !data?.ok) throw new Error('certidão da SEFAZ-BA indisponível agora' + (data?.motivo ? ' (' + data.motivo + ')' : ''));
   return data;
 }
@@ -1300,19 +1303,30 @@ async function analiseCredito(cli, valor = 0, forcar = false) {
     })(),
     !CEIS_SEM_CHAVE && velho(a.ceis_consultado_em, 7) && (async () => {
       try {
-        const { data, error } = await sb.functions.invoke('credito', { body: { acao: 'ceis', doc, client_id: novo ? null : a.cliente_id } });
+        const { data, error } = await sb.functions.invoke('credito' + REGIAO_BR, { body: { acao: 'ceis', doc, client_id: novo ? null : a.cliente_id } });
         if (data?.motivo === 'sem_chave') { CEIS_SEM_CHAVE = true; return; }
-        if (error || !data?.ok) throw new Error('consulta indisponível agora');
+        if (error || !data?.ok) throw new Error(data?.motivo || 'consulta indisponível agora');
         if (novo) Object.assign(a, { ceis_qtd: data.qtd, ceis_detalhes: data.detalhes, ceis_consultado_em: new Date().toISOString() });
         else mudou = true;
       } catch (e) { falhas.push('CEIS/CNEP (Portal da Transparência): ' + e.message); }
     })(),
-    velho(a.cnd_consultado_em, 1) && (async () => {
-      try {
-        const c = await consultaCndBA(doc);
-        if (novo) Object.assign(a, { cnd_situacao: c.situacao, cnd_numero: c.numero || '', cnd_emissao: c.emissao || '', cnd_consultado_em: new Date().toISOString() });
-        else { await ok(sb.rpc('credito_registrar_cnd', { p_client: a.cliente_id, p_situacao: c.situacao, p_numero: c.numero || '', p_emissao: c.emissao || '' })); mudou = true; }
-      } catch (e) { falhas.push('SEFAZ-BA: ' + e.message + '. Vale a última certidão' + (a.cnd_consultado_em ? ' de ' + new Date(a.cnd_consultado_em).toLocaleDateString('pt-BR') : ' (nenhuma)')); }
+    // SEFAZ-BA: a certidão vale 60 dias; no orçamento e na venda reaproveita a de até 7 dias (negativa) ou 1 dia (as outras),
+    // e só "Consultar agora" (forcar = 'tudo') emite de novo na hora. A tela espera no máximo 20 s: se a SEFAZ demorar,
+    // segue com a última certidão e a emissão termina sozinha em segundo plano (vale na próxima análise).
+    (forcar === 'tudo' || novo || !a.cnd_consultado_em || Date.now() - new Date(a.cnd_consultado_em).getTime() > (/negativa/.test(a.cnd_situacao || '') ? 7 : 1) * dia) && (async () => {
+      const ultima = '. Vale a última certidão' + (a.cnd_consultado_em ? ' de ' + new Date(a.cnd_consultado_em).toLocaleDateString('pt-BR') : ' (nenhuma)');
+      let pronto = false, terminou = false;
+      const emitir = (async () => {
+        try {
+          const c = await consultaCndBA(doc);
+          if (novo) { if (!pronto) Object.assign(a, { cnd_situacao: c.situacao, cnd_numero: c.numero || '', cnd_emissao: c.emissao || '', cnd_consultado_em: new Date().toISOString() }); }
+          else { await ok(sb.rpc('credito_registrar_cnd', { p_client: a.cliente_id, p_situacao: c.situacao, p_numero: c.numero || '', p_emissao: c.emissao || '' })); if (!pronto) mudou = true; }
+        } catch (e) { if (!pronto) falhas.push('SEFAZ-BA: ' + e.message + ultima); }
+        terminou = true;
+      })();
+      await Promise.race([emitir, new Promise((r) => setTimeout(r, 20000))]);
+      if (!terminou) falhas.push('SEFAZ-BA demorando para responder' + ultima + ' (a nova certidão chega sozinha em segundo plano)');
+      pronto = true;
     })(),
   ]);
   if (mudou) a = await pedir();
@@ -1384,7 +1398,7 @@ async function quadroCredito(c) {
       <p class="dica" style="margin-top:10px">🤖 Consultados sozinhos: Receita Federal, Justiça (CNJ) e certidão estadual (SEFAZ-BA) quando o cliente entra no orçamento ou na venda; CEIS/CNEP (com a chave do Portal da Transparência) a cada 7 dias; dívida ativa da União (PGFN) toda segunda; e, para quem compra a prazo, uma conferência por semana com aviso no celular se algo piorar. 🔎 <b>Protesto, SPC/Serasa e as certidões federal e municipal não têm consulta gratuita automática</b>; para cliente novo, confira à mão: ${LINKS_CREDITO.map(([u, t]) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join(' · ')}. Achou restrição? Bloqueie acima e escreva o motivo.</p>`;
     fichaDoCliente(c, $('#crFichaBox'), () => desenhar());
 
-    $('#crCnpj').onclick = () => desenhar(true);
+    $('#crCnpj').onclick = () => desenhar('tudo');
     if ($('#crSalvar')) $('#crSalvar').onclick = async () => {
       const lim = $('#crLim').value.trim();
       if ($('#crBloq').checked && !$('#crMot').value.trim()) return aviso('Escreva o motivo do bloqueio.', true);
@@ -1492,7 +1506,7 @@ async function fichaDoCliente(c, box, redesenhar) {
   $('#crFichaConf', box).onclick = async (ev) => {
     const b = ev.currentTarget; b.disabled = true; b.textContent = '⏳ Conferindo (até 1 minuto)…';
     try {
-      const { data, error } = await sb.functions.invoke('credito', { body: { acao: 'ficha', id: f.id, forcar: true } });
+      const { data, error } = await sb.functions.invoke('credito' + REGIAO_BR, { body: { acao: 'ficha', id: f.id, forcar: true } });
       if (error || !data?.ok) throw new Error(data?.motivo || 'conferência indisponível agora');
       aviso(data.divergencias ? `Ficha conferida: ${data.divergencias} divergência(s) com a Receita.` : 'Ficha conferida.'); depois();
     } catch (e) { b.disabled = false; b.textContent = '🔄 Conferir a ficha de novo'; falhou(e); }
@@ -1562,7 +1576,7 @@ async function telaCreditoClientes() {
     ok(sb.rpc('credito_painel')),
     ok(sb.from('credito_alertas').select('id,tipo,texto,criado_em,clients(id,code,name,doc)').order('id', { ascending: false }).limit(30)).catch(() => []),
     ok(sb.rpc('credito_regras')).catch(() => ({})),
-    sb.functions.invoke('credito', { body: { acao: 'status' } }).then((r) => r.data).catch(() => null)]);
+    sb.functions.invoke('credito' + REGIAO_BR, { body: { acao: 'status' } }).then((r) => r.data).catch(() => null)]);
   const semChave = st && st.ok && !st.ceis_chave;
   const sinais = (x) => [x.cnpj_situacao && x.cnpj_situacao !== 'ativa' ? `<span class="cr-sinal">CNPJ ${esc(String(x.cnpj_situacao).toUpperCase())}</span>` : '', x.jud_cobrancas > 0 ? `<span class="cr-sinal">${x.jud_cobrancas} cobrança(s) na Justiça</span>` : '', Number(x.pgfn_cobranca) > 0 ? `<span class="cr-sinal">PGFN ${brl(x.pgfn_cobranca)}</span>` : '', x.ceis_qtd > 0 ? '<span class="cr-sinal">CEIS/CNEP</span>' : '', x.cnd === 'positiva' ? '<span class="cr-sinal">SEFAZ-BA</span>' : '', x.vencidas > 0 ? `<span class="cr-sinal">${x.vencidas} vencida(s)</span>` : ''].filter(Boolean).join(' ') || '<small style="color:var(--muted)">—</small>';
   $('#crPainel').innerHTML = `<div class="ct-resumo cr-resumo"><div class="card"><small>Clientes acompanhados</small><strong>${ls.length}</strong><small>compram a prazo, têm venda em aberto, limite próprio ou ficha</small></div>

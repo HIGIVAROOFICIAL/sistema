@@ -171,7 +171,15 @@ async function vigiar() {
     } catch { log.falhas++; }
     await espera(500);
   }
-  return resp({ ok: true, ...log });
+  // diagnóstico: a chave do CEIS/CNEP funciona? a SEFAZ-BA responde desta região? (só "ok" ou o código do erro)
+  const teste: Record<string, string> = {};
+  if (chave()) {
+    try { await getJson(`https://api.portaldatransparencia.gov.br/api-de-dados/ceis?codigoSancionado=69959700000104&pagina=1`, { "chave-api-dados": chave() }, 15000); teste.ceis = "ok"; }
+    catch (e) { teste.ceis = String((e as Error)?.name === "TimeoutError" ? "sem resposta" : (e as Error)?.message || e).slice(0, 40); }
+  }
+  try { const r = await fetch("https://servicos.sefaz.ba.gov.br/sistemas/DSCRE/Modulos/Publico/EmissaoCertidao.aspx", { signal: AbortSignal.timeout(15000) }); teste.sefaz = r.ok ? "ok" : "HTTP " + r.status; await r.body?.cancel(); }
+  catch (e) { teste.sefaz = (e as Error)?.name === "TimeoutError" ? "sem resposta" : "sem conexão"; }
+  return resp({ ok: true, ...log, teste, regiao: Deno.env.get("SB_REGION") || null });
 }
 
 Deno.serve(async (req) => {
@@ -194,7 +202,12 @@ Deno.serve(async (req) => {
       const doc = so(pedido.doc);
       if (doc.length !== 11 && doc.length !== 14) return resp({ ok: false, motivo: "CPF/CNPJ inválido" }, 400);
       if (!chave()) return resp({ ok: false, motivo: "sem_chave" });
-      const s = await ceisCnep(doc);
+      let s;
+      try { s = await ceisCnep(doc); }
+      catch (e) {
+        const m = String((e as Error)?.message || e);
+        return resp({ ok: false, motivo: /HTTP 40[13]/.test(m) ? "a chave do Portal da Transparência foi recusada: confira o segredo PORTAL_TRANSPARENCIA_CHAVE" : /timed out|Timeout|connect/i.test(m) ? "o Portal da Transparência não respondeu" : "Portal da Transparência: " + m.slice(0, 100) });
+      }
       if (pedido.client_id && /^[0-9a-f-]{36}$/i.test(String(pedido.client_id)) && s) {
         const { error } = await adm().rpc("credito_vigia_gravar", { p_client: pedido.client_id, p: { ceis: s } });
         if (error) throw error;
