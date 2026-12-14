@@ -1432,8 +1432,8 @@ function configPreco(e = S.empresa || {}) {
   const d = e.pricing_defaults || {}, n = (v, pad) => (v === undefined || v === null || v === '' ? Number(pad) || 0 : Number(v));
   return { regime: e.tax_regime || 'MEI', simples: n(d.simples, 4), icms: n(d.icms, 20.5), frete: n(d.frete, e.default_freight_pct ?? 0), outros_c: n(d.outros_c, e.default_other_pct ?? 0),
     custo_op: n(d.custo_op, 0), comissao: n(d.comissao, 0), outros_v: n(d.outros_v, 0), enc_fin: n(d.enc_fin, 0), margem: n(d.margem, e.default_margin_pct ?? 30),
-    // Atacado (a partir de ATACADO_MIN un.): reserva e margem próprias (decisão do dono em 04/12/2026: varejo 8% + 25%, atacado 6% + 12%).
-    custo_op_atac: n(d.custo_op_atac, 6), margem_atac: n(d.margem_atac, 12) };
+    // Atacado (a partir de ATACADO_MIN un.): reserva e margem próprias (decisão do dono em 14/12/2026: varejo 8% + 32%, atacado 6% + 19%).
+    custo_op_atac: n(d.custo_op_atac, 6), margem_atac: n(d.margem_atac, 19) };
 }
 // Preço de atacado pela formação de preço: mesma conta do varejo, com a reserva e a margem do atacado do Admin.
 const precoAtacadoFormado = (custo, f, c = configPreco()) => calcPreco(custo, { ...f, custo_op: c.custo_op_atac, margem: c.margem_atac });
