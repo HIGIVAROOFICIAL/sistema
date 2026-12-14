@@ -485,3 +485,14 @@ body:has(.fundo-conf) #carregando{display:none}
 .sep-folha .btn.mini,.cont-ult .btn.mini{font-size:13.5px;padding:6px 10px;font-weight:600}
 .cont-acoes{white-space:nowrap}
 @media (max-width:640px){.cont-acoes{display:flex;flex-direction:column;gap:4px;white-space:normal}}
+/* Contador e impostos do MEI (14/12/2026) */
+.cont-abas{margin:6px 0 12px}.cont-abas a{cursor:pointer}
+.cont-lista{margin:4px 0 8px;padding-left:20px;line-height:1.7}
+.espelho{border:2px solid #03234422;border-radius:12px;overflow:hidden;background:#fff;max-width:820px}
+.espelho-faixa{background:#fdecea;color:#aa1e1e;font-weight:700;font-size:12.5px;letter-spacing:.3px;padding:7px 12px;border-bottom:1px solid #f3c4c4}
+.espelho-sub{background:#032344;color:#fff;font-weight:700;font-size:12.5px;padding:6px 12px}
+.espelho-linha{display:flex;justify-content:space-between;gap:14px;padding:8px 12px;border-bottom:1px solid #edf1f6;font-size:14px}
+.espelho-linha span{color:#33475f}.espelho-linha b{white-space:nowrap;text-align:right}
+.espelho-linha.total{background:#f4f7fb}.espelho-linha.total span{font-weight:700;color:inherit}
+.espelho-linha.alerta b{color:var(--red)}
+@media (max-width:640px){.espelho-linha{flex-direction:column;gap:2px}.espelho-linha b{text-align:left;white-space:normal}}

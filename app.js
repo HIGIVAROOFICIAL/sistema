@@ -70,6 +70,7 @@ const ROTAS = [
   [/^#\/financeiro$/, () => telaSecao('financeiro')],
   [/^#\/financeiro\/resumo$/, telaFinanceiro],
   [/^#\/financeiro\/lucro$/, telaLucro],
+  [/^#\/financeiro\/contabil$/, telaContabil],
   [/^#\/financeiro\/receber$/, telaAReceber],
   [/^#\/financeiro\/quitadas$/, telaQuitadas],
   [/^#\/financeiro\/devolucoes$/, () => telaDevolucoes('financeiro')],
@@ -182,7 +183,7 @@ function areaDoEndereco(h) {
 const CAMPOS_DE_BUSCA = /^(busca|bp|bcli|addItem|mes|sit|st|tipo|prazo)$/;
 ['input', 'change'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target; if (!el.closest || !el.closest('#app') || el.closest('.fundo-dialogo')) return;
-  if (CAMPOS_DE_BUSCA.test(el.id) || el.classList.contains('buscaProd') || el.type === 'file') return;
+  if (CAMPOS_DE_BUSCA.test(el.id) || el.classList.contains('buscaProd') || el.type === 'file' || el.closest('[data-nao-suja]')) return; // filtros e leitores não são "alteração"
   S.sujo = true;
 }, true));
 // Cliques que mudam o que está sendo montado (escolher produto/sugestão, remover item, parcela) também contam como alteração.
@@ -259,7 +260,7 @@ const SECOES = {
   vendas: ['Vendas', [['#/vendas/lista', 'vendas', 'Vendas do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/vendas/recompra', 'clientes', 'Clientes sumidos'], ['#/vendas/devolvidas', 'devolucao', 'Devoluções']]],
   clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados'], ['#/clientes/credito', 'alerta', 'Crédito dos clientes', 1]]],
   produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/contagem', 'lista', 'Contagem de estoque'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
-  financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/lucro', 'grafico', 'Lucro real', 1], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/caixa', 'grafico', 'Fluxo de caixa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
+  financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/lucro', 'grafico', 'Lucro real', 1], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/caixa', 'grafico', 'Fluxo de caixa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/contabil', 'pasta', 'Contador e impostos (MEI)', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
   admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1]]],
   logistica: ['Logística', [['#/logistica/painel', 'grafico', 'Painel de entregas'], ['#/logistica/entregas', 'caminhao', 'Entregas'], ['#/logistica/separacao', 'lista', 'Separação do dia'], ['#/logistica/saidas', 'calendario', 'Saídas do carro'], ['#/admin/frete', 'preco', 'Frete e entregas (parâmetros)', 1]]],
   licitacoes: ['Licitações', [['#/licitacoes/abertas', 'licitacao', 'Oportunidades em aberto'], ['#/licitacoes/acompanhando', 'quitada', 'Interesse e participando'], ['#/licitacoes/chat', 'chat', 'Monitoramento de chat'], ['#/licitacoes/contratos', 'pasta', 'Contratos e empenhos'], ['#/licitacoes/config', 'admin', 'Configurar busca', 1]]],
@@ -831,7 +832,7 @@ async function telaLucro() {
   const mesAtual = hoje().slice(0, 7);
   app.innerHTML = `${abasFinanceiro('lucro')}
   <div class="linha"><div style="flex:0 1 200px"><label>Mês</label><input id="mes" type="month" value="${mesAtual}"></div>
-    <div style="flex:0 1 220px"><label>Ver por</label><select id="por"><option value="venda">Venda</option><option value="cliente">Cliente</option><option value="vendedor">Vendedor</option><option value="produto">Produto</option></select></div>
+    <div style="flex:0 1 220px"><label>Ver por</label><select id="por" data-nao-suja><option value="venda">Venda</option><option value="cliente">Cliente</option><option value="vendedor">Vendedor</option><option value="produto">Produto</option></select></div>
     <div><label>Buscar</label><input id="busca" placeholder="Cliente, produto, vendedor ou nº"></div></div>
   <p class="dica" style="margin-top:6px">Lucro bruto da mercadoria: valor vendido (com desconto, sem frete) menos o custo <b>dos lotes que saíram</b> em cada venda. Quando não há lote, usa o custo do cadastro (marcado com <b>≈</b>). Bonificação entra só com o custo. Frete, comissão e despesas não estão descontados aqui.</p>
   <div id="kpis" class="grade" style="margin-top:10px"></div>
@@ -892,6 +893,240 @@ async function telaLucro() {
   carregar().catch(falhou);
 }
 
+// ---------- Contador e impostos do MEI (pedido do dono, 14/12/2026) ----------
+// 1) Pacote do mês para o contador (ZIP: XML das notas, relatório mensal das receitas brutas e planilhas).
+// 2) Espelho do DAS-MEI do mês e 3) espelho da declaração anual (DASN-SIMEI): o que deve aparecer no Portal do Empreendedor,
+//    para conferir. Não é documento oficial: o DAS e a declaração saem só no PGMEI (sem código de barras aqui).
+// 4) Imposto de Renda do dono: parte isenta e tributável do lucro (LC 123/2006, art. 14, §1º).
+// O MEI não entrega DEFIS (é do Simples Nacional de ME/EPP); a declaração do MEI é a DASN-SIMEI.
+// Configuração em company_settings.mei_config: atividade (comercio | servicos | ambos), salario_minimo { ano: valor }, empregado.
+const PGMEI = 'https://www8.receita.fazenda.gov.br/SimplesNacional/Aplicacoes/ATSPO/pgmei.app/Identificacao';
+const DASN_URL = 'https://www8.receita.fazenda.gov.br/SimplesNacional/Aplicacoes/ATSPO/dasnsimei.app/Identificacao';
+const SM_PADRAO = { 2025: 1518, 2026: 1621 };
+const RETIRADA = 'Retirada do dono (pessoal)';
+const ATIV_TXT = { comercio: 'Comércio e indústria (ICMS)', servicos: 'Prestação de serviços (ISS)', ambos: 'Comércio e serviços (ICMS e ISS)' };
+// Valor do DAS-MEI de um ano: 5% do salário mínimo (INSS) + R$ 1 de ICMS (comércio) + R$ 5 de ISS (serviços).
+function dasMei(cfg, ano) {
+  const sm = Number((cfg.salario_minimo || {})[ano] || SM_PADRAO[ano] || 0), at = cfg.atividade || 'comercio';
+  const inss = r2(sm * 0.05), icms = at !== 'servicos' ? 1 : 0, iss = at !== 'comercio' ? 5 : 0;
+  return { sm, inss, icms, iss, total: r2(inss + icms + iss), at };
+}
+const csvCel = (v) => { const s = typeof v === 'number' ? String(v).replace('.', ',') : String(v ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const csv = (cab, linhas) => new TextEncoder().encode('﻿' + [cab, ...linhas].map((l) => l.map(csvCel).join(';')).join('\r\n'));
+// Espelho em PDF: cabeçalho da empresa, faixa "não é documento oficial", campos como no portal e marca d'água.
+async function pdfEspelho(titulo, subtitulo, faixa, secoes, rodapeTxt, arquivo) {
+  const c = S.empresa || {}; const { jsPDF } = window.jspdf; const pdf = new jsPDF({ unit: 'mm', format: 'a4' }); const logo = await carregarLogo();
+  const M = 12, NAVY = [3, 35, 68], TINTA = [13, 42, 74], LINHA = [223, 231, 240];
+  cabecalhoPdf(pdf, c, logo, titulo, subtitulo, 'Gerado em ' + new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).slice(0, 17).replace(',', ' às'));
+  pdf.setFillColor(253, 236, 234); pdf.setDrawColor(214, 69, 69); pdf.roundedRect(M, 46, 186, 13, 2, 2, 'FD');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8.6); pdf.setTextColor(170, 30, 30); pdf.text(pdf.splitTextToSize(faixa, 180), M + 3, 51);
+  let y = 64;
+  for (const [nome, linhas] of secoes) {
+    pdf.autoTable({ startY: y, margin: { left: M, right: M, top: 20, bottom: 22 }, theme: 'plain', head: [[{ content: nome, colSpan: 2 }]], body: linhas,
+      styles: { font: 'helvetica', fontSize: 9, cellPadding: 2.2, textColor: TINTA, lineColor: LINHA, lineWidth: { bottom: 0.2 }, valign: 'middle' },
+      headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8.5 }, columnStyles: { 1: { halign: 'right', cellWidth: 52, fontStyle: 'bold' } } });
+    y = pdf.lastAutoTable.finalY + 6;
+  }
+  if (rodapeTxt) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(96, 114, 138); const ls = pdf.splitTextToSize(rodapeTxt, 186); if (y + ls.length * 3.8 > 270) { pdf.addPage(); y = 24; } pdf.text(ls, M, y); }
+  const n = pdf.getNumberOfPages();
+  for (let p = 1; p <= n; p++) { pdf.setPage(p); pdf.saveGraphicsState(); pdf.setGState(new pdf.GState({ opacity: 0.07 })); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(70); pdf.setTextColor(214, 69, 69); pdf.text('ESPELHO', 105, 190, { align: 'center', angle: 35 }); pdf.restoreGraphicsState(); }
+  rodapePdf(pdf, c); pdf.save(`${arquivo}.pdf`);
+}
+
+async function telaContabil() {
+  if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
+  const h = hoje(), anoAtual = Number(h.slice(0, 4));
+  const mesAnt = (() => { const d = new Date(h + 'T12:00:00'); d.setMonth(d.getMonth() - 1); return d.toLocaleDateString('sv-SE').slice(0, 7); })();
+  app.innerHTML = `${abasFinanceiro('contabil')}
+  <div class="atalhos cont-abas"><a href="#" data-aba="pacote" class="ativo">📦 <span>Pacote do mês para o contador</span></a><a href="#" data-aba="das">🧾 <span>DAS-MEI do mês</span></a><a href="#" data-aba="dasn">📋 <span>Declaração anual (DASN-SIMEI)</span></a><a href="#" data-aba="ir">👤 <span>Imposto de Renda do dono</span></a></div>
+  <div class="acoes" style="margin-top:0"><button class="btn" id="cfgMei">⚙️ Atividade, salário mínimo e empregado</button></div>
+  <div id="cont" style="margin-top:10px"></div>`;
+  let cfg = (await ok(sb.from('company_settings').select('mei_config').eq('id', 1).single())).mei_config || {};
+  const emp = S.empresa || {}, cnpj = emp.cnpj || '69.959.700/0001-04', razao = emp.name || 'HIGIVARO';
+  const abertura = cfg.abertura || null;
+  const anos = []; for (let a = anoAtual; a >= Math.min(abertura ? Number(abertura.slice(0, 4)) : anoAtual, anoAtual); a--) anos.push(a);
+  const meiAno = {}; const fatAno = async (ano) => (meiAno[ano] = meiAno[ano] || await ok(sb.rpc('mei_faturamento', { p_ano: ano })));
+  const mesesAtivos = (ano) => { const ini = abertura && Number(abertura.slice(0, 4)) === ano ? Number(abertura.slice(5, 7)) : 1; const fim = ano === anoAtual ? Number(h.slice(5, 7)) : 12; return abertura && Number(abertura.slice(0, 4)) > ano ? 0 : Math.max(0, fim - ini + 1); };
+  const dicaCfg = () => (!cfg.atividade ? `<p class="dica">⚠️ Confira a <b>atividade</b> do MEI (botão ⚙️ acima): o valor do DAS depende dela. Está como "${ATIV_TXT.comercio}". O valor certo aparece no PGMEI e no seu CCMEI.</p>` : '');
+  let aba = 'pacote';
+
+  // ---- 1) Pacote do mês para o contador ----
+  const pacote = () => {
+    $('#cont').innerHTML = `<div class="card"><h2 style="margin-top:0">📦 Pacote do mês para o contador</h2>
+      <div class="linha"><div style="flex:0 1 200px"><label>Mês</label><input id="pMes" data-nao-suja type="month" value="${mesAnt}" max="${h.slice(0, 7)}"></div></div>
+      <p style="margin:8px 0">Um arquivo ZIP com tudo do mês, para você mandar ao contador:</p>
+      <ul class="cont-lista"><li>XML das <b>NF-e emitidas</b> (e o XML do cancelamento das canceladas)</li><li>XML das <b>NFS-e</b> de serviço</li><li>XML das <b>notas de compra</b> (entradas lançadas por XML)</li>
+        <li><b>Relatório mensal das receitas brutas</b> (PDF, obrigatório do MEI)</li><li>Planilhas: vendas, despesas, compras e retiradas do dono</li><li>LEIA-ME com o resumo do mês e o que falta</li></ul>
+      <div class="acoes"><button class="btn pri" id="pGerar">⬇ Gerar o pacote (ZIP)</button></div><div id="pRes"></div>
+      <p class="dica">Só entram notas de <b>produção</b> (as de teste ficam de fora). Nota de compra lançada por PDF ou foto não tem XML: ela vai listada na planilha de compras para você pedir o XML ao fornecedor.</p></div>`;
+    $('#pGerar').onclick = async (ev) => {
+      const b = ev.target; b.disabled = true;
+      try { $('#pRes').innerHTML = await carregando('Montando o pacote do mês…', () => gerarPacote($('#pMes').value || mesAnt)); } catch (e) { falhou(e); }
+      b.disabled = false;
+    };
+  };
+  const gerarPacote = async (m) => {
+    const [a, b] = mesRange(m), ano = Number(m.slice(0, 4)), mes = Number(m.slice(5, 7)), ref = `${m.slice(5, 7)}/${ano}`, tag = `${ano}-${m.slice(5, 7)}`;
+    const iniUtc = new Date(a + 'T00:00:00-03:00').toISOString(), fimUtc = new Date(b + 'T23:59:59-03:00').toISOString();
+    const [nfs, ents, vendas, desp, d] = await Promise.all([
+      ok(sb.from('nfe').select('modelo,numero,serie,chave,status,valor,cliente,emitida_em,xml,xml_cancelamento,cancelada_em').eq('ambiente', '1').in('status', ['autorizada', 'cancelada']).gte('emitida_em', iniUtc).lte('emitida_em', fimUtc).order('emitida_em').limit(3000)),
+      ok(sb.from('purchase_invoices').select('access_key,number,series,issue_date,supplier_name,supplier_cnpj,total,source,xml').gte('issue_date', a).lte('issue_date', b).order('issue_date').limit(2000)),
+      ok(sb.from('sales').select('number,date,client_name,client_doc,total,payment_method,payment_status,bonificacao,status').gte('date', a).lte('date', b).order('date').limit(5000)),
+      ok(sb.from('expenses').select('description,category,supplier,amount,status,due_date,paid_at').or(`and(due_date.gte.${a},due_date.lte.${b}),and(paid_at.gte.${a},paid_at.lte.${b})`).order('due_date').limit(5000)),
+      fatAno(ano),
+    ]);
+    const enc = (t) => new TextEncoder().encode(t), arqs = [], nomeNf = (n) => `${n.modelo === 'nfse' ? 'NFS-e' : 'NF-e'} ${n.numero || ''}${n.chave ? ' - ' + n.chave : ''}`.trim();
+    const nfe = nfs.filter((n) => n.modelo !== 'nfse'), nfse = nfs.filter((n) => n.modelo === 'nfse');
+    nfe.forEach((n) => { if (n.xml) arqs.push({ nome: `NF-e emitidas/${n.status === 'cancelada' ? 'canceladas/' : ''}${nomeNf(n)}.xml`, bytes: enc(n.xml) }); if (n.xml_cancelamento) arqs.push({ nome: `NF-e emitidas/canceladas/${nomeNf(n)} - cancelamento.xml`, bytes: enc(n.xml_cancelamento) }); });
+    nfse.forEach((n) => { if (n.xml) arqs.push({ nome: `NFS-e/${n.status === 'cancelada' ? 'canceladas/' : ''}${nomeNf(n)}.xml`, bytes: enc(n.xml) }); });
+    const entComXml = ents.filter((x) => x.xml);
+    entComXml.forEach((x) => arqs.push({ nome: `Notas de compra/NF ${x.number || ''} - ${String(x.supplier_name || '').replace(/[\\/:*?"<>|]/g, '').slice(0, 40)}${x.access_key ? ' - ' + x.access_key : ''}.xml`, bytes: enc(x.xml) }));
+    const pdfRel = await pdfReceitasMes(d, mes, { blob: true });
+    arqs.push({ nome: `Relatorio mensal das receitas brutas ${tag}.pdf`, bytes: new Uint8Array(await pdfRel.arrayBuffer()) });
+    const vOk = vendas.filter((v) => v.status === 'confirmada');
+    arqs.push({ nome: `Planilhas/Vendas ${tag}.csv`, bytes: csv(['Nº', 'Data', 'Cliente', 'CPF/CNPJ', 'Total', 'Forma', 'Pagamento', 'Bonificação'], vOk.map((v) => [v.number, dataBR(v.date), v.client_name, v.client_doc || '', Number(v.total), v.payment_method || '', v.payment_status || '', v.bonificacao ? 'sim' : ''])) });
+    const dEmp = desp.filter((x) => x.category !== RETIRADA), dRet = desp.filter((x) => x.category === RETIRADA);
+    arqs.push({ nome: `Planilhas/Despesas ${tag}.csv`, bytes: csv(['Descrição', 'Categoria', 'Fornecedor', 'Valor', 'Situação', 'Vencimento', 'Pago em'], dEmp.map((x) => [x.description, x.category || '', x.supplier || '', Number(x.amount), x.status, dataBR(x.due_date), dataBR(x.paid_at)])) });
+    if (dRet.length) arqs.push({ nome: `Planilhas/Retiradas do dono ${tag}.csv`, bytes: csv(['Descrição', 'Valor', 'Situação', 'Data'], dRet.map((x) => [x.description, Number(x.amount), x.status, dataBR(x.paid_at || x.due_date)])) });
+    arqs.push({ nome: `Planilhas/Compras (notas de entrada) ${tag}.csv`, bytes: csv(['Nº', 'Série', 'Emissão', 'Fornecedor', 'CNPJ', 'Total', 'Chave', 'XML no pacote'], ents.map((x) => [x.number || '', x.series || '', dataBR(x.issue_date), x.supplier_name || '', x.supplier_cnpj || '', Number(x.total || 0), x.access_key || '', x.xml ? 'sim' : 'NÃO (pedir ao fornecedor)'])) });
+    const mm = d.meses[mes - 1] || {}, rev = Number(mm.com_nf || 0) + Number(mm.sem_nf || 0), sv = Number(mm.servicos || 0);
+    const semXml = ents.filter((x) => !x.xml).length, das = dasMei(cfg, ano);
+    const leia = [`PACOTE DO MÊS PARA O CONTADOR · ${razao} · CNPJ ${cnpj}`, `Competência: ${ref} · gerado em ${new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}`, '',
+      'RECEITA BRUTA DO MÊS (MEI)', `  Revenda com NF-e: ${brl(mm.com_nf)}`, `  Revenda sem NF: ${brl(mm.sem_nf)}`, `  Serviços (NFS-e): ${brl(sv)}`, `  Total: ${brl(rev + sv)}`, '',
+      `NF-e emitidas: ${nfe.filter((n) => n.status === 'autorizada').length} autorizadas, ${nfe.filter((n) => n.status === 'cancelada').length} canceladas`, `NFS-e: ${nfse.length}`,
+      `Notas de compra: ${ents.length} (${entComXml.length} com XML${semXml ? `, ${semXml} SEM XML: ver a planilha de compras` : ''})`,
+      `Vendas confirmadas: ${vOk.length} · Despesas no mês: ${dEmp.length} · Retiradas do dono: ${dRet.length}`, '',
+      `DAS-MEI desta competência: ${brl(das.total)} (INSS ${brl(das.inss)}${das.icms ? ` + ICMS ${brl(das.icms)}` : ''}${das.iss ? ` + ISS ${brl(das.iss)}` : ''}), vence em 20/${String(mes % 12 + 1).padStart(2, '0')}/${mes === 12 ? ano + 1 : ano}.`, '',
+      'Os valores vêm do sistema HIGIVARO. Notas de teste (homologação) não entram.'].join('\r\n');
+    arqs.unshift({ nome: 'LEIA-ME.txt', bytes: enc('﻿' + leia) });
+    salvarBlob(zipar(arqs), `HIGIVARO - Contador ${tag}.zip`);
+    return `<p class="dica" style="background:#e5f6d8;border-color:#bfe3a5;color:var(--green-d)">✅ Pacote de ${ref} gerado: ${arqs.length} arquivos (${nfe.length} NF-e, ${nfse.length} NFS-e, ${entComXml.length} notas de compra com XML).${semXml ? ` <b>${semXml} nota(s) de compra sem XML</b>: estão na planilha de compras.` : ''}</p>`;
+  };
+
+  // ---- 2) Espelho do DAS-MEI ----
+  const das = async () => {
+    $('#cont').innerHTML = `<div class="card"><h2 style="margin-top:0">🧾 DAS-MEI do mês <small style="font-weight:400;color:var(--muted)">(espelho para conferência)</small></h2>
+      <div class="linha"><div style="flex:0 1 200px"><label>Competência (mês)</label><input id="dMes" data-nao-suja type="month" value="${mesAnt}" max="${h.slice(0, 7)}"></div></div><div id="dRes"></div></div>`;
+    const mostrar = async () => {
+      const m = $('#dMes').value || mesAnt, ano = Number(m.slice(0, 4)), mes = Number(m.slice(5, 7)), x = dasMei(cfg, ano);
+      const venc = `${mes === 12 ? ano + 1 : ano}-${String(mes % 12 + 1).padStart(2, '0')}-20`, ref = `${m.slice(5, 7)}/${ano}`;
+      const antes = abertura && m < abertura.slice(0, 7);
+      const [a, b] = mesRange(venc.slice(0, 7));
+      const lanc = await ok(sb.from('expenses').select('id,description,amount,status,due_date,paid_at').eq('category', 'Impostos (DAS/MEI)').gte('due_date', a).lte('due_date', b).limit(20));
+      const l = lanc[0];
+      $('#dRes').innerHTML = antes ? '<p class="vazio">Antes da abertura do CNPJ: não há DAS nesta competência.</p>' : `${dicaCfg()}${!x.sm ? `<p class="dica">⚠️ Falta o salário mínimo de ${ano} (botão ⚙️).</p>` : ''}
+        <div class="espelho"><div class="espelho-faixa">ESPELHO PARA CONFERÊNCIA · não é guia de pagamento</div>
+          <div class="espelho-linha"><span>Contribuinte</span><b>${esc(razao)} · CNPJ ${esc(cnpj)}</b></div>
+          <div class="espelho-linha"><span>Período de apuração (competência)</span><b>${ref}</b></div>
+          <div class="espelho-linha"><span>Data de vencimento</span><b>${dataBR(venc)}</b></div>
+          <div class="espelho-linha"><span>Atividade</span><b>${ATIV_TXT[x.at]}</b></div>
+          <div class="espelho-sub">Composição</div>
+          <div class="espelho-linha"><span>INSS (5% do salário mínimo de ${brl(x.sm)})</span><b>${brl(x.inss)}</b></div>
+          ${x.icms ? `<div class="espelho-linha"><span>ICMS (Estado da Bahia)</span><b>${brl(x.icms)}</b></div>` : ''}${x.iss ? `<div class="espelho-linha"><span>ISS (Município de Barreiras)</span><b>${brl(x.iss)}</b></div>` : ''}
+          <div class="espelho-linha total"><span>Valor total do documento</span><b>${brl(x.total)}</b></div></div>
+        <p style="margin:10px 0 4px">${l ? `Em despesas: <b>${esc(l.description)}</b> · ${brl(l.amount)} · ${l.status === 'pago' ? `<span class="selo recebido">pago em ${dataBR(l.paid_at)}</span>` : '<span class="selo aberto">a pagar</span>'}${Math.abs(Number(l.amount) - x.total) > 0.009 ? ` <span class="selo vencido">valor diferente do espelho</span>` : ''}` : '⚠️ Este DAS não está lançado em Despesas.'}</p>
+        <div class="acoes"><a class="btn pri" href="${PGMEI}" target="_blank" rel="noopener">🌐 Emitir a guia oficial no PGMEI</a><button class="btn" id="dPdf">📄 Espelho (PDF)</button>${l ? '' : '<button class="btn" id="dLanc">＋ Lançar em despesas</button>'}</div>
+        <p class="dica">Vence todo dia 20 do mês seguinte. Se cair em fim de semana ou feriado, vale o primeiro dia útil seguinte. Atraso: multa de 0,33% por dia (até 20%) e juros Selic. No PGMEI o valor tem que bater com este espelho; se não bater, confira a atividade e o salário mínimo no botão ⚙️.</p>`;
+      if ($('#dPdf')) $('#dPdf').onclick = () => pdfEspelho('DAS-MEI', `Competência ${ref}`, 'ESPELHO PARA CONFERÊNCIA. Não é documento de arrecadação e não serve para pagamento. Emita a guia oficial no Portal do Empreendedor (PGMEI).',
+        [['Identificação', [['Contribuinte', razao], ['CNPJ', cnpj], ['Período de apuração', ref], ['Data de vencimento', dataBR(venc)], ['Atividade', ATIV_TXT[x.at]]]],
+          ['Composição do documento', [[`INSS (5% do salário mínimo de ${brl(x.sm)})`, brl(x.inss)], ...(x.icms ? [['ICMS (Estado da Bahia)', brl(x.icms)]] : []), ...(x.iss ? [['ISS (Município de Barreiras)', brl(x.iss)]] : []), [{ content: 'Valor total do documento', styles: { fontStyle: 'bold' } }, brl(x.total)]]]],
+        `Onde pagar: gere o DAS em ${PGMEI.replace('https://', '')} (Portal do Empreendedor > Pagamento de contribuição mensal). Vencimento no dia 20 do mês seguinte à competência; se não for dia útil, vale o primeiro dia útil seguinte. Pagamento em atraso: multa de 0,33% ao dia (limitada a 20%) e juros pela taxa Selic, calculados pelo próprio PGMEI.`, `DAS-MEI espelho ${ano}-${m.slice(5, 7)}`).catch(falhou);
+      if ($('#dLanc')) $('#dLanc').onclick = async () => {
+        try { await ok(sb.from('expenses').insert({ description: `DAS-MEI ${ref}`, category: 'Impostos (DAS/MEI)', supplier: 'Receita Federal (PGMEI)', amount: x.total, original_due_date: venc, due_date: venc, business_day: false, status: 'aberto', paid_at: null, notes: 'Lançado pelo espelho do DAS-MEI (Contador e MEI)', created_by: S.perfil?.full_name })); aviso('DAS lançado em despesas.'); mostrar().catch(falhou); } catch (e) { falhou(e); }
+      };
+    };
+    $('#dMes').onchange = () => mostrar().catch(falhou); await mostrar();
+  };
+
+  // ---- 3) Espelho da DASN-SIMEI ----
+  const dasn = async () => {
+    $('#cont').innerHTML = `<div class="card"><h2 style="margin-top:0">📋 Declaração anual do MEI (DASN-SIMEI) <small style="font-weight:400;color:var(--muted)">(espelho para conferência)</small></h2>
+      <div class="linha"><div style="flex:0 1 160px"><label>Ano-calendário</label><select id="aAno" data-nao-suja>${anos.map((a) => `<option ${a === (Number(h.slice(5, 7)) <= 5 && anos.includes(anoAtual - 1) ? anoAtual - 1 : anoAtual) ? 'selected' : ''}>${a}</option>`).join('')}</select></div></div><div id="aRes"></div></div>`;
+    const mostrar = async () => {
+      const ano = Number($('#aAno').value), d = await fatAno(ano);
+      const rev = d.meses.reduce((s, m) => s + Number(m.com_nf) + Number(m.sem_nf), 0), sv = d.meses.reduce((s, m) => s + Number(m.servicos), 0), tot = rev + sv;
+      const emp2 = cfg.empregado ? 'Sim' : 'Não', fechado = ano < anoAtual;
+      $('#aRes').innerHTML = `${fechado ? '' : `<p class="dica">${ano} ainda não terminou: os valores vão mudar até 31/12. A declaração de ${ano} é entregue de 1º/01 a 31/05/${ano + 1}.</p>`}
+        <div class="espelho"><div class="espelho-faixa">ESPELHO PARA CONFERÊNCIA · não é a declaração oficial</div>
+          <div class="espelho-linha"><span>CNPJ</span><b>${esc(cnpj)}</b></div><div class="espelho-linha"><span>Nome empresarial</span><b>${esc(razao)}</b></div>
+          <div class="espelho-linha"><span>Ano-calendário</span><b>${ano}</b></div><div class="espelho-linha"><span>Situação especial (extinção)?</span><b>Não</b></div>
+          <div class="espelho-sub">Receita bruta</div>
+          <div class="espelho-linha"><span>Receita bruta de comércio, indústria e transporte (sujeita ao ICMS)</span><b>${brl(rev)}</b></div>
+          <div class="espelho-linha"><span>Receita bruta de prestação de serviços (sujeita ao ISS)</span><b>${brl(sv)}</b></div>
+          <div class="espelho-linha total"><span>Receita bruta total</span><b>${brl(tot)}</b></div>
+          <div class="espelho-sub">Empregado</div>
+          <div class="espelho-linha"><span>Possuiu empregado durante o período abrangido pela declaração?</span><b>${emp2}</b></div></div>
+        <div class="tabela" style="margin-top:10px"><table><thead><tr><th>Mês</th><th class="num">Comércio (ICMS)</th><th class="num">Serviços (ISS)</th><th class="num">Total</th></tr></thead><tbody>
+          ${d.meses.filter((m) => Number(m.com_nf) + Number(m.sem_nf) + Number(m.servicos) > 0).map((m) => `<tr><td>${MESES_BR[m.mes - 1]}</td><td class="num">${brl(Number(m.com_nf) + Number(m.sem_nf))}</td><td class="num">${brl(m.servicos)}</td><td class="num"><b>${brl(Number(m.com_nf) + Number(m.sem_nf) + Number(m.servicos))}</b></td></tr>`).join('') || '<tr><td colspan="4" class="vazio">Sem receita neste ano.</td></tr>'}</tbody></table></div>
+        ${tot > Number(d.teto) ? `<p class="dica" style="background:#fdecea;color:var(--red)">⚠️ A receita passou do teto do MEI de ${ano} (${brl(d.teto)}). Fale com o contador antes de declarar: a declaração calcula o DAS complementar sobre o excesso.</p>` : ''}
+        <div class="acoes"><a class="btn pri" href="${DASN_URL}" target="_blank" rel="noopener">🌐 Fazer a declaração no portal</a><button class="btn" id="aPdf">📄 Espelho (PDF)</button></div>
+        <p class="dica">Prazo: 31 de maio de ${ano + 1}. Atraso: multa de 2% ao mês sobre os tributos declarados (mínimo de R$ 50,00), com redução de 50% se entregar antes de qualquer intimação. Revenda com ou sem nota entra em "comércio"; NFS-e entra em "serviços". O MEI não entrega DEFIS: a DEFIS é do Simples Nacional de ME e EPP.</p>`;
+      $('#aPdf').onclick = () => pdfEspelho('DASN-SIMEI', `Ano-calendário ${ano}`, 'ESPELHO PARA CONFERÊNCIA. Não é a declaração oficial. Transmita a DASN-SIMEI no Portal do Empreendedor; os campos abaixo são os que o portal pede.',
+        [['Identificação', [['CNPJ', cnpj], ['Nome empresarial', razao], ['Ano-calendário', String(ano)], ['Situação especial (extinção)?', 'Não']]],
+          ['Receita bruta', [['Receita bruta de comércio, indústria e transporte (ICMS)', brl(rev)], ['Receita bruta de prestação de serviços (ISS)', brl(sv)], [{ content: 'Receita bruta total', styles: { fontStyle: 'bold' } }, brl(tot)]]],
+          ['Empregado', [['Possuiu empregado durante o período abrangido pela declaração?', emp2]]],
+          ['Receita por mês (do sistema)', d.meses.filter((m) => Number(m.com_nf) + Number(m.sem_nf) + Number(m.servicos) > 0).map((m) => [`${MESES_BR[m.mes - 1]}: comércio ${brl(Number(m.com_nf) + Number(m.sem_nf))} · serviços ${brl(m.servicos)}`, brl(Number(m.com_nf) + Number(m.sem_nf) + Number(m.servicos))])]],
+        `Prazo de entrega: 31/05/${ano + 1}. Atraso: multa de 2% ao mês sobre os tributos declarados, mínimo de R$ 50,00 (50% de redução se entregue antes de intimação). Valores apurados pelo sistema HIGIVARO (vendas confirmadas sem bonificação e sem devolvidas, pela data da venda, e NFS-e autorizadas). Confira com o contador antes de transmitir.`, `DASN-SIMEI espelho ${ano}`).catch(falhou);
+    };
+    $('#aAno').onchange = () => mostrar().catch(falhou); await mostrar();
+  };
+
+  // ---- 4) Imposto de Renda do dono ----
+  const ir = async () => {
+    $('#cont').innerHTML = `<div class="card"><h2 style="margin-top:0">👤 Imposto de Renda do dono <small style="font-weight:400;color:var(--muted)">(lucro do MEI na sua declaração)</small></h2>
+      <div class="linha"><div style="flex:0 1 160px"><label>Ano-calendário</label><select id="iAno" data-nao-suja>${anos.map((a) => `<option ${a === (Number(h.slice(5, 7)) <= 5 && anos.includes(anoAtual - 1) ? anoAtual - 1 : anoAtual) ? 'selected' : ''}>${a}</option>`).join('')}</select></div></div><div id="iRes"></div></div>`;
+    const mostrar = async () => {
+      const ano = Number($('#iAno').value), d = await fatAno(ano);
+      const desp = await ok(sb.from('expenses').select('category,amount,paid_at').eq('status', 'pago').gte('paid_at', `${ano}-01-01`).lte('paid_at', `${ano}-12-31`).limit(10000));
+      const rev = d.meses.reduce((s, m) => s + Number(m.com_nf) + Number(m.sem_nf), 0), sv = d.meses.reduce((s, m) => s + Number(m.servicos), 0), rb = rev + sv;
+      const ret = desp.filter((x) => x.category === RETIRADA).reduce((s, x) => s + Number(x.amount), 0);
+      const porCat = {}; desp.filter((x) => x.category !== RETIRADA).forEach((x) => { const k = x.category || 'Outros'; porCat[k] = (porCat[k] || 0) + Number(x.amount); });
+      const despesas = Object.values(porCat).reduce((s, v) => s + v, 0), lucro = r2(rb - despesas);
+      const nMes = mesesAtivos(ano), dasAno = r2(nMes * dasMei(cfg, ano).total);
+      const limite = r2(Math.max(0, rev * 0.08 + sv * 0.32 - dasAno)), isento = r2(Math.max(0, Math.min(Math.max(lucro, 0), limite))), tributavel = r2(Math.max(0, lucro - isento));
+      const linha = (r, v, cls = '') => `<div class="espelho-linha ${cls}"><span>${r}</span><b>${v}</b></div>`;
+      $('#iRes').innerHTML = `${dicaCfg()}${ano === anoAtual ? `<p class="dica">${ano} ainda não terminou: os números mudam até 31/12. A declaração de ${ano} é feita em ${ano + 1}.</p>` : ''}
+        <div class="espelho"><div class="espelho-faixa">CÁLCULO PARA CONFERÊNCIA COM O CONTADOR</div>
+          <div class="espelho-sub">1. Lucro do MEI no ano</div>
+          ${linha('Receita bruta (a mesma da DASN-SIMEI)', brl(rb))}
+          ${Object.entries(porCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => linha('− ' + esc(k), brl(v))).join('')}
+          ${linha('= Lucro evidenciado (receita − despesas pagas)', brl(lucro), 'total')}
+          <div class="espelho-sub">2. Parte isenta (LC 123/2006, art. 14, §1º)</div>
+          ${linha(`8% da receita de comércio (${brl(rev)})`, brl(rev * 0.08))}${sv ? linha(`32% da receita de serviços (${brl(sv)})`, brl(sv * 0.32)) : ''}
+          ${linha(`− DAS devido no ano (${nMes} ${nMes === 1 ? 'mês' : 'meses'} × ${brl(dasMei(cfg, ano).total)})`, brl(dasAno))}
+          ${linha('= Lucro isento (limitado ao lucro do ano)', brl(isento), 'total')}
+          <div class="espelho-sub">3. Na sua declaração de Imposto de Renda (pessoa física)</div>
+          ${linha('Rendimentos isentos e não tributáveis › Lucros e dividendos recebidos (fonte: CNPJ da HIGIVARO)', brl(isento))}
+          ${linha('Rendimentos tributáveis recebidos de pessoa jurídica (fonte: CNPJ da HIGIVARO)', brl(tributavel))}
+          ${linha('Retiradas do dono registradas no ano (para conferir)', brl(ret))}</div>
+        <div class="acoes"><button class="btn" id="iPdf">📄 Cálculo (PDF)</button></div>
+        <p class="dica">Regra usada: a parte isenta é 8% da receita de comércio (32% de serviços) <b>menos o DAS devido no ano</b>, limitada ao lucro. O que passar disso é rendimento tributável na sua declaração. <b>Tributável não é imposto a pagar</b>: ele soma com as suas outras rendas na tabela do IR, que tem faixa de isenção. Despesas = só as <b>pagas no ano e com documento</b> (as "Retiradas do dono" não entram). Se a empresa tiver <b>escrituração contábil</b> feita por contador, o lucro inteiro pode ser isento (art. 14, §2º). Quem é obrigado a declarar e o valor final do imposto dependem das suas outras rendas: confira com o contador.</p>`;
+      $('#iPdf').onclick = () => pdfEspelho('IR DO DONO', `Lucro do MEI · ${ano}`, 'CÁLCULO PARA CONFERÊNCIA COM O CONTADOR. Não é declaração nem documento oficial. Valores do sistema HIGIVARO.',
+        [['1. Lucro do MEI no ano', [['Receita bruta', brl(rb)], ...Object.entries(porCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => ['(-) ' + k, brl(v)]), [{ content: '(=) Lucro evidenciado', styles: { fontStyle: 'bold' } }, brl(lucro)]]],
+          ['2. Parte isenta (LC 123/2006, art. 14, §1º)', [[`8% da receita de comércio (${brl(rev)})`, brl(rev * 0.08)], ...(sv ? [[`32% da receita de serviços (${brl(sv)})`, brl(sv * 0.32)]] : []), [`(-) DAS devido no ano (${nMes} x ${brl(dasMei(cfg, ano).total)})`, brl(dasAno)], [{ content: '(=) Lucro isento (limitado ao lucro)', styles: { fontStyle: 'bold' } }, brl(isento)]]],
+          ['3. Na declaração de IR da pessoa física', [['Rendimentos isentos: lucros e dividendos recebidos (CNPJ ' + cnpj + ')', brl(isento)], ['Rendimentos tributáveis recebidos de PJ (CNPJ ' + cnpj + ')', brl(tributavel)], ['Retiradas do dono registradas no ano', brl(ret)]]]],
+        'Despesas consideradas: pagas no ano e com documento; retiradas do dono não entram. Com escrituração contábil, o lucro inteiro pode ser isento (LC 123/2006, art. 14, §2º). A obrigatoriedade de declarar e o imposto final dependem das demais rendas do titular: confira com o contador.', `IR do dono ${ano}`).catch(falhou);
+    };
+    $('#iAno').onchange = () => mostrar().catch(falhou); await mostrar();
+  };
+
+  const abrir = (x) => { aba = x; $$('.cont-abas a').forEach((a) => a.classList.toggle('ativo', a.dataset.aba === x)); ({ pacote, das, dasn, ir })[x]()?.catch?.(falhou); };
+  $$('.cont-abas a').forEach((a) => (a.onclick = (ev) => { ev.preventDefault(); abrir(a.dataset.aba); }));
+  $('#cfgMei').onclick = async () => {
+    const sm = { ...SM_PADRAO, ...(cfg.salario_minimo || {}) };
+    const r = await dialogo(`<h2 style="margin-top:0">MEI: atividade, salário mínimo e empregado</h2>
+      <label>Atividade registrada no MEI (está no CCMEI)</label><select id="cAt">${Object.entries(ATIV_TXT).map(([k, v]) => `<option value="${k}" ${(cfg.atividade || 'comercio') === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <label>Salário mínimo de ${anoAtual} (R$)</label><input id="cSm" inputmode="decimal" value="${String(sm[anoAtual] || '').replace('.', ',')}">
+      <label>Teve empregado com carteira assinada?</label><select id="cEmp"><option value="">Não</option><option value="1" ${cfg.empregado ? 'selected' : ''}>Sim</option></select>
+      <p class="dica" style="margin:8px 0 0">O DAS do MEI é 5% do salário mínimo (INSS) + R$ 1 de ICMS (comércio) + R$ 5 de ISS (serviços). Em 2026, com salário mínimo de R$ 1.621: comércio R$ 82,05, serviços R$ 86,05, os dois R$ 87,05.</p>`,
+      'Salvar', () => ({ atividade: $('#cAt').value, sm: num($('#cSm').value), empregado: !!$('#cEmp').value }));
+    if (!r) return;
+    const novo = { ...cfg, atividade: r.atividade, empregado: r.empregado, salario_minimo: { ...(cfg.salario_minimo || {}), ...(r.sm > 0 ? { [anoAtual]: r.sm } : {}) } };
+    try { await ok(sb.from('company_settings').update({ mei_config: novo }).eq('id', 1)); cfg = novo; aviso('Configuração do MEI salva.'); abrir(aba); } catch (e) { falhou(e); }
+  };
+  abrir('pacote');
+}
+
 // ---------- Contagem de estoque pelo celular (pedido do dono, 14/12/2026) ----------
 // A câmera (ou o leitor USB, ou o código digitado) acha o produto; cada leitura soma 1 (caixa cadastrada soma o fator dela).
 // Quem edita produtos revisa as diferenças e aplica: estoque = contado, e os lotes acompanham (no banco, função contagem_aplicar).
@@ -942,15 +1177,15 @@ async function telaUmaContagem(id) {
   <h2 style="margin:4px 0 2px">${esc(c.nome || 'Contagem ' + c.id)} <span class="selo ${cl}">${rot}</span></h2>
   <small style="color:var(--muted)">Nº ${c.id} · aberta por ${esc(c.criada_por || '—')} em ${quandoBR(c.criada_em)}${aplicada ? ` · aplicada por ${esc(c.aplicada_por || '')} em ${quandoBR(c.aplicada_em)}` : ''}</small>
   ${aberta ? `<div class="card cont-leitor" style="margin-top:12px">
-    <div class="linha"><div><label>Código de barras, código ou nome</label><input id="cod" autocomplete="off" enterkeyhint="go" placeholder="Leia com o leitor ou digite e tecle Enter"></div>
-      <div style="flex:0 0 100px"><label>Quantidade</label><input id="qtd" inputmode="decimal" value="1"></div></div>
+    <div class="linha"><div><label>Código de barras, código ou nome</label><input id="cod" data-nao-suja autocomplete="off" enterkeyhint="go" placeholder="Leia com o leitor ou digite e tecle Enter"></div>
+      <div style="flex:0 0 100px"><label>Quantidade</label><input id="qtd" data-nao-suja inputmode="decimal" value="1"></div></div>
     <div class="acoes"><button class="btn azul" id="cam">📷 Ler com a câmera</button><button class="btn" id="buscar">🔎 Buscar</button></div>
     <div id="camBox" class="cont-cam" hidden><video id="video" playsinline muted autoplay></video><div class="cont-mira"></div><button class="btn" id="camFecha">✖ Fechar câmera</button></div>
     <div id="ultimo"></div>
     <small style="color:var(--muted)">A quantidade vale para a próxima leitura (ex.: contou 24 frascos iguais, digite 24 e leia um só) e volta para 1. Para contar o mesmo código de novo pela câmera, tire o produto da frente e aponte de novo.</small>
   </div>` : ''}
   <div id="kpis" class="grade" style="margin-top:12px"></div>
-  <div class="linha" style="margin-top:8px"><div style="flex:0 1 240px"><label>Mostrar</label><select id="filtro"><option value="">Todos os contados</option><option value="dif">Só com diferença</option></select></div><div><label>Buscar na lista</label><input id="busca" placeholder="Produto ou código"></div></div>
+  <div class="linha" style="margin-top:8px"><div style="flex:0 1 240px"><label>Mostrar</label><select id="filtro" data-nao-suja><option value="">Todos os contados</option><option value="dif">Só com diferença</option></select></div><div><label>Buscar na lista</label><input id="busca" placeholder="Produto ou código"></div></div>
   <div class="tabela" style="margin-top:8px"><table><thead><tr><th>Produto</th><th class="esconde-cel">Local</th><th class="num">Contado</th><th class="num">${aplicada ? 'Sistema antes' : 'No sistema'}</th><th class="num">Diferença</th>${aberta ? '<th></th>' : ''}</tr></thead><tbody id="lista"></tbody></table></div>
   <div class="acoes" style="margin-top:12px">${aberta && podeAplicar ? '<button class="btn pri" id="aplicar">✅ Revisar e aplicar no estoque</button>' : ''}<button class="btn" id="pdf">📄 Relatório (PDF)</button>${aberta ? '<button class="btn" id="recarregar">🔄 Atualizar</button><button class="btn perigo" id="cancelar">✖ Cancelar contagem</button>' : ''}</div>
   ${aberta && !podeAplicar ? '<p class="dica">Quem aplica o ajuste no estoque é o administrador ou quem edita produtos. Termine a contagem e avise.</p>' : ''}`;
@@ -1094,7 +1329,7 @@ async function telaUmaContagem(id) {
   if (aberta) $('#cod').focus();
 }
 // Relatório genérico em PDF (mesmo padrão visual): título, quadros de resumo, tabela e rodapé.
-async function pdfTabela(titulo, subtitulo, quadros, cab, corpo, colunas, arquivo) {
+async function pdfTabela(titulo, subtitulo, quadros, cab, corpo, colunas, arquivo, opcoes = {}) {
   const c = S.empresa || {}; const { jsPDF } = window.jspdf; const pdf = new jsPDF({ unit: 'mm', format: 'a4' }); const logo = await carregarLogo();
   const M = 12, L = 186, NAVY = [3, 35, 68], TINTA = [13, 42, 74], CINZA = [96, 114, 138], LINHA = [223, 231, 240], FUNDO = [244, 247, 251];
   const agora = new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).slice(0, 17).replace(',', ' às');
@@ -1105,7 +1340,7 @@ async function pdfTabela(titulo, subtitulo, quadros, cab, corpo, colunas, arquiv
     styles: { font: 'helvetica', fontSize: 7.8, cellPadding: { top: 1.8, bottom: 1.8, left: 1.6, right: 1.6 }, textColor: TINTA, lineColor: LINHA, lineWidth: { bottom: 0.2 }, valign: 'middle' },
     headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 7.3, lineWidth: 0 }, alternateRowStyles: { fillColor: [248, 250, 253] }, columnStyles: colunas,
     didDrawPage: (d) => { if (d.pageNumber > 1) { pdf.setFillColor(...NAVY); pdf.rect(0, 0, 210, 14, 'F'); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(255, 255, 255); pdf.text(`HIGIVARO  •  ${titulo}  •  ${agora}`, M, 9); } } });
-  rodapePdf(pdf, c); pdf.save(`${arquivo}-${hoje()}.pdf`);
+  rodapePdf(pdf, c); if (opcoes.blob) return pdf.output('blob'); pdf.save(`${arquivo}-${hoje()}.pdf`);
 }
 async function telaProdutos(modo) {
   if ((modo === 'novo' || modo === 'importar') && !podeEditarProdutos()) { location.hash = '#/produtos'; return; }
@@ -2656,10 +2891,10 @@ const bairroDe = (end) => {
 async function telaSeparacao() {
   if (!pode('vendas')) { app.innerHTML = '<p class="vazio">Sem acesso à logística.</p>'; return; }
   app.innerHTML = `${secao('logistica', '#/logistica/separacao')}
-  <div class="linha"><div style="flex:0 1 200px"><label>Entregas até o dia</label><input id="dia" type="date" value="${hoje()}"></div>
-    <div style="flex:0 1 220px"><label>Mostrar</label><select id="mostrar"><option value="">Todas a entregar</option><option value="falta">Só as que faltam separar</option></select></div></div>
+  <div class="linha"><div style="flex:0 1 200px"><label>Entregas até o dia</label><input id="dia" data-nao-suja type="date" value="${hoje()}"></div>
+    <div style="flex:0 1 220px"><label>Mostrar</label><select id="mostrar" data-nao-suja><option value="">Todas a entregar</option><option value="falta">Só as que faltam separar</option></select></div></div>
   <div class="acoes"><button class="btn azul" id="pdf">🖨 Folhas de separação (PDF)</button></div>
-  <div id="sep"><p class="carregando"></p></div>`;
+  <div id="sep" data-nao-suja><p class="carregando"></p></div>`;
   let D = null;
   const carregar = async () => {
     const dia = $('#dia').value || hoje();
@@ -3037,11 +3272,14 @@ async function telaFinanceiro() {
     const porFunc = {}; doMes.forEach((v) => { const k = v.employee_name || '—'; porFunc[k] = porFunc[k] || { n: 0, t: 0 }; porFunc[k].n++; porFunc[k].t += Number(v.total); });
     const nomeMes = new Date(y, mm - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
     // Despesas do mês (só administrador): pagas no mês, a pagar com vencimento no mês e resultado.
-    let blocoDesp = '', pagas = [], abertas = [], pagasMes = 0, aPagar = 0, compras = [], comprasMes = 0, pagasSemNF = [], pagasSemNFMes = 0, liquido = 0;
+    let blocoDesp = '', pagas = [], abertas = [], pagasMes = 0, aPagar = 0, compras = [], comprasMes = 0, pagasSemNF = [], pagasSemNFMes = 0, liquido = 0, retiradasMes = 0;
     if (ehAdmin()) {
       const [a, b] = mesRange(m);
       const ds = await ok(sb.from('expenses').select('id,description,supplier,category,amount,status,due_date,paid_at,notes').or(`and(due_date.gte.${a},due_date.lte.${b}),and(paid_at.gte.${a},paid_at.lte.${b})`).order('due_date').limit(5000));
-      pagas = ds.filter((d) => d.status === 'pago' && d.paid_at >= a && d.paid_at <= b); abertas = ds.filter((d) => d.status === 'aberto' && d.due_date >= a && d.due_date <= b);
+      // Retirada do dono (pessoal) não é despesa da empresa: fica fora do resultado e aparece à parte (14/12/2026).
+      const ret = ds.filter((d) => d.category === 'Retirada do dono (pessoal)' && d.status === 'pago' && d.paid_at >= a && d.paid_at <= b); retiradasMes = ret.reduce((s2, d) => s2 + Number(d.amount), 0);
+      const dsEmp = ds.filter((d) => d.category !== 'Retirada do dono (pessoal)');
+      pagas = dsEmp.filter((d) => d.status === 'pago' && d.paid_at >= a && d.paid_at <= b); abertas = dsEmp.filter((d) => d.status === 'aberto' && d.due_date >= a && d.due_date <= b);
       pagasMes = pagas.reduce((s, d) => s + Number(d.amount), 0); aPagar = abertas.reduce((s, d) => s + Number(d.amount), 0);
       // Compras = notas fiscais de entrada lançadas com emissão no mês. Para não contar duas vezes, as parcelas que a
       // própria entrada da nota lançou em Despesas ficam fora das despesas no cálculo do valor líquido.
@@ -3056,7 +3294,7 @@ async function telaFinanceiro() {
         <div class="grade" style="margin-top:12px">
         <div class="kpi clica" data-det="pagas"><small>Despesas pagas no mês</small><strong style="color:var(--red)">${brl(pagasMes)}</strong><small class="origem">ver origem ›</small></div>
         <div class="kpi clica" data-det="apagar"><small>Despesas a pagar no mês</small><strong>${brl(aPagar)}</strong><small class="origem">ver origem ›</small></div>
-        <div class="kpi clica" data-det="res" style="grid-column:span 2"><small>Resultado do mês (faturamento − despesas pagas)</small><strong style="color:${res >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(res)}</strong><small class="origem">ver origem ›</small></div></div>`;
+        <div class="kpi clica" data-det="res" style="grid-column:span 2"><small>Resultado do mês (faturamento − despesas pagas)</small><strong style="color:${res >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(res)}</strong><small class="origem">ver origem ›</small></div></div>${retiradasMes ? `<p class="dica" style="margin-top:8px">👤 Retiradas do dono no mês: <b>${brl(retiradasMes)}</b> (não entram como despesa da empresa).</p>` : ''}`;
     }
     $('#fin').innerHTML = `<div class="grade" style="margin-top:12px">
       <div class="kpi clica" data-det="fat"><small>Faturamento</small><strong>${brl(fat)}</strong><small class="origem">ver origem ›</small></div><div class="kpi clica" data-det="vendas"><small>Vendas</small><strong>${doMes.length}</strong><small class="origem">ver origem ›</small></div>
@@ -3134,7 +3372,7 @@ async function telaAReceber() {
 }
 
 // ---------- despesas (contas a pagar) — só administrador ----------
-const CATEGORIAS = ['Compra de mercadoria', 'Aluguel', 'Energia', 'Água', 'Internet e telefone', 'Combustível e frete', 'Salários e comissões', 'Impostos (DAS/MEI)', 'Marketing', 'Manutenção', 'Embalagens e material', 'Taxas bancárias e cartão', 'Outros'];
+const CATEGORIAS = ['Compra de mercadoria', 'Aluguel', 'Energia', 'Água', 'Internet e telefone', 'Combustível e frete', 'Salários e comissões', 'Impostos (DAS/MEI)', 'Marketing', 'Manutenção', 'Embalagens e material', 'Taxas bancárias e cartão', 'Outros', 'Retirada do dono (pessoal)'];
 const seloDespesa = (d) => d.status === 'pago' ? '<span class="selo recebido">paga</span>' : diasAtraso(d.due_date) > 0 ? `<span class="selo vencido">${textoPrazo(d.due_date).toLowerCase()}</span>` : `<span class="selo aberto">a pagar · ${textoPrazo(d.due_date).toLowerCase()}</span>`;
 const mesRange = (m) => { const [y, mm] = m.split('-').map(Number); return [m + '-01', m + '-' + String(new Date(y, mm, 0).getDate()).padStart(2, '0')]; };
 // ---------- Comissões dos vendedores (só administrador) ----------
@@ -3143,6 +3381,26 @@ const mesRange = (m) => { const [y, mm] = m.split('-').map(Number); return [m + 
 // Teto do MEI (14/12/2026, pedido do dono): faturamento do ano contra o teto (proporcional no ano da abertura), projeção,
 // relatório mensal das receitas brutas e o resumo para a declaração anual (DASN-SIMEI). Cálculo no banco: mei_faturamento (script 55).
 const MESES_BR = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+// Relatório mensal das receitas brutas do MEI (PDF). d = mei_faturamento do ano; opcoes.blob devolve o arquivo (pacote do contador).
+async function pdfReceitasMes(d, mes, opcoes = {}) {
+  const m = d.meses[mes - 1], ano = d.ano, ref = `${String(mes).padStart(2, '0')}/${ano}`;
+  const com = Number(m.com_nf), sem = Number(m.sem_nf), sv = Number(m.servicos), tot = com + sem + sv;
+  return pdfTabela('Receitas brutas', `Período de apuração: ${ref}`, [['CNPJ', (S.empresa || {}).cnpj || '69.959.700/0001-04'], ['Total geral do mês', brl(tot)]],
+    ['RELATÓRIO MENSAL DAS RECEITAS BRUTAS (MEI)', 'Valor'], [
+      [{ content: 'I. REVENDA DE MERCADORIAS (COMÉRCIO)', styles: { fontStyle: 'bold' } }, ''],
+      ['1. Revenda de mercadorias com dispensa de emissão de documento fiscal', brl(sem)], ['2. Revenda de mercadorias com documento fiscal emitido', brl(com)],
+      [{ content: '3. Total das receitas com revenda de mercadorias (1 + 2)', styles: { fontStyle: 'bold' } }, brl(com + sem)],
+      [{ content: 'II. VENDA DE PRODUTOS INDUSTRIALIZADOS (INDÚSTRIA)', styles: { fontStyle: 'bold' } }, ''],
+      ['4. Venda de produtos industrializados com dispensa de emissão de documento fiscal', brl(0)], ['5. Venda de produtos industrializados com documento fiscal emitido', brl(0)],
+      [{ content: '6. Total das receitas com venda de produtos industrializados (4 + 5)', styles: { fontStyle: 'bold' } }, brl(0)],
+      [{ content: 'III. PRESTAÇÃO DE SERVIÇOS', styles: { fontStyle: 'bold' } }, ''],
+      ['7. Receita com prestação de serviços com dispensa de emissão de documento fiscal', brl(0)], ['8. Receita com prestação de serviços com documento fiscal emitido', brl(sv)],
+      [{ content: '9. Total das receitas com prestação de serviços (7 + 8)', styles: { fontStyle: 'bold' } }, brl(sv)],
+      [{ content: '10. TOTAL GERAL DAS RECEITAS BRUTAS NO MÊS (3 + 6 + 9)', styles: { fontStyle: 'bold' } }, { content: brl(tot), styles: { fontStyle: 'bold' } }],
+      ['', ''], ['Local e data: Barreiras-BA, ____/____/________', ''], ['Assinatura do empresário: ________________________________________', ''],
+      [{ content: 'Anexar a este relatório os documentos fiscais de compras de mercadorias e de entradas, e as notas fiscais emitidas no mês.', styles: { fontSize: 6.8, textColor: [96, 114, 138] } }, ''],
+    ], { 1: { halign: 'right', cellWidth: 38 } }, `receitas-brutas-${ano}-${String(mes).padStart(2, '0')}`, opcoes);
+}
 async function telaMei() {
   if (!pode('financeiro')) { app.innerHTML = '<p class="vazio">Acesso restrito ao Financeiro.</p>'; return; }
   const anoAtual = Number(hoje().slice(0, 4));
@@ -3189,25 +3447,7 @@ async function telaMei() {
     $$('[data-rel]').forEach((b) => (b.onclick = () => relatorioMensal(Number(b.dataset.rel)).catch(falhou)));
     $('#mAnual').onclick = () => resumoAnual().catch(falhou);
   };
-  const relatorioMensal = async (mes) => {
-    const m = d.meses[mes - 1], ano = d.ano, ref = `${String(mes).padStart(2, '0')}/${ano}`;
-    const com = Number(m.com_nf), sem = Number(m.sem_nf), sv = Number(m.servicos), tot = com + sem + sv;
-    await pdfTabela('Receitas brutas', `Período de apuração: ${ref}`, [['CNPJ', (S.empresa || {}).cnpj || '69.959.700/0001-04'], ['Total geral do mês', brl(tot)]],
-      ['RELATÓRIO MENSAL DAS RECEITAS BRUTAS (MEI)', 'Valor'], [
-        [{ content: 'I. REVENDA DE MERCADORIAS (COMÉRCIO)', styles: { fontStyle: 'bold' } }, ''],
-        ['1. Revenda de mercadorias com dispensa de emissão de documento fiscal', brl(sem)], ['2. Revenda de mercadorias com documento fiscal emitido', brl(com)],
-        [{ content: '3. Total das receitas com revenda de mercadorias (1 + 2)', styles: { fontStyle: 'bold' } }, brl(com + sem)],
-        [{ content: 'II. VENDA DE PRODUTOS INDUSTRIALIZADOS (INDÚSTRIA)', styles: { fontStyle: 'bold' } }, ''],
-        ['4. Venda de produtos industrializados com dispensa de emissão de documento fiscal', brl(0)], ['5. Venda de produtos industrializados com documento fiscal emitido', brl(0)],
-        [{ content: '6. Total das receitas com venda de produtos industrializados (4 + 5)', styles: { fontStyle: 'bold' } }, brl(0)],
-        [{ content: 'III. PRESTAÇÃO DE SERVIÇOS', styles: { fontStyle: 'bold' } }, ''],
-        ['7. Receita com prestação de serviços com dispensa de emissão de documento fiscal', brl(0)], ['8. Receita com prestação de serviços com documento fiscal emitido', brl(sv)],
-        [{ content: '9. Total das receitas com prestação de serviços (7 + 8)', styles: { fontStyle: 'bold' } }, brl(sv)],
-        [{ content: '10. TOTAL GERAL DAS RECEITAS BRUTAS NO MÊS (3 + 6 + 9)', styles: { fontStyle: 'bold' } }, { content: brl(tot), styles: { fontStyle: 'bold' } }],
-        ['', ''], ['Local e data: Barreiras-BA, ____/____/________', ''], ['Assinatura do empresário: ________________________________________', ''],
-        [{ content: 'Anexar a este relatório os documentos fiscais de compras de mercadorias e de entradas, e as notas fiscais emitidas no mês.', styles: { fontSize: 6.8, textColor: [96, 114, 138] } }, ''],
-      ], { 1: { halign: 'right', cellWidth: 38 } }, `receitas-brutas-${ano}-${String(mes).padStart(2, '0')}`);
-  };
+  const relatorioMensal = (mes) => pdfReceitasMes(d, mes);
   const resumoAnual = async () => {
     const ano = d.ano; let acum = 0;
     const corpo = d.meses.filter((m) => Number(m.com_nf) + Number(m.sem_nf) + Number(m.servicos) > 0).map((m) => { const t = Number(m.com_nf) + Number(m.sem_nf) + Number(m.servicos); acum += t;
@@ -3234,7 +3474,7 @@ async function telaMei() {
       'Salvar', () => ({ teto_anual: Number($('#cTeto').value), abertura: $('#cAb').value || null }));
     if (!r) return;
     if (!(r.teto_anual > 0)) return aviso('Informe o teto anual.', true);
-    try { await ok(sb.from('company_settings').update({ mei_config: r }).eq('id', 1)); cfg = await anos(); aviso('Teto do MEI salvo.'); carregar(); } catch (err) { falhou(err); }
+    try { await ok(sb.from('company_settings').update({ mei_config: { ...cfg, ...r } }).eq('id', 1)); cfg = await anos(); aviso('Teto do MEI salvo.'); carregar(); } catch (err) { falhou(err); }
   };
   carregar();
 }
