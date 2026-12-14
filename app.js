@@ -69,6 +69,7 @@ const ROTAS = [
   [/^#\/venda\/([\w-]+)$/, telaVenda],
   [/^#\/financeiro$/, () => telaSecao('financeiro')],
   [/^#\/financeiro\/resumo$/, telaFinanceiro],
+  [/^#\/financeiro\/lucro$/, telaLucro],
   [/^#\/financeiro\/receber$/, telaAReceber],
   [/^#\/financeiro\/quitadas$/, telaQuitadas],
   [/^#\/financeiro\/devolucoes$/, () => telaDevolucoes('financeiro')],
@@ -258,7 +259,7 @@ const SECOES = {
   vendas: ['Vendas', [['#/vendas/lista', 'vendas', 'Vendas do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/vendas/recompra', 'clientes', 'Clientes sumidos'], ['#/vendas/devolvidas', 'devolucao', 'Devoluções']]],
   clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados'], ['#/clientes/credito', 'alerta', 'Crédito dos clientes', 1]]],
   produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/contagem', 'lista', 'Contagem de estoque'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
-  financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/caixa', 'grafico', 'Fluxo de caixa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
+  financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/lucro', 'grafico', 'Lucro real', 1], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/caixa', 'grafico', 'Fluxo de caixa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
   admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1]]],
   logistica: ['Logística', [['#/logistica/painel', 'grafico', 'Painel de entregas'], ['#/logistica/entregas', 'caminhao', 'Entregas'], ['#/logistica/separacao', 'lista', 'Separação do dia'], ['#/logistica/saidas', 'calendario', 'Saídas do carro'], ['#/admin/frete', 'preco', 'Frete e entregas (parâmetros)', 1]]],
   licitacoes: ['Licitações', [['#/licitacoes/abertas', 'licitacao', 'Oportunidades em aberto'], ['#/licitacoes/acompanhando', 'quitada', 'Interesse e participando'], ['#/licitacoes/chat', 'chat', 'Monitoramento de chat'], ['#/licitacoes/contratos', 'pasta', 'Contratos e empenhos'], ['#/licitacoes/config', 'admin', 'Configurar busca', 1]]],
@@ -821,6 +822,76 @@ async function telaValidade() {
     { 0: { cellWidth: 20, fontStyle: 'bold' }, 1: { cellWidth: 30 }, 2: { cellWidth: 14 }, 4: { cellWidth: 24 }, 5: { cellWidth: 18, halign: 'right' } }, 'Vencimentos').catch(falhou);
   carregar();
 }
+// ---------- Lucro real (pedido do dono, 14/12/2026; script 69) ----------
+// Receita = valor dos itens já com desconto (sem frete). Custo = custo dos lotes que saíram na venda; a parte sem lote usa o
+// custo do cadastro (marcada como estimada). Bonificação entra só com o custo. Vendas devolvidas ou canceladas não entram.
+const pctBR = (v) => (isFinite(v) ? (v * 100).toFixed(1).replace('.', ',') + '%' : '—');
+async function telaLucro() {
+  if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
+  const mesAtual = hoje().slice(0, 7);
+  app.innerHTML = `${abasFinanceiro('lucro')}
+  <div class="linha"><div style="flex:0 1 200px"><label>Mês</label><input id="mes" type="month" value="${mesAtual}"></div>
+    <div style="flex:0 1 220px"><label>Ver por</label><select id="por"><option value="venda">Venda</option><option value="cliente">Cliente</option><option value="vendedor">Vendedor</option><option value="produto">Produto</option></select></div>
+    <div><label>Buscar</label><input id="busca" placeholder="Cliente, produto, vendedor ou nº"></div></div>
+  <p class="dica" style="margin-top:6px">Lucro bruto da mercadoria: valor vendido (com desconto, sem frete) menos o custo <b>dos lotes que saíram</b> em cada venda. Quando não há lote, usa o custo do cadastro (marcado com <b>≈</b>). Bonificação entra só com o custo. Frete, comissão e despesas não estão descontados aqui.</p>
+  <div id="kpis" class="grade" style="margin-top:10px"></div>
+  <div class="acoes"><button class="btn azul" id="pdf">📄 Relatório (PDF)</button></div>
+  <div id="lucro" style="margin-top:8px"></div>`;
+  let L = [], mesCarregado = '', comissao = {};
+  const carregar = async () => {
+    const m = $('#mes').value || mesAtual, [a, b] = mesRange(m);
+    const [its, ps] = await Promise.all([ok(sb.rpc('lucro_itens', { p_ini: a, p_fim: b })), ok(sb.from('profiles').select('full_name,comissao_pct'))]);
+    L = its || []; mesCarregado = m; comissao = Object.fromEntries((ps || []).map((p) => [p.full_name, Number(p.comissao_pct) || 0]));
+    desenhar();
+  };
+  const agrupar = (por) => {
+    const g = {};
+    L.forEach((i) => {
+      const k = por === 'venda' ? i.sale_id : por === 'cliente' ? (i.cliente_codigo || i.cliente || '—') : por === 'vendedor' ? (i.vendedor || '—') : (i.product_id || i.codigo || i.descricao);
+      const x = (g[k] = g[k] || { k, numero: i.numero, data: i.data, sale_id: i.sale_id, cliente: i.cliente, codigo: por === 'produto' ? i.codigo : i.cliente_codigo, vendedor: i.vendedor, descricao: i.descricao, marca: i.marca, unidade: i.unidade, bonif: i.bonificacao, receita: 0, custo: 0, qtd: 0, est: false, sem: false, vendas: new Set() });
+      x.receita += Number(i.receita) || 0; x.custo += Number(i.custo) || 0; x.qtd += Number(i.qtd) || 0; x.est = x.est || i.estimado; x.sem = x.sem || i.sem_custo; x.vendas.add(i.sale_id);
+    });
+    return Object.values(g).map((x) => ({ ...x, lucro: x.receita - x.custo, margem: x.receita ? (x.receita - x.custo) / x.receita : NaN, n: x.vendas.size }));
+  };
+  const nome = (x, por) => (por === 'venda' ? `Venda #${x.numero}${x.bonif ? ' 🎁' : ''}` : por === 'cliente' ? x.cliente || '—' : por === 'vendedor' ? x.vendedor : x.descricao);
+  const filtrar = (G, por) => {
+    const ps = semAcento(limpaBusca($('#busca').value)).split(/\s+/).filter(Boolean);
+    return ps.length ? G.filter((x) => ps.every((w) => semAcento(`${x.numero || ''} ${x.cliente || ''} ${x.vendedor || ''} ${x.descricao || ''} ${x.codigo || ''} ${nome(x, por)}`).includes(w))) : G;
+  };
+  const corMargem = (x) => (x.lucro < 0 ? 'var(--red)' : x.margem < 0.1 ? '#b26a00' : 'var(--green-d)');
+  const desenhar = () => {
+    const por = $('#por').value;
+    const vend = L.filter((i) => !i.bonificacao), bon = L.filter((i) => i.bonificacao);
+    const rec = vend.reduce((s, i) => s + Number(i.receita), 0), cus = vend.reduce((s, i) => s + Number(i.custo), 0), cbon = bon.reduce((s, i) => s + Number(i.custo), 0);
+    const nEst = L.filter((i) => i.estimado && !i.sem_custo).length, nSem = L.filter((i) => i.sem_custo).length;
+    $('#kpis').innerHTML = `<div class="kpi"><small>Vendido (mercadoria)</small><strong>${brl(rec)}</strong></div><div class="kpi"><small>Custo da mercadoria</small><strong>${brl(cus)}</strong></div>
+      <div class="kpi"><small>Lucro bruto</small><strong style="color:${rec - cus < 0 ? 'var(--red)' : 'var(--green-d)'}">${brl(rec - cus)}</strong></div><div class="kpi"><small>Margem</small><strong>${pctBR(rec ? (rec - cus) / rec : NaN)}</strong></div>
+      ${cbon ? `<div class="kpi"><small>Bonificações (custo)</small><strong style="color:var(--red)">${brl(cbon)}</strong></div>` : ''}`;
+    let G = filtrar(agrupar(por), por);
+    G.sort(por === 'venda' ? (a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : Number(b.numero) - Number(a.numero)) : (a, b) => b.lucro - a.lucro);
+    const avisoCusto = nSem || nEst ? `<p class="dica">${nSem ? `⚠️ <b>${nSem}</b> item(ns) sem custo nenhum (lucro desses itens está superestimado: cadastre o custo do produto). ` : ''}${nEst ? `≈ ${nEst} item(ns) com custo do cadastro (venda sem lote registrado).` : ''}</p>` : '';
+    const cab = por === 'venda' ? '<th>Venda</th><th>Cliente</th><th class="esconde-cel">Vendedor</th>' : por === 'cliente' ? '<th>Cliente</th><th class="num">Vendas</th>' : por === 'vendedor' ? '<th>Vendedor</th><th class="num">Vendas</th>' : '<th>Produto</th><th class="num">Qtd</th>';
+    const col1 = (x) => por === 'venda' ? `<td><b>#${esc(x.numero)}</b>${x.bonif ? ' <span class="selo">🎁 bonificação</span>' : ''}<br><small style="color:var(--muted)">${dataBR(x.data)}</small></td><td>${esc(x.cliente || '')}</td><td class="esconde-cel">${esc(x.vendedor || '')}</td>`
+      : por === 'produto' ? `<td>${esc(x.descricao)}<br><small style="color:var(--muted)">${esc(x.codigo || '')}${x.marca ? ' · ' + esc(x.marca) : ''}</small></td><td class="num">${fq(x.qtd)} <small>${esc(x.unidade || '')}</small></td>`
+      : `<td><b>${esc(nome(x, por))}</b>${por === 'vendedor' && comissao[x.vendedor] ? `<br><small style="color:var(--muted)">comissão ${String(comissao[x.vendedor]).replace('.', ',')}% ≈ ${brl(x.receita * comissao[x.vendedor] / 100)} · fica ${brl(x.lucro - x.receita * comissao[x.vendedor] / 100)}</small>` : ''}</td><td class="num">${x.n}</td>`;
+    $('#lucro').innerHTML = `${avisoCusto}<div class="tabela"><table><thead><tr>${cab}<th class="num">Vendido</th><th class="num esconde-cel">Custo</th><th class="num">Lucro</th><th class="num">Margem</th></tr></thead><tbody>
+      ${G.map((x) => `<tr${por === 'venda' ? ` class="clica" data-venda="${x.sale_id}"` : ''}>${col1(x)}<td class="num">${brl(x.receita)}</td><td class="num esconde-cel">${x.sem ? '⚠️ ' : x.est ? '≈ ' : ''}${brl(x.custo)}</td>
+        <td class="num"><b style="color:${corMargem(x)}">${brl(x.lucro)}</b></td><td class="num" style="color:${corMargem(x)}">${pctBR(x.margem)}</td></tr>`).join('') || `<tr><td colspan="7" class="vazio">Nenhuma venda confirmada neste mês.</td></tr>`}</tbody></table></div>`;
+    $$('#lucro [data-venda]').forEach((tr) => (tr.onclick = () => { location.hash = '#/venda/' + tr.dataset.venda; }));
+  };
+  $('#mes').onchange = () => carregar().catch(falhou); $('#por').onchange = desenhar; let tb; $('#busca').oninput = () => { clearTimeout(tb); tb = setTimeout(desenhar, 200); };
+  $('#pdf').onclick = () => {
+    const por = $('#por').value, G = filtrar(agrupar(por), por).sort((a, b) => b.lucro - a.lucro);
+    const vend = L.filter((i) => !i.bonificacao), rec = vend.reduce((s, i) => s + Number(i.receita), 0), cus = vend.reduce((s, i) => s + Number(i.custo), 0);
+    const nomeMes = new Date(Number(mesCarregado.slice(0, 4)), Number(mesCarregado.slice(5, 7)) - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    pdfTabela('LUCRO REAL', `${nomeMes} · por ${$('#por').selectedOptions[0].text.toLowerCase()}`, [['Vendido', brl(rec)], ['Custo', brl(cus)], ['Lucro bruto', brl(rec - cus)], ['Margem', pctBR(rec ? (rec - cus) / rec : NaN)]],
+      [por === 'venda' ? 'Venda' : $('#por').selectedOptions[0].text, por === 'venda' ? 'Cliente' : por === 'produto' ? 'Qtd' : 'Vendas', 'Vendido', 'Custo', 'Lucro', 'Margem'],
+      G.map((x) => [por === 'venda' ? `#${x.numero} ${dataBR(x.data)}${x.bonif ? ' (bonif.)' : ''}` : nome(x, por), por === 'venda' ? x.cliente || '' : por === 'produto' ? fq(x.qtd) : String(x.n), brl(x.receita), (x.sem ? '! ' : x.est ? '~ ' : '') + brl(x.custo), brl(x.lucro), pctBR(x.margem)]),
+      { 2: { halign: 'right', cellWidth: 24 }, 3: { halign: 'right', cellWidth: 24 }, 4: { halign: 'right', cellWidth: 24, fontStyle: 'bold' }, 5: { halign: 'right', cellWidth: 18 } }, 'Lucro-' + mesCarregado).catch(falhou);
+  };
+  carregar().catch(falhou);
+}
+
 // ---------- Contagem de estoque pelo celular (pedido do dono, 14/12/2026) ----------
 // A câmera (ou o leitor USB, ou o código digitado) acha o produto; cada leitura soma 1 (caixa cadastrada soma o fator dela).
 // Quem edita produtos revisa as diferenças e aplica: estoque = contado, e os lotes acompanham (no banco, função contagem_aplicar).
