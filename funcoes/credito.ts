@@ -6,6 +6,7 @@
 //                     O banco (credito_vigia_gravar) compara com o que havia e cria os alertas; a função avisos manda no celular.
 // { acao: "ceis", client_id?, doc }  chamada pela tela (precisa de login): consulta CEIS/CNEP agora.
 // { acao: "status" }  diz se a chave do Portal da Transparência foi cadastrada.
+// { acao: "socios", doc, client_id? }  (tela, com login) sócios do CNPJ na Justiça e no CEIS/CNEP (script 67).
 // { acao: "ficha", id, forcar? }  conferência da ficha cadastral (script 64): o banco chama quando a ficha chega (sem login,
 //                     só vale para ficha enviada há menos de 15 minutos e ainda não conferida); com login dá para conferir de novo.
 // A chave da API do Portal da Transparência fica só no segredo PORTAL_TRANSPARENCIA_CHAVE das Edge Functions
@@ -37,13 +38,17 @@ async function receita(cnpj: string) {
   try {
     const d = await getJson(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`);
     return { situacao: String(d.descricao_situacao_cadastral || "").toLowerCase(), abertura: d.data_inicio_atividade || null, nome: d.razao_social || "",
-      porte: porteDe(d.opcao_pelo_mei === true, d.codigo_porte), natureza_cod: String(d.codigo_natureza_juridica || ""), natureza: d.natureza_juridica || "" };
+      porte: porteDe(d.opcao_pelo_mei === true, d.codigo_porte), natureza_cod: String(d.codigo_natureza_juridica || ""), natureza: d.natureza_juridica || "",
+      // deno-lint-ignore no-explicit-any
+      socios: ((d.qsa || []) as any[]).filter((q) => Number(q.identificador_de_socio) === 2).map((q) => ({ nome: String(q.nome_socio || "").trim(), qualificacao: String(q.qualificacao_socio || "").trim(), mascara: String(q.cnpj_cpf_do_socio || "") })) };
   } catch { /* tenta a outra */ }
   try {
     const d = await getJson(`https://publica.cnpj.ws/cnpj/${cnpj}`);
     const e = d.estabelecimento || {};
     return { situacao: String(e.situacao_cadastral || "").toLowerCase(), abertura: e.data_inicio_atividade || null, nome: d.razao_social || "",
-      porte: porteDe(d.simples?.mei === "Sim", d.porte?.id), natureza_cod: String(d.natureza_juridica?.id || "").replace(/\D/g, ""), natureza: d.natureza_juridica?.descricao || "" };
+      porte: porteDe(d.simples?.mei === "Sim", d.porte?.id), natureza_cod: String(d.natureza_juridica?.id || "").replace(/\D/g, ""), natureza: d.natureza_juridica?.descricao || "",
+      // deno-lint-ignore no-explicit-any
+      socios: ((d.socios || []) as any[]).filter((q) => /f.sica/i.test(String(q.tipo || ""))).map((q) => ({ nome: String(q.nome || "").trim(), qualificacao: String(q.qualificacao_socio?.descricao || "").trim(), mascara: String(q.cpf_cnpj_socio || "") })) };
   } catch { return null; }
 }
 
@@ -154,11 +159,53 @@ async function conferirFicha(id: number, forcar: boolean) {
   return { ok: true, divergencias: div.length, avisos: avs.length };
 }
 
+// ---------- sócios (script 67) ----------
+// CEIS/CNEP pelo nome do sócio; só vale o registro com o mesmo nome e, quando a Receita mostra, os 6 dígitos do meio do CPF.
+async function ceisPorNome(nome: string, mascara: string) {
+  const k = chave();
+  if (!k) return null;
+  const meio = so(mascara).length === 6 ? so(mascara) : "", alvo = normNome(nome).trim(), hoje = new Date().toISOString().slice(0, 10);
+  const detalhes: Record<string, unknown>[] = [];
+  for (const cad of ["ceis", "cnep"]) {
+    // deno-lint-ignore no-explicit-any
+    const d: any = await getJson(`https://api.portaldatransparencia.gov.br/api-de-dados/${cad}?nomeSancionado=${encodeURIComponent(nome)}&pagina=1`, { "chave-api-dados": k });
+    // deno-lint-ignore no-explicit-any
+    for (const i of (Array.isArray(d) ? d : []) as any[]) {
+      const nomes = [i.sancionado?.nome, i.pessoa?.nome, i.nomeInformadoOrgaoSancionador].map((x) => normNome(String(x || "")).trim());
+      if (!nomes.includes(alvo)) continue;
+      if (meio) {
+        const docs = (JSON.stringify([i.sancionado, i.pessoa]).match(/[\d*][\d*.\-/]{9,17}[\d*]/g) || []).map((x) => x.replace(/[^\d*]/g, ""));
+        if (!docs.some((x) => x.length === 11 && x.slice(3, 9) === meio)) continue;
+      }
+      const fim = dataBr(i.dataFimSancao);
+      if (fim && fim >= "1900-01-01" && fim < hoje) continue;
+      detalhes.push({ cadastro: cad.toUpperCase(), tipo: i.tipoSancao?.descricaoResumida || "", orgao: i.orgaoSancionador?.nome || "", inicio: dataBr(i.dataInicioSancao), fim: fim || null });
+    }
+    await espera(700);
+  }
+  return { qtd: detalhes.length, detalhes: detalhes.slice(0, 10) };
+}
+// Consulta até 5 sócios pessoa física: Justiça (cobranças pelo nome) e CEIS/CNEP. Devolve null se a Receita não respondeu.
+async function consultarSocios(cnpj: string, limiteMs = 60000) {
+  const r = await receita(cnpj);
+  if (!r || !("socios" in r)) return null;
+  const inicio = Date.now(), lista: Record<string, unknown>[] = [];
+  for (const sc of (r.socios || []).filter((x) => palavras(x.nome).length >= 2).slice(0, 5)) {
+    const item: Record<string, unknown> = { nome: sc.nome, qualificacao: sc.qualificacao };
+    if (Date.now() - inicio < limiteMs) {
+      try { const j = await justica(sc.nome); if (j) Object.assign(item, { jud_cobrancas: j.cobrancas, jud_outros: j.outros, processos: j.processos.filter((x) => x.cobranca).slice(0, 5) }); } catch { item.jud_erro = true; }
+      try { const c = await ceisPorNome(sc.nome, sc.mascara); if (c) Object.assign(item, { ceis_qtd: c.qtd, ceis: c.detalhes }); } catch { item.ceis_erro = true; }
+    }
+    lista.push(item);
+  }
+  return lista;
+}
+
 async function vigiar() {
   const a = adm(), inicio = Date.now(), log = { conferidos: 0, alertas: 0, falhas: 0, sem_chave_ceis: !chave() };
   const { data: lista, error } = await a.rpc("credito_vigiar_lista", { p_qtd: 25 });
   if (error) throw error;
-  for (const c of (lista || []) as { client_id: string; nome: string; doc: string }[]) {
+  for (const c of (lista || []) as { client_id: string; nome: string; doc: string; socios_em: string | null }[]) {
     if (Date.now() - inicio > 110000) break; // a função tem tempo limitado; o resto fica para amanhã
     const p: Record<string, unknown> = { vigia: true };
     let nome = c.nome || "";
@@ -174,6 +221,11 @@ async function vigiar() {
       try { const s = await ceisCnep(c.doc); if (s) p.ceis = s; } catch { log.falhas++; }
       const { data: n, error: e2 } = await a.rpc("credito_vigia_gravar", { p_client: c.client_id, p });
       if (e2) throw e2;
+      // sócios: a cada 30 dias, se ainda sobra tempo
+      if (c.doc.length === 14 && Date.now() - inicio < 70000 && (!c.socios_em || Date.now() - new Date(c.socios_em).getTime() > 30 * 864e5)) {
+        const ls = await consultarSocios(c.doc, 25000);
+        if (ls) { const { data: ns } = await a.rpc("credito_registrar_socios", { p_client: c.client_id, p: ls }); log.alertas += Number(ns) || 0; }
+      }
       log.conferidos++; log.alertas += Number(n) || 0;
     } catch { log.falhas++; }
     await espera(500);
@@ -205,6 +257,17 @@ Deno.serve(async (req) => {
     if (!liberado) return resp({ ok: false, motivo: "sem acesso" }, 403);
     if (pedido.acao === "status") return resp({ ok: true, ceis_chave: !!chave() });
     if (pedido.acao === "ficha") return resp(Number.isInteger(idFicha) && idFicha > 0 ? await conferirFicha(idFicha, true) : { ok: false, motivo: "id inválido" });
+    if (pedido.acao === "socios") {
+      const doc = so(pedido.doc);
+      if (doc.length !== 14) return resp({ ok: false, motivo: "só para CNPJ" });
+      const ls = await consultarSocios(doc);
+      if (!ls) return resp({ ok: false, motivo: "Receita indisponível agora" });
+      if (pedido.client_id && /^[0-9a-f-]{36}$/i.test(String(pedido.client_id))) {
+        const { error } = await adm().rpc("credito_registrar_socios", { p_client: pedido.client_id, p: ls });
+        if (error) throw error;
+      }
+      return resp({ ok: true, socios: ls });
+    }
     if (pedido.acao === "ceis") {
       const doc = so(pedido.doc);
       if (doc.length !== 11 && doc.length !== 14) return resp({ ok: false, motivo: "CPF/CNPJ inválido" }, 400);

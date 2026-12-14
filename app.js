@@ -1316,6 +1316,15 @@ async function analiseCredito(cli, valor = 0, forcar = false) {
         else mudou = true;
       } catch (e) { falhas.push('CEIS/CNEP (Portal da Transparência): ' + e.message); }
     })(),
+    // Sócios (script 67): Justiça e CEIS/CNEP de cada sócio pessoa física, a cada 30 dias.
+    doc.length === 14 && velho(a.socios_consultado_em, 30) && (async () => {
+      try {
+        const { data, error } = await sb.functions.invoke('credito' + REGIAO_BR, { body: { acao: 'socios', doc, client_id: novo ? null : a.cliente_id } });
+        if (error || !data?.ok) throw new Error(data?.motivo || 'consulta indisponível agora');
+        if (novo) Object.assign(a, { socios: data.socios, socios_consultado_em: new Date().toISOString() });
+        else mudou = true;
+      } catch (e) { falhas.push('Sócios: ' + e.message); }
+    })(),
     // SEFAZ-BA: a certidão vale 60 dias; no orçamento e na venda reaproveita a de até 7 dias (negativa) ou 1 dia (as outras),
     // e só "Consultar agora" (forcar = 'tudo') emite de novo na hora. A tela espera no máximo 20 s: se a SEFAZ demorar,
     // segue com a última certidão e a emissão termina sozinha em segundo plano (vale na próxima análise).
@@ -1351,6 +1360,10 @@ async function analiseCredito(cli, valor = 0, forcar = false) {
     else if (a.cnd_situacao === 'nao_emitida') (doc.length === 14 ? mot : av).push(doc.length === 14 ? 'a SEFAZ-BA não emitiu a certidão negativa da empresa (indica débito ou cadastro irregular no Estado)' + ct : 'a SEFAZ-BA não emitiu a certidão negativa deste CPF' + ct);
     else if (a.cnd_situacao === 'positiva_efeito_negativa') av.push('certidão estadual positiva com efeito de negativa: tem débito parcelado ou suspenso' + ct);
     if (a.ceis_qtd > 0) (doc.length === 14 ? mot : av).push(doc.length === 14 ? 'empresa punida pelo governo (CEIS/CNEP): ' + a.ceis_qtd + ' registro(s) em vigor' : a.ceis_qtd + ' registro(s) no CEIS/CNEP com este CPF');
+    (Array.isArray(a.socios) ? a.socios : []).forEach((x) => {
+      if (x.ceis_qtd > 0) av.push(`sócio ${x.nome} punido pelo governo (CEIS/CNEP): ${x.ceis_qtd} registro(s) em vigor (pelo nome e parte do CPF)`);
+      if (x.jud_cobrancas > 0) av.push(`sócio ${x.nome}: ${x.jud_cobrancas} processo(s) de cobrança na Justiça pelo nome (pode ser homônimo: confira)`);
+    });
     if (a.publico) { av.unshift('órgão público: venda por empenho, sem trava de crédito (os pontos abaixo são só informação)', ...mot); mot.length = 0; }
     Object.assign(a, { motivos: mot, avisos: av, ok: !mot.length });
   }
@@ -1444,6 +1457,12 @@ function linhasCredito63(a) {
     h += `<br><small>Empresas punidas pelo governo (CEIS/CNEP): <b>${a.ceis_qtd > 0 ? a.ceis_qtd + ' punição(ões) em vigor' : 'nada consta'}</b> · consultado em ${new Date(a.ceis_consultado_em).toLocaleDateString('pt-BR')}</small>`;
     if (cd.length) h += `<details><summary><small>Ver punições (${cd.length})</small></summary><ul>${cd.map((d) => `<li><small>${esc(d.cadastro)} · ${esc(d.tipo)} · ${esc(d.orgao)}${d.uf ? '-' + esc(d.uf) : ''} · desde ${dataBR(d.inicio)}${d.fim ? ' até ' + dataBR(d.fim) : ''}</small></li>`).join('')}</ul></details>`;
   } else h += a.ceis_sem_chave ? '<br><small>CEIS/CNEP: consulta automática desligada (falta a chave do Portal da Transparência; veja Clientes › Crédito dos clientes).</small>' : '<br><small>CEIS/CNEP: ainda não consultado.</small>';
+  const so = Array.isArray(a.socios) ? a.socios : [];
+  if (a.socios_consultado_em) {
+    const ruins = so.filter((x) => x.jud_cobrancas > 0 || x.ceis_qtd > 0).length;
+    h += `<br><small>Sócios (Justiça e CEIS/CNEP): <b>${!so.length ? 'nenhum sócio pessoa física na Receita' : ruins ? ruins + ' de ' + so.length + ' com apontamento' : so.length + ' conferido(s), nada consta'}</b> · consultado em ${new Date(a.socios_consultado_em).toLocaleDateString('pt-BR')}</small>`;
+    if (so.length) h += `<details><summary><small>Ver sócios (${so.length})</small></summary><ul>${so.map((x) => `<li${x.jud_cobrancas > 0 || x.ceis_qtd > 0 ? '' : ' class="av"'}><small><b>${esc(x.nome)}</b>${x.qualificacao ? ' · ' + esc(x.qualificacao) : ''} · Justiça: ${x.jud_erro ? 'indisponível' : x.jud_cobrancas > 0 ? x.jud_cobrancas + ' cobrança(s) (pode ser homônimo)' : 'nada de cobrança'}${x.jud_outros > 0 ? ', ' + x.jud_outros + ' outro(s)' : ''} · CEIS/CNEP: ${x.ceis_erro ? 'indisponível' : x.ceis_qtd == null ? 'sem chave' : x.ceis_qtd > 0 ? x.ceis_qtd + ' punição(ões)' : 'nada consta'}${(x.processos || []).length ? '<br>' + x.processos.map((pr) => esc(pr.classe) + (pr.link ? ` <a href="${esc(pr.link)}" target="_blank" rel="noopener">${esc(pr.processo)}</a>` : ' ' + esc(pr.processo))).join(' · ') : ''}</small></li>`).join('')}</ul></details>`;
+  } else if (String(a.doc || '').length === 14) h += '<br><small>Sócios: ainda não consultados.</small>';
   if (a.ficha_em) h += `<br><small>📝 Ficha cadastral com autorização de consulta enviada em ${new Date(a.ficha_em).toLocaleDateString('pt-BR')}.</small>`;
   return h;
 }
