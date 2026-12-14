@@ -361,6 +361,7 @@ body:has(.fundo-conf) #carregando{display:none}
 .credito-ic{flex:0 0 30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;background:var(--green-d)}
 .credito.ruim .credito-ic{background:var(--red)}
 .credito:has(.cr-dob){display:block}.cr-dob>summary{display:flex;gap:12px;align-items:center;cursor:pointer;list-style:none;user-select:none}.cr-dob>summary::-webkit-details-marker{display:none}.cr-dob .cr-tit{flex:1}.cr-seta{flex:0 0 auto;font-size:18px;line-height:1;transition:transform .2s;opacity:.75}.cr-dob[open] .cr-seta{transform:rotate(180deg)}.cr-corpo{margin:8px 0 0 42px}
+.cr-disp{font-weight:500;opacity:.8;white-space:nowrap}
 .diga{border-radius:10px;padding:10px 14px;margin:12px 0 4px;font-size:15px;line-height:1.45;border:1.5px dashed}
 .diga.ok{background:#f3fbee;border-color:#9fd17f;color:#2d5a12}
 .diga.ruim{background:#fff4f4;border-color:#e59a9a;color:#8a1f1f}
@@ -463,3 +464,24 @@ body:has(.fundo-conf) #carregando{display:none}
 .fi-aceite{display:flex;gap:10px;align-items:flex-start;margin:16px 0 4px;color:var(--ink);font-size:14px;line-height:1.4;background:#f4f7fb;border-radius:10px;padding:10px}
 .fi-aceite input{width:auto;margin-top:3px;flex:0 0 auto}
 .cr-resumo strong{font-size:20px}
+/* Contagem de estoque pelo celular e Separação do dia (14/12/2026) */
+.cont-cam{position:relative;margin:10px 0;background:#000;border-radius:12px;overflow:hidden;max-width:520px}
+.cont-cam video{display:block;width:100%;max-height:52vh;object-fit:cover}
+.cont-mira{position:absolute;left:12%;right:12%;top:38%;height:24%;border:3px solid #4f9a1f;border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.25);pointer-events:none}
+.cont-cam .btn{position:absolute;right:8px;bottom:8px}
+.cont-ult{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:#e5f6d8;border:1px solid #bfe3a5;border-radius:10px;padding:8px 12px;margin:10px 0 6px}
+.cont-ult small{color:var(--muted)}.cont-ult .btn{margin-left:auto}
+.cont-escolha{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto}
+.cont-escolha .btn{display:flex;flex-direction:column;align-items:flex-start;text-align:left}
+.cont-escolha .btn small{color:var(--muted);font-weight:400}
+.sep-grupo{margin:14px 0 6px;font-size:16px}.sep-grupo small{color:var(--muted);font-weight:400}
+.sep-folhas{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.sep-folha{display:flex;flex-direction:column;gap:4px;margin:0}
+.sep-folha.feita{background:#f4fbef;border-color:#bfe3a5}
+.sep-topo{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.sep-topo small{color:var(--muted)}
+.sep-itens{width:100%;border-collapse:collapse;margin:6px 0}.sep-itens td{padding:5px 4px;border-bottom:1px solid #edf1f6;vertical-align:middle}
+.sep-itens input,.tabela td input[type=checkbox]{width:20px;height:20px}
+.sep-folha .acoes{margin-top:6px}
+.sep-folha .btn.mini,.cont-ult .btn.mini{font-size:13.5px;padding:6px 10px;font-weight:600}
+.cont-acoes{white-space:nowrap}
+@media (max-width:640px){.cont-acoes{display:flex;flex-direction:column;gap:4px;white-space:normal}}

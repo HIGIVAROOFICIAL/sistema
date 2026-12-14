@@ -53,6 +53,7 @@ const ROTAS = [
   [/^#\/produtos\/(lista|estoque|novo|importar)$/, (m) => telaProdutos(m)],
   [/^#\/produtos\/abc$/, telaCurvaABC],
   [/^#\/produtos\/validade$/, telaValidade],
+  [/^#\/produtos\/contagem(?:\/(\d+))?$/, telaContagem],
   [/^#\/orcamento\/novo(?:\?cliente=(\d+))?$/, (cod) => telaEditorOrcamento(null, cod)],
   [/^#\/clientes$/, () => telaSecao('clientes')],
   [/^#\/clientes\/(novo|lista)$/, (modo) => telaClientes(modo)],
@@ -80,6 +81,7 @@ const ROTAS = [
   [/^#\/notas$/, () => telaSecao('notas')],
   [/^#\/logistica$/, () => telaSecao('logistica')],
   [/^#\/logistica\/(painel|entregas|saidas)$/, telaLogistica],
+  [/^#\/logistica\/separacao$/, telaSeparacao],
   [/^#\/notas\/emitidas$/, telaNFeEmitidas],
   [/^#\/notas\/avulsa$/, telaNFeAvulsa],
   [/^#\/notas\/servico$/, telaNFSe],
@@ -255,10 +257,10 @@ const SECOES = {
   orcamentos: ['Orçamentos', [['#/orcamento/novo', 'novo', 'Novo orçamento'], ['#/orcamentos/abertos', 'orcamentos', 'Orçamentos em aberto'], ['#/orcamentos/todos', 'lista', 'Todos os orçamentos']]],
   vendas: ['Vendas', [['#/vendas/lista', 'vendas', 'Vendas do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/vendas/recompra', 'clientes', 'Clientes sumidos'], ['#/vendas/devolvidas', 'devolucao', 'Devoluções']]],
   clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados'], ['#/clientes/credito', 'alerta', 'Crédito dos clientes', 1]]],
-  produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
+  produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/contagem', 'lista', 'Contagem de estoque'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
   financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/caixa', 'grafico', 'Fluxo de caixa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
   admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1]]],
-  logistica: ['Logística', [['#/logistica/painel', 'grafico', 'Painel de entregas'], ['#/logistica/entregas', 'caminhao', 'Entregas'], ['#/logistica/saidas', 'calendario', 'Saídas do carro'], ['#/admin/frete', 'preco', 'Frete e entregas (parâmetros)', 1]]],
+  logistica: ['Logística', [['#/logistica/painel', 'grafico', 'Painel de entregas'], ['#/logistica/entregas', 'caminhao', 'Entregas'], ['#/logistica/separacao', 'lista', 'Separação do dia'], ['#/logistica/saidas', 'calendario', 'Saídas do carro'], ['#/admin/frete', 'preco', 'Frete e entregas (parâmetros)', 1]]],
   licitacoes: ['Licitações', [['#/licitacoes/abertas', 'licitacao', 'Oportunidades em aberto'], ['#/licitacoes/acompanhando', 'quitada', 'Interesse e participando'], ['#/licitacoes/chat', 'chat', 'Monitoramento de chat'], ['#/licitacoes/contratos', 'pasta', 'Contratos e empenhos'], ['#/licitacoes/config', 'admin', 'Configurar busca', 1]]],
   notas: ['Notas fiscais', [['#/notas/emitidas', 'nota', 'NF emitidas (produtos)', 'nfe'], ['#/notas/servico', 'nota', 'NF emitidas (serviços)', 'nfe'], ['#/notas/canceladas', 'cancelada', 'NF canceladas', 'nfe'], ['#/notas/espelhos', 'espelho', 'Espelhos', 'nfe'], ['#/notas/avulsa', 'novo', 'Emitir NF-e avulsa', 'emit'], ['#/notas/servico/emitir', 'novo', 'Emitir NFS-e (serviço)', 'emit'], ['#/notas/xml', 'importar', 'Entrada por XML', 1], ['#/notas/pdf', 'foto', 'Entrada por PDF ou foto', 1], ['#/notas/lista', 'lista', 'Notas de entrada', 1]]],
 };
@@ -819,6 +821,207 @@ async function telaValidade() {
     { 0: { cellWidth: 20, fontStyle: 'bold' }, 1: { cellWidth: 30 }, 2: { cellWidth: 14 }, 4: { cellWidth: 24 }, 5: { cellWidth: 18, halign: 'right' } }, 'Vencimentos').catch(falhou);
   carregar();
 }
+// ---------- Contagem de estoque pelo celular (pedido do dono, 14/12/2026) ----------
+// A câmera (ou o leitor USB, ou o código digitado) acha o produto; cada leitura soma 1 (caixa cadastrada soma o fator dela).
+// Quem edita produtos revisa as diferenças e aplica: estoque = contado, e os lotes acompanham (no banco, função contagem_aplicar).
+// Só os produtos contados mudam.
+const SIT_CONT = { aberta: ['aberto', 'aberta'], aplicada: ['recebido', 'aplicada'], cancelada: ['devolvida', 'cancelada'] };
+const fq = (n) => (Number(n) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+async function telaContagem(id) {
+  if (id) return telaUmaContagem(Number(id));
+  const cs = await ok(sb.from('contagens').select('id,nome,status,criada_por,criada_em,aplicada_por,aplicada_em,resumo,contagem_itens(count)').order('id', { ascending: false }).limit(60));
+  app.innerHTML = `${secao('produtos', '#/produtos/contagem')}
+  <p class="dica">📱 Abra uma contagem e leia o código de barras de cada produto com a câmera do celular (ou com o leitor, ou digitando o código). Cada leitura soma 1; a caixa fechada soma a quantidade da caixa. No fim, quem edita produtos confere as diferenças e <b>aplica</b>: o estoque do sistema passa a ser o que foi contado. <b>Só os produtos contados mudam.</b> Se puder, conte sem vender ao mesmo tempo.</p>
+  <div class="acoes"><button class="btn pri" id="nova">＋ Nova contagem</button></div>
+  <div class="tabela" style="margin-top:10px"><table><thead><tr><th>Nº</th><th>Contagem</th><th>Situação</th><th class="num">Produtos</th><th class="esconde-cel">Aberta por</th><th class="esconde-cel">Resultado</th></tr></thead><tbody>
+  ${cs.map((c) => { const [cl, rot] = SIT_CONT[c.status] || ['', c.status], r = c.resumo || {}; return `<tr class="clica" data-c="${c.id}"><td>${c.id}</td><td><b>${esc(c.nome || 'Contagem ' + c.id)}</b><br><small style="color:var(--muted)">${quandoBR(c.criada_em)}</small></td><td><span class="selo ${cl}">${rot}</span></td><td class="num">${c.contagem_itens?.[0]?.count ?? 0}</td><td class="esconde-cel">${esc(c.criada_por || '')}</td>
+    <td class="esconde-cel">${c.status === 'aplicada' ? `${r.ajustados || 0} ajustado(s) · faltas ${brl(r.valor_faltas)} · sobras ${brl(r.valor_sobras)}<br><small style="color:var(--muted)">${esc(c.aplicada_por || '')} · ${quandoBR(c.aplicada_em)}</small>` : '—'}</td></tr>`; }).join('') || '<tr><td colspan="6" class="vazio">Nenhuma contagem ainda.</td></tr>'}</tbody></table></div>`;
+  $$('[data-c]').forEach((tr) => (tr.onclick = () => { location.hash = '#/produtos/contagem/' + tr.dataset.c; }));
+  $('#nova').onclick = async () => {
+    const nome = await dialogo('<h2 style="margin-top:0">Nova contagem</h2><label>Nome (opcional)</label><input id="dNome" placeholder="Ex.: Prateleira A, Contagem geral de dezembro">', '＋ Abrir contagem', () => $('#dNome').value.trim(), () => $('#dNome').focus());
+    if (nome === null) return;
+    try { const n = await ok(sb.rpc('contagem_nova', { p_nome: nome })); location.hash = '#/produtos/contagem/' + n; } catch (e) { falhou(e); }
+  };
+}
+
+async function telaUmaContagem(id) {
+  const [c] = await ok(sb.from('contagens').select('*').eq('id', id).limit(1));
+  if (!c) { app.innerHTML = `${secao('produtos', '#/produtos/contagem')}<p class="vazio">Contagem não encontrada.</p>`; return; }
+  const [prods, its] = await Promise.all([
+    ok(sb.from('products').select('id,code,description,brand,unit,stock,cost,ean,barcodes,packages,location,shelf,active').limit(10000)),
+    ok(sb.from('contagem_itens').select('product_id,qtd,contado_por,atualizado_em,estoque_antes,diferenca').eq('contagem_id', id)),
+  ]);
+  const porId = Object.fromEntries(prods.map((p) => [p.id, p]));
+  // Índice dos códigos de barras (EAN, outros códigos e EAN das embalagens com o fator). Produto ativo tem preferência.
+  const porBarra = {}, porCodigo = {};
+  const poe = (k, p, f = 1) => { k = String(k || '').trim(); if (k && !porBarra[k]) porBarra[k] = { p, f }; };
+  [...prods].sort((a, b) => (a.active === false) - (b.active === false)).forEach((p) => {
+    poe(p.ean, p); (Array.isArray(p.barcodes) ? p.barcodes : []).forEach((b) => poe(b, p));
+    (Array.isArray(p.packages) ? p.packages : []).forEach((e) => poe(e.ean, p, Number(e.factor) || 1));
+    if (p.code != null && !porCodigo[String(p.code)]) porCodigo[String(p.code)] = p;
+  });
+  const itens = Object.fromEntries(its.map((i) => [i.product_id, i]));
+  const aberta = c.status === 'aberta', aplicada = c.status === 'aplicada', podeAplicar = podeEditarProdutos();
+  const [cl, rot] = SIT_CONT[c.status] || ['', c.status];
+  const local = (p) => [p.location, p.shelf].filter(Boolean).join(' · ');
+  // Diferença: aberta = contado − estoque de agora; aplicada = o que o banco gravou na hora de aplicar.
+  const dif = (i) => (aplicada ? Number(i.diferenca || 0) : Number(i.qtd) - Number(porId[i.product_id]?.stock || 0));
+  const sist = (i) => (aplicada ? Number(i.estoque_antes || 0) : Number(porId[i.product_id]?.stock || 0));
+  app.innerHTML = `${secao('produtos', '#/produtos/contagem')}
+  <h2 style="margin:4px 0 2px">${esc(c.nome || 'Contagem ' + c.id)} <span class="selo ${cl}">${rot}</span></h2>
+  <small style="color:var(--muted)">Nº ${c.id} · aberta por ${esc(c.criada_por || '—')} em ${quandoBR(c.criada_em)}${aplicada ? ` · aplicada por ${esc(c.aplicada_por || '')} em ${quandoBR(c.aplicada_em)}` : ''}</small>
+  ${aberta ? `<div class="card cont-leitor" style="margin-top:12px">
+    <div class="linha"><div><label>Código de barras, código ou nome</label><input id="cod" autocomplete="off" enterkeyhint="go" placeholder="Leia com o leitor ou digite e tecle Enter"></div>
+      <div style="flex:0 0 100px"><label>Quantidade</label><input id="qtd" inputmode="decimal" value="1"></div></div>
+    <div class="acoes"><button class="btn azul" id="cam">📷 Ler com a câmera</button><button class="btn" id="buscar">🔎 Buscar</button></div>
+    <div id="camBox" class="cont-cam" hidden><video id="video" playsinline muted autoplay></video><div class="cont-mira"></div><button class="btn" id="camFecha">✖ Fechar câmera</button></div>
+    <div id="ultimo"></div>
+    <small style="color:var(--muted)">A quantidade vale para a próxima leitura (ex.: contou 24 frascos iguais, digite 24 e leia um só) e volta para 1. Para contar o mesmo código de novo pela câmera, tire o produto da frente e aponte de novo.</small>
+  </div>` : ''}
+  <div id="kpis" class="grade" style="margin-top:12px"></div>
+  <div class="linha" style="margin-top:8px"><div style="flex:0 1 240px"><label>Mostrar</label><select id="filtro"><option value="">Todos os contados</option><option value="dif">Só com diferença</option></select></div><div><label>Buscar na lista</label><input id="busca" placeholder="Produto ou código"></div></div>
+  <div class="tabela" style="margin-top:8px"><table><thead><tr><th>Produto</th><th class="esconde-cel">Local</th><th class="num">Contado</th><th class="num">${aplicada ? 'Sistema antes' : 'No sistema'}</th><th class="num">Diferença</th>${aberta ? '<th></th>' : ''}</tr></thead><tbody id="lista"></tbody></table></div>
+  <div class="acoes" style="margin-top:12px">${aberta && podeAplicar ? '<button class="btn pri" id="aplicar">✅ Revisar e aplicar no estoque</button>' : ''}<button class="btn" id="pdf">📄 Relatório (PDF)</button>${aberta ? '<button class="btn" id="recarregar">🔄 Atualizar</button><button class="btn perigo" id="cancelar">✖ Cancelar contagem</button>' : ''}</div>
+  ${aberta && !podeAplicar ? '<p class="dica">Quem aplica o ajuste no estoque é o administrador ou quem edita produtos. Termine a contagem e avise.</p>' : ''}`;
+
+  const desenhar = () => {
+    const L = Object.values(itens).filter((i) => porId[i.product_id]);
+    const comDif = L.filter((i) => dif(i) !== 0);
+    const vF = comDif.filter((i) => dif(i) < 0).reduce((s, i) => s - dif(i) * Number(porId[i.product_id].cost || 0), 0);
+    const vS = comDif.filter((i) => dif(i) > 0).reduce((s, i) => s + dif(i) * Number(porId[i.product_id].cost || 0), 0);
+    $('#kpis').innerHTML = `<div class="kpi"><small>Produtos contados</small><strong>${L.length}</strong></div><div class="kpi"><small>Com diferença</small><strong${comDif.length ? ' style="color:var(--red)"' : ''}>${comDif.length}</strong></div>
+      <div class="kpi"><small>Faltando (a custo)</small><strong${vF ? ' style="color:var(--red)"' : ''}>${brl(vF)}</strong></div><div class="kpi"><small>Sobrando (a custo)</small><strong>${brl(vS)}</strong></div>`;
+    const ps = semAcento(limpaBusca($('#busca').value)).split(/\s+/).filter(Boolean);
+    let V = $('#filtro').value === 'dif' ? comDif : L;
+    if (ps.length) V = V.filter((i) => { const p = porId[i.product_id]; return ps.every((w) => semAcento(`${p.code} ${p.description} ${p.brand || ''}`).includes(w)); });
+    V.sort((a, b) => Math.abs(dif(b)) - Math.abs(dif(a)) || String(porId[a.product_id].description).localeCompare(porId[b.product_id].description));
+    $('#lista').innerHTML = V.map((i) => { const p = porId[i.product_id], d = dif(i); return `<tr><td><b>${esc(p.description)}</b><br><small style="color:var(--muted)">${esc(p.code)}${p.brand ? ' · ' + esc(p.brand) : ''}${i.contado_por ? ' · ' + esc(i.contado_por) : ''}</small></td>
+      <td class="esconde-cel">${esc(local(p)) || '—'}</td><td class="num"><b>${fq(i.qtd)}</b> <small>${esc(p.unit || '')}</small></td><td class="num">${fq(sist(i))}</td>
+      <td class="num"><span class="selo ${d < 0 ? 'vencido' : d > 0 ? 'aberto' : 'recebido'}">${d > 0 ? '+' : ''}${fq(d)}</span></td>
+      ${aberta ? `<td class="cont-acoes"><button class="btn mini" data-ed="${p.id}" title="Corrigir a quantidade">✏️</button><button class="btn mini" data-rm="${p.id}" title="Tirar da contagem">🗑</button></td>` : ''}</tr>`; }).join('')
+      || `<tr><td colspan="${aberta ? 6 : 5}" class="vazio">${L.length ? 'Nada com este filtro.' : 'Nenhum produto contado ainda.'}</td></tr>`;
+    $$('#lista [data-ed]').forEach((b) => (b.onclick = async () => {
+      const p = porId[b.dataset.ed], i = itens[p.id];
+      const q = await dialogo(`<h2 style="margin-top:0">${esc(p.description)}</h2><label>Quantidade contada (total)</label><input id="dQ" inputmode="decimal" value="${String(i.qtd).replace('.', ',')}">`, 'Salvar', () => { const v = num($('#dQ').value); if (v < 0) return undefined; return v; }, () => $('#dQ').select());
+      if (q === null) return;
+      gravar(p, q, true);
+    }));
+    $$('#lista [data-rm]').forEach((b) => (b.onclick = async () => { const p = porId[b.dataset.rm]; if (await confirmar(`Tirar "${p.description}" da contagem?\nO estoque dele não muda.`, '🗑 Sim, tirar')) gravar(p, 0, true); }));
+  };
+  // Gravações em fila: leituras rápidas não se atropelam.
+  let fila = Promise.resolve();
+  const gravar = (p, q, substituir = false) => (fila = fila.then(async () => {
+    try {
+      const novo = await ok(sb.rpc('contagem_somar', { p_contagem: id, p_product: p.id, p_qtd: q, p_substituir: substituir }));
+      if (Number(novo) <= 0 && substituir) delete itens[p.id]; else itens[p.id] = { ...(itens[p.id] || {}), product_id: p.id, qtd: Number(novo), contado_por: S.perfil?.full_name };
+      desenhar();
+      if (!substituir) mostrarUltimo(p, q, Number(novo));
+    } catch (e) { falhou(e); }
+  }));
+  const mostrarUltimo = (p, q, total) => {
+    const el = $('#ultimo'); if (!el) return;
+    const d = total - Number(p.stock || 0);
+    el.innerHTML = `<div class="cont-ult"><b>✓ ${esc(p.description)}</b> <span>+${fq(q)} → contado <b>${fq(total)}</b> · sistema ${fq(p.stock)}${d ? ` <span class="selo ${d < 0 ? 'vencido' : 'aberto'}">${d > 0 ? '+' : ''}${fq(d)}</span>` : ' <span class="selo recebido">bate</span>'}</span>${local(p) ? `<small>📍 ${esc(local(p))}</small>` : ''}<button class="btn mini" id="desfaz">↩ Desfazer</button></div>`;
+    $('#desfaz').onclick = () => { gravar(p, -q); el.innerHTML = ''; };
+    try { navigator.vibrate && navigator.vibrate(60); } catch { /* sem vibração */ }
+  };
+  // Acha o produto pelo código lido/digitado: código de barras, código interno ou nome (pergunta se tiver mais de um).
+  const lido = async (t) => {
+    t = String(t || '').trim(); if (!t) return;
+    let achou = porBarra[t] || porBarra[soDig(t)] || (porCodigo[t] ? { p: porCodigo[t], f: 1 } : null);
+    if (!achou) {
+      const ps = semAcento(limpaBusca(t)).split(/\s+/).filter(Boolean);
+      const cands = ps.length ? prods.filter((p) => ps.every((w) => semAcento(`${p.code} ${p.description} ${p.brand || ''} ${p.ean || ''}`).includes(w))).sort((a, b) => (a.active === false) - (b.active === false)).slice(0, 40) : [];
+      if (!cands.length) { aviso(/^\d{8,14}$/.test(t) ? `Código ${t} não está cadastrado em nenhum produto. Busque pelo nome e cadastre o código no produto depois.` : `Nenhum produto encontrado para "${t}".`, true); return; }
+      if (cands.length === 1) achou = { p: cands[0], f: 1 };
+      else {
+        let escolha = null;
+        const pid = await dialogo(`<h2 style="margin-top:0">Qual produto?</h2><div class="cont-escolha">${cands.map((p) => `<button class="btn" data-pp="${p.id}"><b>${esc(p.description)}</b><small>${esc(p.code)}${p.brand ? ' · ' + esc(p.brand) : ''}${p.active === false ? ' · inativo' : ''}</small></button>`).join('')}</div>`, 'Escolher', () => escolha,
+          () => { const f = $('.fundo-dialogo:last-child'); $('#dOk', f).hidden = true; $$('[data-pp]', f).forEach((b) => (b.onclick = () => { escolha = b.dataset.pp; $('#dOk', f).click(); })); });
+        achou = pid ? { p: porId[pid], f: 1 } : null;
+        if (!achou) return;
+      }
+    }
+    const qEl = $('#qtd'), q = (num(qEl?.value) || 1) * achou.f;
+    if (qEl) qEl.value = '1';
+    gravar(achou.p, q);
+  };
+
+  // Câmera: BarcodeDetector (Chrome/Android) ou ZXing (iPhone e os demais).
+  let fluxo = null, parar = true, leitorZ = null, ultCod = '', vistoEm = 0;
+  const pegou = (cod) => {
+    const agora = Date.now();
+    if (cod === ultCod && agora - vistoEm < 1500) { vistoEm = agora; return; } // mesmo código ainda na frente da câmera
+    ultCod = cod; vistoEm = agora; lido(cod);
+  };
+  const fecharCamera = () => {
+    parar = true; try { fluxo && fluxo.getTracks().forEach((t) => t.stop()); } catch { /* já parada */ } fluxo = null;
+    try { leitorZ && leitorZ.reset(); } catch { /* já parada */ } leitorZ = null;
+    const b = $('#camBox'); if (b) b.hidden = true;
+  };
+  const abrirCamera = async () => {
+    if (!parar) return; parar = false; $('#camBox').hidden = false; const v = $('#video');
+    try {
+      const formatos = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'];
+      const sup = 'BarcodeDetector' in window ? await BarcodeDetector.getSupportedFormats().catch(() => []) : [];
+      const usar = formatos.filter((f) => sup.includes(f));
+      if (usar.length) {
+        fluxo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+        v.srcObject = fluxo; await v.play();
+        const det = new BarcodeDetector({ formats: usar });
+        const volta = async () => {
+          if (parar) return;
+          try { const r = await det.detect(v); if (r[0]?.rawValue) pegou(r[0].rawValue.trim()); } catch { /* quadro ruim */ }
+          setTimeout(volta, 200);
+        };
+        volta();
+      } else {
+        await carregarScript('https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js');
+        leitorZ = new ZXing.BrowserMultiFormatReader();
+        await leitorZ.decodeFromConstraints({ video: { facingMode: { ideal: 'environment' } } }, v, (r) => { if (r && !parar) pegou(r.getText().trim()); });
+      }
+    } catch (e) { fecharCamera(); aviso('Não consegui abrir a câmera: ' + (e?.message || e) + '. Libere a câmera para o site nas permissões do navegador.', true); }
+  };
+  window.addEventListener('hashchange', fecharCamera, { once: true });
+
+  if (aberta) {
+    $('#cod').onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); const t = ev.target.value; ev.target.value = ''; lido(t); } };
+    $('#buscar').onclick = () => { const t = $('#cod').value; $('#cod').value = ''; lido(t); };
+    $('#cam').onclick = abrirCamera; $('#camFecha').onclick = fecharCamera;
+    $('#recarregar').onclick = () => telaUmaContagem(id).catch(falhou);
+    $('#cancelar').onclick = async () => {
+      if (!await confirmar('Cancelar esta contagem?\nNada muda no estoque e ela não poderá mais ser aplicada.')) return;
+      try { await ok(sb.rpc('contagem_cancelar', { p_contagem: id })); aviso('Contagem cancelada.'); fecharCamera(); telaUmaContagem(id).catch(falhou); } catch (e) { falhou(e); }
+    };
+    if ($('#aplicar')) $('#aplicar').onclick = async () => {
+      await fila;
+      const L = Object.values(itens).filter((i) => porId[i.product_id]);
+      if (!L.length) return aviso('Nenhum produto contado ainda.', true);
+      const D = L.filter((i) => dif(i) !== 0).sort((a, b) => dif(a) - dif(b));
+      const vF = D.filter((i) => dif(i) < 0).reduce((s, i) => s - dif(i) * Number(porId[i.product_id].cost || 0), 0);
+      const vS = D.filter((i) => dif(i) > 0).reduce((s, i) => s + dif(i) * Number(porId[i.product_id].cost || 0), 0);
+      const r = await dialogo(`<h2 style="margin-top:0">Aplicar a contagem no estoque?</h2>
+        <p>${L.length} produto(s) contado(s): <b>${D.length}</b> com diferença. Faltando <b style="color:var(--red)">${brl(vF)}</b> · sobrando <b>${brl(vS)}</b> (a custo).</p>
+        ${D.length ? `<div class="tabela" style="max-height:45vh;overflow:auto"><table><thead><tr><th>Produto</th><th class="num">Sistema</th><th class="num">Contado</th><th class="num">Diferença</th></tr></thead><tbody>${D.map((i) => { const p = porId[i.product_id], d = dif(i); return `<tr><td>${esc(p.description)}</td><td class="num">${fq(p.stock)}</td><td class="num"><b>${fq(i.qtd)}</b></td><td class="num" style="color:${d < 0 ? 'var(--red)' : 'var(--green-d)'}">${d > 0 ? '+' : ''}${fq(d)}</td></tr>`; }).join('')}</tbody></table></div>` : '<p>✅ Tudo bate com o sistema.</p>'}
+        <p class="dica">O estoque de cada produto contado passa a ser a quantidade contada (com o estoque do momento de aplicar). Falta sai dos lotes que vencem primeiro; sobra entra no lote mais novo. Produtos não contados não mudam.</p>`, '✅ Aplicar no estoque', () => true, () => $('.fundo-dialogo:last-child .dialogo').classList.add('largo'));
+      if (!r) return;
+      try {
+        const x = await ok(sb.rpc('contagem_aplicar', { p_contagem: id }));
+        aviso(`Contagem aplicada: ${x.ajustados} produto(s) ajustado(s).`); fecharCamera(); telaUmaContagem(id).catch(falhou);
+      } catch (e) { falhou(e); }
+    };
+  }
+  $('#filtro').onchange = desenhar; let tb; $('#busca').oninput = () => { clearTimeout(tb); tb = setTimeout(desenhar, 200); };
+  $('#pdf').onclick = () => {
+    const L = Object.values(itens).filter((i) => porId[i.product_id]).sort((a, b) => String(porId[a.product_id].description).localeCompare(porId[b.product_id].description));
+    const D = L.filter((i) => dif(i) !== 0);
+    pdfTabela('CONTAGEM DE ESTOQUE', `${c.nome || 'Contagem ' + c.id} · ${rot}`, [['Contados', String(L.length)], ['Com diferença', String(D.length)], ['Faltando (custo)', brl(D.filter((i) => dif(i) < 0).reduce((s, i) => s - dif(i) * Number(porId[i.product_id].cost || 0), 0))], ['Sobrando (custo)', brl(D.filter((i) => dif(i) > 0).reduce((s, i) => s + dif(i) * Number(porId[i.product_id].cost || 0), 0))]],
+      ['Código', 'Produto', 'Local', 'Contado', aplicada ? 'Sistema antes' : 'Sistema', 'Diferença'], L.map((i) => { const p = porId[i.product_id], d = dif(i); return [String(p.code), p.description, local(p) || '—', fq(i.qtd), fq(sist(i)), (d > 0 ? '+' : '') + fq(d)]; }),
+      { 0: { cellWidth: 14 }, 2: { cellWidth: 26 }, 3: { cellWidth: 18, halign: 'right' }, 4: { cellWidth: 20, halign: 'right' }, 5: { cellWidth: 18, halign: 'right', fontStyle: 'bold' } }, 'Contagem-' + c.id).catch(falhou);
+  };
+  desenhar();
+  if (aberta) $('#cod').focus();
+}
 // Relatório genérico em PDF (mesmo padrão visual): título, quadros de resumo, tabela e rodapé.
 async function pdfTabela(titulo, subtitulo, quadros, cab, corpo, colunas, arquivo) {
   const c = S.empresa || {}; const { jsPDF } = window.jspdf; const pdf = new jsPDF({ unit: 'mm', format: 'a4' }); const logo = await carregarLogo();
@@ -1371,11 +1574,6 @@ async function analiseCredito(cli, valor = 0, forcar = false) {
   a.ceis_sem_chave = CEIS_SEM_CHAVE;
   return a;
 }
-// O que o vendedor diz ao cliente sobre como ele pode pagar (aparece assim que o cliente é escolhido, antes dos produtos).
-function formasDoCliente(a) {
-  if (a.ok) return `<div class="diga ok">💬 <b>Diga ao cliente:</b> pode pagar <b>à vista</b> (Pix, dinheiro, transferência ou cartão) <b>ou a prazo</b> (boleto ou fiado) até <b>${brl(a.disponivel)}</b>.</div>`;
-  return '<div class="diga ruim">💬 <b>Diga ao cliente:</b> pagamento <b>só à vista</b>: Pix, dinheiro, transferência ou cartão (débito ou crédito). <b>Boleto e fiado não estão liberados</b> para este cliente.</div>';
-}
 // avista = a forma escolhida não é a prazo: mostra a situação do cliente como alerta, sem barrar.
 function caixaCredito(a, titulo = 'Venda a prazo', avista = false) {
   // valores do banco (R$ 1920,84) no formato brasileiro; no cadastro (sem venda) não mostra "+ esta venda R$ 0,00"
@@ -1394,7 +1592,9 @@ function caixaCredito(a, titulo = 'Venda a prazo', avista = false) {
   const avs = a.avisos || [];
   const caixa = (cl, ic, titulo, corpo) => `<div class="credito ${cl}"><details class="cr-dob"><summary><span class="credito-ic">${ic}</span><b class="cr-tit">${titulo}</b><span class="cr-seta" aria-hidden="true">▾</span></summary>
     <div class="cr-corpo"><small>${nums}</small>${corpo}</div></details></div>`;
-  if (a.ok) return caixa('ok', '✓', avista ? 'Cliente sem restrições: venda a prazo também liberada.' : titulo + ': crédito liberado.',
+  // Limite logo na frase (pedido do dono, 14/12/2026); com compra em aberto, mostra também quanto ainda cabe.
+  const lim = ` Limite ${brl(a.limite)}${Number(a.em_aberto) > 0 ? ` <span class="cr-disp">(disponível ${brl(a.disponivel)})</span>` : ''}`;
+  if (a.ok) return caixa('ok', '✓', (avista ? 'Cliente sem restrições: venda a prazo também liberada.' : titulo + ': crédito liberado.') + lim,
     `${rec}${avs.length ? `<ul>${avs.map((t) => li(t)).join('')}</ul>` : ''}`);
   return caixa('ruim', '!', avista ? 'ATENÇÃO: este cliente está BLOQUEADO para venda a prazo.' : titulo + ': BLOQUEADA pela análise de crédito.',
     `<ul>${a.motivos.map((t) => li(t)).join('')}</ul>${rec}${avs.length ? `<ul>${avs.map((t) => li(t, ' class="av"')).join('')}</ul>` : ''}
@@ -1830,7 +2030,7 @@ async function telaEditorOrcamento(id, codCliente) {
     if (forcar) box.innerHTML = '<p class="dica" style="margin:0">🔎 Analisando o cliente: Receita Federal, Justiça (CNJ) e certidão da SEFAZ-BA…</p>';
     const pr = analiseCredito({ id: clienteId, doc: $('#doc').value, name: $('#nome').value }, prazo() ? S.credValor || 0 : 0, forcar);
     if (forcar) S.credPend = pr;
-    try { const a = await pr; if (n !== S.credSeq) return; const f = $('#pagto')?.value; box.innerHTML = formasDoCliente(a) + caixaCredito(a, f === 'Boleto' ? 'Pagamento no boleto' : 'Venda a prazo (fiado)', !prazo()); marca(!a.ok); linha(a); }
+    try { const a = await pr; if (n !== S.credSeq) return; const f = $('#pagto')?.value; box.innerHTML = caixaCredito(a, f === 'Boleto' ? 'Pagamento no boleto' : 'Venda a prazo (fiado)', !prazo()); marca(!a.ok); linha(a); }
     catch (e) { if (n === S.credSeq) box.innerHTML = '<p class="dica">Não consegui analisar o crédito: ' + esc(e.message) + '</p>'; }
     finally { if (S.credPend === pr) S.credPend = null; }
   };
@@ -2370,6 +2570,119 @@ async function telaLogistica(modo) {
     return entregasLogistica(d, carregar);
   };
   $('#mes').onchange = () => carregar().catch(falhou); if ($('#sit')) $('#sit').onchange = () => carregar().catch(falhou);
+  carregar().catch(falhou);
+}
+
+// ---------- Separação do dia (pedido do dono, 14/12/2026) ----------
+// Entregas "a entregar" com previsão até o dia escolhido: total por produto para separar no estoque e uma folha por entrega
+// (itens com caixinha para conferir antes de carregar), agrupadas por bairro. "Separado" grava quem e quando.
+const bairroDe = (end) => {
+  const ps = String(end || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const i = ps.findIndex((x) => /-\s*[A-Z]{2}$/.test(x));
+  const b = i > 0 ? ps[i - 1] : ps.length >= 3 ? ps[ps.length - 1] : '';
+  return b && !/^\d+\w?$|^s\/?n$/i.test(b) ? b : '';
+};
+async function telaSeparacao() {
+  if (!pode('vendas')) { app.innerHTML = '<p class="vazio">Sem acesso à logística.</p>'; return; }
+  app.innerHTML = `${secao('logistica', '#/logistica/separacao')}
+  <div class="linha"><div style="flex:0 1 200px"><label>Entregas até o dia</label><input id="dia" type="date" value="${hoje()}"></div>
+    <div style="flex:0 1 220px"><label>Mostrar</label><select id="mostrar"><option value="">Todas a entregar</option><option value="falta">Só as que faltam separar</option></select></div></div>
+  <div class="acoes"><button class="btn azul" id="pdf">🖨 Folhas de separação (PDF)</button></div>
+  <div id="sep"><p class="carregando"></p></div>`;
+  let D = null;
+  const carregar = async () => {
+    const dia = $('#dia').value || hoje();
+    const ents = (await ok(sb.from('entregas').select('id,sale_id,modo,status,prevista,separado_em,separado_por,sales(id,number,client_name,client_phone,client_code,total,observations,status,freight_carrier)')
+      .eq('status', 'a entregar').or(`prevista.is.null,prevista.lte.${dia}`).order('prevista', { ascending: true }).limit(500)))
+      .filter((e) => e.sales && !['cancelada', 'devolvida'].includes(e.sales.status));
+    const ids = ents.map((e) => e.sale_id), cods = [...new Set(ents.map((e) => e.sales.client_code).filter((x) => x != null))];
+    const [its, clis] = await Promise.all([
+      ids.length ? ok(sb.from('sale_items').select('sale_id,product_id,code,description,brand,unit,quantity').in('sale_id', ids)) : [],
+      cods.length ? ok(sb.from('clients').select('code,phone,address').in('code', cods)) : [],
+    ]);
+    const pids = [...new Set(its.map((i) => i.product_id).filter(Boolean))];
+    const prods = pids.length ? await ok(sb.from('products').select('id,location,shelf').in('id', pids)) : [];
+    const pmap = Object.fromEntries(prods.map((p) => [p.id, p])), cmap = Object.fromEntries(clis.map((c) => [String(c.code), c]));
+    ents.forEach((e) => {
+      const cl = cmap[String(e.sales.client_code)] || {};
+      e.itens = its.filter((i) => i.sale_id === e.sale_id); e.endereco = cl.address || ''; e.fone = e.sales.client_phone || cl.phone || '';
+      e.bairro = bairroDe(e.endereco);
+      e.grupo = e.modo === 'propria' ? '🚐 ' + (e.bairro || 'Bairro não informado') : e.modo === 'retirada' ? '🏪 Cliente retira na loja' : '🚛 Transportadora';
+      e.atrasada = e.prevista && e.prevista < hoje();
+    });
+    // total por produto (para separar no estoque de uma vez)
+    const tot = {};
+    ents.filter((e) => !e.separado_em).forEach((e) => e.itens.forEach((i) => {
+      const k = i.product_id || i.code; const p = pmap[i.product_id] || {};
+      const t = (tot[k] = tot[k] || { code: i.code, description: i.description, brand: i.brand, unit: i.unit, local: [p.location, p.shelf].filter(Boolean).join(' · '), qtd: 0, vendas: new Set() });
+      t.qtd += Number(i.quantity) || 0; t.vendas.add(e.sales.number);
+    }));
+    D = { dia, ents, tot: Object.values(tot).sort((a, b) => (a.local || 'zzz').localeCompare(b.local || 'zzz') || String(a.description).localeCompare(b.description)) };
+    desenhar();
+  };
+  const desenhar = () => {
+    const so = $('#mostrar').value === 'falta', E = D.ents.filter((e) => !so || !e.separado_em);
+    const feitas = D.ents.filter((e) => e.separado_em).length;
+    const grupos = {}; E.forEach((e) => (grupos[e.grupo] = grupos[e.grupo] || []).push(e));
+    const ordem = Object.keys(grupos).sort((a, b) => (a[0] === b[0] ? a.localeCompare(b) : a.startsWith('🚐') ? -1 : b.startsWith('🚐') ? 1 : a.localeCompare(b)));
+    const folha = (e) => `<div class="card sep-folha${e.separado_em ? ' feita' : ''}" data-e="${e.id}">
+      <div class="sep-topo"><b>Venda #${esc(e.sales.number)}</b>${e.atrasada ? ' <span class="selo vencido">atrasada</span>' : ''}${e.prevista ? ` <small>prevista ${dataBR(e.prevista)}</small>` : ''}
+        ${e.separado_em ? `<span class="selo recebido">✅ separado · ${esc(e.separado_por || '')} ${quandoBR(e.separado_em).slice(0, 16)}</span>` : '<span class="selo aberto">a separar</span>'}</div>
+      <div><b>${esc(e.sales.client_name || '')}</b>${e.fone ? ` · 📞 ${esc(e.fone)}` : ''}</div>
+      ${e.endereco ? `<small style="color:var(--muted)">📍 ${esc(e.endereco)}</small>` : e.modo === 'propria' ? '<small style="color:var(--red)">📍 sem endereço no cadastro do cliente</small>' : ''}
+      <table class="sep-itens"><tbody>${e.itens.map((i) => `<tr><td style="width:28px"><input type="checkbox" ${e.separado_em ? 'checked' : ''}></td><td class="num" style="width:70px"><b>${fq(i.quantity)}</b> <small>${esc(i.unit || '')}</small></td><td>${esc(i.description)}${i.brand ? ` <small style="color:var(--muted)">${esc(i.brand)}</small>` : ''}</td></tr>`).join('') || '<tr><td class="vazio">Venda sem itens.</td></tr>'}</tbody></table>
+      ${e.sales.observations ? `<small>📝 ${esc(e.sales.observations)}</small>` : ''}
+      <div class="acoes">${e.separado_em ? `<button class="btn mini" data-desfaz="${e.id}">↩ Desfazer separado</button>` : `<button class="btn mini pri" data-sep="${e.id}">✅ Separado</button>`}<button class="btn mini" data-rota="${e.id}">🚚 Saiu</button><button class="btn mini" data-venda="${e.sale_id}">Abrir venda</button></div></div>`;
+    $('#sep').innerHTML = `<div class="grade" style="margin-top:12px"><div class="kpi"><small>Entregas a entregar</small><strong>${D.ents.length}</strong></div><div class="kpi"><small>Já separadas</small><strong style="color:var(--green-d)">${feitas}</strong></div><div class="kpi"><small>Faltam separar</small><strong${D.ents.length - feitas ? ' style="color:var(--red)"' : ''}>${D.ents.length - feitas}</strong></div><div class="kpi"><small>Produtos diferentes a separar</small><strong>${D.tot.length}</strong></div></div>
+      ${D.ents.length ? '' : '<p class="dica" style="margin-top:12px">✅ Nenhuma entrega a separar até este dia.</p>'}
+      ${D.tot.length ? `<h2 style="margin:16px 0 4px">1. Separar no estoque</h2><small style="color:var(--muted)">Total de cada produto das entregas que ainda faltam separar, na ordem do local no estoque.</small>
+      <div class="tabela" style="margin-top:6px"><table><thead><tr><th style="width:28px"></th><th class="num">Qtd</th><th>Produto</th><th class="esconde-cel">Local</th><th class="esconde-cel">Vendas</th></tr></thead><tbody>
+      ${D.tot.map((t) => `<tr><td><input type="checkbox"></td><td class="num"><b>${fq(t.qtd)}</b> <small>${esc(t.unit || '')}</small></td><td>${esc(t.description)}<br><small style="color:var(--muted)">${esc(t.code || '')}${t.brand ? ' · ' + esc(t.brand) : ''}</small></td><td class="esconde-cel">${esc(t.local) || '—'}</td><td class="esconde-cel"><small>${[...t.vendas].map((n) => '#' + esc(n)).join(' ')}</small></td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${E.length ? `<h2 style="margin:16px 0 4px">2. Conferir cada entrega antes de carregar</h2>${ordem.map((g) => `<h3 class="sep-grupo">${esc(g)} <small>(${grupos[g].length})</small></h3><div class="sep-folhas">${grupos[g].map(folha).join('')}</div>`).join('')}` : ''}`;
+    const marcar = async (id, sim) => {
+      try { await ok(sb.from('entregas').update(sim ? { separado_em: new Date().toISOString(), separado_por: S.perfil?.full_name || null } : { separado_em: null, separado_por: null }).eq('id', id)); aviso(sim ? 'Marcado como separado.' : 'Separação desfeita.'); } catch (e) { falhou(e); }
+      carregar().catch(falhou);
+    };
+    $$('#sep [data-sep]').forEach((b) => (b.onclick = () => {
+      const f = b.closest('.sep-folha'), falta = $$('.sep-itens input', f).filter((x) => !x.checked).length;
+      if (falta) return confirmar(`Marcar como separado?\n${falta} item(ns) desta entrega ainda sem ✓.`, '✅ Sim, separado').then((s) => s && marcar(b.dataset.sep, true));
+      marcar(b.dataset.sep, true);
+    }));
+    $$('#sep [data-desfaz]').forEach((b) => (b.onclick = () => marcar(b.dataset.desfaz, false)));
+    $$('#sep [data-rota]').forEach((b) => (b.onclick = () => mudarEntrega(b.dataset.rota, 'em rota', () => carregar().catch(falhou))));
+    $$('#sep [data-venda]').forEach((b) => (b.onclick = () => { location.hash = '#/venda/' + b.dataset.venda; }));
+  };
+  const pdf = async () => {
+    if (!D || !D.ents.length) return aviso('Nenhuma entrega a separar.', true);
+    const c = S.empresa || {}; const { jsPDF } = window.jspdf; const doc = new jsPDF({ unit: 'mm', format: 'a4' }); const logo = await carregarLogo();
+    const M = 12, NAVY = [3, 35, 68], TINTA = [13, 42, 74], LINHA = [223, 231, 240];
+    const agora = new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).slice(0, 17).replace(',', ' às');
+    const est = { theme: 'plain', margin: { left: M, right: M, top: 20, bottom: 22 }, styles: { font: 'helvetica', fontSize: 9, cellPadding: 2, textColor: TINTA, lineColor: LINHA, lineWidth: { bottom: 0.2 }, valign: 'middle' }, headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8, lineWidth: 0 } };
+    const caixa = { 0: { cellWidth: 9, halign: 'center' } };
+    const pend = D.ents.filter((e) => !e.separado_em), lista = pend.length ? pend : D.ents;
+    cabecalhoPdf(doc, c, logo, 'SEPARAÇÃO DO DIA', `Entregas até ${dataBR(D.dia)} · ${lista.length} entrega(s)`, 'Gerado em ' + agora);
+    if (D.tot.length) doc.autoTable({ ...est, startY: 48, head: [['OK', 'Qtd', 'Produto', 'Local', 'Vendas']], body: D.tot.map((t) => ['[  ]', `${fq(t.qtd)} ${t.unit || ''}`, `${t.description}${t.brand ? ' · ' + t.brand : ''}`, t.local || '—', [...t.vendas].map((n) => '#' + n).join(' ')]), columnStyles: { ...caixa, 1: { cellWidth: 20, halign: 'right', fontStyle: 'bold' }, 3: { cellWidth: 32 }, 4: { cellWidth: 30 } } });
+    const grupos = [...new Set(lista.map((e) => e.grupo))].sort((a, b) => (a[0] === b[0] ? a.localeCompare(b) : a.startsWith('🚐') ? -1 : 1));
+    const semEmoji = (t) => t.replace(/^\S+\s/, '').trim();
+    for (const g of grupos) for (const e of lista.filter((x) => x.grupo === g)) {
+      doc.addPage(); doc.setFillColor(...NAVY); doc.rect(0, 0, 210, 14, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(255, 255, 255); doc.text(`HIGIVARO  •  SEPARAÇÃO  •  ${semEmoji(g)}`, M, 9);
+      doc.setTextColor(...TINTA); doc.setFontSize(15); doc.text(`Venda #${e.sales.number}`, M, 24);
+      doc.setFontSize(11); doc.text(String(e.sales.client_name || ''), M, 31);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); let y = 37;
+      const linha = (t) => { const ls = doc.splitTextToSize(t, 186); doc.text(ls, M, y); y += ls.length * 4.6; };
+      if (e.fone) linha('Telefone: ' + e.fone);
+      if (e.endereco) linha('Endereço: ' + e.endereco);
+      linha(`${semEmoji(g)}${e.prevista ? ' · prevista ' + dataBR(e.prevista) : ''}`);
+      if (e.sales.observations) linha('Obs.: ' + e.sales.observations);
+      doc.autoTable({ ...est, startY: y + 2, head: [['OK', 'Qtd', 'Produto', 'Código']], body: e.itens.map((i) => ['[  ]', `${fq(i.quantity)} ${i.unit || ''}`, `${i.description}${i.brand ? ' · ' + i.brand : ''}`, String(i.code || '')]), columnStyles: { ...caixa, 1: { cellWidth: 22, halign: 'right', fontStyle: 'bold' }, 3: { cellWidth: 22 } } });
+      y = doc.lastAutoTable.finalY + 14; doc.setFontSize(9.5);
+      doc.text('Separado por: ______________________________', M, y); doc.text('Conferido por: ____________________________', 110, y);
+      doc.text('Volumes: ________', M, y + 9);
+    }
+    rodapePdf(doc, c); doc.save(`Separacao-${D.dia}.pdf`);
+  };
+  $('#dia').onchange = () => carregar().catch(falhou); $('#mostrar').onchange = () => D && desenhar();
+  $('#pdf').onclick = () => pdf().catch(falhou);
   carregar().catch(falhou);
 }
 
