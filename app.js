@@ -1390,10 +1390,15 @@ function caixaCredito(a, titulo = 'Venda a prazo', avista = false) {
   rec += a.cnd_consultado_em ? '<br><small>Certidão estadual (SEFAZ-BA): <b>' + esc(CND_TXT[a.cnd_situacao] || a.cnd_situacao || '') + '</b>' + (a.cnd_numero ? ' · nº ' + esc(a.cnd_numero) : '') + ' · ' + esc(a.cnd_emissao || new Date(a.cnd_consultado_em).toLocaleDateString('pt-BR')) + '</small>' : '<br><small>Certidão estadual (SEFAZ-BA): ainda não emitida.</small>';
   rec += linhasCredito63(a);
   if (a.nota) rec = '<br>' + notaCredito(a.nota) + rec;
-  if (a.ok) return `<div class="credito ok"><div class="credito-ic">✓</div><div><b>${avista ? 'Cliente sem restrições: venda a prazo também liberada.' : titulo + ': crédito liberado.'}</b><br><small>${nums}</small>${rec}${a.avisos?.length ? `<ul>${a.avisos.map((t) => li(t)).join('')}</ul>` : ''}</div></div>`;
-  return `<div class="credito ruim"><div class="credito-ic">!</div><div><b>${avista ? 'ATENÇÃO: este cliente está BLOQUEADO para venda a prazo.' : titulo + ': BLOQUEADA pela análise de crédito.'}</b><br><small>${nums}</small>${rec}
-    <ul>${a.motivos.map((t) => li(t)).join('')}${(a.avisos || []).map((t) => li(t, ' class="av"')).join('')}</ul>
-    <small>${avista ? 'À vista (Pix, dinheiro ou cartão) pode vender normalmente. Não aceite boleto nem fiado sem a liberação do administrador.' : ehAdmin() ? 'Você é administrador: pode liberar mesmo assim (a liberação fica registrada).' : 'Receba à vista (Pix, dinheiro ou cartão) ou peça a liberação ao administrador.'}</small></div></div>`;
+  // Só a frase principal aparece; a setinha à direita abre o resto (pedido do dono, 14/12/2026).
+  const avs = a.avisos || [];
+  const caixa = (cl, ic, titulo, corpo) => `<div class="credito ${cl}"><details class="cr-dob"><summary><span class="credito-ic">${ic}</span><b class="cr-tit">${titulo}</b><span class="cr-seta" aria-hidden="true">▾</span></summary>
+    <div class="cr-corpo"><small>${nums}</small>${corpo}</div></details></div>`;
+  if (a.ok) return caixa('ok', '✓', avista ? 'Cliente sem restrições: venda a prazo também liberada.' : titulo + ': crédito liberado.',
+    `${rec}${avs.length ? `<ul>${avs.map((t) => li(t)).join('')}</ul>` : ''}`);
+  return caixa('ruim', '!', avista ? 'ATENÇÃO: este cliente está BLOQUEADO para venda a prazo.' : titulo + ': BLOQUEADA pela análise de crédito.',
+    `<ul>${a.motivos.map((t) => li(t)).join('')}</ul>${rec}${avs.length ? `<ul>${avs.map((t) => li(t, ' class="av"')).join('')}</ul>` : ''}
+    <small>${avista ? 'À vista (Pix, dinheiro ou cartão) pode vender normalmente. Não aceite boleto nem fiado sem a liberação do administrador.' : ehAdmin() ? 'Você é administrador: pode liberar mesmo assim (a liberação fica registrada).' : 'Receba à vista (Pix, dinheiro ou cartão) ou peça a liberação ao administrador.'}</small>`);
 }
 // Cliente novo (ainda sem código): ao digitar o CPF/CNPJ já mostra a análise (Receita, Justiça e SEFAZ-BA), sem gravar.
 async function analiseNovoCliente(d) {
