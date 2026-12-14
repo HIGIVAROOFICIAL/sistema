@@ -1,0 +1,36 @@
+# Dívida ativa da União na análise de crédito (script 63): toda segunda às 8h (Brasília) baixa os dados abertos da PGFN,
+# procura os CPF/CNPJ dos clientes e grava só os achados. Se a lista do trimestre já foi conferida e não há cliente novo,
+# não baixa nada. Também roda à mão em Actions › Crédito (PGFN) › Run workflow. Segredo: SUPABASE_ACCESS_TOKEN.
+# Repositório público: o log mostra só contagens.
+name: Crédito (PGFN)
+
+on:
+  schedule:
+    - cron: '0 11 * * 1'
+  workflow_dispatch:
+    inputs:
+      forcar:
+        description: 'Conferir de novo mesmo sem lista nova'
+        type: boolean
+        default: false
+
+concurrency:
+  group: credito-pgfn
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  pgfn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PROJETO: mhwilrexiplamaziufmm
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      FORCAR: ${{ inputs.forcar && '1' || '0' }}
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir clientes na lista da PGFN
+        run: python3 .github/scripts/credito_pgfn.py

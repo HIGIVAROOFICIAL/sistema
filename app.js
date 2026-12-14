@@ -47,6 +47,7 @@ const textoValidadeOrc = (q) => { if (q.status === 'vendido') return ''; const v
 const ROTAS = [
   [/^#\/o\/([\w-]+)$/, telaOrcamentoPublico, true],
   [/^#\/p\/([\w-]+)$/, telaPedidoCliente, true],
+  [/^#\/f\/([\w-]+)$/, telaFichaCredito, true],
   [/^#\/?$/, telaInicio],
   [/^#\/produtos$/, () => telaSecao('produtos')],
   [/^#\/produtos\/(lista|estoque|novo|importar)$/, (m) => telaProdutos(m)],
@@ -55,6 +56,7 @@ const ROTAS = [
   [/^#\/orcamento\/novo(?:\?cliente=(\d+))?$/, (cod) => telaEditorOrcamento(null, cod)],
   [/^#\/clientes$/, () => telaSecao('clientes')],
   [/^#\/clientes\/(novo|lista)$/, (modo) => telaClientes(modo)],
+  [/^#\/clientes\/credito$/, telaCreditoClientes],
   [/^#\/orcamento\/([\w-]+)\/editar$/, (id) => telaEditorOrcamento(id)],
   [/^#\/orcamento\/([\w-]+)$/, telaOrcamento],
   [/^#\/orcamentos$/, () => telaSecao('orcamentos')],
@@ -252,7 +254,7 @@ const icone = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 const SECOES = {
   orcamentos: ['Orçamentos', [['#/orcamento/novo', 'novo', 'Novo orçamento'], ['#/orcamentos/abertos', 'orcamentos', 'Orçamentos em aberto'], ['#/orcamentos/todos', 'lista', 'Todos os orçamentos']]],
   vendas: ['Vendas', [['#/vendas/lista', 'vendas', 'Vendas do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/vendas/recompra', 'clientes', 'Clientes sumidos'], ['#/vendas/devolvidas', 'devolucao', 'Devoluções']]],
-  clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados']]],
+  clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados'], ['#/clientes/credito', 'alerta', 'Crédito dos clientes', 1]]],
   produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
   financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/caixa', 'grafico', 'Fluxo de caixa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
   admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1]]],
@@ -1271,6 +1273,7 @@ const CND_TXT = { negativa: 'NEGATIVA (sem débitos)', positiva_efeito_negativa:
 // Análise de crédito: Receita (situação e abertura do CNPJ), Justiça (CNJ) e certidão estadual (SEFAZ-BA) consultadas automaticamente.
 // "forcar" = consulta agora (cada orçamento/venda); sem forcar, reaproveita se a Receita tem menos de 30 dias e as outras menos de 1 dia.
 // Cliente ainda sem cadastro (só o CPF/CNPJ digitado): consulta tudo e analisa aqui mesmo, sem gravar.
+let CEIS_SEM_CHAVE = false; // a função credito avisa quando a chave do Portal da Transparência ainda não foi cadastrada
 async function analiseCredito(cli, valor = 0, forcar = false) {
   const pedir = () => ok(sb.rpc('credito_analise', { p_client: cli.id || null, p_doc: cli.doc || null, p_valor: Number(valor) || 0 }));
   let a = await pedir(), nomeRF = '', mudou = false; const falhas = [];
@@ -1295,6 +1298,15 @@ async function analiseCredito(cli, valor = 0, forcar = false) {
         else { await ok(sb.rpc('credito_registrar_judicial', { p_client: a.cliente_id, p_cobrancas: j.cobrancas, p_outros: j.outros, p_processos: j.processos })); mudou = true; }
       } catch (e) { falhas.push('Justiça (CNJ): ' + e.message + '. Vale a última consulta' + (a.jud_consultado_em ? ' de ' + new Date(a.jud_consultado_em).toLocaleDateString('pt-BR') : ' (nenhuma)')); }
     })(),
+    !CEIS_SEM_CHAVE && velho(a.ceis_consultado_em, 7) && (async () => {
+      try {
+        const { data, error } = await sb.functions.invoke('credito', { body: { acao: 'ceis', doc, client_id: novo ? null : a.cliente_id } });
+        if (data?.motivo === 'sem_chave') { CEIS_SEM_CHAVE = true; return; }
+        if (error || !data?.ok) throw new Error('consulta indisponível agora');
+        if (novo) Object.assign(a, { ceis_qtd: data.qtd, ceis_detalhes: data.detalhes, ceis_consultado_em: new Date().toISOString() });
+        else mudou = true;
+      } catch (e) { falhas.push('CEIS/CNEP (Portal da Transparência): ' + e.message); }
+    })(),
     velho(a.cnd_consultado_em, 1) && (async () => {
       try {
         const c = await consultaCndBA(doc);
@@ -1318,9 +1330,11 @@ async function analiseCredito(cli, valor = 0, forcar = false) {
     if (a.cnd_situacao === 'positiva') mot.push('certidão de débitos estaduais POSITIVA: há débito com a SEFAZ-BA' + ct);
     else if (a.cnd_situacao === 'nao_emitida') (doc.length === 14 ? mot : av).push(doc.length === 14 ? 'a SEFAZ-BA não emitiu a certidão negativa da empresa (indica débito ou cadastro irregular no Estado)' + ct : 'a SEFAZ-BA não emitiu a certidão negativa deste CPF' + ct);
     else if (a.cnd_situacao === 'positiva_efeito_negativa') av.push('certidão estadual positiva com efeito de negativa: tem débito parcelado ou suspenso' + ct);
+    if (a.ceis_qtd > 0) (doc.length === 14 ? mot : av).push(doc.length === 14 ? 'empresa punida pelo governo (CEIS/CNEP): ' + a.ceis_qtd + ' registro(s) em vigor' : a.ceis_qtd + ' registro(s) no CEIS/CNEP com este CPF');
     Object.assign(a, { motivos: mot, avisos: av, ok: !mot.length });
   }
   if (falhas.length) a.avisos = [...(a.avisos || []), ...falhas];
+  a.ceis_sem_chave = CEIS_SEM_CHAVE;
   return a;
 }
 // O que o vendedor diz ao cliente sobre como ele pode pagar (aparece assim que o cliente é escolhido, antes dos produtos).
@@ -1340,6 +1354,8 @@ function caixaCredito(a, titulo = 'Venda a prazo', avista = false) {
     + (ps.length ? `<details><summary><small>Ver processos (${ps.length})</small></summary><ul>${ps.map((p) => `<li${p.cobranca ? '' : ' class="av"'}><small>${p.cobranca ? '<b>cobrança</b> · ' : ''}${esc(String(p.classe || '').toUpperCase())} · ${esc(p.tribunal)} · ${esc(p.orgao)} · ${p.data ? dataBR(String(p.data).slice(0, 10)) : ''} · ${/^https?:\/\//i.test(p.link || '') ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.processo)}</a>` : esc(p.processo)}</small></li>`).join('')}</ul></details>` : '');
   rec += jud;
   rec += a.cnd_consultado_em ? '<br><small>Certidão estadual (SEFAZ-BA): <b>' + esc(CND_TXT[a.cnd_situacao] || a.cnd_situacao || '') + '</b>' + (a.cnd_numero ? ' · nº ' + esc(a.cnd_numero) : '') + ' · ' + esc(a.cnd_emissao || new Date(a.cnd_consultado_em).toLocaleDateString('pt-BR')) + '</small>' : '<br><small>Certidão estadual (SEFAZ-BA): ainda não emitida.</small>';
+  rec += linhasCredito63(a);
+  if (a.nota) rec = '<br>' + notaCredito(a.nota) + rec;
   if (a.ok) return `<div class="credito ok"><div class="credito-ic">✓</div><div><b>${avista ? 'Cliente sem restrições: venda a prazo também liberada.' : titulo + ': crédito liberado.'}</b><br><small>${nums}</small>${rec}${a.avisos?.length ? `<ul>${a.avisos.map((t) => li(t)).join('')}</ul>` : ''}</div></div>`;
   return `<div class="credito ruim"><div class="credito-ic">!</div><div><b>${avista ? 'ATENÇÃO: este cliente está BLOQUEADO para venda a prazo.' : titulo + ': BLOQUEADA pela análise de crédito.'}</b><br><small>${nums}</small>${rec}
     <ul>${a.motivos.map((t) => li(t)).join('')}${(a.avisos || []).map((t) => li(t, ' class="av"')).join('')}</ul>
@@ -1364,7 +1380,14 @@ async function quadroCredito(c) {
         <div style="flex:0 1 auto;align-self:flex-end"><label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:0 0 10px"><input type="checkbox" id="crBloq" style="width:auto" ${a.bloqueado ? 'checked' : ''}> Bloquear venda a prazo</label></div>
         <div style="flex:2 1 240px"><label>Motivo do bloqueio</label><input id="crMot" value="${esc(a.motivo_bloqueio || '')}" placeholder="ex.: nome no SPC, cheque devolvido…"></div></div>
         <div class="acoes"><button type="button" class="btn azul" id="crSalvar">💾 Salvar crédito</button><button type="button" class="btn" id="crCnpj">🔄 Consultar agora (Receita, Justiça e SEFAZ)</button><button type="button" class="btn" id="crRegras">⚙ Regras gerais</button></div>` : `<div class="acoes"><button type="button" class="btn" id="crCnpj">🔄 Consultar agora (Receita, Justiça e SEFAZ)</button></div>`}
-      <p class="dica" style="margin-top:10px">🤖 Receita Federal, Justiça (CNJ) e certidão estadual (SEFAZ-BA) são consultadas sozinhas assim que o cliente entra no orçamento ou na venda. 🔎 <b>Protesto, SPC/Serasa e as certidões federal e municipal não têm consulta gratuita automática</b>; para cliente novo, confira à mão: ${LINKS_CREDITO.map(([u, t]) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join(' · ')}. Achou restrição? Bloqueie acima e escreva o motivo.</p>`;
+      ${adm && a.nota && Number(a.nota.sugerido) !== Number(a.limite) ? `<div class="acoes"><button type="button" class="btn pri" id="crSug">✅ Usar o limite sugerido (${brl(a.nota.sugerido)})</button></div>` : ''}
+      <div id="crFichaBox"></div>
+      <p class="dica" style="margin-top:10px">🤖 Consultados sozinhos: Receita Federal, Justiça (CNJ) e certidão estadual (SEFAZ-BA) quando o cliente entra no orçamento ou na venda; CEIS/CNEP (com a chave do Portal da Transparência) a cada 7 dias; dívida ativa da União (PGFN) toda segunda; e, para quem compra a prazo, uma conferência por semana com aviso no celular se algo piorar. 🔎 <b>Protesto, SPC/Serasa e as certidões federal e municipal não têm consulta gratuita automática</b>; para cliente novo, confira à mão: ${LINKS_CREDITO.map(([u, t]) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join(' · ')}. Achou restrição? Bloqueie acima e escreva o motivo.</p>`;
+    fichaDoCliente(c, $('#crFichaBox'));
+    if ($('#crSug')) $('#crSug').onclick = async () => {
+      if (!(await confirmar(`Usar o limite sugerido?\nO limite de crédito de ${c.name} passa de ${brl(a.limite)} para ${brl(a.nota.sugerido)}.`, 'Usar o sugerido'))) return;
+      try { await ok(sb.rpc('credito_aplicar_sugerido', { p_clients: [c.id] })); aviso('Limite atualizado.'); desenhar(); } catch (e) { falhou(e); }
+    };
     $('#crCnpj').onclick = () => desenhar(true);
     if ($('#crSalvar')) $('#crSalvar').onclick = async () => {
       const lim = $('#crLim').value.trim();
@@ -1376,11 +1399,136 @@ async function quadroCredito(c) {
         <label>Limite padrão R$ (cliente sem limite próprio)</label><input id="rgLim" inputmode="decimal" value="${String(rg.limite_padrao ?? 500).replace('.', ',')}">
         <label>Bloquear quem tem venda vencida há mais de (dias)</label><input id="rgDias" inputmode="numeric" value="${rg.dias_atraso ?? 5}">
         <label>CNPJ aberto há menos de (meses) não compra a prazo</label><input id="rgMeses" inputmode="numeric" value="${rg.meses_min ?? 6}">
-        <p class="dica">Valem para orçamentos e vendas. O CNPJ é reconsultado na Receita a cada 30 dias.</p>`, 'Salvar regras', () => ({ limite_padrao: num($('#rgLim').value), dias_atraso: Math.round(num($('#rgDias').value)), meses_min: Math.round(num($('#rgMeses').value)) }));
+        <div class="linha"><div><label>Limite sugerido: no máximo R$</label><input id="rgTeto" inputmode="decimal" value="${String(rg.teto_sugerido ?? 5000).replace('.', ',')}"></div><div><label>Fator do sugerido (× maior compra paga em dia)</label><input id="rgFator" inputmode="decimal" value="${String(rg.fator_sugerido ?? 1.5).replace('.', ',')}"></div></div>
+        <p class="dica">Valem para orçamentos e vendas. O CNPJ é reconsultado na Receita a cada 30 dias. O limite sugerido sobe com as compras pagas em dia (no máximo o dobro do limite atual por vez) e cai com atraso; você aprova em Clientes › Crédito dos clientes.</p>`, 'Salvar regras', () => ({ limite_padrao: num($('#rgLim').value), dias_atraso: Math.round(num($('#rgDias').value)), meses_min: Math.round(num($('#rgMeses').value)), teto_sugerido: num($('#rgTeto').value), fator_sugerido: num($('#rgFator').value) || 1.5 }));
       if (!r) return; try { await ok(sb.rpc('credito_definir_regras', { p: r })); aviso('Regras de crédito salvas.'); desenhar(); } catch (e) { falhou(e); }
     };
   };
   desenhar();
+}
+// ---------- crédito, parte 2 (script 63): nota interna, PGFN, CEIS/CNEP, ficha cadastral e painel ----------
+const FAIXA_TXT = { bom: 'bom pagador', regular: 'regular', arriscado: 'arriscado' };
+function notaCredito(n) {
+  const fs = Array.isArray(n.fatores) ? n.fatores : [];
+  return `<small>Nota interna: <b class="cr-nota cr-${esc(n.faixa)}">${n.nota}/1000 · ${FAIXA_TXT[n.faixa] || esc(n.faixa)}</b>${n.sem_historico ? ' · ainda sem compra a prazo paga' : ''} · limite sugerido <b>${brl(n.sugerido)}</b></small>`
+    + (fs.length ? `<details><summary><small>Por que essa nota</small></summary><ul>${fs.map((f) => `<li${f.p < 0 ? ' class="av"' : ''}><small>${f.p > 0 ? '+' : ''}${f.p} · ${esc(f.t)}</small></li>`).join('')}</ul><small style="color:var(--muted)">Começa em 500. 700 ou mais = bom; 400 a 699 = regular; abaixo de 400 = arriscado.</small></details>` : '');
+}
+function linhasCredito63(a) {
+  let h = '';
+  const pd = Array.isArray(a.pgfn_detalhes) ? a.pgfn_detalhes : [];
+  if (a.pgfn_consultado_em) {
+    const txt = Number(a.pgfn_cobranca) > 0 ? `${brl(a.pgfn_cobranca)} em cobrança${a.pgfn_ajuizadas > 0 ? ' (' + a.pgfn_ajuizadas + ' ajuizada' + (a.pgfn_ajuizadas > 1 ? 's' : '') + ')' : ''}` : Number(a.pgfn_valor) > 0 ? `${brl(a.pgfn_valor)} parcelado ou suspenso` : 'nada consta';
+    h += `<br><small>Dívida ativa da União (PGFN, lista ${esc(String(a.pgfn_referencia || '').replace('_trimestre_', ' · trimestre '))}): <b>${txt}</b></small>`;
+    if (pd.length) h += `<details><summary><small>Ver inscrições (${pd.length})</small></summary><ul>${pd.map((d) => `<li${d.tipo_situacao === 'Em cobrança' ? '' : ' class="av"'}><small>${esc(d.tipo)} · ${esc(d.receita)} · ${esc(d.situacao)}${d.ajuizado ? ' · ajuizada' : ''} · inscrita em ${esc(d.data)} · <b>${brl(d.valor)}</b> · nº ${esc(d.numero)}</small></li>`).join('')}</ul></details>`;
+  } else h += '<br><small>Dívida ativa da União (PGFN): conferida toda segunda-feira.</small>';
+  const cd = Array.isArray(a.ceis_detalhes) ? a.ceis_detalhes : [];
+  if (a.ceis_consultado_em) {
+    h += `<br><small>Empresas punidas pelo governo (CEIS/CNEP): <b>${a.ceis_qtd > 0 ? a.ceis_qtd + ' punição(ões) em vigor' : 'nada consta'}</b> · consultado em ${new Date(a.ceis_consultado_em).toLocaleDateString('pt-BR')}</small>`;
+    if (cd.length) h += `<details><summary><small>Ver punições (${cd.length})</small></summary><ul>${cd.map((d) => `<li><small>${esc(d.cadastro)} · ${esc(d.tipo)} · ${esc(d.orgao)}${d.uf ? '-' + esc(d.uf) : ''} · desde ${dataBR(d.inicio)}${d.fim ? ' até ' + dataBR(d.fim) : ''}</small></li>`).join('')}</ul></details>`;
+  } else h += a.ceis_sem_chave ? '<br><small>CEIS/CNEP: consulta automática desligada (falta a chave do Portal da Transparência; veja Clientes › Crédito dos clientes).</small>' : '<br><small>CEIS/CNEP: ainda não consultado.</small>';
+  if (a.ficha_em) h += `<br><small>📝 Ficha cadastral com autorização de consulta enviada em ${new Date(a.ficha_em).toLocaleDateString('pt-BR')}.</small>`;
+  return h;
+}
+// Ficha cadastral no cadastro do cliente: o que ele mandou e o link.
+async function fichaDoCliente(c, box) {
+  if (!box) return;
+  let f = null;
+  try { f = (await ok(sb.from('credito_fichas').select('dados,aceite_em,enviada_em,navegador').eq('client_id', c.id).not('enviada_em', 'is', null).order('enviada_em', { ascending: false }).limit(1)))[0]; } catch { f = null; }
+  const d = f?.dados || {}, refs = Array.isArray(d.referencias) ? d.referencias : [];
+  const campos = [['responsavel', 'Responsável'], ['cargo', 'Cargo'], ['cpf_responsavel', 'CPF do responsável'], ['fone', 'Telefone'], ['email', 'E-mail'], ['endereco', 'Endereço de entrega'], ['atividade', 'Atividade'], ['desde', 'Funciona desde'], ['compra_mensal', 'Compra por mês (estimada)'], ['pagamento', 'Como quer pagar'], ['banco', 'Banco'], ['agencia', 'Agência'], ['observacao', 'Observação']];
+  box.innerHTML = `${f ? `<details class="cr-ficha"><summary>📝 Ficha cadastral enviada em ${new Date(f.enviada_em).toLocaleString('pt-BR').slice(0, 17)} (com autorização de consulta)</summary>
+      <table class="cr-ficha-t">${campos.filter(([k]) => d[k]).map(([k, t]) => `<tr><th>${t}</th><td>${esc(d[k])}</td></tr>`).join('')}
+      ${refs.map((r, i) => `<tr><th>Referência ${i + 1}</th><td>${esc(r.empresa)}${r.contato ? ' · ' + esc(r.contato) : ''}${r.fone ? ' · ' + esc(r.fone) : ''}</td></tr>`).join('')}</table>
+      <small style="color:var(--muted)">Ligue para as referências antes de liberar um limite maior.</small></details>` : ''}
+    <div class="acoes"><button type="button" class="btn" id="crFicha">📝 ${f ? 'Link da ficha cadastral' : 'Pedir a ficha cadastral (link para o cliente)'}</button></div>`;
+  $('#crFicha', box).onclick = () => dialogoFichaLink(c).catch(falhou);
+}
+async function dialogoFichaLink(c) {
+  let t = await ok(sb.rpc('credito_ficha_link', { p_client: c.id }));
+  const url = () => location.origin + location.pathname + '#/f/' + t;
+  await dialogo(`<h2 style="margin-top:0">📝 Ficha cadastral de crédito</h2>
+    <p style="margin-top:0">Mande este link para <b>${esc(c.name)}</b>. O cliente preenche o responsável, o contato, as referências comerciais e o banco, e marca a <b>autorização para a consulta de crédito</b> (LGPD). Quando ele enviar, chega um aviso no celular do administrador e a ficha aparece aqui no cadastro.</p>
+    <input id="fiUrl" value="${esc(url())}" readonly onfocus="this.select()" style="width:100%">
+    <div class="acoes"><button type="button" class="btn azul" id="fiCopia">📋 Copiar link</button><a class="btn" id="fiAbre" href="${esc(url())}" target="_blank" rel="noopener">Abrir</a><button type="button" class="btn" id="fiNovo" title="O link antigo para de funcionar">🔄 Trocar link</button></div>`, 'Fechar', null, () => {
+    $('#dCancela')?.remove();
+    $('#fiCopia').onclick = () => navigator.clipboard.writeText(url()).then(() => aviso('Link copiado.'), () => aviso('Selecione o link e copie.', true));
+    $('#fiNovo').onclick = async () => { try { t = await ok(sb.rpc('credito_ficha_link', { p_client: c.id, p_novo: true })); $('#fiUrl').value = url(); $('#fiAbre').href = url(); aviso('Link trocado: o anterior não funciona mais.'); } catch (e) { falhou(e); } };
+  });
+}
+// Página pública da ficha (#/f/<token>).
+async function telaFichaCredito(token) {
+  document.title = 'Ficha cadastral · HIGIVARO';
+  app.innerHTML = '<p class="vazio">Carregando…</p>';
+  let d; try { d = await ok(sb.rpc('ficha_ver', { p_token: token })); } catch { d = null; }
+  if (!d) { app.innerHTML = '<div class="card pc-fim"><img src="logo.png" alt="HIGIVARO" style="width:120px"><h2>Link inválido ou desativado</h2><p>Peça um novo link para a HIGIVARO.</p></div>'; return; }
+  const v = d.dados || {}, refs = Array.isArray(v.referencias) ? v.referencias : [], emp = d.empresa?.nome || 'HIGIVARO';
+  const ACEITE = `Autorizo a ${emp} a consultar, para análise de crédito, os dados da empresa ou pessoa desta ficha na Receita Federal, na Justiça, na Secretaria da Fazenda, na Procuradoria-Geral da Fazenda Nacional, no Portal da Transparência e em birôs de crédito (como SPC e Serasa), com base na Lei Geral de Proteção de Dados (Lei 13.709/2018, art. 7º, X: proteção do crédito). Declaro que as informações desta ficha são verdadeiras.`;
+  const campo = (k, rot, extra = '') => `<div><label>${rot}</label><input id="fi_${k}" value="${esc(v[k] || '')}" ${extra}></div>`;
+  app.innerHTML = `<div class="pc-topo"><img src="logo.png" alt="HIGIVARO"><div><b>Ficha cadastral para compra a prazo</b><small>${esc(d.cliente)}${d.doc ? ' · ' + esc(d.doc) : ''}</small></div></div>
+    <div class="card fi-form">${d.enviada_em ? `<p class="dica" style="margin-top:0">✅ Ficha já enviada em ${new Date(d.enviada_em).toLocaleDateString('pt-BR')}. Se algo mudou, corrija e envie de novo.</p>` : `<p class="dica" style="margin-top:0">Preencha para comprar a prazo (boleto ou fiado) na ${esc(emp)}. Leva uns 3 minutos.</p>`}
+      <h3>Responsável pelas compras</h3>
+      <div class="linha">${campo('responsavel', 'Nome *', 'maxlength="120" autocomplete="name"')}${campo('cargo', 'Cargo', 'maxlength="120"')}</div>
+      <div class="linha">${campo('fone', 'Telefone / WhatsApp *', 'maxlength="40" inputmode="tel" autocomplete="tel"')}${campo('email', 'E-mail', 'maxlength="120" type="email" autocomplete="email"')}</div>
+      <div class="linha">${campo('cpf_responsavel', 'CPF do responsável', 'maxlength="20" inputmode="numeric"')}</div>
+      <h3>Empresa</h3>
+      <label>Endereço de entrega</label><textarea id="fi_endereco" rows="2" maxlength="400">${esc(v.endereco || '')}</textarea>
+      <div class="linha">${campo('atividade', 'Atividade (ex.: escola, mercado, clínica)', 'maxlength="120"')}${campo('desde', 'Funciona desde (ano)', 'maxlength="20" inputmode="numeric"')}</div>
+      <div class="linha">${campo('compra_mensal', 'Quanto compra de limpeza por mês (R$, estimado)', 'maxlength="40" inputmode="decimal"')}<div><label>Como prefere pagar</label><select id="fi_pagamento">${['', 'Boleto 7 dias', 'Boleto 14 dias', 'Boleto 21 dias', 'Boleto 28 dias', 'Boleto 30/60 dias', 'Pix na entrega', 'Outra'].map((o) => `<option${o === (v.pagamento || '') ? ' selected' : ''}>${o}</option>`).join('')}</select></div></div>
+      <h3>Referências comerciais <small style="font-weight:400;color:var(--muted)">(fornecedores de quem já compra a prazo)</small></h3>
+      ${[0, 1, 2].map((i) => `<div class="linha fi-ref"><div><label>Empresa ${i + 1}</label><input id="fi_ref_e${i}" maxlength="120" value="${esc(refs[i]?.empresa || '')}"></div><div><label>Contato</label><input id="fi_ref_c${i}" maxlength="80" value="${esc(refs[i]?.contato || '')}"></div><div><label>Telefone</label><input id="fi_ref_f${i}" maxlength="40" inputmode="tel" value="${esc(refs[i]?.fone || '')}"></div></div>`).join('')}
+      <h3>Banco</h3>
+      <div class="linha">${campo('banco', 'Banco', 'maxlength="120"')}${campo('agencia', 'Agência', 'maxlength="120"')}</div>
+      <label>Observação</label><textarea id="fi_observacao" rows="2" maxlength="400">${esc(v.observacao || '')}</textarea>
+      <label class="fi-aceite"><input type="checkbox" id="fiAceite"> <span>${esc(ACEITE)}</span></label>
+      <div class="acoes"><button class="btn pri" id="fiEnviar">Enviar ficha</button></div></div>`;
+  $('#fiEnviar').onclick = async () => {
+    const dados = {}; ['responsavel', 'cargo', 'cpf_responsavel', 'fone', 'email', 'endereco', 'atividade', 'desde', 'compra_mensal', 'pagamento', 'banco', 'agencia', 'observacao'].forEach((k) => { dados[k] = $('#fi_' + k).value.trim(); });
+    dados.referencias = [0, 1, 2].map((i) => ({ empresa: $('#fi_ref_e' + i).value.trim(), contato: $('#fi_ref_c' + i).value.trim(), fone: $('#fi_ref_f' + i).value.trim() })).filter((r) => r.empresa);
+    if (!dados.responsavel || !dados.fone) return aviso('Preencha o nome do responsável e o telefone.', true);
+    if (!$('#fiAceite').checked) return aviso('Marque a autorização da consulta de crédito para enviar.', true);
+    const b = $('#fiEnviar'); b.disabled = true;
+    try {
+      await ok(sb.rpc('ficha_enviar', { p_token: token, p_dados: dados, p_aceite: ACEITE, p_navegador: navigator.userAgent.slice(0, 300) }));
+      app.innerHTML = `<div class="card pc-fim"><img src="logo.png" alt="HIGIVARO" style="width:120px"><h2>✅ Ficha enviada!</h2><p>Obrigado. A ${esc(emp)} vai analisar e avisar o limite para compra a prazo.</p></div>`; window.scrollTo(0, 0);
+    } catch (e) { b.disabled = false; aviso('Não foi possível enviar: ' + (e.message || e), true); }
+  };
+}
+// Clientes › Crédito dos clientes (só administrador): nota, limite sugerido, alertas da vigilância e situação das consultas.
+async function telaCreditoClientes() {
+  if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
+  app.innerHTML = `${secao('clientes', '#/clientes/credito')}<div id="crPainel"><p class="vazio">Calculando as notas…</p></div>`;
+  const [ls, alertas, rg, st] = await Promise.all([
+    ok(sb.rpc('credito_painel')),
+    ok(sb.from('credito_alertas').select('id,tipo,texto,criado_em,clients(id,code,name,doc)').order('id', { ascending: false }).limit(30)).catch(() => []),
+    ok(sb.rpc('credito_regras')).catch(() => ({})),
+    sb.functions.invoke('credito', { body: { acao: 'status' } }).then((r) => r.data).catch(() => null)]);
+  const semChave = st && st.ok && !st.ceis_chave;
+  const difer = ls.filter((x) => Number(x.sugerido) !== Number(x.limite));
+  const sinais = (x) => [x.cnpj_situacao && x.cnpj_situacao !== 'ativa' ? `<span class="cr-sinal">CNPJ ${esc(String(x.cnpj_situacao).toUpperCase())}</span>` : '', x.jud_cobrancas > 0 ? `<span class="cr-sinal">${x.jud_cobrancas} cobrança(s) na Justiça</span>` : '', Number(x.pgfn_cobranca) > 0 ? `<span class="cr-sinal">PGFN ${brl(x.pgfn_cobranca)}</span>` : '', x.ceis_qtd > 0 ? '<span class="cr-sinal">CEIS/CNEP</span>' : '', x.cnd === 'positiva' ? '<span class="cr-sinal">SEFAZ-BA</span>' : '', x.vencidas > 0 ? `<span class="cr-sinal">${x.vencidas} vencida(s)</span>` : ''].filter(Boolean).join(' ') || '<small style="color:var(--muted)">—</small>';
+  $('#crPainel').innerHTML = `<div class="ct-resumo cr-resumo"><div class="card"><small>Clientes acompanhados</small><strong>${ls.length}</strong><small>compram a prazo, têm venda em aberto, limite próprio ou ficha</small></div>
+      <div class="card"><small>Bons · regulares · arriscados</small><strong><span class="cr-nota cr-bom">${ls.filter((x) => x.faixa === 'bom').length}</span> · <span class="cr-nota cr-regular">${ls.filter((x) => x.faixa === 'regular').length}</span> · <span class="cr-nota cr-arriscado">${ls.filter((x) => x.faixa === 'arriscado').length}</span></strong><small>pela nota interna</small></div>
+      <div class="card"><small>Dívida ativa da União (PGFN)</small><strong style="font-size:16px">${rg.pgfn_referencia ? esc(String(rg.pgfn_referencia).replace('_trimestre_', ' · tri ')) : 'ainda não conferida'}</strong><small>${rg.pgfn_em ? 'conferida em ' + new Date(rg.pgfn_em).toLocaleDateString('pt-BR') + ' · ' : ''}toda segunda-feira</small></div>
+      <div class="card"><small>CEIS/CNEP</small><strong style="font-size:16px">${!st ? '—' : semChave ? '⚠️ falta a chave' : '✅ ligado'}</strong><small>vigilância: 25 clientes por dia, cada um 1 vez por semana</small></div></div>
+    ${semChave ? `<div class="card cr-chave"><b>Para ligar a consulta automática de CEIS/CNEP (empresas punidas pelo governo):</b><ol><li>Peça a chave grátis em <a href="https://portaldatransparencia.gov.br/api-de-dados/cadastrar-email" target="_blank" rel="noopener">portaldatransparencia.gov.br/api-de-dados/cadastrar-email</a> (entra com a conta gov.br; a chave chega por e-mail).</li><li>No Supabase, abra <a href="https://supabase.com/dashboard/project/mhwilrexiplamaziufmm/functions/secrets" target="_blank" rel="noopener">Edge Functions › Secrets</a> e adicione o nome <code>PORTAL_TRANSPARENCIA_CHAVE</code> com a chave como valor.</li></ol><small>A chave fica só no Supabase: não mande para ninguém nem cole no chat.</small></div>` : ''}
+    ${alertas.length ? `<h3>Alertas recentes</h3><div class="tabela"><table><tbody>${alertas.map((x) => `<tr><td style="white-space:nowrap"><small>${new Date(x.criado_em).toLocaleDateString('pt-BR')}</small></td><td><b>${esc(x.clients?.name || '')}</b><br><small>${esc(x.texto)}</small></td></tr>`).join('')}</tbody></table></div>` : ''}
+    <h3>Notas e limites</h3>
+    <p class="dica">A nota começa em 500 e sobe com as compras a prazo pagas em dia e o tempo de cliente; cai com atraso, venda vencida, processo de cobrança, dívida ativa, débito na SEFAZ-BA ou punição do governo. O <b>limite sugerido</b> sobe no máximo o dobro por vez, até ${brl(rg.teto_sugerido ?? 5000)}, e cai para quem atrasa. Marque e aplique; nada muda sem você.</p>
+    ${difer.length ? `<div class="acoes"><button class="btn pri" id="crAplica">✅ Aplicar o sugerido nos marcados</button><label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="crTodos" style="width:auto"> marcar todos (${difer.length})</label></div>` : ''}
+    <div class="tabela"><table class="cr-tab"><thead><tr><th></th><th>Cliente</th><th>Nota</th><th class="num esconde-cel">Em aberto</th><th class="num esconde-cel">Limite</th><th class="num">Sugerido</th><th class="esconde-cel">Sinais</th><th class="esconde-cel">Ficha</th></tr></thead><tbody>
+    ${ls.map((x, i) => { const d = Number(x.sugerido) - Number(x.limite); return `<tr class="clica" data-i="${i}"><td>${d ? `<input type="checkbox" class="crSel" data-id="${x.client_id}" style="width:auto">` : ''}</td><td><b>${esc(x.nome)}</b><br><small style="color:var(--muted)">${x.codigo} · ${x.prazo} compra(s) a prazo · ${x.em_dia} em dia${x.atrasadas ? ' · ' + x.atrasadas + ' com atraso' : ''}</small>${sinais(x).startsWith('<span') ? `<div class="so-cel">${sinais(x)}</div>` : ''}</td><td><span class="cr-nota cr-${esc(x.faixa)}">${x.nota}</span></td><td class="num esconde-cel">${brl(x.em_aberto)}</td><td class="num esconde-cel">${brl(x.limite)}${x.limite_proprio == null ? '<br><small style="color:var(--muted)">padrão</small>' : ''}</td><td class="num"><b style="color:${d > 0 ? 'var(--green-d)' : d < 0 ? 'var(--red)' : 'inherit'}">${d > 0 ? '▲ ' : d < 0 ? '▼ ' : ''}${brl(x.sugerido)}</b><span class="so-cel"><br><small style="color:var(--muted)">hoje ${brl(x.limite)}</small></span></td><td class="esconde-cel">${sinais(x)}</td><td class="esconde-cel">${x.ficha_em ? '✅ ' + new Date(x.ficha_em).toLocaleDateString('pt-BR') : '<small style="color:var(--muted)">—</small>'}</td></tr>`; }).join('') || '<tr><td colspan="8" class="vazio">Nenhum cliente com compra a prazo ainda.</td></tr>'}
+    </tbody></table></div>`;
+  if ($('#crTodos')) $('#crTodos').onchange = (e) => $$('.crSel').forEach((c) => (c.checked = e.target.checked));
+  $$('.crSel').forEach((c) => (c.onclick = (e) => e.stopPropagation()));
+  if ($('#crAplica')) $('#crAplica').onclick = async () => {
+    const ids = $$('.crSel').filter((c) => c.checked).map((c) => c.dataset.id);
+    if (!ids.length) return aviso('Marque os clientes.', true);
+    if (!(await confirmar(`Aplicar o limite sugerido em ${ids.length} cliente(s)?\nO limite de cada um passa a ser o valor da coluna Sugerido.`, 'Aplicar'))) return;
+    try { const n = await ok(sb.rpc('credito_aplicar_sugerido', { p_clients: ids })); aviso(`Limite atualizado em ${n} cliente(s).`); telaCreditoClientes(); } catch (e) { falhou(e); }
+  };
+  $$('.cr-tab tr[data-i]').forEach((tr) => (tr.onclick = async () => {
+    const x = ls[Number(tr.dataset.i)];
+    try { const a = await analiseCredito({ id: x.client_id, doc: x.doc, name: x.nome }); await dialogo(`<h2 style="margin-top:0">${esc(x.nome)}</h2>${caixaCredito(a, 'Venda a prazo para este cliente')}<p><a href="#/clientes/lista" onclick="setTimeout(()=>{const b=document.querySelector('#busca');if(b){b.value='${esc(String(x.codigo))}';b.oninput();}},300)">Abrir o cadastro do cliente</a></p>`, 'Fechar', null, () => $('#dCancela')?.remove()); } catch (e) { falhou(e); }
+  }));
 }
 function formCliente(c, depois, aoCancelar) {
   c = c || {};
