@@ -5295,15 +5295,16 @@ async function repetirUltimaCompra(c) {
 // de cada item. O empenho vira orçamento (cliente = órgão, preço do contrato) e segue o caminho normal de venda e NF-e.
 const HGV_CNPJ = '69959700000104';
 const somaItensCt = (ct) => (ct.contrato_itens || []).reduce((s, i) => s + Number(i.quantidade) * Number(i.preco), 0);
-function usoContrato(ct) {
+function usoContrato(ct, fat = {}) {
   const preco = Object.fromEntries((ct.contrato_itens || []).map((i) => [i.id, Number(i.preco)]));
+  const faturado = (ct.contrato_itens || []).reduce((s, i) => s + (fat[i.id] || 0) * Number(i.preco), 0);
   let empenhado = 0, entregue = 0;
   for (const e of ct.empenhos || []) {
     if (e.situacao === 'cancelado') continue;
     const v = (e.empenho_itens || []).reduce((s, x) => s + Number(x.quantidade) * (preco[x.contrato_item_id] || 0), 0);
     empenhado += v; if (e.situacao === 'entregue') entregue += v;
   }
-  return { total: somaItensCt(ct), empenhado, entregue };
+  return { total: somaItensCt(ct), empenhado, entregue, faturado };
 }
 const pncpDaLicitacao = (l) => { if (!l) return null; let m = String(l.link_pncp || '').match(/editais\/(\d{14})\/(\d{4})\/(\d+)/); if (m) return { cnpj: m[1], ano: m[2], seq: m[3] }; m = String(l.chave || '').match(/^(\d{14})-\d+-0*(\d+)\/(\d{4})$/); return m ? { cnpj: m[1], ano: m[3], seq: m[2] } : null; };
 const textoVigencia = (fim) => { if (!fim) return 'sem data de fim'; const d = -diasAtraso(fim); return d < 0 ? `terminou em ${dataBR(fim)}` : d === 0 ? 'termina hoje' : `até ${dataBR(fim)} (${d === 1 ? 'falta 1 dia' : 'faltam ' + d + ' dias'})`; };
@@ -5311,22 +5312,23 @@ async function telaContratos() {
   app.innerHTML = `${secao('licitacoes', '#/licitacoes/contratos')}
   <div class="linha" style="align-items:flex-end"><div style="flex:0 1 200px"><label>Mostrar</label><select id="ctSit"><option value="vigente">Vigentes</option><option value="encerrado">Encerrados</option><option value="">Todos</option></select></div>
     <div style="flex:0 0 auto"><button class="btn pri" id="novoCt">+ Novo contrato ou ata</button></div></div><div id="cts"><p class="vazio">Carregando…</p></div>`;
-  let cts = [];
+  let cts = [], fat = {};
   const desenhar = () => {
     const s = $('#ctSit').value, ls = cts.filter((c) => !s || c.situacao === s);
     $('#cts').innerHTML = ls.map((c) => {
-      const u = usoContrato(c), pct = u.total ? Math.min(100, u.empenhado / u.total * 100) : 0;
+      const u = usoContrato(c, fat), pct = u.total ? Math.min(100, u.faturado / u.total * 100) : 0, pEmp = u.total ? u.empenhado / u.total * 100 : 0;
       const abertos = (c.empenhos || []).filter((e) => e.situacao === 'aberto').sort((a, b) => String(a.prazo || '9').localeCompare(String(b.prazo || '9')));
       const prox = abertos[0], atras = abertos.filter((e) => e.prazo && diasAtraso(e.prazo) > 0).length;
       const fimPerto = c.fim && c.situacao === 'vigente' && -diasAtraso(c.fim) <= 30;
       return `<a class="card ct-card" href="#/licitacoes/contrato/${c.id}"><div class="ct-topo"><div><b>${c.tipo === 'ata' ? 'Ata' : 'Contrato'}${c.numero ? ' nº ' + esc(c.numero) : ''}</b> · ${esc(c.orgao)}<br><small style="color:${fimPerto ? 'var(--red)' : 'var(--muted)'}">Vigência ${textoVigencia(c.fim)}${c.processo ? ' · processo ' + esc(c.processo) : ''}</small></div>
-        <div class="ct-valor"><small>Saldo</small><strong>${brl(u.total - u.empenhado)}</strong><small>de ${brl(u.total)}</small></div></div>
-        <div class="mei-barra" title="${pct.toFixed(0)}% empenhado"><span style="width:${pct}%;background:var(--azul)"></span></div>
-        <small>${pct.toFixed(0)}% empenhado · ${brl(u.entregue)} entregue${abertos.length ? ` · <b style="color:${atras ? 'var(--red)' : 'inherit'}">${abertos.length} ${abertos.length === 1 ? 'empenho' : 'empenhos'} a entregar${prox?.prazo ? ' · ' + textoPrazo(prox.prazo).replace('Vencida há', 'atrasado').replace('Vence hoje', 'entrega hoje').replace('Faltam', 'faltam') : ''}</b>` : ''}</small></a>`;
+        <div class="ct-valor"><small>Saldo a faturar</small><strong>${brl(u.total - u.faturado)}</strong><small>de ${brl(u.total)}</small></div></div>
+        <div class="mei-barra" title="${pct.toFixed(0)}% faturado (NF-e)"><span style="width:${pct}%;background:var(--azul)"></span></div>
+        <small>${pct.toFixed(0)}% faturado com NF-e · ${pEmp.toFixed(0)}% empenhado${abertos.length ? ` · <b style="color:${atras ? 'var(--red)' : 'inherit'}">${abertos.length} ${abertos.length === 1 ? 'empenho' : 'empenhos'} a entregar${prox?.prazo ? ' · ' + textoPrazo(prox.prazo).replace('Vencida há', 'atrasado').replace('Vence hoje', 'entrega hoje').replace('Faltam', 'faltam') : ''}</b>` : ''}</small></a>`;
     }).join('') || `<p class="vazio card">${cts.length ? 'Nenhum contrato nesta situação.' : 'Nenhum contrato ou ata ainda. Quando ganhar uma licitação, clique em <b>+ Novo contrato ou ata</b>.'}</p>`;
   };
   const carregar = async () => {
-    cts = await ok(sb.from('contratos').select('*,contrato_itens(id,quantidade,preco),empenhos(id,numero,prazo,situacao,empenho_itens(contrato_item_id,quantidade))').order('fim', { ascending: true, nullsFirst: false }).limit(500));
+    const [c1, sd] = await Promise.all([ok(sb.from('contratos').select('*,contrato_itens(id,quantidade,preco),empenhos(id,numero,prazo,situacao,empenho_itens(contrato_item_id,quantidade))').order('fim', { ascending: true, nullsFirst: false }).limit(500)), ok(sb.rpc('contrato_saldos', { p_contrato: null }))]);
+    cts = c1; fat = Object.fromEntries((sd?.itens || []).map((x) => [x.id, Number(x.faturado)]));
     desenhar();
   };
   $('#ctSit').onchange = desenhar;
@@ -5367,40 +5369,53 @@ async function dialogoContrato(ct) {
 async function telaContrato(id) {
   const ct = await ok(sb.from('contratos').select('*').eq('id', id).maybeSingle());
   if (!ct) { app.innerHTML = '<p class="vazio">Contrato não encontrado.</p>'; return; }
-  const [itens, emps, lic] = await Promise.all([
+  const [itens, emps, lic, sd] = await Promise.all([
     ok(sb.from('contrato_itens').select('*,products(code,description,unit)').eq('contrato_id', id).order('id')),
     ok(sb.from('empenhos').select('*,empenho_itens(id,contrato_item_id,quantidade)').eq('contrato_id', id).order('data', { ascending: false }).order('id', { ascending: false })),
     ct.licitacao_id ? ok(sb.from('licitacoes').select('id,orgao,numero,chave,link_pncp,link_origem').eq('id', ct.licitacao_id).maybeSingle()) : null,
+    ok(sb.rpc('contrato_saldos', { p_contrato: Number(id) })),
   ]);
+  const fat = Object.fromEntries((sd?.itens || []).map((x) => [x.id, Number(x.faturado)])), nfs = sd?.nfs || [];
+  const nfsDoEmp = (eid) => nfs.filter((n) => n.empenho_id === eid);
+  const nomeNF = (n) => `NF-e ${n.numero}${n.serie > 1 ? '/' + n.serie : ''}`;
   const pn = pncpDaLicitacao(lic);
   const uso = {}; itens.forEach((i) => (uso[i.id] = { emp: 0, ent: 0 }));
   emps.forEach((e) => { if (e.situacao === 'cancelado') return; e.empenho_itens.forEach((x) => { const u = uso[x.contrato_item_id]; if (!u) return; u.emp += Number(x.quantidade); if (e.situacao === 'entregue') u.ent += Number(x.quantidade); }); });
   const precoIt = Object.fromEntries(itens.map((i) => [i.id, Number(i.preco)]));
   const valorEmp = (e) => e.empenho_itens.reduce((s, x) => s + Number(x.quantidade) * (precoIt[x.contrato_item_id] || 0), 0);
-  const u = usoContrato({ contrato_itens: itens, empenhos: emps });
+  const u = usoContrato({ contrato_itens: itens, empenhos: emps }, fat);
   const qtd = (n) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
   app.innerHTML = `${barraVoltar(`${ct.tipo === 'ata' ? 'Ata' : 'Contrato'}${ct.numero ? ' nº ' + esc(ct.numero) : ''} ${ct.situacao === 'encerrado' ? '<span class="selo devolvida">encerrado</span>' : ''}`, '#/licitacoes/contratos')}
   <div class="card"><b>${esc(ct.orgao)}</b>${ct.orgao_cnpj ? ` <small style="color:var(--muted)">CNPJ ${esc(ct.orgao_cnpj)}</small>` : ''}<br>
     <small>Vigência ${ct.inicio ? 'de ' + dataBR(ct.inicio) + ' ' : ''}${textoVigencia(ct.fim)} · entrega em ${ct.prazo_entrega_dias} ${ct.prazo_entrega_dias === 1 ? 'dia' : 'dias'} do empenho${ct.processo ? ' · processo ' + esc(ct.processo) : ''}${lic ? ` · <a href="#/licitacoes/acompanhando">licitação #${lic.id}</a>` : ''}</small>
     ${ct.objeto ? `<p style="margin:8px 0 0">${esc(ct.objeto)}</p>` : ''}${ct.observacao ? `<p class="dica" style="margin:8px 0 0">📝 ${esc(ct.observacao)}</p>` : ''}
     <div class="acoes"><button class="btn" id="ctEdit">✎ Editar</button><button class="btn" id="ctSit">${ct.situacao === 'vigente' ? '🏁 Encerrar' : '↩ Reabrir'}</button>${pn ? `<a class="btn" target="_blank" rel="noopener" href="https://pncp.gov.br/app/editais/${pn.cnpj}/${pn.ano}/${pn.seq}">↗ Edital no PNCP</a>` : ''}${ehAdmin() ? '<button class="btn perigo" id="ctDel">Excluir</button>' : ''}</div></div>
-  <div class="ct-resumo"><div class="card"><small>Valor do ${ct.tipo === 'ata' ? 'registro' : 'contrato'}</small><strong>${brl(u.total)}</strong></div><div class="card"><small>Empenhado</small><strong>${brl(u.empenhado)}</strong></div><div class="card"><small>Entregue</small><strong>${brl(u.entregue)}</strong></div><div class="card"><small>Saldo para empenhar</small><strong style="color:var(--green-d)">${brl(u.total - u.empenhado)}</strong></div></div>
+  <div class="ct-resumo"><div class="card"><small>Valor do ${ct.tipo === 'ata' ? 'registro' : 'contrato'}</small><strong>${brl(u.total)}</strong></div><div class="card"><small>Empenhado</small><strong>${brl(u.empenhado)}</strong></div><div class="card"><small>Faturado (NF-e)</small><strong>${brl(u.faturado)}</strong></div><div class="card"><small>Saldo a faturar</small><strong style="color:var(--green-d)">${brl(u.total - u.faturado)}</strong><small>a empenhar: ${brl(u.total - u.empenhado)}</small></div></div>
   <h2>Itens ganhos</h2>
   <div class="acoes topo"><button class="btn" id="itNovo">+ Item</button>${pn ? '<button class="btn" id="itPncp">⬇ Buscar itens ganhos no PNCP</button>' : ''}</div>
-  <div class="tabela"><table><thead><tr><th class="esconde-cel">Item</th><th>Descrição</th><th class="num">Qtd</th><th class="num">Preço</th><th class="num esconde-cel">Empenhado</th><th class="num esconde-cel">Entregue</th><th class="num">Saldo</th><th></th></tr></thead><tbody>
-    ${itens.map((i) => { const s = Number(i.quantidade) - uso[i.id].emp; return `<tr><td class="esconde-cel">${esc(i.item || '')}</td><td>${esc(i.descricao)}<br><small style="color:${i.product_id ? 'var(--muted)' : 'var(--red)'}">${i.product_id ? `produto ${esc(i.products?.code || '')} · ${esc(i.products?.description || '')}` : '⚠️ sem produto do sistema (vincule para baixar estoque e emitir NF-e)'}${i.marca ? ' · marca ' + esc(i.marca) : ''}${i.unidade ? ' · ' + esc(i.unidade) : ''}</small></td>
-      <td class="num">${qtd(i.quantidade)}</td><td class="num">${brl(i.preco)}</td><td class="num esconde-cel">${qtd(uso[i.id].emp)}</td><td class="num esconde-cel">${qtd(uso[i.id].ent)}</td><td class="num"><b style="color:${s <= Number(i.quantidade) * 0.2 ? 'var(--red)' : 'inherit'}">${qtd(s)}</b><br><small>${brl(s * Number(i.preco))}</small></td>
-      <td class="lic-acoes"><button class="ic" data-it="${i.id}" title="Editar item">✎</button>${uso[i.id].emp ? '' : `<button class="ic lic-tira" data-itdel="${i.id}" title="Excluir item">✕</button>`}</td></tr>`; }).join('') || '<tr><td colspan="8" class="vazio">Nenhum item ainda.' + (pn ? ' Use <b>⬇ Buscar itens ganhos no PNCP</b> ou <b>+ Item</b>.' : ' Use <b>+ Item</b>.') + '</td></tr>'}
+  <div class="tabela"><table><thead><tr><th class="esconde-cel">Item</th><th>Descrição</th><th class="num">Registrado</th><th class="num">Preço</th><th class="num esconde-cel">Empenhado</th><th class="num esconde-cel">Faturado (NF)</th><th class="num">Saldo</th><th></th></tr></thead><tbody>
+    ${itens.map((i) => { const f = fat[i.id] || 0, s = Number(i.quantidade) - f, aEmp = Number(i.quantidade) - uso[i.id].emp; return `<tr><td class="esconde-cel">${esc(i.item || '')}</td><td>${esc(i.descricao)}<br><small style="color:${i.product_id ? 'var(--muted)' : 'var(--red)'}">${i.product_id ? `produto ${esc(i.products?.code || '')} · ${esc(i.products?.description || '')}` : '⚠️ sem produto do sistema (vincule para baixar estoque e emitir NF-e)'}${i.marca ? ' · marca ' + esc(i.marca) : ''}${i.unidade ? ' · ' + esc(i.unidade) : ''}${(Number(i.fator) || 1) !== 1 ? ` · 1 ${esc(i.unidade || 'un.')} = ${qtd(i.fator)} ${esc(i.products?.unit || 'un.')} do produto` : ''}</small></td>
+      <td class="num">${qtd(i.quantidade)}</td><td class="num">${brl(i.preco)}</td><td class="num esconde-cel">${qtd(uso[i.id].emp)}<br><small style="color:var(--muted)">a empenhar ${qtd(aEmp)}</small></td><td class="num esconde-cel">${qtd(f)}</td><td class="num"><b style="color:${s < 0 || s <= Number(i.quantidade) * 0.2 ? 'var(--red)' : 'inherit'}">${qtd(s)}</b><br><small>${s < 0 ? '⚠️ passou do registrado' : brl(s * Number(i.preco))}</small><small class="so-cel"><br>faturado ${qtd(f)}</small></td>
+      <td class="lic-acoes"><button class="ic" data-it="${i.id}" title="Editar item">✎</button>${uso[i.id].emp || f ? '' : `<button class="ic lic-tira" data-itdel="${i.id}" title="Excluir item">✕</button>`}</td></tr>`; }).join('') || '<tr><td colspan="8" class="vazio">Nenhum item ainda.' + (pn ? ' Use <b>⬇ Buscar itens ganhos no PNCP</b> ou <b>+ Item</b>.' : ' Use <b>+ Item</b>.') + '</td></tr>'}
   </tbody></table></div>
   <h2>Empenhos (pedidos do órgão)</h2>
   <div class="acoes topo"><button class="btn pri" id="empNovo" ${itens.length && ct.situacao === 'vigente' ? '' : 'disabled'}>+ Novo empenho</button></div>
   <div class="tabela"><table><thead><tr><th>Empenho</th><th>Entrega</th><th class="num">Valor</th><th>Situação</th></tr></thead><tbody>
-    ${emps.map((e) => `<tr><td><b>${esc(e.numero || 's/ nº')}</b><br><small style="color:var(--muted)">de ${dataBR(e.data)} · ${e.empenho_itens.map((x) => { const it = itens.find((i) => i.id === x.contrato_item_id); return `${qtd(x.quantidade)} ${esc(String(it?.descricao || '').slice(0, 30))}`; }).join('; ')}</small>${e.observacao ? `<br><small>📝 ${esc(e.observacao)}</small>` : ''}<div class="ct-acoes">${e.situacao !== 'cancelado' ? `<button class="btn" data-orc="${e.id}">${e.quote_id ? '📄 Ver orçamento' : '📝 Gerar orçamento'}</button>` : ''}${e.situacao === 'aberto' ? `<button class="btn" data-ent="${e.id}">✅ Entregue</button><button class="btn" data-canc="${e.id}">✕ Cancelar</button>` : ''}</div></td>
+    ${emps.map((e) => `<tr><td><b>${esc(e.numero || 's/ nº')}</b><br><small style="color:var(--muted)">de ${dataBR(e.data)} · ${e.empenho_itens.map((x) => { const it = itens.find((i) => i.id === x.contrato_item_id); return `${qtd(x.quantidade)} ${esc(String(it?.descricao || '').slice(0, 30))}`; }).join('; ')}</small>${e.observacao ? `<br><small>📝 ${esc(e.observacao)}</small>` : ''}${nfsDoEmp(e.id).length ? `<br>${nfsDoEmp(e.id).map((n) => `<span class="selo recebido">🧾 ${nomeNF(n)}</span>`).join(' ')}` : ''}<div class="ct-acoes">${e.situacao !== 'cancelado' ? `<button class="btn" data-orc="${e.id}">${e.quote_id ? '📄 Ver orçamento' : '📝 Gerar orçamento'}</button>` : ''}${e.situacao === 'aberto' ? `<button class="btn" data-ent="${e.id}">✅ Entregue</button><button class="btn" data-canc="${e.id}">✕ Cancelar</button>` : ''}</div></td>
       <td>${e.situacao === 'entregue' ? `entregue ${dataBR(e.entregue_em)}` : e.prazo ? `${dataBR(e.prazo)}${e.situacao === 'aberto' ? `<br><small style="color:${diasAtraso(e.prazo) > 0 ? 'var(--red)' : 'var(--muted)'}">${textoPrazo(e.prazo).replace('Vencida há', 'atrasado').replace('Vence hoje', 'entrega hoje')}</small>` : ''}` : '—'}</td>
       <td class="num">${brl(valorEmp(e))}</td><td><span style="white-space:nowrap" class="selo ${e.situacao === 'entregue' ? 'recebido' : e.situacao === 'cancelado' ? 'devolvida' : diasAtraso(e.prazo || '9999-12-31') > 0 ? 'vencido' : 'aberto'}">${e.situacao === 'aberto' ? 'a entregar' : e.situacao}</span></td>
 </tr>`).join('') || '<tr><td colspan="4" class="vazio">Nenhum empenho ainda. Quando o órgão pedir, clique em <b>+ Novo empenho</b>.</td></tr>'}
+  </tbody></table></div>
+  <h2>🧾 Notas fiscais do ${ct.tipo === 'ata' ? 'registro' : 'contrato'}</h2>
+  <p class="dica" style="margin-top:0">O saldo de cada item baixa pela NF-e autorizada: entra sozinha a nota da venda gerada pelo orçamento de um empenho. Nota avulsa ou de venda feita fora do empenho: use <b>🔗 Vincular NF-e</b>. Nota cancelada deixa de contar.</p>
+  <div class="acoes topo"><button class="btn" id="nfVinc">🔗 Vincular NF-e</button></div>
+  <div class="tabela"><table><thead><tr><th>Nota</th><th class="esconde-cel">Itens</th><th class="num">Valor</th><th>Como entrou</th></tr></thead><tbody>
+    ${nfs.map((n) => `<tr><td><b>${nomeNF(n)}</b><br><small style="color:var(--muted)">${n.emitida_em ? new Date(n.emitida_em).toLocaleDateString('pt-BR') : ''}</small></td><td class="esconde-cel"><small>${(n.itens || []).map((x) => `${qtd(x.qtd)} ${esc(String(x.descricao || '').slice(0, 28))}`).join('; ')}</small></td><td class="num">${brl(n.valor)}</td>
+      <td>${n.origem === 'empenho' ? `pelo empenho ${esc(emps.find((e) => e.id === n.empenho_id)?.numero || '')}` : `vinculada à mão <button class="ic lic-tira" data-desv="${n.vinculo}" title="Tirar a nota do contrato">✕</button>`}</td></tr>`).join('') || '<tr><td colspan="4" class="vazio">Nenhuma NF-e ainda.</td></tr>'}
   </tbody></table></div>`;
   const recarregar = () => telaContrato(id).catch(falhou);
+  $('#nfVinc').onclick = () => vincularNfContrato(ct, emps).then((r) => r && recarregar()).catch(falhou);
+  $$('[data-desv]').forEach((b) => (b.onclick = async () => { if (!(await confirmar('Tirar esta nota do contrato?\nOs itens dela voltam para o saldo.', 'Tirar a nota'))) return; try { await ok(sb.from('contrato_nfe').delete().eq('id', b.dataset.desv)); recarregar(); } catch (e) { falhou(e); } }));
   $('#ctEdit').onclick = () => dialogoContrato(ct).then((r) => r && recarregar()).catch(falhou);
   $('#ctSit').onclick = async () => { const nova = ct.situacao === 'vigente' ? 'encerrado' : 'vigente'; if (nova === 'encerrado' && !(await confirmar('Encerrar este contrato?\nEle sai da lista de vigentes e para de avisar.', '🏁 Sim, encerrar'))) return; try { await ok(sb.from('contratos').update({ situacao: nova }).eq('id', id)); recarregar(); } catch (e) { falhou(e); } };
   if ($('#ctDel')) $('#ctDel').onclick = async () => { if (!(await confirmar('Excluir este contrato?\nOs itens e os empenhos dele também saem. Os orçamentos e as vendas gerados continuam.'))) return; try { await ok(sb.from('contratos').delete().eq('id', id)); location.hash = '#/licitacoes/contratos'; } catch (e) { falhou(e); } };
@@ -5416,14 +5431,30 @@ async function telaContrato(id) {
   $$('[data-canc]').forEach((b) => (b.onclick = async () => { if (!(await confirmar('Cancelar este empenho?\nAs quantidades voltam para o saldo do contrato.'))) return; try { await ok(sb.from('empenhos').update({ situacao: 'cancelado' }).eq('id', b.dataset.canc)); recarregar(); } catch (e) { falhou(e); } }));
   $$('[data-orc]').forEach((b) => (b.onclick = () => { const e = emps.find((x) => String(x.id) === b.dataset.orc); if (e.quote_id) location.hash = '#/orcamento/' + e.quote_id; else orcamentoDoEmpenho(ct, itens, e).catch(falhou); }));
 }
+async function vincularNfContrato(ct, emps) {
+  const cs = await ok(sb.rpc('contrato_nfs_candidatas', { p_contrato: ct.id }));
+  if (!cs.length) return aviso(ct.orgao_cnpj ? 'Nenhuma NF-e autorizada para o CNPJ deste órgão que ainda não esteja no contrato.' : 'Nenhuma NF-e para vincular. Dica: informe o CNPJ do órgão no contrato.', true);
+  const r = await dialogo(`<h2 style="margin-top:0">🔗 Vincular NF-e ao contrato</h2><p class="dica" style="margin-top:0">NF-e autorizadas${ct.orgao_cnpj ? ' para o CNPJ ' + esc(ct.orgao_cnpj) : ''} que ainda não contam para este contrato. Os itens ligados ao mesmo produto baixam o saldo.</p>
+    <div class="tabela" style="max-height:45vh;overflow:auto"><table><tbody>${cs.map((n, k) => `<tr><td><input type="checkbox" data-nf="${k}"></td><td><b>NF-e ${n.numero}</b> · ${n.emitida_em ? new Date(n.emitida_em).toLocaleDateString('pt-BR') : ''}<br><small style="color:var(--muted)">${esc(n.cliente || '')} · ${n.itens} ${n.itens === 1 ? 'item' : 'itens'}</small></td><td class="num">${brl(n.valor)}</td></tr>`).join('')}</tbody></table></div>
+    ${emps.length ? `<label>Empenho (opcional)</label><select id="nfEmp"><option value="">—</option>${emps.filter((e) => e.situacao !== 'cancelado').map((e) => `<option value="${e.id}">${esc(e.numero || 's/ nº')} de ${dataBR(e.data)}</option>`).join('')}</select>` : ''}`, 'Vincular', () => {
+    const sel = $$('[data-nf]:checked').map((c) => cs[Number(c.dataset.nf)]);
+    if (!sel.length) { aviso('Marque pelo menos uma nota.', true); return undefined; }
+    return { sel, emp: Number($('#nfEmp')?.value) || null };
+  });
+  if (!r) return null;
+  await ok(sb.from('contrato_nfe').insert(r.sel.map((n) => ({ contrato_id: ct.id, nfe_id: n.id, empenho_id: r.emp, vinculado_por: S.perfil.full_name }))));
+  aviso(r.sel.length === 1 ? 'Nota vinculada.' : r.sel.length + ' notas vinculadas.'); return true;
+}
 async function dialogoItemContrato(ctId, it, empenhado = 0) {
   it = it || {}; let prod = it.product_id ? { id: it.product_id, code: it.products?.code, description: it.products?.description } : null;
   const r = await dialogo(`<h2 style="margin-top:0">${it.id ? 'Editar' : 'Novo'} item</h2>
     <div class="linha"><div style="flex:0 1 110px"><label>Item nº</label><input id="iNum" value="${esc(it.item || '')}"></div><div><label>Unidade</label><input id="iUn" value="${esc(it.unidade || '')}" placeholder="UN, CX, PCT…"></div><div><label>Marca ofertada</label><input id="iMarca" value="${esc(it.marca || '')}"></div></div>
     <label>Descrição *</label><textarea id="iDesc" rows="2">${esc(it.descricao || '')}</textarea>
     <div class="linha"><div><label>Quantidade registrada *</label><input id="iQtd" inputmode="decimal" value="${it.quantidade != null ? String(it.quantidade).replace('.', ',') : ''}"></div><div><label>Preço unitário (R$) *</label><input id="iPreco" inputmode="decimal" value="${it.preco != null ? String(it.preco).replace('.', ',') : ''}"></div></div>
-    <label>Produto do sistema <small>(para baixar o estoque e emitir a NF-e)</small></label><div style="position:relative"><input id="iBusca" placeholder="Digite para buscar (ex.: detergente 500)"><div id="iSug"></div></div><p class="dica" id="iProd" style="margin:6px 0 0"></p>`, 'Salvar', () => {
-    const v = { item: $('#iNum').value.trim() || null, unidade: $('#iUn').value.trim().toUpperCase() || null, marca: $('#iMarca').value.trim() || null, descricao: $('#iDesc').value.trim(), quantidade: num($('#iQtd').value), preco: num($('#iPreco').value), product_id: prod?.id || null };
+    <label>Produto do sistema <small>(para baixar o estoque, emitir a NF-e e baixar o saldo pela nota)</small></label><div style="position:relative"><input id="iBusca" placeholder="Digite para buscar (ex.: detergente 500)"><div id="iSug"></div></div><p class="dica" id="iProd" style="margin:6px 0 0"></p>
+    <div class="linha"><div style="flex:0 1 200px"><label>Unidades do produto em 1 do contrato</label><input id="iFator" inputmode="decimal" value="${String(it.fator ?? 1).replace('.', ',')}"></div><div style="flex:2 1 260px;align-self:flex-end"><small style="color:var(--muted)">Deixe 1 quando a unidade é a mesma. Ex.: contrato em caixa com 12 e produto vendido por unidade = 12 (o orçamento sai com 12× a quantidade e o preço ÷ 12).</small></div></div>`, 'Salvar', () => {
+    const v = { item: $('#iNum').value.trim() || null, unidade: $('#iUn').value.trim().toUpperCase() || null, marca: $('#iMarca').value.trim() || null, descricao: $('#iDesc').value.trim(), quantidade: num($('#iQtd').value), preco: num($('#iPreco').value), product_id: prod?.id || null, fator: num($('#iFator').value) || 1 };
+    if (!(v.fator > 0)) { aviso('As unidades do produto precisam ser maiores que zero.', true); return undefined; }
     if (!v.descricao || !(v.quantidade > 0)) { aviso('Informe a descrição e a quantidade.', true); return undefined; }
     if (v.quantidade < empenhado) { aviso(`Já foram empenhadas ${empenhado} unidades deste item.`, true); return undefined; }
     return v;
@@ -5508,7 +5539,8 @@ async function orcamentoDoEmpenho(ct, itens, e) {
   const pm = Object.fromEntries(ps.map((p) => [p.id, p]));
   const doc = soDig(ct.orgao_cnpj);
   const cli = await salvarCliente(null, doc ? { name: ct.orgao, doc: formatarDoc(doc) } : { name: ct.orgao });
-  const linhas = its.map(({ x, i }) => { const p = pm[i.product_id] || {}; return { product_id: i.product_id || null, code: p.code || i.item || '', description: p.description || i.descricao, brand: p.brand || i.marca || '', unit: p.unit || i.unidade || 'UN', quantity: Number(x.quantidade), unit_price: Number(i.preco), total: r2(Number(x.quantidade) * Number(i.preco)), ref_price: Number(i.preco) }; });
+  // Fator: 1 unidade do contrato = N unidades do produto (quantidade × N, preço ÷ N com 4 casas, como a NF-e aceita).
+  const linhas = its.map(({ x, i }) => { const p = pm[i.product_id] || {}, f = Number(i.fator) || 1, qn = Number(x.quantidade) * f, pu = f === 1 ? Number(i.preco) : Math.round(Number(i.preco) / f * 10000) / 10000; return { product_id: i.product_id || null, code: p.code || i.item || '', description: p.description || i.descricao, brand: p.brand || i.marca || '', unit: p.unit || i.unidade || 'UN', quantity: qn, unit_price: pu, total: r2(Number(x.quantidade) * Number(i.preco)), ref_price: pu }; });
   const total = r2(linhas.reduce((s, l) => s + l.total, 0));
   const q = await ok(sb.from('quotes').insert({ client_id: cli.id, client_code: cli.code, client_name: ct.orgao, client_doc: doc ? formatarDoc(doc) : null, discount_percent: 0, total, items_count: linhas.length, status: 'finalizado', freight_type: 'CIF', payment_method: 'Transferência',
     observations: [`Empenho ${e.numero ? 'nº ' + e.numero : ''} de ${dataBR(e.data)}`, `${ct.tipo === 'ata' ? 'Ata' : 'Contrato'}${ct.numero ? ' nº ' + ct.numero : ''}`, ct.processo ? 'Processo ' + ct.processo : '', e.prazo ? 'Entrega até ' + dataBR(e.prazo) : ''].filter(Boolean).join(' · '),
@@ -5626,7 +5658,11 @@ async function dialogoLinkPedido(c) {
   };
   await dialogo(`<h2 style="margin-top:0">🔗 Link de pedido · ${esc(c.name)}</h2><div id="lpBox"><p class="vazio">Carregando…</p></div>`, 'Fechar', null, () => { const f = $('.fundo-dialogo:last-child'); const b = $('#dCancela', f); if (b) b.remove(); desenhar().catch(falhou); });
 }
-// Página pública do link (sem login): catálogo, carrinho guardado no aparelho e envio.
+// Foto do produto ampliada (as fotos são as do catálogo, em fotos/<código>.jpg).
+function verFotoProduto(p) {
+  dialogo(`<img class="pc-foto-grande" src="fotos/${encodeURIComponent(p.codigo)}.jpg" alt="${esc(p.descricao)}"><h2 style="margin:8px 0 2px;font-size:17px">${esc(p.descricao)}</h2><small style="color:var(--muted)">${esc([p.marca, p.unidade, p.caixa].filter(Boolean).join(' · '))}</small>`, 'Fechar', null, () => { const f = $('.fundo-dialogo:last-child'); const b = $('#dCancela', f); if (b) b.remove(); });
+}
+// Página pública do link (sem login): catálogo com as fotos, carrinho guardado no aparelho e envio.
 async function telaPedidoCliente(token) {
   document.title = 'Pedido · HIGIVARO';
   app.innerHTML = '<p class="vazio">Carregando o catálogo…</p>';
@@ -5651,12 +5687,13 @@ async function telaPedidoCliente(token) {
     $('#pcBarra').hidden = !ids.length; $('#pcResumo').innerHTML = `<b>${ids.length} ${ids.length === 1 ? 'item' : 'itens'}</b> · ${brl(tot)}`;
   };
   const linha = (p) => { const q = car[p.id] || 0, at = q >= MIN && p.atacado > 0;
-    return `<div class="pc-prod${q ? ' tem' : ''}" data-id="${p.id}"><div class="pc-info"><b>${esc(p.descricao)}</b><small>${esc([p.marca, p.unidade, p.caixa].filter(Boolean).join(' · '))}</small>
+    return `<div class="pc-prod${q ? ' tem' : ''}" data-id="${p.id}"><button type="button" class="pc-foto" data-foto="${esc(p.codigo)}" aria-label="Ver foto"><img src="fotos/${encodeURIComponent(p.codigo)}.jpg" alt="" loading="lazy" onerror="this.parentNode.classList.add('sem')"></button><div class="pc-info"><b>${esc(p.descricao)}</b><small>${esc([p.marca, p.unidade, p.caixa].filter(Boolean).join(' · '))}</small>
       <span class="pc-preco">${brl(p.varejo)}${p.atacado > 0 ? ` <small class="${at ? 'pc-atac on' : 'pc-atac'}">${MIN}+ un.: ${brl(p.atacado)}</small>` : ''}</span></div>
       <div class="pc-qtd"><button type="button" data-m="-1" aria-label="Menos">−</button><input inputmode="numeric" value="${q || ''}" placeholder="0" aria-label="Quantidade"><button type="button" data-m="1" aria-label="Mais">+</button></div></div>`; };
   const ligar = () => $$('#pcLista .pc-prod').forEach((el) => { if (el._muda) return; const p = porId[el.dataset.id], inp = $('input', el);
     const muda = (q) => { q = Math.max(0, Math.min(99999, Math.floor(Number(q) || 0))); if (q) car[p.id] = q; else delete car[p.id]; guardar(); const novo = document.createElement('div'); novo.innerHTML = linha(p); el.replaceWith(novo.firstElementChild); ligar(); resumo(); };
-    el._muda = muda; $$('[data-m]', el).forEach((b) => (b.onclick = () => muda((car[p.id] || 0) + Number(b.dataset.m)))); inp.onchange = () => muda(inp.value); });
+    el._muda = muda; $$('[data-m]', el).forEach((b) => (b.onclick = () => muda((car[p.id] || 0) + Number(b.dataset.m)))); inp.onchange = () => muda(inp.value);
+    $('.pc-foto', el).onclick = (ev) => { if (ev.currentTarget.classList.contains('sem')) return; verFotoProduto(p); }; });
   const desenhar = () => {
     const t = semAcento($('#pcBusca').value).trim().split(/\s+/).filter(Boolean), g = $('#pcGrupo').value;
     const ls = prods.filter((p) => (!g || p.grupo === g) && t.every((w) => semAcento(`${p.descricao} ${p.marca || ''} ${p.codigo}`).includes(w)));
