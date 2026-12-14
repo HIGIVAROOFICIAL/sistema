@@ -19,8 +19,7 @@
 // 3) Pedido novo pelo link do cliente (script 60): o banco chama { acao: "pedido", id } na hora; avisa uma vez quem tem
 //    acesso a Orçamentos (só vale para orçamento de origem "cliente" criado há menos de 15 minutos).
 // 4) Crédito (script 63), só o administrador: alertas da vigilância diária (CNPJ baixado, processo de cobrança novo,
-//    CEIS/CNEP, dívida ativa da União) e ficha cadastral recebida, na rodada seguinte; às segundas, quantos clientes podem
-//    ter o limite aumentado ou devem ter reduzido.
+//    CEIS/CNEP, dívida ativa da União), limite ajustado automaticamente e ficha cadastral recebida, na rodada seguinte.
 // Os aparelhos são os de public.push_inscricoes (botão 🔔 Ativar do sistema). A chave do servidor é o segredo VAPID_KEYS.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import * as webpush from "jsr:@negrel/webpush@0.5";
@@ -344,25 +343,13 @@ async function creditoAlertas(a: Adm): Promise<{ grupos: Grupo[]; ids: number[] 
   // deno-lint-ignore no-explicit-any
   const ls = (data || []) as any[];
   if (!ls.length) return { grupos: [], ids: [] };
-  const grave = ls.some((x) => x.tipo !== "ficha");
+  const grave = ls.some((x) => x.tipo !== "ficha" && x.tipo !== "limite");
   const linhas = ls.map((x) => `${curto(x.clients?.name, 28)}: ${x.texto}`);
   return { ids: ls.map((x) => x.id), grupos: [{ area: "vendas", soAdmin: true, chaves: [], avisos: [{
     prio: grave ? "alta" : "normal", url: `${SITE}#/clientes/credito`, tag: "credito",
-    titulo: ls.length === 1 ? (ls[0].tipo === "ficha" ? "📝 Ficha de crédito recebida" : "🛡️ Alerta de crédito") : `🛡️ ${plural(ls.length, "alerta", "alertas")} de crédito`,
+    titulo: ls.length === 1 ? (ls[0].tipo === "ficha" ? "📝 Ficha de crédito recebida" : ls[0].tipo === "limite" ? "💳 Limite de crédito ajustado" : "🛡️ Alerta de crédito") : `🛡️ ${plural(ls.length, "alerta", "alertas")} de crédito`,
     corpo: linhas.slice(0, 3).join(" · ") + (linhas.length > 3 ? ` · e mais ${linhas.length - 3}` : ""),
   }] }] };
-}
-async function creditoSugestoes(a: Adm, hoje: string, segunda: boolean): Promise<Grupo[]> {
-  if (!segunda) return [];
-  const { data, error } = await a.rpc("credito_sugestoes_calc");
-  if (error) throw new Error(error.message);
-  const sobe = Number(data?.sobe || 0), desce = Number(data?.desce || 0);
-  if (!sobe && !desce) return [];
-  return [{ area: "vendas", soAdmin: true, chaves: [`credito-sug:${hoje}`], avisos: [{
-    prio: "normal", url: `${SITE}#/clientes/credito`, tag: "credito-sug",
-    titulo: "🛡️ Limites de crédito para revisar",
-    corpo: [sobe && `${plural(sobe, "cliente pode", "clientes podem")} ter o limite aumentado (pagam em dia)`, desce && `${plural(desce, "cliente deve", "clientes devem")} ter o limite reduzido`].filter(Boolean).join("; ") + ". Aprove em Crédito dos clientes.",
-  }] }];
 }
 
 // ---------- rodada ----------
@@ -380,7 +367,7 @@ async function rotina() {
   const chaveDia = `diario:${hoje}`;
   if (hora >= 8 && !(await jaMandados(a, [chaveDia])).size) {
     await marcar(a, [chaveDia]);
-    for (const [nome, fn] of [["financeiro", () => financeiro(a, hoje, segunda)], ["certidoes", () => certidoes(a, hoje, segunda)], ["estoque", () => estoque(a, hoje)], ["validade", () => validade(a, hoje)], ["mei", () => tetoMei(a, hoje)], ["sumidos", () => recompra(a)], ["contratos", () => contratos(a, hoje)], ["caixa", () => caixa(a, hoje)], ["credito_sug", () => creditoSugestoes(a, hoje, segunda)]] as const) {
+    for (const [nome, fn] of [["financeiro", () => financeiro(a, hoje, segunda)], ["certidoes", () => certidoes(a, hoje, segunda)], ["estoque", () => estoque(a, hoje)], ["validade", () => validade(a, hoje)], ["mei", () => tetoMei(a, hoje)], ["sumidos", () => recompra(a)], ["contratos", () => contratos(a, hoje)], ["caixa", () => caixa(a, hoje)]] as const) {
       try { const g = await fn(); grupos.push(...g); log[nome] = g.length; } catch (e) { log[nome] = "erro: " + (e as Error).message; }
     }
     // Limpeza: marcas com mais de 120 dias (as de estoque ficam até o produto ser reposto).

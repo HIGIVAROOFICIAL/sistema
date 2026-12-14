@@ -1,6 +1,7 @@
 -- 63 (T.I., 14/12/2026, pedido do dono): consulta de crédito melhorada.
 --   1) Nota interna do cliente (0 a 1000) pelo histórico de pagamento com a HIGIVARO, com faixa e os motivos.
---   2) Limite sugerido que sobe com as compras pagas em dia e cai com atraso (o administrador aprova).
+--   2) Limite automático: todo dia às 10h50 (Bahia) o limite de cada cliente acompanhado vira o sugerido (sobe com as
+--      compras pagas em dia, cai com atraso), a não ser que o administrador tenha fixado o limite dele (limite_fixo).
 --   3) Dívida ativa da União (dados abertos da PGFN): o workflow "Crédito (PGFN)" cruza toda semana a lista com os
 --      CPF/CNPJ dos clientes e grava só os achados (credito_registrar_pgfn).
 --   4) Vigilância diária: a função "credito" reconsulta Receita, Justiça (CNJ) e CEIS/CNEP dos clientes com compra a prazo
@@ -21,6 +22,7 @@ alter table public.credito_clientes add column if not exists ceis_qtd int;
 alter table public.credito_clientes add column if not exists ceis_detalhes jsonb;
 alter table public.credito_clientes add column if not exists ceis_consultado_em timestamptz;
 alter table public.credito_clientes add column if not exists vigiado_em timestamptz;
+alter table public.credito_clientes add column if not exists limite_fixo boolean not null default false;
 
 -- Alertas da vigilância (o administrador vê na tela Crédito dos clientes; a função avisos manda no celular).
 create table if not exists public.credito_alertas (
@@ -179,7 +181,7 @@ begin
   return jsonb_build_object('client_id', c.id, 'nome', c.name, 'codigo', c.code, 'doc', dig, 'nota', nota, 'faixa', faixa, 'sem_historico', sem_hist,
     'fatores', f, 'compras', compras, 'prazo', prazo, 'em_dia', em_dia, 'atrasadas', atrasadas, 'maior_atraso', greatest(maior_pago, maior_aberto),
     'vencidas', vencidas, 'em_aberto', round(aberto, 2), 'total', round(tot, 2), 'primeira', primeira,
-    'limite', atual, 'limite_proprio', cc.limite, 'sugerido', sug);
+    'limite', atual, 'limite_proprio', cc.limite, 'limite_fixo', coalesce(cc.limite_fixo, false), 'sugerido', sug);
 end $$;
 revoke execute on function public.credito_nota_calc(uuid) from public, anon, authenticated;
 grant execute on function public.credito_nota_calc(uuid) to service_role;
@@ -214,7 +216,8 @@ begin
   return coalesce((
     select jsonb_agg(n || jsonb_build_object(
              'pgfn_cobranca', cc.pgfn_cobranca, 'pgfn_ajuizadas', cc.pgfn_ajuizadas, 'ceis_qtd', cc.ceis_qtd,
-             'jud_cobrancas', cc.jud_cobrancas, 'cnpj_situacao', cc.cnpj_situacao, 'cnd', cc.cnd_ba_situacao, 'vigiado_em', cc.vigiado_em,
+             'jud_cobrancas', cc.jud_cobrancas, 'cnpj_situacao', cc.cnpj_situacao, 'limite_fixo', coalesce(cc.limite_fixo, false),
+             'ajustado_em', (select max(x.criado_em) from public.credito_alertas x where x.client_id = a.id and x.tipo = 'limite'), 'cnd', cc.cnd_ba_situacao, 'vigiado_em', cc.vigiado_em,
              'ficha_em', (select max(f.enviada_em) from public.credito_fichas f where f.client_id = a.id),
              'alertas', (select count(*) from public.credito_alertas x where x.client_id = a.id and x.criado_em > now() - interval '30 days'))
            order by (n->>'nota')::int, n->>'nome')
@@ -225,35 +228,46 @@ end $$;
 revoke execute on function public.credito_painel() from public, anon;
 grant execute on function public.credito_painel() to authenticated;
 
--- Para a função avisos (segunda-feira): quantos clientes acompanhados têm limite sugerido acima do atual.
-create or replace function public.credito_sugestoes_calc() returns jsonb
-language sql stable security definer set search_path = public as $$
-  select jsonb_build_object('sobe', count(*) filter (where (n->>'sugerido')::numeric > (n->>'limite')::numeric),
-                            'desce', count(*) filter (where (n->>'sugerido')::numeric < (n->>'limite')::numeric))
-    from public.credito_acompanhados() a(id) cross join lateral public.credito_nota_calc(a.id) n;
-$$;
-revoke execute on function public.credito_sugestoes_calc() from public, anon, authenticated;
-grant execute on function public.credito_sugestoes_calc() to service_role;
-
--- Aplica o limite sugerido (só administrador).
-create or replace function public.credito_aplicar_sugerido(p_clients uuid[]) returns int
+-- Fixar o limite de um cliente (só administrador): o ajuste automático deixa esse cliente de fora.
+create or replace function public.credito_fixar_limite(p_client uuid, p_fixo boolean) returns void
 language plpgsql security definer set search_path = public as $$
-declare me text; n int := 0; cid uuid; s jsonb;
+declare me text;
 begin
   if not public.eh_admin() then raise exception 'só o administrador altera limite de crédito'; end if;
   select full_name into me from public.profiles where id = auth.uid();
-  foreach cid in array coalesce(p_clients, '{}') loop
-    s := public.credito_nota_calc(cid);
-    continue when s is null;
-    insert into public.credito_clientes (client_id, limite, atualizado_por, updated_at)
-    values (cid, (s->>'sugerido')::numeric, me, now())
-    on conflict (client_id) do update set limite = excluded.limite, atualizado_por = excluded.atualizado_por, updated_at = now();
-    n := n + 1;
-  end loop;
-  return n;
+  insert into public.credito_clientes (client_id, limite_fixo, atualizado_por, updated_at) values (p_client, coalesce(p_fixo, false), me, now())
+  on conflict (client_id) do update set limite_fixo = excluded.limite_fixo, atualizado_por = excluded.atualizado_por, updated_at = now();
 end $$;
-revoke execute on function public.credito_aplicar_sugerido(uuid[]) from public, anon;
-grant execute on function public.credito_aplicar_sugerido(uuid[]) to authenticated;
+revoke execute on function public.credito_fixar_limite(uuid, boolean) from public, anon;
+grant execute on function public.credito_fixar_limite(uuid, boolean) to authenticated;
+
+-- Ajuste automático do limite (pg_cron, todo dia): o limite de cada cliente acompanhado (sem limite fixo) passa a ser o
+-- sugerido. Quando o sugerido é igual ao limite padrão, o cliente volta a seguir o padrão (limite vazio).
+-- Cada mudança vira um alerta (a função avisos manda no celular do administrador).
+create or replace function public.credito_ajustar_limites() returns int
+language plpgsql security definer set search_path = public as $$
+declare cid uuid; n jsonb; base numeric := (public.credito_regras()->>'limite_padrao')::numeric; atual numeric; sug numeric; mud int := 0;
+begin
+  for cid in select a.id from public.credito_acompanhados() a(id)
+              where not exists (select 1 from public.credito_clientes k where k.client_id = a.id and k.limite_fixo) loop
+    n := public.credito_nota_calc(cid);
+    continue when n is null;
+    atual := (n->>'limite')::numeric; sug := (n->>'sugerido')::numeric;
+    continue when sug is null or sug = atual;
+    insert into public.credito_clientes (client_id, limite, atualizado_por, updated_at)
+    values (cid, case when sug = base then null else sug end, 'automático', now())
+    on conflict (client_id) do update set limite = excluded.limite, atualizado_por = excluded.atualizado_por, updated_at = now();
+    insert into public.credito_alertas (client_id, tipo, texto)
+    values (cid, 'limite', format('limite de crédito %s de %s para %s (nota %s, %s)', case when sug > atual then 'subiu' else 'baixou' end,
+                                  public.brl_txt(atual), public.brl_txt(sug), n->>'nota', n->>'faixa'));
+    mud := mud + 1;
+  end loop;
+  return mud;
+end $$;
+revoke execute on function public.credito_ajustar_limites() from public, anon, authenticated;
+grant execute on function public.credito_ajustar_limites() to service_role;
+
+drop function if exists public.credito_aplicar_sugerido(uuid[]);
 
 -- PGFN (workflow semanal). p_achados = [{client_id, inscricoes, valor, cobranca, ajuizadas, detalhes}];
 -- p_conferidos = todos os clientes conferidos (quem não está nos achados fica zerado).
@@ -498,7 +512,7 @@ begin
   return jsonb_build_object('ok', coalesce(array_length(mot, 1), 0) = 0, 'motivos', to_jsonb(mot), 'avisos', to_jsonb(av),
     'cliente_id', c.id, 'nome', c.name, 'doc', dig, 'em_aberto', round(aberto, 2), 'vencidas', nvenc, 'maior_atraso', atraso,
     'limite', lim, 'limite_proprio', cc.limite, 'disponivel', greatest(round(lim - aberto, 2), 0),
-    'bloqueado', coalesce(cc.bloqueado, false), 'motivo_bloqueio', cc.motivo_bloqueio,
+    'bloqueado', coalesce(cc.bloqueado, false), 'motivo_bloqueio', cc.motivo_bloqueio, 'limite_fixo', coalesce(cc.limite_fixo, false),
     'situacao', cc.cnpj_situacao, 'abertura', cc.cnpj_abertura, 'consultado_em', cc.cnpj_consultado_em,
     'jud_cobrancas', cc.jud_cobrancas, 'jud_outros', cc.jud_outros, 'jud_processos', cc.jud_processos, 'jud_consultado_em', cc.jud_consultado_em,
     'cnd_situacao', cc.cnd_ba_situacao, 'cnd_numero', cc.cnd_ba_numero, 'cnd_emissao', cc.cnd_ba_emissao, 'cnd_consultado_em', cc.cnd_ba_consultado_em,
@@ -516,6 +530,13 @@ select cron.schedule('credito-vigia', '20 13 * * *', $c$
     body := '{"acao": "vigiar"}'::jsonb,
     headers := '{"Content-Type": "application/json", "x-region": "sa-east-1"}'::jsonb);
 $c$);
+
+-- Ajuste automático do limite todo dia às 10h50 (Bahia), depois da vigilância.
+select cron.unschedule('credito-limites') where exists (select 1 from cron.job where jobname = 'credito-limites');
+select cron.schedule('credito-limites', '50 13 * * *', $c$ select public.credito_ajustar_limites(); $c$);
+
+-- Primeiro ajuste já na publicação.
+select public.credito_ajustar_limites() limites_ajustados;
 
 -- Conferência
 select has_table_privilege('anon', 'public.credito_fichas', 'select') anon_le_fichas,
