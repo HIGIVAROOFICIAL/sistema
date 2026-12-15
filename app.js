@@ -870,6 +870,8 @@ const ehQuimico = (ncm) => { const n = soDig(ncm); return /^(28|29|33|34|38)/.te
 let FOTOS_LISTA = null;
 const fotosLista = async () => FOTOS_LISTA || (FOTOS_LISTA = new Set(await fetch('fotos/lista.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : [])).catch(() => [])));
 
+// Consulta pública da Anvisa (saneantes) pelo número: registro (3.XXXX.XXXX) ou processo da notificação (25351.XXXXXX/AAAA-DD).
+const anvisaUrl = (n) => { const d = soDig(n); return d.length >= 15 ? 'https://consultas.anvisa.gov.br/#/saneantes/produtos/q/?numeroProcesso=' + d : d.length >= 9 ? 'https://consultas.anvisa.gov.br/#/saneantes/produtos/q/?numeroRegistro=' + d : null; };
 const DOC_TIPOS = { fds: 'FDS (FISPQ)', ficha: 'Ficha técnica', anvisa: 'Registro / notificação ANVISA', laudo: 'Laudo', outro: 'Outro' };
 // Janela com os documentos do produto: abrir, adicionar link, enviar arquivo (PDF/foto), registro ANVISA com validade, apagar.
 async function dialogoDocsProduto(p, depois) {
@@ -878,8 +880,9 @@ async function dialogoDocsProduto(p, depois) {
     const ds = await ok(sb.from('produto_documentos').select('*').eq('product_id', p.id).order('tipo').order('criado_em', { ascending: false }));
     const f = $('.fundo-dialogo:last-child #docsLista'); if (!f) return;
     f.innerHTML = ds.length ? ds.map((d) => `<div class="doc-linha"><div><b>${esc(DOC_TIPOS[d.tipo] || d.tipo)}</b>${d.origem === 'automatica' ? ' <span class="selo aberto" title="Achado pelo sistema na biblioteca do fabricante; confira">automático</span>' : ''}<br>
-      <small>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.titulo || 'abrir')}</a>` : esc(d.titulo || '')}${d.numero ? ' · nº ' + esc(d.numero) : ''}${d.validade ? ` · validade ${dataBR(d.validade)}${d.validade < hoje() ? ' <b style="color:var(--red)">vencido</b>' : ''}` : ''}</small></div>
+      <small>${(() => { const u = d.url || (d.tipo === 'anvisa' && d.numero ? anvisaUrl(d.numero) : null); return u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(d.titulo || 'abrir')}</a>` : esc(d.titulo || ''); })()}${d.numero ? ` · nº <b class="copiavel" title="Toque para copiar" data-copia="${esc(d.numero)}">${esc(d.numero)}</b>` : ''}${d.validade ? ` · validade ${dataBR(d.validade)}${d.validade < hoje() ? ' <b style="color:var(--red)">vencido</b>' : ''}` : ''}</small></div>
       ${pode2 ? `<button class="btn mini perigo" data-xd="${d.id}" title="Apagar">🗑</button>` : ''}</div>`).join('') : '<p class="vazio">Nenhum documento ainda.</p>';
+    $$('[data-copia]', f).forEach((b) => (b.onclick = () => { navigator.clipboard?.writeText(b.dataset.copia).then(() => aviso('Número copiado: cole na busca da Anvisa se o link não abrir o produto.')).catch(() => {}); }));
     $$('[data-xd]', f).forEach((b) => (b.onclick = async () => { if (!await confirmar('Apagar este documento do produto?')) return; const d = ds.find((x) => x.id === b.dataset.xd); try { if (d.arquivo) await sb.storage.from('fichas').remove([d.arquivo]); await ok(sb.from('produto_documentos').delete().eq('id', d.id)); desenhar(); } catch (e) { falhou(e); } }));
   };
   await dialogo(`<h2 style="margin-top:0">Fichas e documentos</h2><p style="color:var(--muted);margin-top:0">${esc(p.code)} · ${esc(p.description)}${p.brand ? ' · ' + esc(p.brand) : ''}</p>
