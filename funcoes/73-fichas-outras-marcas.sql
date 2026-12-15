@@ -1,4 +1,4 @@
--- 73: FDS de mais 91 produtos químicos (outras marcas e nomes que o casamento automático não pegou).
+-- 73: FDS de mais 93 produtos químicos (outras marcas e nomes que o casamento automático não pegou).
 -- Cada documento foi conferido pelo texto do PDF. As cópias de terceiros ficam em sistema/fichas/ (GitHub Pages).
 -- Pode rodar de novo: não duplica nada.
 
@@ -18,6 +18,7 @@ values
 ('Unilever','brilhante','fds','Brilhante Ação Total Lava Roupas em Pó','https://unileverpro.com.br/amfile/file/download/file/662/product/197/'),
 ('Ceras Johnson','lysoform','fds','Lysoform Desinfetante Lavanda','https://higivarooficial.github.io/sistema/fichas/lysoform-lavanda.pdf'),
 ('Ceras Johnson','pato','fds','Pato Cloro Gel Marine','https://higivarooficial.github.io/sistema/fichas/pato-cloro-gel-marine.pdf'),
+('Reckitt Benckiser','vanish','fds','Vanish Oxi Action em pó (e Crystal White)','https://higivarooficial.github.io/sistema/fichas/vanish-oxi-action-po.pdf'),
 ('Colgate-Palmolive','ajax','fds','Ajax Fresh (Fresh e Fresh Lemon)','https://higivarooficial.github.io/sistema/fichas/ajax-fresh.pdf'),
 ('Start Química','aquapool','ficha','CLARIFICANTE E DECANTADOR LÍQUIDO AQUAPOOL','https://www.startquimica.com.br/storage/PIM_29eed399-4e0c-466d-8013-c86879174048.pdf'),
 ('Start Química','aquapool','ficha','Cloro Orgânico Estabilizado Triaction Aquapool','https://www.startquimica.com.br/storage/PIM_6ebcb6ee-7dfb-424b-bb06-e8f054031f91.pdf'),
@@ -193,6 +194,8 @@ select p.id, v.tipo, v.titulo, v.url, v.origem, v.nota, case v.origem when 'manu
 ('1170','fds','FDS · Brilhante Ação Total Lava Roupas em Pó · Unilever','https://unileverpro.com.br/amfile/file/download/file/662/product/197/','manual',null),
 ('1261','fds','FDS · Lysoform Desinfetante Lavanda · Ceras Johnson','https://higivarooficial.github.io/sistema/fichas/lysoform-lavanda.pdf','manual',null),
 ('1308','fds','FDS · Pato Cloro Gel Marine · Ceras Johnson','https://higivarooficial.github.io/sistema/fichas/pato-cloro-gel-marine.pdf','manual',null),
+('1353','fds','FDS · Vanish Oxi Action em pó (e Crystal White) · Reckitt Benckiser','https://higivarooficial.github.io/sistema/fichas/vanish-oxi-action-po.pdf','manual',null),
+('1354','fds','FDS · Vanish Oxi Action em pó (e Crystal White) · Reckitt Benckiser','https://higivarooficial.github.io/sistema/fichas/vanish-oxi-action-po.pdf','manual',null),
 ('1144','fds','FDS · Ajax Fresh (Fresh e Fresh Lemon) · Colgate-Palmolive','https://higivarooficial.github.io/sistema/fichas/ajax-fresh.pdf','manual',null)
   ) as v(code, tipo, titulo, url, origem, nota)
   join public.products p on p.code = v.code
