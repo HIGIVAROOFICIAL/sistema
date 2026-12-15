@@ -1092,6 +1092,19 @@ const PGMEI = 'https://www8.receita.fazenda.gov.br/SimplesNacional/Aplicacoes/AT
 const DASN_URL = 'https://www8.receita.fazenda.gov.br/SimplesNacional/Aplicacoes/ATSPO/dasnsimei.app/Identificacao';
 const SM_PADRAO = { 2025: 1518, 2026: 1621 };
 const RETIRADA = 'Retirada do dono (pessoal)';
+// Tabela anual do IRPF (Receita Federal): [até, alíquota, parcela a deduzir], limite do desconto simplificado (20%) e se vale a redução da Lei 15.270/2025.
+const IRPF_TAB = {
+  2025: { faixas: [[28467.2, 0, 0], [33919.8, 0.075, 2135.04], [45012.6, 0.15, 4679.03], [55976.16, 0.225, 8054.97], [Infinity, 0.275, 10853.78]], simp: 16754.34 },
+  2026: { faixas: [[29145.6, 0, 0], [33919.8, 0.075, 2185.92], [45012.6, 0.15, 4729.91], [55976.16, 0.225, 8105.85], [Infinity, 0.275, 10904.66]], simp: 17640, red: true },
+};
+// IR anual estimado de quem só tem esse rendimento tributável, no desconto simplificado.
+function irpfAnual(ano, rend) {
+  const anos = Object.keys(IRPF_TAB).map(Number), anoT = IRPF_TAB[ano] ? ano : (ano > Math.max(...anos) ? Math.max(...anos) : Math.min(...anos)), t = IRPF_TAB[anoT];
+  const desconto = r2(Math.min(rend * 0.2, t.simp)), base = r2(Math.max(0, rend - desconto));
+  const [, aliq, ded] = t.faixas.find(([ate]) => base <= ate), bruto = r2(Math.max(0, base * aliq - ded));
+  const reducao = !t.red ? 0 : r2(rend <= 60000 ? bruto : rend <= 88200 ? Math.min(bruto, Math.max(0, 8429.73 - 0.095575 * rend)) : 0);
+  return { anoT, t, desconto, base, aliq, bruto, reducao, imposto: r2(Math.max(0, bruto - reducao)) };
+}
 const ATIV_TXT = { comercio: 'Comércio e indústria (ICMS)', servicos: 'Prestação de serviços (ISS)', ambos: 'Comércio e serviços (ICMS e ISS)' };
 // Valor do DAS-MEI de um ano: 5% do salário mínimo (INSS) + R$ 1 de ICMS (comércio) + R$ 5 de ISS (serviços).
 function dasMei(cfg, ano) {
@@ -1270,7 +1283,15 @@ async function telaContabil() {
       const porCat = {}; desp.filter((x) => x.category !== RETIRADA).forEach((x) => { const k = x.category || 'Outros'; porCat[k] = (porCat[k] || 0) + Number(x.amount); });
       const despesas = Object.values(porCat).reduce((s, v) => s + v, 0), lucro = r2(rb - despesas);
       // §1º desconta só o IRPJ contido no DAS; o DAS do MEI não tem IRPJ (só INSS, ICMS e ISS), então nada é descontado.
-      const limite = r2(Math.max(0, rev * 0.08 + sv * 0.32)), isento = r2(Math.max(0, Math.min(Math.max(lucro, 0), limite))), tributavel = r2(Math.max(0, lucro - isento));
+      const partes = (rv, sr, dp) => { const lu = r2(rv + sr - dp), lim = r2(Math.max(0, rv * 0.08 + sr * 0.32)), is = r2(Math.max(0, Math.min(Math.max(lu, 0), lim))); return { lu, is, tr: r2(Math.max(0, lu - is)) }; };
+      const { is: isento, tr: tributavel } = partes(rev, sv, despesas);
+      // Estimativa do IR na pessoa física (só com o lucro da HIGIVARO). No ano corrente, projeta até 31/12 no ritmo dos dias de atividade.
+      const est = irpfAnual(ano, tributavel), iniAtiv = abertura && abertura.slice(0, 4) === String(ano) ? abertura : `${ano}-01-01`;
+      const dias = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5) + 1;
+      const fator = ano === anoAtual && h >= iniAtiv ? dias(iniAtiv, `${ano}-12-31`) / dias(iniAtiv, h) : 1;
+      const proj = fator > 1.01 ? partes(rev * fator, sv * fator, despesas * fator) : null, estP = proj ? irpfAnual(ano, proj.tr) : est;
+      const mesesAtiv = 12 - Number(iniAtiv.slice(5, 7)) + 1, porMes = r2(estP.imposto / mesesAtiv);
+      const tabTxt = `tabela anual de ${est.anoT} da Receita${est.anoT !== ano ? ` (a de ${ano} ainda não está no sistema)` : ''}`;
       const linha = (r, v, cls = '') => `<div class="espelho-linha ${cls}"><span>${r}</span><b>${v}</b></div>`;
       $('#iRes').innerHTML = `${dicaCfg()}${ano === anoAtual ? `<p class="dica">${ano} ainda não terminou: os números mudam até 31/12. A declaração de ${ano} é feita em ${ano + 1}.</p>` : ''}
         <div class="espelho"><div class="espelho-faixa">CÁLCULO PARA CONFERÊNCIA COM O CONTADOR</div>
@@ -1285,14 +1306,27 @@ async function telaContabil() {
           <div class="espelho-sub">3. Na sua declaração de Imposto de Renda (pessoa física)</div>
           ${linha('Rendimentos isentos e não tributáveis › Lucros e dividendos recebidos (fonte: CNPJ da HIGIVARO)', brl(isento))}
           ${linha('Rendimentos tributáveis recebidos de pessoa jurídica (fonte: CNPJ da HIGIVARO)', brl(tributavel))}
-          ${linha('Retiradas do dono registradas no ano (para conferir)', brl(ret))}</div>
+          ${linha('Retiradas do dono registradas no ano (para conferir)', brl(ret))}
+          <div class="espelho-sub">4. Estimativa do imposto (só com o lucro da HIGIVARO)</div>
+          ${linha('Rendimento tributável da HIGIVARO', brl(tributavel))}
+          ${linha(`− Desconto simplificado (20%, até ${brl(est.t.simp)})`, brl(est.desconto))}
+          ${linha(`= Base de cálculo (alíquota ${String(est.aliq * 100).replace('.', ',')}%)`, brl(est.base))}
+          ${linha(`Imposto pela ${tabTxt}`, brl(est.bruto))}
+          ${est.t.red ? linha('− Redução da Lei 15.270/2025 (zera até R$ 60 mil de rendimento no ano)', brl(est.reducao)) : ''}
+          ${linha(proj ? 'Imposto estimado sobre o lucro até hoje' : 'Imposto estimado do ano', brl(est.imposto), 'total')}
+          ${proj ? `${linha(`No ritmo atual, ${ano} fecha com rendimento tributável de`, brl(proj.tr))}${linha(`Imposto estimado de ${ano} inteiro`, brl(estP.imposto), 'total')}` : ''}
+          ${linha(`Reserva sugerida por mês (${brl(estP.imposto)} ÷ ${mesesAtiv} ${mesesAtiv === 1 ? 'mês' : 'meses'} de atividade em ${ano})`, brl(porMes), 'total')}</div>
         <div class="acoes"><button class="btn" id="iPdf">📄 Cálculo (PDF)</button></div>
-        <p class="dica">Regra usada: a parte isenta é 8% da receita de comércio (32% de serviços), limitada ao lucro. A lei manda descontar só o IRPJ que vem dentro do DAS, e o DAS do MEI não tem IRPJ (só INSS e ICMS/ISS), por isso nada é descontado. O que passar disso é rendimento tributável na sua declaração. <b>Tributável não é imposto a pagar</b>: ele soma com as suas outras rendas na tabela do IR, que tem faixa de isenção. Despesas = só as <b>pagas no ano e com documento</b> (as "Retiradas do dono" não entram). Se a empresa tiver <b>escrituração contábil</b> feita por contador, o lucro inteiro pode ser isento (art. 14, §2º). Quem é obrigado a declarar e o valor final do imposto dependem das suas outras rendas: confira com o contador.</p>`;
+        <p class="dica">Regra usada: a parte isenta é 8% da receita de comércio (32% de serviços), limitada ao lucro. A lei manda descontar só o IRPJ que vem dentro do DAS, e o DAS do MEI não tem IRPJ (só INSS e ICMS/ISS), por isso nada é descontado. O que passar disso é rendimento tributável na sua declaração. <b>Tributável não é imposto a pagar</b>: ele soma com as suas outras rendas na tabela do IR, que tem faixa de isenção. Despesas = só as <b>pagas no ano e com documento</b> (as "Retiradas do dono" não entram). Se a empresa tiver <b>escrituração contábil</b> feita por contador, o lucro inteiro pode ser isento (art. 14, §2º). Quem é obrigado a declarar e o valor final do imposto dependem das suas outras rendas: confira com o contador.</p>
+        <p class="dica"><b>Estimativa do imposto (item 4):</b> conta como se o lucro da HIGIVARO fosse a sua única renda, no desconto simplificado e pela ${tabTxt}. Se você tiver salário, aluguel ou outra renda, o imposto sobe; dependentes e despesas médicas podem baixar. O imposto é pago na declaração do ano seguinte (à vista ou em até 8 quotas): a reserva mensal é para não pesar de uma vez.</p>`;
       $('#iPdf').onclick = () => pdfEspelho('IR DO DONO', `Lucro do MEI · ${ano}`, 'CÁLCULO PARA CONFERÊNCIA COM O CONTADOR. Não é declaração nem documento oficial. Valores do sistema HIGIVARO.',
         [['1. Lucro do MEI no ano', [['Receita bruta', brl(rb)], ...Object.entries(porCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => ['(-) ' + k, brl(v)]), [{ content: '(=) Lucro evidenciado', styles: { fontStyle: 'bold' } }, brl(lucro)]]],
           ['2. Parte isenta (LC 123/2006, art. 14, §1º)', [[`8% da receita de comércio (${brl(rev)})`, brl(rev * 0.08)], ...(sv ? [[`32% da receita de serviços (${brl(sv)})`, brl(sv * 0.32)]] : []), ['(-) IRPJ contido no DAS (o DAS do MEI não tem IRPJ)', brl(0)], [{ content: '(=) Lucro isento (limitado ao lucro)', styles: { fontStyle: 'bold' } }, brl(isento)]]],
-          ['3. Na declaração de IR da pessoa física', [['Rendimentos isentos: lucros e dividendos recebidos (CNPJ ' + cnpj + ')', brl(isento)], ['Rendimentos tributáveis recebidos de PJ (CNPJ ' + cnpj + ')', brl(tributavel)], ['Retiradas do dono registradas no ano', brl(ret)]]]],
-        'Despesas consideradas: pagas no ano e com documento; retiradas do dono não entram. Com escrituração contábil, o lucro inteiro pode ser isento (LC 123/2006, art. 14, §2º). A obrigatoriedade de declarar e o imposto final dependem das demais rendas do titular: confira com o contador.', `IR do dono ${ano}`).catch(falhou);
+          ['3. Na declaração de IR da pessoa física', [['Rendimentos isentos: lucros e dividendos recebidos (CNPJ ' + cnpj + ')', brl(isento)], ['Rendimentos tributáveis recebidos de PJ (CNPJ ' + cnpj + ')', brl(tributavel)], ['Retiradas do dono registradas no ano', brl(ret)]]],
+          ['4. Estimativa do imposto (só com o lucro da HIGIVARO, desconto simplificado)', [['Rendimento tributável da HIGIVARO', brl(tributavel)], [`(-) Desconto simplificado (20%, até ${brl(est.t.simp)})`, brl(est.desconto)], [`(=) Base de cálculo (alíquota ${String(est.aliq * 100).replace('.', ',')}%)`, brl(est.base)], [`Imposto pela ${tabTxt}`, brl(est.bruto)],
+            ...(est.t.red ? [['(-) Redução da Lei 15.270/2025', brl(est.reducao)]] : []), [{ content: proj ? '(=) Imposto estimado sobre o lucro até hoje' : '(=) Imposto estimado do ano', styles: { fontStyle: 'bold' } }, brl(est.imposto)],
+            ...(proj ? [[`No ritmo atual, rendimento tributável de ${ano} inteiro`, brl(proj.tr)], [{ content: `Imposto estimado de ${ano} inteiro`, styles: { fontStyle: 'bold' } }, brl(estP.imposto)]] : []), [`Reserva sugerida por mês (÷ ${mesesAtiv} ${mesesAtiv === 1 ? 'mês' : 'meses'} de atividade)`, brl(porMes)]]]],
+        'Despesas consideradas: pagas no ano e com documento; retiradas do dono não entram. Com escrituração contábil, o lucro inteiro pode ser isento (LC 123/2006, art. 14, §2º). A obrigatoriedade de declarar e o imposto final dependem das demais rendas do titular: confira com o contador. A estimativa do item 4 considera o lucro da HIGIVARO como única renda, sem dependentes nem despesas dedutíveis.', `IR do dono ${ano}`).catch(falhou);
     };
     $('#iAno').onchange = () => mostrar().catch(falhou); await mostrar();
   };
