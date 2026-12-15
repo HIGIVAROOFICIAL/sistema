@@ -513,7 +513,7 @@ input.salvo{border-color:#6cc531!important;background:#f2fbec}
 .btn.mini.txt{font-size:13px;padding:6px 10px;font-weight:600}
 .copiavel{cursor:copy;text-decoration:underline dotted}
 .lic-plat{text-transform:none}
-@media (min-width:641px){.lic-tab th:not(:nth-child(2)),.lic-tab td:not(:nth-child(2)){width:1%}.lic-tab td:nth-child(5),.lic-tab td:nth-child(6),.lic-tab td:nth-child(7){white-space:nowrap}.lic-tab td:nth-child(3){min-width:150px}}
+@media (min-width:641px){.lic-tab table{width:100%}.lic-tab th:nth-child(2),.lic-tab td:nth-child(2){width:100%}.lic-tab th:not(:nth-child(2)),.lic-tab td:not(:nth-child(2)){width:1%}.lic-tab td:nth-child(3){white-space:nowrap}.lic-tab td:nth-child(5),.lic-tab td:nth-child(6),.lic-tab td:nth-child(7){white-space:nowrap}.lic-tab td:nth-child(3){min-width:150px}}
 .ed-docs td:first-child{width:28px;font-size:18px;vertical-align:top}.ed-docs details,.tabela td details{margin-top:2px}
 .ed-res{border-top:1px solid var(--line);padding:8px 0}.ed-res div{font-size:14px;line-height:1.4}.ed-res mark{background:#fff3a8;padding:0 1px;border-radius:2px}
 .aviso-inline{background:#fff8e1;border:1px solid #f0d58a;border-radius:8px;padding:8px 10px}
