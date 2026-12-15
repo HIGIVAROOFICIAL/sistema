@@ -1,4 +1,4 @@
--- 73: FDS de mais 87 produtos químicos (outras marcas e nomes que o casamento automático não pegou).
+-- 73: FDS de mais 91 produtos químicos (outras marcas e nomes que o casamento automático não pegou).
 -- Cada documento foi conferido pelo texto do PDF. As cópias de terceiros ficam em sistema/fichas/ (GitHub Pages).
 -- Pode rodar de novo: não duplica nada.
 
@@ -16,6 +16,9 @@ values
 ('Colgate-Palmolive','pinho-sol','fds','Pinho Sol Original','https://higivarooficial.github.io/sistema/fichas/pinho-sol-original.pdf'),
 ('Bombril','pinho-bril','fds','Pinho Bril (Campos de Lavanda, Flores de Limão, Brisa do Mar)','https://higivarooficial.github.io/sistema/fichas/pinho-bril.pdf'),
 ('Unilever','brilhante','fds','Brilhante Ação Total Lava Roupas em Pó','https://unileverpro.com.br/amfile/file/download/file/662/product/197/'),
+('Ceras Johnson','lysoform','fds','Lysoform Desinfetante Lavanda','https://higivarooficial.github.io/sistema/fichas/lysoform-lavanda.pdf'),
+('Ceras Johnson','pato','fds','Pato Cloro Gel Marine','https://higivarooficial.github.io/sistema/fichas/pato-cloro-gel-marine.pdf'),
+('Colgate-Palmolive','ajax','fds','Ajax Fresh (Fresh e Fresh Lemon)','https://higivarooficial.github.io/sistema/fichas/ajax-fresh.pdf'),
 ('Start Química','aquapool','ficha','CLARIFICANTE E DECANTADOR LÍQUIDO AQUAPOOL','https://www.startquimica.com.br/storage/PIM_29eed399-4e0c-466d-8013-c86879174048.pdf'),
 ('Start Química','aquapool','ficha','Cloro Orgânico Estabilizado Triaction Aquapool','https://www.startquimica.com.br/storage/PIM_6ebcb6ee-7dfb-424b-bb06-e8f054031f91.pdf'),
 ('Start Química','aquapool','ficha','Algicida Choque E Manutenção Aquapool','https://www.startquimica.com.br/storage/PIM_620223e4-2b21-4cf2-9565-6ffa2c321e33.pdf'),
@@ -72,6 +75,7 @@ values
 ('Start Química','indy-pro','fds','Detergente Automotivo NPF 2000 Alcalino Indy Cryl PRO','https://www.startquimica.com.br/storage/PIM_e7c41594-2a03-4bc8-bcbe-5b515759b8bc.pdf'),
 ('Start Química','indy-pro','fds','Detergente Automotivo SH 1000 Indy Cryl PRO','https://www.startquimica.com.br/storage/PIM_a439b030-54ee-4ee5-a552-a86c81be1317.pdf'),
 ('Start Química','only','fds','Only Sabonete Líquido Perolado Erva Doce','https://www.startquimica.com.br/storage/PIM_685adf9b-45dc-45aa-a038-7426a54e99b5.pdf'),
+('Start Química','indy-cryl','fds','Indy Cera Líquida Spray','https://www.startquimica.com.br/storage/PIM_702b3ef1-8aa0-47e7-a19a-a0ea2f077d05.pdf'),
 ('Start Química','tuff','fds','Tuff Amaciante de Roupas Diluível (Baby, Classic, Soft)','https://www.startquimica.com.br/storage/PIM_66947ecc-a603-4976-b4f0-87ffee4e53b4.pdf')
 on conflict (marca, tipo, produto, url) do nothing;
 
@@ -149,6 +153,7 @@ select p.id, v.tipo, v.titulo, v.url, v.origem, v.nota, case v.origem when 'manu
 ('1794','fds','FDS · Only Sabonete Líquido Perolado Erva Doce','https://www.startquimica.com.br/storage/PIM_685adf9b-45dc-45aa-a038-7426a54e99b5.pdf','manual',null),
 ('1766','fds','FDS · Only Sabonete Líquido Perolado Erva Doce','https://www.startquimica.com.br/storage/PIM_685adf9b-45dc-45aa-a038-7426a54e99b5.pdf','manual',null),
 ('1802','fds','FDS · Only Sabonete Líquido Perolado Erva Doce','https://www.startquimica.com.br/storage/PIM_685adf9b-45dc-45aa-a038-7426a54e99b5.pdf','manual',null),
+('1726','fds','FDS · Indy Cera Líquida Spray','https://www.startquimica.com.br/storage/PIM_702b3ef1-8aa0-47e7-a19a-a0ea2f077d05.pdf','manual',null),
 ('1941','fds','FDS · Tuff Amaciante de Roupas Diluível (Baby, Classic, Soft)','https://www.startquimica.com.br/storage/PIM_66947ecc-a603-4976-b4f0-87ffee4e53b4.pdf','manual',null),
 ('1942','fds','FDS · Tuff Amaciante de Roupas Diluível (Baby, Classic, Soft)','https://www.startquimica.com.br/storage/PIM_66947ecc-a603-4976-b4f0-87ffee4e53b4.pdf','manual',null),
 ('1943','fds','FDS · Tuff Amaciante de Roupas Diluível (Baby, Classic, Soft)','https://www.startquimica.com.br/storage/PIM_66947ecc-a603-4976-b4f0-87ffee4e53b4.pdf','manual',null),
@@ -185,7 +190,10 @@ select p.id, v.tipo, v.titulo, v.url, v.origem, v.nota, case v.origem when 'manu
 ('1237','fds','FDS · Glade Aerossol (Lembranças de Infância, Lavanda e outras versões) · Ceras Johnson','https://higivarooficial.github.io/sistema/fichas/glade-aerossol.pdf','manual',null),
 ('1312','fds','FDS · Pinho Sol Original · Colgate-Palmolive','https://higivarooficial.github.io/sistema/fichas/pinho-sol-original.pdf','manual',null),
 ('1311','fds','FDS · Pinho Bril (Campos de Lavanda, Flores de Limão, Brisa do Mar) · Bombril','https://higivarooficial.github.io/sistema/fichas/pinho-bril.pdf','manual',null),
-('1170','fds','FDS · Brilhante Ação Total Lava Roupas em Pó · Unilever','https://unileverpro.com.br/amfile/file/download/file/662/product/197/','manual',null)
+('1170','fds','FDS · Brilhante Ação Total Lava Roupas em Pó · Unilever','https://unileverpro.com.br/amfile/file/download/file/662/product/197/','manual',null),
+('1261','fds','FDS · Lysoform Desinfetante Lavanda · Ceras Johnson','https://higivarooficial.github.io/sistema/fichas/lysoform-lavanda.pdf','manual',null),
+('1308','fds','FDS · Pato Cloro Gel Marine · Ceras Johnson','https://higivarooficial.github.io/sistema/fichas/pato-cloro-gel-marine.pdf','manual',null),
+('1144','fds','FDS · Ajax Fresh (Fresh e Fresh Lemon) · Colgate-Palmolive','https://higivarooficial.github.io/sistema/fichas/ajax-fresh.pdf','manual',null)
   ) as v(code, tipo, titulo, url, origem, nota)
   join public.products p on p.code = v.code
  where not exists (select 1 from public.produto_documentos d where d.product_id = p.id and d.url = v.url);
