@@ -512,3 +512,4 @@ input.salvo{border-color:#6cc531!important;background:#f2fbec}
 .doc-bt span.tem::before{content:'✓ '}
 .btn.mini.txt{font-size:13px;padding:6px 10px;font-weight:600}
 .copiavel{cursor:copy;text-decoration:underline dotted}
+.lic-plat{text-transform:none;white-space:nowrap}

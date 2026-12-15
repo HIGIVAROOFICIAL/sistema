@@ -3838,7 +3838,8 @@ function prazoLic(enc) {
   return { txt: `encerra em ${dias + 1} ${dias + 1 === 1 ? 'dia' : 'dias'} (${dataBR(enc)} ${hora})`, cls: dias < 2 ? 'vencido' : dias < 7 ? 'aberto' : 'recebido', dias: dias + 1 };
 }
 const PORTAIS_LIC = [[/comprasnet|compras\.gov/i, 'Compras.gov.br'], [/bll\.org|bllcompras/i, 'BLL'], [/licitanet/i, 'Licitanet'], [/portaldecompraspublicas/i, 'Portal de Compras Públicas'],
-  [/bnc\.org|bnccompras/i, 'BNC'], [/licitacoes-e|bb\.com/i, 'Licitações-e (BB)'], [/licitamais/i, 'Licita Mais Brasil'], [/bbmnet/i, 'BBMNET'], [/compras\.mg|portaldecompras\.mg/i, 'Compras MG'], [/comprasnet\.ba|saeb\.ba/i, 'Compras BA']];
+  [/bnc\.org|bnccompras/i, 'BNC'], [/licitacoes-e|bb\.com/i, 'Licitações-e (BB)'], [/licitamais/i, 'Licita Mais Brasil'], [/bbmnet/i, 'BBMNET'], [/compras\.mg|portaldecompras\.mg/i, 'Compras MG'], [/comprasnet\.ba|saeb\.ba/i, 'Compras BA'],
+  [/licitardigital/i, 'Licitar Digital'], [/comprasbr/i, 'ComprasBR'], [/bolsanacional/i, 'BNC'], [/compraspublicas|portaldecompras/i, 'Portal de Compras Públicas']];
 // Chat do pregão: plataformas cuja sala pública dá para ler sem login (função chat-licitacoes, script 52).
 const CHAT_PLAT = [[/portaldecompraspublicas\.com\.br\/processos\//i, 'Portal de Compras Públicas', 1], [/bllcompras\.com\/(Process\/ProcessView|BatchList)/i, 'BLL', 1],
   [/bnccompras\.com\/(Process\/ProcessView|BatchList)/i, 'BNC', 1], [/licitanet\.com\.br\/(sessao|sala-disputa)\/\d+/i, 'Licitanet', 1], [/comprasnet|compras\.gov\.br|cnetmobile/i, 'Compras.gov.br', 0]];
@@ -3924,8 +3925,10 @@ async function caixaPush(el, onde = 'chat') {
   acao('#pDesl', desativarPush, 'Notificações desativadas neste aparelho.');
 }
 const horaBA = (v) => (v ? new Date(v).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '');
-function portalLic(link) {
-  if (!link) return 'Não informado';
+// Plataforma onde a disputa corre: pelo link do sistema de origem ou, sem link, pelo "[Nome]" que o PNCP põe no começo do objeto.
+function portalLic(link, objeto) {
+  const pre = String(objeto || '').match(/^\s*\[([^\]]{3,60})\]/)?.[1]?.trim();
+  if (!link) { if (!pre) return 'Não informado'; for (const [re, nome] of PORTAIS_LIC) if (re.test(pre.replace(/\s+/g, '').toLowerCase()) || nome.toLowerCase() === pre.toLowerCase()) return nome; return pre; }
   for (const [re, nome] of PORTAIS_LIC) if (re.test(link)) return nome;
   try { return new URL(link).hostname.replace(/^www\./, ''); } catch { return 'Outro'; }
 }
@@ -3986,7 +3989,7 @@ async function telaLicitacoes(modo) {
     let q = sb.from('licitacoes').select('id,chave,srp,orgao,unidade,esfera,uf,municipio,modalidade,numero,objeto,valor_estimado,data_publicacao,abertura_proposta,encerramento_proposta,situacao,link_pncp,link_origem,palavras,provavel_servico,status,observacao,status_por,status_em,criada_em,chat_url,chat_ativo,chat_verificado_em,chat_erro,chat_novas');
     q = modo === 'acompanhando' ? q.in('status', ['interesse', 'participando']) : q.or(`encerramento_proposta.is.null,encerramento_proposta.gte.${dhBahia().slice(0, 19)}`);
     todas = await ok(q.order('encerramento_proposta', { ascending: true, nullsFirst: false }).limit(5000));
-    todas.forEach((l) => (l._portal = portalLic(l.link_origem)));
+    todas.forEach((l) => (l._portal = portalLic(l.link_origem, l.objeto)));
   };
   await Promise.all([carregar(), carregarDistancias()]);
   const ordemUF = (uf) => { const i = prio.indexOf(uf); return i < 0 ? 99 : i; };
@@ -4100,10 +4103,12 @@ async function telaLicitacoes(modo) {
     const p = prazoLic(l.encerramento_proposta), obj = l.objeto || '', prioUF = prio.includes(l.uf);
     const marca = (s, ic, tit) => `<button class="ic${l.status === s ? ' on' : ''}" data-marca="${esc(l.chave)}" data-st="${l.status === s ? 'nova' : s}" title="${l.status === s ? 'Desmarcar' : tit}">${ic}</button>`;
     const ir = l.link_origem || l.link_pncp;
+    if (!l._portal || l._portal === 'Não informado') l._portal = portalLic(l.link_origem, l.objeto);
+    const plat = `<span class="lic-plat" data-plat="${esc(l.chave)}" title="Plataforma da disputa">🖥️ ${esc(l._portal)}</span>`;
     return `<tr class="${l.status === 'descartada' ? 'lic-desc' : ''}">
       <td class="esconde-cel"><a class="lic-num clica" data-det="${esc(l.chave)}">${l.id ? '#' + l.id : '<small>PNCP</small>'}</a></td>
-      <td class="clica" data-det="${esc(l.chave)}"><div class="lic-obj1" title="${esc(obj)}">${esc(obj)}</div><div class="lic-org">${l._vivo ? `<span class="lic-match${l._exata ? ' exata' : ''}">${l._exata ? 'Expressão exata' : 'Palavras separadas'}</span> ` : ''}${l.chat_ativo ? `<span class="lic-chat${l.chat_novas ? ' novo' : ''}${l.chat_erro ? ' erro' : ''}" title="${l.chat_erro ? 'Chat: ' + esc(l.chat_erro) : l.chat_novas ? l.chat_novas + ' mensagem(ns) nova(s) no chat' : 'Chat monitorado'}">💬${l.chat_novas ? ' ' + l.chat_novas : l.chat_erro ? ' !' : ''}</span> ` : ''}${esc(l.orgao || '')}${l.provavel_servico ? ' · <i>parece serviço</i>' : ''}${l.observacao ? ' · 📝' : ''}</div></td>
-      <td class="esconde-cel"><span class="lic-mod">${esc(l.modalidade || '—')}</span></td>
+      <td class="clica" data-det="${esc(l.chave)}"><div class="lic-obj1" title="${esc(obj)}">${esc(obj)}</div><div class="lic-org">${l._vivo ? `<span class="lic-match${l._exata ? ' exata' : ''}">${l._exata ? 'Expressão exata' : 'Palavras separadas'}</span> ` : ''}${l.chat_ativo ? `<span class="lic-chat${l.chat_novas ? ' novo' : ''}${l.chat_erro ? ' erro' : ''}" title="${l.chat_erro ? 'Chat: ' + esc(l.chat_erro) : l.chat_novas ? l.chat_novas + ' mensagem(ns) nova(s) no chat' : 'Chat monitorado'}">💬${l.chat_novas ? ' ' + l.chat_novas : l.chat_erro ? ' !' : ''}</span> ` : ''}${esc(l.orgao || '')}${l.provavel_servico ? ' · <i>parece serviço</i>' : ''}<span class="lic-km-cel"> · ${plat}</span>${l.observacao ? ' · 📝' : ''}</div></td>
+      <td class="esconde-cel"><span class="lic-mod">${esc(l.modalidade || '—')}</span><div class="lic-org">${plat}</div></td>
       <td><b${prioUF ? ' class="lic-uf-prio" title="Estado prioritário"' : ''}>${esc(l.uf || '')}</b><div class="lic-org">${esc(l.municipio || '')}${kmTxt(l) ? `<span class="lic-km-cel"> · ${kmTxt(l)}</span>` : ''}</div></td>
       <td class="num esconde-cel lic-km">${kmTxt(l) || '—'}</td>
       <td class="num lic-valor" data-valor="${esc(l.chave)}">${l.valor_estimado ? valorCurto(l.valor_estimado) : l._vivo && !l._completo ? '<small class="lic-buscando">buscando…</small>' : '<small style="color:var(--muted)">não informado</small>'}</td>
@@ -4172,7 +4177,7 @@ async function telaLicitacoes(modo) {
       if (m) {
         try {
           const d = await pncpJSON(`https://pncp.gov.br/api/consulta/v1/orgaos/${m[1]}/compras/${m[2]}/${m[3]}`, true);
-          if (d) { l.valor_estimado = d.valorTotalEstimado || null; l.link_origem = l.link_origem || d.linkSistemaOrigem || null; l.abertura_proposta = l.abertura_proposta || d.dataAberturaProposta || null; l.encerramento_proposta = d.dataEncerramentoProposta || l.encerramento_proposta; l.srp = l.srp ?? d.srp; }
+          if (d) { l.valor_estimado = d.valorTotalEstimado || null; l.link_origem = l.link_origem || d.linkSistemaOrigem || null; if (l.link_origem) { l._portal = portalLic(l.link_origem, l.objeto); $$(`[data-plat="${CSS.escape(l.chave)}"]`).forEach((e) => (e.textContent = '🖥️ ' + l._portal)); } l.abertura_proposta = l.abertura_proposta || d.dataAberturaProposta || null; l.encerramento_proposta = d.dataEncerramentoProposta || l.encerramento_proposta; l.srp = l.srp ?? d.srp; }
         } catch { l._completo = false; return; } // o PNCP pediu pausa: para e tenta de novo no próximo desenho
       }
       const td = $(`td[data-valor="${CSS.escape(l.chave)}"]`);
@@ -4200,7 +4205,7 @@ async function telaLicitacoes(modo) {
           const novo = Object.fromEntries(Object.entries(l).filter(([k]) => !k.startsWith('_') && k !== 'id'));
           novo.palavras = vivo?.texto && !vivo.link ? ['busca: ' + vivo.texto] : [];
           const r = await ok(sb.from('licitacoes').insert({ ...novo, ...dados }).select('id').single());
-          Object.assign(l, dados, { id: r.id, _portal: portalLic(l.link_origem) }); todas.push(l);
+          Object.assign(l, dados, { id: r.id, _portal: portalLic(l.link_origem, l.objeto) }); todas.push(l);
           aviso(observacao !== undefined && status === 'nova' ? 'Anotação salva.' : 'Marcada como ' + (STATUS_LIC[status]?.[0] || status) + '.'); return desenhar();
         }
       }
@@ -4209,7 +4214,7 @@ async function telaLicitacoes(modo) {
     } catch (err) { falhou(err); }
   };
   const detalhe = async (chave) => {
-    const l = acha(chave); if (!l) return; const p = prazoLic(l.encerramento_proposta); l._portal = l._portal || portalLic(l.link_origem);
+    const l = acha(chave); if (!l) return; const p = prazoLic(l.encerramento_proposta); l._portal = l._portal && l._portal !== 'Não informado' ? l._portal : portalLic(l.link_origem, l.objeto);
     const m = String(l.link_pncp || '').match(/editais\/(\d{14})\/(\d{4})\/(\d+)/);
     const termo = vivo && !vivo.link ? vivo.texto : F.texto;
     const obs = await dialogo(`<h2 style="margin-top:0">${l.id ? '#' + l.id + ' · ' : ''}${esc(l.orgao || 'Licitação')}</h2>
