@@ -18,6 +18,7 @@
 //    - 💸 fluxo de caixa (script 59): se o saldo previsto fica negativo nos próximos 7 dias — só o administrador.
 // 3) Pedido novo pelo link do cliente (script 60): o banco chama { acao: "pedido", id } na hora; avisa uma vez quem tem
 //    acesso a Orçamentos (só vale para orçamento de origem "cliente" criado há menos de 15 minutos).
+//    Desde 15/12/2026 (script 72) também o pedido recorrente que o banco gera sozinho (origem "recorrente").
 // 4) Crédito (script 63), só o administrador: alertas da vigilância diária (CNPJ baixado, processo de cobrança novo,
 //    CEIS/CNEP, dívida ativa da União), limite ajustado automaticamente e ficha cadastral recebida, na rodada seguinte.
 // Os aparelhos são os de public.push_inscricoes (botão 🔔 Ativar do sistema). A chave do servidor é o segredo VAPID_KEYS.
@@ -399,14 +400,14 @@ async function pedidoNovo(id: unknown) {
   const a = adm(), chave = `pedido:${id}`;
   const { data: q, error } = await a.from("quotes").select("id,number,client_name,total,items_count,origem,created_at").eq("id", id).maybeSingle();
   if (error) throw new Error(error.message);
-  if (!q || q.origem !== "cliente" || Date.now() - Date.parse(q.created_at) > 15 * 60e3) return resp({ ok: true, motivo: "nada a avisar" });
+  if (!q || !["cliente", "recorrente"].includes(q.origem) || Date.now() - Date.parse(q.created_at) > 15 * 60e3) return resp({ ok: true, motivo: "nada a avisar" });
   if ((await jaMandados(a, [chave])).size) return resp({ ok: true, motivo: "já avisado" });
   const { data: itens } = await a.from("quote_items").select("description").eq("quote_id", id).order("total", { ascending: false }).limit(3);
   const nomes = (itens || []).map((i: { description: string }) => curto(i.description, 26)).join(", ");
   const log: Record<string, unknown> = {};
   const enviados = await distribuir(a, [{ area: "orcamentos", chaves: [chave], avisos: [{
     prio: "alta", url: `${SITE}#/orcamento/${id}`, tag: `pedido-${q.number}`,
-    titulo: `🛒 Pedido novo pelo link · ${brl(q.total)}`,
+    titulo: q.origem === "recorrente" ? `🔁 Pedido recorrente gerado · ${brl(q.total)}` : `🛒 Pedido novo pelo link · ${brl(q.total)}`,
     corpo: `${curto(q.client_name, 40)}: ${plural(Number(q.items_count) || 0, "item", "itens")}${nomes ? " (" + nomes + (Number(q.items_count) > 3 ? "…" : "") + ")" : ""}. Orçamento nº ${q.number} em rascunho para conferir.`,
   }] }], log);
   return resp({ ok: true, enviados, log });

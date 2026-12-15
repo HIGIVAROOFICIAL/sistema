@@ -41,6 +41,12 @@ jobs:
               "https://api.supabase.com/v1/projects/${PROJETO}/database/query" \
               -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" --data-binary @-
           }
+          # Script grande (mais de 128 KB não cabe num argumento do shell): o jq lê direto do arquivo.
+          consulta_arquivo() {
+            jq -n --rawfile q "$1" '{query: $q}' | curl -sS --fail-with-body -X POST \
+              "https://api.supabase.com/v1/projects/${PROJETO}/database/query" \
+              -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" --data-binary @-
+          }
           consulta "create table if not exists public.scripts_aplicados (nome text primary key, aplicado_em timestamptz not null default now());
             alter table public.scripts_aplicados enable row level security;
             revoke all on public.scripts_aplicados from public, anon, authenticated;" > /dev/null
@@ -51,7 +57,7 @@ jobs:
             if [ "$((10#$num))" -le "$BASE" ]; then continue; fi
             if echo "$feitos" | grep -qxF "$f"; then echo "já aplicado: $f"; continue; fi
             echo "aplicando: $f"
-            consulta "$(cat "funcoes/$f")" > /dev/null
+            consulta_arquivo "funcoes/$f" > /dev/null
             consulta "insert into public.scripts_aplicados (nome) values ('$f') on conflict do nothing" > /dev/null
             echo "::notice::Aplicado no banco: $f"
             aplicados=$((aplicados + 1))

@@ -52,6 +52,7 @@ const ROTAS = [
   [/^#\/produtos$/, () => telaSecao('produtos')],
   [/^#\/produtos\/(lista|estoque|novo|importar)$/, (m) => telaProdutos(m)],
   [/^#\/produtos\/abc$/, telaCurvaABC],
+  [/^#\/produtos\/saude$/, telaSaudeCadastro],
   [/^#\/produtos\/validade$/, telaValidade],
   [/^#\/produtos\/contagem(?:\/(\d+))?$/, telaContagem],
   [/^#\/orcamento\/novo(?:\?cliente=(\d+))?$/, (cod) => telaEditorOrcamento(null, cod)],
@@ -62,6 +63,7 @@ const ROTAS = [
   [/^#\/orcamento\/([\w-]+)$/, telaOrcamento],
   [/^#\/orcamentos$/, () => telaSecao('orcamentos')],
   [/^#\/orcamentos\/(abertos|todos)$/, (m) => telaOrcamentos(m)],
+  [/^#\/orcamentos\/recorrentes$/, telaRecorrentes],
   [/^#\/vendas$/, () => telaSecao('vendas')],
   [/^#\/vendas\/lista$/, () => telaVendas('lista')],
   [/^#\/vendas\/devolvidas$/, () => telaDevolucoes('vendas')],
@@ -256,10 +258,10 @@ const ICONES = {
 const icone = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONES[n]}</svg>`;
 // Cada área do menu abre com botões grandes de opções sobre o tema (pedido do dono).
 const SECOES = {
-  orcamentos: ['Orçamentos', [['#/orcamento/novo', 'novo', 'Novo orçamento'], ['#/orcamentos/abertos', 'orcamentos', 'Orçamentos em aberto'], ['#/orcamentos/todos', 'lista', 'Todos os orçamentos']]],
+  orcamentos: ['Orçamentos', [['#/orcamento/novo', 'novo', 'Novo orçamento'], ['#/orcamentos/abertos', 'orcamentos', 'Orçamentos em aberto'], ['#/orcamentos/todos', 'lista', 'Todos os orçamentos'], ['#/orcamentos/recorrentes', 'calendario', 'Pedidos recorrentes']]],
   vendas: ['Vendas', [['#/vendas/lista', 'vendas', 'Vendas do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/vendas/recompra', 'clientes', 'Clientes sumidos'], ['#/vendas/devolvidas', 'devolucao', 'Devoluções']]],
   clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados'], ['#/clientes/credito', 'alerta', 'Crédito dos clientes', 1]]],
-  produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/contagem', 'lista', 'Contagem de estoque'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
+  produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/contagem', 'lista', 'Contagem de estoque'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/saude', 'alerta', 'Saúde do cadastro', 'ep'], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
   financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/lucro', 'grafico', 'Lucro real', 1], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/caixa', 'grafico', 'Fluxo de caixa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/contabil', 'pasta', 'Contador e impostos (MEI)', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
   admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1]]],
   logistica: ['Logística', [['#/logistica/painel', 'grafico', 'Painel de entregas'], ['#/logistica/entregas', 'caminhao', 'Entregas'], ['#/logistica/separacao', 'lista', 'Separação do dia'], ['#/logistica/saidas', 'calendario', 'Saídas do carro'], ['#/admin/frete', 'preco', 'Frete e entregas (parâmetros)', 1]]],
@@ -790,6 +792,192 @@ async function telaCurvaABC() {
     { 0: { cellWidth: 16, fontStyle: 'bold' }, 1: { cellWidth: 14 }, 3: { cellWidth: 14, halign: 'right' }, 4: { cellWidth: 26, halign: 'right', fontStyle: 'bold' }, 5: { cellWidth: 14, halign: 'right' }, 6: { cellWidth: 16, halign: 'right' }, 7: { cellWidth: 16, halign: 'right' } }, 'Curva-ABC').catch(falhou);
   carregar();
 }
+// ---------- Saúde do cadastro e fichas dos produtos (15/12/2026) ----------
+// Pedido do dono: "preencha todos automaticamente". O sistema completa o que dá sozinho e mostra o que falta, do produto que mais vende para o que menos vende.
+// - FDS (FISPQ) e ficha técnica: biblioteca dos fabricantes (public.fds_biblioteca) casada pelo nome do produto e pela marca.
+// - NCM, grupo, subgrupo e classe: copiados do produto cadastrado mais parecido (o usuário confere).
+// - Código de barras: vem da nota de entrada e da contagem (código lido que não é de ninguém pergunta de qual produto é).
+const FDS_MARCAS = { AZULIM: ['azulim'], START: ['start', 'start-pro'], STARTPRO: ['start-pro', 'start'], 'START PRO': ['start-pro', 'start'], ONLY: ['only'], TUFF: ['tuff'], VOREL: ['vorel'], ASSEPTGEL: ['asseptgel', 'gelalcool'], INDY: ['indy-cryl'], 'INDY STUDIO': ['indy-cryl'], 'INDY CRYL': ['indy-cryl'], 'FREE PET': ['free-pet'], MAXIMOOM: ['maximoom'], GELALCOOL: ['gelalcool', 'asseptgel'], PEDREX: ['pedrex'], GALENO: ['galeno'], POLYLAR: ['polylar'], ALUMIL: ['alumil'] };
+const FDS_FORA = new Set('de da do das dos com para e em sem a o un und unidade unidades kit c pct pacote cx caixa frasco galao refil sache bag gl fr bb'.split(' '));
+const FDS_IGUAIS = { roupas: 'roupa', loucas: 'louca', pisos: 'piso', moveis: 'movel', vidros: 'vidro', perfumado: 'perfume', perfumes: 'perfume', concentrada: 'concentrado', liquida: 'liquido', aromatizante: 'aromatizador', desinfetantes: 'desinfetante' };
+const FDS_NOMES = ['start', 'azulim', 'tuff', 'only', 'vorel', 'asseptgel', 'indy', 'cryl', 'free', 'pet'];
+const fdsTokens = (s, marcas = []) => {
+  let t = ' ' + semAcento(s).replace(/&/g, ' ').replace(/[-/]/g, ' ') + ' ';
+  t = t.replace(/\d+([.,]\d+)?\s*(ml|l|lt|lts|litros?|g|gr|kg|kgs|mm|cm|m|un|und|fls|folhas|rolos?)\b/g, ' ').replace(/\bc\s*\/\s*\d+/g, ' ').replace(/\d+%?/g, ' ');
+  for (const m of marcas) t = t.replace(new RegExp('\\b' + semAcento(m).replace(/-/g, ' ').replace(/[^a-z0-9 ]/g, '') + '\\b', 'g'), ' ');
+  return [...new Set(t.split(/[^a-z]+/).filter((w) => w.length > 1 && !FDS_FORA.has(w)).map((w) => FDS_IGUAIS[w] || w.replace(/s$/, '')))];
+};
+// Melhor FDS e melhor ficha técnica do mesmo fabricante (nota de 0 a 1; aceita a partir de 0,55).
+function fdsCasar(prod, biblio) {
+  const slugs = FDS_MARCAS[String(prod.brand || '').toUpperCase().trim()]; if (!slugs) return {};
+  const nomes = [prod.brand, ...slugs, ...FDS_NOMES];
+  const tp = fdsTokens(prod.description, nomes); if (!tp.length) return {};
+  const res = {};
+  for (const tipo of ['fds', 'ficha']) {
+    let best = null;
+    for (const b of biblio) {
+      if (b.tipo !== tipo || !slugs.includes(b.marca)) continue;
+      const tb = b._t || (b._t = fdsTokens(b.produto, nomes)); if (!tb.length) continue;
+      const comum = tp.filter((w) => tb.includes(w)).length; if (!comum) continue;
+      const nota = (2 * comum / (tp.length + tb.length)) * 0.6 + (comum / tp.length) * 0.4 + (slugs[0] === b.marca ? 0.02 : 0);
+      if (!best || nota > best.nota) best = { nota, b };
+    }
+    if (best && best.nota >= 0.55) res[tipo] = { url: best.b.url, produto: best.b.produto, nota: Math.round(best.nota * 100) / 100 };
+  }
+  return res;
+}
+let FDS_BIBLIO = null;
+const fdsBiblioteca = async () => FDS_BIBLIO || (FDS_BIBLIO = await ok(sb.from('fds_biblioteca').select('marca,tipo,produto,url').limit(10000)));
+// Liga FDS/ficha automaticamente nos produtos que ainda não têm. Devolve quantos documentos entraram.
+async function fdsLigarAuto(prods) {
+  if (!podeEditarProdutos()) return 0;
+  prods = prods.filter((p) => FDS_MARCAS[String(p.brand || '').toUpperCase().trim()]); if (!prods.length) return 0;
+  const biblio = await fdsBiblioteca();
+  const ja = new Set(), novos = [];
+  for (let i = 0; i < prods.length; i += 150) (await ok(sb.from('produto_documentos').select('product_id,tipo').in('tipo', ['fds', 'ficha']).in('product_id', prods.slice(i, i + 150).map((p) => p.id)))).forEach((d) => ja.add(d.product_id + d.tipo));
+  for (const p of prods) {
+    const r = fdsCasar(p, biblio);
+    for (const tipo of ['fds', 'ficha']) if (r[tipo] && !ja.has(p.id + tipo)) novos.push({ product_id: p.id, tipo, titulo: (tipo === 'fds' ? 'FDS · ' : 'Ficha técnica · ') + r[tipo].produto, url: r[tipo].url, origem: 'automatica', nota: r[tipo].nota, criado_por: S.perfil?.full_name || null });
+  }
+  for (let i = 0; i < novos.length; i += 300) await ok(sb.from('produto_documentos').insert(novos.slice(i, i + 300)));
+  return novos.length;
+}
+// Produto já cadastrado mais parecido (mesma marca vale mais): de onde vêm NCM, grupo, subgrupo e classe sugeridos.
+function produtoParecido(desc, marca, prods, campo) {
+  const tp = fdsTokens(desc); if (!tp.length) return null;
+  let best = null;
+  for (const p of prods) {
+    if (campo && !String(p[campo] || '').trim()) continue;
+    const tb = p._t || (p._t = fdsTokens(p.description)); if (!tb.length) continue;
+    const comum = tp.filter((w) => tb.includes(w)).length; if (!comum) continue;
+    // A primeira palavra (o tipo do produto: detergente, sabão, luva...) pesa mais.
+    const nota = (2 * comum / (tp.length + tb.length)) + (tp[0] === tb[0] ? 0.3 : 0) + (marca && String(p.brand || '').toUpperCase() === String(marca).toUpperCase() ? 0.1 : 0);
+    if (!best || nota > best.nota) best = { nota, p };
+  }
+  return best && best.nota >= 0.7 ? best.p : null;
+}
+const ehQuimico = (ncm) => { const n = soDig(ncm); return /^(28|29|33|34|38)/.test(n) || /^(2207|2208|2710|3808)/.test(n); };
+let FOTOS_LISTA = null;
+const fotosLista = async () => FOTOS_LISTA || (FOTOS_LISTA = new Set(await fetch('fotos/lista.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : [])).catch(() => [])));
+
+const DOC_TIPOS = { fds: 'FDS (FISPQ)', ficha: 'Ficha técnica', anvisa: 'Registro / notificação ANVISA', laudo: 'Laudo', outro: 'Outro' };
+// Janela com os documentos do produto: abrir, adicionar link, enviar arquivo (PDF/foto), registro ANVISA com validade, apagar.
+async function dialogoDocsProduto(p, depois) {
+  const pode2 = podeEditarProdutos();
+  const desenhar = async () => {
+    const ds = await ok(sb.from('produto_documentos').select('*').eq('product_id', p.id).order('tipo').order('criado_em', { ascending: false }));
+    const f = $('.fundo-dialogo:last-child #docsLista'); if (!f) return;
+    f.innerHTML = ds.length ? ds.map((d) => `<div class="doc-linha"><div><b>${esc(DOC_TIPOS[d.tipo] || d.tipo)}</b>${d.origem === 'automatica' ? ' <span class="selo aberto" title="Achado pelo sistema na biblioteca do fabricante; confira">automático</span>' : ''}<br>
+      <small>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.titulo || 'abrir')}</a>` : esc(d.titulo || '')}${d.numero ? ' · nº ' + esc(d.numero) : ''}${d.validade ? ` · validade ${dataBR(d.validade)}${d.validade < hoje() ? ' <b style="color:var(--red)">vencido</b>' : ''}` : ''}</small></div>
+      ${pode2 ? `<button class="btn mini perigo" data-xd="${d.id}" title="Apagar">🗑</button>` : ''}</div>`).join('') : '<p class="vazio">Nenhum documento ainda.</p>';
+    $$('[data-xd]', f).forEach((b) => (b.onclick = async () => { if (!await confirmar('Apagar este documento do produto?')) return; const d = ds.find((x) => x.id === b.dataset.xd); try { if (d.arquivo) await sb.storage.from('fichas').remove([d.arquivo]); await ok(sb.from('produto_documentos').delete().eq('id', d.id)); desenhar(); } catch (e) { falhou(e); } }));
+  };
+  await dialogo(`<h2 style="margin-top:0">Fichas e documentos</h2><p style="color:var(--muted);margin-top:0">${esc(p.code)} · ${esc(p.description)}${p.brand ? ' · ' + esc(p.brand) : ''}</p>
+    <div id="docsLista"><p class="vazio">Carregando…</p></div>
+    ${pode2 ? `<h3 style="margin:14px 0 4px">Adicionar</h3>
+    <div class="linha"><div style="flex:0 1 220px"><label>Tipo</label><select id="dTipo">${Object.entries(DOC_TIPOS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div><div style="flex:0 1 180px"><label>Nº (ANVISA / laudo)</label><input id="dNum"></div><div style="flex:0 1 160px"><label>Validade</label><input id="dVal" type="date"></div></div>
+    <div class="linha"><div><label>Link (site do fabricante)</label><input id="dUrl" placeholder="https://..."></div><div style="flex:0 1 auto;align-self:flex-end"><label class="btn" style="margin:0">📎 Enviar arquivo<input type="file" id="dArq" accept="application/pdf,image/jpeg,image/png" hidden></label></div></div>
+    <div class="acoes" style="margin-top:6px"><button class="btn azul" id="dAdd">＋ Adicionar link</button><button class="btn" id="dAuto">🔎 Procurar na biblioteca</button></div>` : ''}`, 'Fechar', null, () => {
+    const j = $('.fundo-dialogo:last-child'); $('.dialogo', j).classList.add('largo'); const c = $('#dCancela', j); if (c) c.remove();
+    desenhar().catch(falhou);
+    if (!pode2) return;
+    const reg = (extra) => ({ product_id: p.id, tipo: $('#dTipo', j).value, numero: $('#dNum', j).value.trim() || null, validade: $('#dVal', j).value || null, origem: 'manual', criado_por: S.perfil?.full_name || null, ...extra });
+    $('#dAdd', j).onclick = async () => {
+      const u = $('#dUrl', j).value.trim(), tipo = $('#dTipo', j).value;
+      if (u && !/^https?:\/\//i.test(u)) return aviso('O link precisa começar com http:// ou https://', true);
+      if (!u && !$('#dNum', j).value.trim()) return aviso('Informe o link ou o número do registro.', true);
+      try { await ok(sb.from('produto_documentos').insert(reg({ url: u || null, titulo: DOC_TIPOS[tipo] }))); $('#dUrl', j).value = ''; $('#dNum', j).value = ''; $('#dVal', j).value = ''; desenhar(); if (depois) depois(); } catch (e) { falhou(e); }
+    };
+    $('#dArq', j).onchange = async (ev) => {
+      const arq = ev.target.files[0]; if (!arq) return;
+      if (arq.size > 10 * 1024 * 1024) return aviso('Arquivo maior que 10 MB.', true);
+      const ext = (arq.name.split('.').pop() || 'pdf').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const caminho = `${p.code}/${$('#dTipo', j).value}-${Date.now()}.${ext}`;
+      try {
+        const { error } = await sb.storage.from('fichas').upload(caminho, arq, { contentType: arq.type, upsert: false }); if (error) throw error;
+        const url = sb.storage.from('fichas').getPublicUrl(caminho).data.publicUrl;
+        await ok(sb.from('produto_documentos').insert(reg({ url, arquivo: caminho, titulo: arq.name })));
+        aviso('Arquivo enviado.'); desenhar(); if (depois) depois();
+      } catch (e) { falhou(e); }
+      ev.target.value = '';
+    };
+    $('#dAuto', j).onclick = async () => { try { const n = await fdsLigarAuto([p]); aviso(n ? `${n} documento(s) achado(s) na biblioteca do fabricante.` : 'Nada novo na biblioteca para este produto.'); desenhar(); if (depois) depois(); } catch (e) { falhou(e); } };
+  });
+}
+
+async function telaSaudeCadastro() {
+  if (!podeEditarProdutos()) { location.hash = '#/produtos'; return; }
+  app.innerHTML = `${secao('produtos', '#/produtos/saude')}
+  <p class="dica">O sistema completa sozinho o que consegue (fichas do fabricante, NCM e grupo de produtos parecidos, custo da planilha, código de barras pela nota e pela contagem) e mostra aqui o que ainda falta, <b>do produto que mais vende para o que menos vende</b>. Toque num número para filtrar. Custo, código de barras e NCM podem ser corrigidos direto na lista.</p>
+  <div id="kpis" class="grade saude-kpis"></div>
+  <div class="linha" style="margin-top:10px"><div><label>Buscar</label><input id="busca" placeholder="Palavras-chave do produto"></div></div>
+  <div class="tabela" style="margin-top:8px"><table><thead><tr><th>Produto</th><th class="num">Vendeu (90 d)</th><th class="num">Custo</th><th>Cód. de barras</th><th>NCM</th><th>Fichas</th></tr></thead><tbody id="lista"><tr><td colspan="6" class="vazio">Carregando…</td></tr></tbody></table></div>
+  <div id="form"></div>`;
+  let ps = [], filtro = '', auto = '';
+  const FALTAS = [
+    ['custo', 'Sem custo', (p) => !(Number(p.cost) > 0)],
+    ['ean', 'Sem código de barras', (p) => !String(p.ean || '').trim()],
+    ['ncm', 'Sem NCM', (p) => soDig(p.ncm).length !== 8],
+    ['foto', 'Sem foto', (p) => !FOTOS_LISTA.has(String(p.code))],
+    ['fds', 'Químico sem FDS', (p) => ehQuimico(p.ncm) && !p.fds],
+    ['ficha', 'Químico sem ficha técnica', (p) => ehQuimico(p.ncm) && !p.ficha],
+  ];
+  const carregar = async () => {
+    await fotosLista();
+    ps = await ok(sb.rpc('saude_cadastro'));
+    // Automático: liga as fichas que a biblioteca já tem para quem ainda está sem (só a primeira vez que abre na sessão).
+    if (!S.fdsAutoFeito) {
+      S.fdsAutoFeito = true;
+      try { const n = await fdsLigarAuto(ps.filter((p) => !p.fds || !p.ficha)); if (n) { auto = `🔎 ${n} ficha(s) do fabricante ligada(s) agora automaticamente.`; ps = await ok(sb.rpc('saude_cadastro')); } } catch (e) { console.warn(e); }
+    }
+    desenhar();
+  };
+  const desenhar = () => {
+    $('#kpis').innerHTML = (auto ? `<p class="dica" style="grid-column:1/-1;margin:0">${auto}</p>` : '') + FALTAS.map(([k, rot, fn]) => `<button type="button" class="kpi ${filtro === k ? 'ativo' : ''}" data-f="${k}"><small>${rot}</small><strong>${ps.filter(fn).length}</strong></button>`).join('')
+      + `<button type="button" class="kpi ${!filtro ? 'ativo' : ''}" data-f=""><small>Ativos</small><strong>${ps.length}</strong></button>`;
+    $$('#kpis [data-f]').forEach((b) => (b.onclick = () => { filtro = b.dataset.f; desenhar(); }));
+    let l = filtro ? ps.filter(FALTAS.find((x) => x[0] === filtro)[2]) : ps.filter((p) => FALTAS.some((x) => x[2](p)));
+    const pal = semAcento(limpaBusca($('#busca').value)).split(/\s+/).filter(Boolean); if (pal.length) l = l.filter((p) => pal.every((w) => semAcento(`${p.code} ${p.description} ${p.brand || ''} ${p.ean || ''}`).includes(w)));
+    const falta = (p) => FALTAS.filter((x) => x[2](p)).map((x) => x[1].replace(/^Sem /, '').replace('Químico sem ', '')).join(', ');
+    $('#lista').innerHTML = l.slice(0, 300).map((p) => `<tr data-id="${p.id}"><td><a href="#" data-ed="${p.id}"><b>${esc(p.description)}</b></a><br><small style="color:var(--muted)">${esc(p.code)}${p.brand ? ' · ' + esc(p.brand) : ''} · falta: ${esc(falta(p)) || '—'}</small></td>
+      <td class="num">${Number(p.vendido) ? String(p.vendido).replace('.', ',') + ` <small style="color:var(--muted)">${brl(p.faturado)}</small>` : Number(p.orcado) ? `<small>${p.orcado} orç.</small>` : '—'}</td>
+      <td class="num"><input data-c="cost" inputmode="decimal" value="${Number(p.cost) > 0 ? String(p.cost).replace('.', ',') : ''}" placeholder="custo" style="width:80px"></td>
+      <td><input data-c="ean" inputmode="numeric" value="${esc(p.ean || '')}" placeholder="EAN" style="width:130px"></td>
+      <td><input data-c="ncm" inputmode="numeric" maxlength="8" value="${esc(p.ncm || '')}" placeholder="NCM" style="width:104px"></td>
+      <td><button class="btn mini txt doc-bt" data-docs="${p.id}" title="Fichas e documentos"><span class="${p.fds ? 'tem' : ''}">FDS</span><span class="${p.ficha ? 'tem' : ''}">Ficha</span></button></td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nada faltando aqui. 🎉</td></tr>';
+    if (l.length > 300) $('#lista').insertAdjacentHTML('beforeend', `<tr><td colspan="6" class="vazio">Mostrando os 300 que mais vendem de ${l.length}. Use a busca para achar os outros.</td></tr>`);
+    $$('#lista [data-c]').forEach((i) => (i.onchange = async () => {
+      const p = ps.find((x) => x.id === i.closest('tr').dataset.id), c = i.dataset.c; let v;
+      if (c === 'cost') { v = i.value.trim() ? num(i.value) : null; if (v != null && !(v > 0)) return aviso('Custo inválido.', true); }
+      if (c === 'ean') { v = soDig(i.value) || null; if (v && (v.length < 8 || v.length > 14)) return aviso('Código de barras precisa ter de 8 a 14 números.', true); }
+      if (c === 'ncm') { v = soDig(i.value) || null; if (v && v.length !== 8) return aviso('O NCM precisa ter 8 números.', true); }
+      try {
+        if (c === 'ean' && v && !p.ean) await ok(sb.rpc('produto_vincular_codigo', { p_product: p.id, p_codigo: v }));
+        else await ok(sb.from('products').update({ [c]: v, updated_at: new Date().toISOString() }).eq('id', p.id));
+        p[c] = v; i.classList.add('salvo'); setTimeout(() => i.classList.remove('salvo'), 1200); desenhar();
+      } catch (e) { falhou(e); }
+    }));
+    $$('#lista [data-docs]').forEach((b) => (b.onclick = () => { const p = ps.find((x) => x.id === b.dataset.docs); dialogoDocsProduto(p, () => { S.saudeSujo = true; }).then(async () => { if (S.saudeSujo) { S.saudeSujo = false; ps = await ok(sb.rpc('saude_cadastro')); desenhar(); } }); }));
+    $$('#lista [data-ed]').forEach((a) => (a.onclick = async (e) => { e.preventDefault(); try { const p = await ok(sb.from('products').select('*').eq('id', a.dataset.ed).single()); await formProduto(p, () => carregar().catch(falhou)); } catch (er) { falhou(er); } }));
+  };
+  let t; $('#busca').oninput = () => { clearTimeout(t); t = setTimeout(desenhar, 200); };
+  carregar().catch(falhou);
+}
+// Contagem: código de barras desconhecido. Busca pelo nome e devolve o produto escolhido (ou null).
+function escolherProdutoCodigo(cod, prods) {
+  let escolha = null;
+  return dialogo(`<h2 style="margin-top:0">Código ${esc(cod)} sem produto</h2><p style="margin-top:0">Esse código de barras ainda não está em nenhum produto. <b>De qual produto ele é?</b> O código fica gravado no cadastro e a leitura já conta.</p>
+    <input id="dBusca" placeholder="Digite o nome do produto"><div class="cont-escolha" id="dRes" style="margin-top:8px"></div>`, 'Escolher', () => escolha, () => {
+    const f = $('.fundo-dialogo:last-child'); $('#dOk', f).hidden = true;
+    const buscar = () => {
+      const ps = semAcento(limpaBusca($('#dBusca', f).value)).split(/\s+/).filter(Boolean);
+      const l = ps.length ? prods.filter((p) => p.active !== false && ps.every((w) => semAcento(`${p.code} ${p.description} ${p.brand || ''}`).includes(w))).slice(0, 30) : [];
+      $('#dRes', f).innerHTML = l.map((p) => `<button class="btn" data-pp="${p.id}"><b>${esc(p.description)}</b><small>${esc(p.code)}${p.brand ? ' · ' + esc(p.brand) : ''}${p.ean ? ' · já tem ' + esc(p.ean) : ''}</small></button>`).join('') || (ps.length ? '<p class="vazio">Nenhum produto com esse nome.</p>' : '');
+      $$('[data-pp]', f).forEach((b) => (b.onclick = () => { escolha = prods.find((p) => p.id === b.dataset.pp); $('#dOk', f).click(); }));
+    };
+    let t; $('#dBusca', f).oninput = () => { clearTimeout(t); t = setTimeout(buscar, 150); }; setTimeout(() => $('#dBusca', f).focus(), 30);
+  });
+}
 // ---------- Próximos do vencimento ----------
 // Lotes que entraram pelas notas fiscais, com validade, de produtos que ainda têm estoque.
 async function telaValidade() {
@@ -1238,8 +1426,13 @@ async function telaUmaContagem(id) {
     if (!achou) {
       const ps = semAcento(limpaBusca(t)).split(/\s+/).filter(Boolean);
       const cands = ps.length ? prods.filter((p) => ps.every((w) => semAcento(`${p.code} ${p.description} ${p.brand || ''} ${p.ean || ''}`).includes(w))).sort((a, b) => (a.active === false) - (b.active === false)).slice(0, 40) : [];
-      if (!cands.length) { aviso(/^\d{8,14}$/.test(t) ? `Código ${t} não está cadastrado em nenhum produto. Busque pelo nome e cadastre o código no produto depois.` : `Nenhum produto encontrado para "${t}".`, true); return; }
-      if (cands.length === 1) achou = { p: cands[0], f: 1 };
+      if (!cands.length && /^\d{8,14}$/.test(t)) {
+        // Código de barras que ainda não é de nenhum produto: pergunta de qual é e já grava no cadastro (pedido do dono, 15/12/2026).
+        const pp = await escolherProdutoCodigo(t, prods); if (!pp) return;
+        try { await ok(sb.rpc('produto_vincular_codigo', { p_product: pp.id, p_codigo: t })); if (!pp.ean) pp.ean = t; pp.barcodes = [...(Array.isArray(pp.barcodes) ? pp.barcodes : []), t]; poe(t, pp); aviso(`Código ${t} gravado em "${pp.description}".`); } catch (e) { falhou(e); return; }
+        achou = { p: pp, f: 1 };
+      } else if (!cands.length) { aviso(`Nenhum produto encontrado para "${t}".`, true); return; }
+      if (achou) { /* já vinculado acima */ } else if (cands.length === 1) achou = { p: cands[0], f: 1 };
       else {
         let escolha = null;
         const pid = await dialogo(`<h2 style="margin-top:0">Qual produto?</h2><div class="cont-escolha">${cands.map((p) => `<button class="btn" data-pp="${p.id}"><b>${esc(p.description)}</b><small>${esc(p.code)}${p.brand ? ' · ' + esc(p.brand) : ''}${p.active === false ? ' · inativo' : ''}</small></button>`).join('')}</div>`, 'Escolher', () => escolha,
@@ -1489,8 +1682,8 @@ async function formProduto(p, depois) {
   const codigos = [...(p.ean ? [p.ean] : []), ...(Array.isArray(p.barcodes) ? p.barcodes.filter((c) => c !== p.ean) : [])];
   const embalagens = Array.isArray(p.packages) ? p.packages.map((x) => ({ ...x })) : [];
   // Listas para sugerir fabricante, grupo, subgrupo e classe já usados.
-  let listas = { brand: [], group_name: [], subgroup: [], class_name: [] }, pares = [];
-  try { const rs = await ok(sb.from('products').select('brand,group_name,subgroup,class_name').limit(5000)); pares = rs.filter((r) => r.group_name && r.subgroup); Object.keys(listas).forEach((k) => (listas[k] = [...new Set(rs.map((r) => r[k]).filter(Boolean))].sort())); } catch { /* segue sem sugestões */ }
+  let listas = { brand: [], group_name: [], subgroup: [], class_name: [] }, pares = [], todos = [];
+  try { const rs = await ok(sb.from('products').select('id,description,brand,group_name,subgroup,class_name,ncm,cest').limit(5000)); todos = rs.filter((r) => r.id !== p.id); pares = rs.filter((r) => r.group_name && r.subgroup); Object.keys(listas).forEach((k) => (listas[k] = [...new Set(rs.map((r) => r[k]).filter(Boolean))].sort())); } catch { /* segue sem sugestões */ }
   // Código interno: dado pelo sistema (o próximo número livre), o usuário não digita.
   let proxCodigo = 'automático';
   if (!p.id) try { const n = await ok(sb.rpc('proximo_codigo_produto')); if (n) proxCodigo = n + ' (automático)'; } catch { /* mostra só "automático" */ }
@@ -1504,7 +1697,7 @@ async function formProduto(p, depois) {
   const opClasse = () => uniq([...CLASSES_SUGERIDAS, ...listas.class_name]);
   const combo = (nome, valor, ops) => { const v = String(valor || '').toUpperCase(); const l = v && !ops.includes(v) ? [v, ...ops] : ops; return `<select name="${nome}" data-combo="${nome}"><option value="">— escolha —</option>${l.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}<option value="__novo">＋ Cadastrar novo…</option></select>`; };
   $('#form').innerHTML = `<div class="card ficha"><h2 style="margin-top:0">${p.id ? 'Editar produto ' + esc(p.code) : 'Novo produto'} <small style="color:var(--muted);font-weight:400">(campos com * são obrigatórios)</small></h2>
-  <div class="abas-ficha"><button type="button" data-aba="dados" class="ativa">Dados do produto</button><button type="button" data-aba="preco">Formação de preço</button><button type="button" data-aba="trib">Tributos</button><button type="button" data-aba="emb">Códigos e embalagens</button>${p.id ? '<button type="button" data-aba="lotes">Lotes</button>' : ''}</div>
+  <div class="abas-ficha"><button type="button" data-aba="dados" class="ativa">Dados do produto</button><button type="button" data-aba="preco">Formação de preço</button><button type="button" data-aba="trib">Tributos</button><button type="button" data-aba="emb">Códigos e embalagens</button>${p.id ? '<button type="button" data-aba="lotes">Lotes</button>' : ''}<button type="button" data-aba="docs">Fichas (FDS)</button></div>
   <form id="fp" novalidate>
   <div data-painel="dados">
     <div class="linha"><div style="flex:0 1 160px"><label>Código interno</label><input name="code" value="${esc(p.code || '')}" readonly tabindex="-1" class="auto" placeholder="${esc(proxCodigo)}" title="Gerado pelo sistema"></div><div style="flex:0 1 170px"><label>Cód. fabricante</label><input name="mfr_code" value="${esc(p.mfr_code)}"></div><div><label>Fabricante / marca *</label><input name="brand" list="dlMarca" value="${esc(p.brand)}"></div></div>
@@ -1544,6 +1737,8 @@ async function formProduto(p, depois) {
     <div class="tabela"><table><thead><tr><th>Código de barras</th><th>Un.</th><th class="num">Fator</th><th class="num">M.L. %</th><th class="num">Preço R$</th><th></th></tr></thead><tbody id="embs"></tbody></table></div>
     <button type="button" class="btn" id="addEmb" style="margin-top:6px">＋ Embalagem</button>
   </div>
+  <div data-painel="docs" hidden><p class="dica" style="margin-top:4px">FDS (FISPQ), ficha técnica, registro ANVISA e laudos do produto. Ao salvar, o sistema procura sozinho a FDS e a ficha técnica na biblioteca do fabricante (Azulim, Start, Only, Tuff, Vorel e outras marcas da Start Química).</p>${p.id ? '<button type="button" class="btn azul" id="abrirDocs">📄 Ver e adicionar fichas</button>' : '<p class="vazio">Salve o produto primeiro.</p>'}</div>
+  <p class="dica" id="autoNota" hidden></p>
   <div class="acoes"><button class="btn pri">Salvar</button><button type="button" class="btn" id="cancela">Cancelar</button>${p.id && ehAdmin() ? '<button type="button" class="btn perigo" id="apaga">Excluir</button>' : ''}</div>
   </form>${dl('dlMarca', listas.brand)}</div>`;
   $('#form').scrollIntoView({ behavior: 'smooth' });
@@ -1608,6 +1803,25 @@ async function formProduto(p, depois) {
     };
   };
   $$('#fp [data-combo]').forEach(ligarCombo);
+  if ($('#abrirDocs')) $('#abrirDocs').onclick = () => dialogoDocsProduto(p);
+  // Preenchimento automático (pedido do dono, 15/12/2026): pela descrição e marca, copia do produto mais parecido o que estiver em branco
+  // (NCM, CEST, grupo, subgrupo e classe). O usuário confere antes de salvar.
+  const autoPreencher = () => {
+    const desc = fp.description.value.trim(); if (desc.length < 4) return;
+    const feitos = [];
+    const sim = produtoParecido(desc, fp.brand.value, todos, 'ncm');
+    if (sim && !soDig(fp.ncm.value)) { fp.ncm.value = sim.ncm; if (sim.cest && !soDig(fp.cest.value)) fp.cest.value = sim.cest; feitos.push(`NCM ${sim.ncm}`); atualizarImpostos(); }
+    const simG = produtoParecido(desc, fp.brand.value, todos, 'group_name');
+    if (simG) for (const k of ['group_name', 'subgroup', 'class_name']) {
+      const sel = fp[k]; if (!sel || sel.value || !simG[k]) continue;
+      const v = String(simG[k]).toUpperCase(); if (![...sel.options].some((o) => o.value === v)) sel.add(new Option(v, v), sel.options[sel.options.length - 1]);
+      sel.value = v; feitos.push({ group_name: 'grupo', subgroup: 'subgrupo', class_name: 'classe' }[k] + ' ' + v);
+      if (k === 'group_name') { $('#boxSub').innerHTML = combo('subgroup', '', opSub(v)); ligarCombo(fp.subgroup); }
+    }
+    if (feitos.length) { const n = $('#autoNota'); n.hidden = false; n.innerHTML = `✨ Preenchido pelo produto parecido <b>${esc((sim || simG).description)}</b>: ${feitos.map(esc).join(', ')}. Confira antes de salvar (NCM: na dúvida, o contador confirma).`; S.sujo = true; }
+  };
+  fp.description.addEventListener('change', autoPreencher); fp.brand.addEventListener('change', autoPreencher);
+  if (p.id && !soDig(p.ncm)) autoPreencher();
   // (+) Histórico das compras anteriores do produto.
   if ($('#histCompras')) $('#histCompras').onclick = async () => {
     try {
@@ -1656,8 +1870,10 @@ async function formProduto(p, depois) {
       updated_at: new Date().toISOString(),
     };
     try {
-      const salvo = await ok(p.id ? sb.from('products').update(reg).eq('id', p.id).select('code').single() : sb.from('products').insert(reg).select('code').single());
-      aviso(p.id ? 'Produto salvo.' : `Produto salvo com o código ${salvo.code}.`); $('#form').innerHTML = ''; depois();
+      const salvo = await ok(p.id ? sb.from('products').update(reg).eq('id', p.id).select('id,code').single() : sb.from('products').insert(reg).select('id,code').single());
+      // Fichas do fabricante: liga sozinho a FDS e a ficha técnica que a biblioteca tiver.
+      let nDocs = 0; try { nDocs = await fdsLigarAuto([{ id: salvo.id, description: reg.description, brand: reg.brand }]); } catch (e2) { console.warn(e2); }
+      aviso((p.id ? 'Produto salvo.' : `Produto salvo com o código ${salvo.code}.`) + (nDocs ? ` ${nDocs === 2 ? 'FDS e ficha técnica ligadas' : 'Ficha do fabricante ligada'} automaticamente.` : '')); $('#form').innerHTML = ''; depois();
     }
     catch (err) { falhou(String(err.message || err).includes('products_code_key') ? 'já existe um produto com este código interno' : err); }
   };
@@ -2419,13 +2635,16 @@ async function telaOrcamento(id) {
   const link = location.origin + location.pathname + '#/o/' + id;
   app.innerHTML = `${barraVoltar('Orçamento nº ' + esc(q.number) + ' ' + seloOrc(q), '#/orcamentos')}
   ${q.origem === 'cliente' && q.status === 'rascunho' ? '<p class="dica pc-aviso">🛒 <b>Pedido feito pelo cliente no link.</b> Confira o estoque, o frete e a forma de pagamento: clique em <b>Editar</b>, ajuste o que precisar e salve. Depois é só confirmar a venda.</p>' : ''}
+  ${q.origem === 'recorrente' && q.status === 'rascunho' ? '<p class="dica pc-aviso">🔁 <b>Pedido recorrente gerado pelo sistema</b> com o preço de hoje. Confira estoque e quantidades (clique em <b>Editar</b> se mudar algo) e confirme a venda. <a href="#/orcamentos/recorrentes">Ver pedidos recorrentes</a></p>' : ''}
   ${q.status !== 'vendido' ? `<p class="dica" style="margin:0 0 8px;${orcVencido(q) ? 'color:var(--red);font-weight:600' : ''}">⏳ ${textoValidadeOrc(q)}${orcVencido(q) ? ' · edite o orçamento para renovar a validade por mais ' + VALIDADE_ORC_DIAS + ' dias' : ''}</p>` : ''}
   <div class="acoes topo">
     <button class="btn azul" id="pdf">PDF do orçamento</button>
+    <button class="btn" id="proposta" title="PDF de apresentação: quem somos, produtos com foto, condições e fichas">📑 Proposta comercial</button>
     <a class="btn" target="_blank" href="https://wa.me/${soDig(q.client_phone).length >= 10 ? '55' + soDig(q.client_phone).replace(/^55/, '') : ''}?text=${encodeURIComponent('Olá! Segue o orçamento nº ' + q.number + ' da HIGIVARO: ' + link)}">Enviar no WhatsApp</a>
     <button class="btn" id="copiar">Copiar link</button>
     ${q.status !== 'vendido' ? '<a class="btn" href="#/orcamento/' + id + '/editar">Editar</a><button class="btn pri" id="vender">Confirmar venda</button><button class="btn" id="bonificar" title="Produto sai para o cliente sem cobrança (estoque baixa e a NF-e sai como remessa em bonificação)">🎁 Bonificação</button>' : venda ? `<a class="btn" href="#/venda/${venda.id}">Ver venda nº ${esc(venda.number)}</a>` : ''}
     <button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button>
+    <button class="btn" id="recorrente" title="O sistema gera este pedido sozinho de tempos em tempos">🔁 Tornar recorrente</button>
     ${ehAdmin() && q.status !== 'vendido' ? '<button class="btn perigo" id="apagar">Excluir</button>' : ''}
   </div>
   <div class="card">${q.price_table ? `<span class="selo ${q.price_table === 'atacado' ? 'aberto' : 'recebido'}">${q.price_table}</span> ` : ""}${q.freight_type ? `<span class="selo" title="${esc(FRETES[q.freight_type] || '')}">frete ${q.freight_type}</span> ` : ''}${q.freight_type === 'CIF' ? `<span class="selo">🚚 entrega pela HIGIVARO</span>${q.freight_carrier ? ` <small style="color:var(--muted)" title="Só no sistema: não sai no PDF">🔒 custo estimado ${brl(q.freight_value)} (${esc(q.freight_carrier)})</small>` : ''} ` : q.freight_carrier ? `<span class="selo">🚚 ${esc(q.freight_carrier)} · ${brl(q.freight_value)}${q.freight_days ? ' · ' + diasUteis(q.freight_days) : ''} (pago pelo cliente)</span> ` : ''}${q.payment_method ? `<span class="selo">💳 ${esc(q.payment_method)}</span> ` : q.status !== 'vendido' ? '<span class="selo devolvida" title="Edite o orçamento e escolha a forma de pagamento">pagamento a combinar</span> ' : ''}${q.client_code ? `<span class="selo">cliente ${q.client_code}</span> ` : ""}<b>${esc(q.client_name)}</b> ${q.client_doc ? '· ' + esc(q.client_doc) : ''}<br>${esc(q.client_phone || '')} ${esc(q.client_email || '')}<br><small style="color:var(--muted)">${dataBR(q.date)} ${esc(q.time)} · por ${esc(q.employee_name || '')}</small></div>
@@ -2433,6 +2652,8 @@ async function telaOrcamento(id) {
   ${tabelaItens(itens, q.discount_percent)}<div id="custoInterno"></div>
   ${logs.length ? `<h2>Histórico de edições</h2><div class="card">${logs.map((l) => `${new Date(l.created_at).toLocaleString('pt-BR')} · ${esc(l.editor_name)} · ${brl(l.total)}`).join('<br>')}</div>` : ''}`;
   $('#pdf').onclick = () => pdfDocumento('ORÇAMENTO', q, itens).catch(falhou);
+  $('#proposta').onclick = () => pdfProposta(q, itens).catch(falhou);
+  $('#recorrente').onclick = () => tornarRecorrente(q, itens).catch(falhou);
   custosDosItens(itens).then((pm) => { if ($('#custoInterno')) $('#custoInterno').innerHTML = quadroCustoInterno(itens, q.discount_percent, pm); }).catch(() => {});
   $('#copiar').onclick = () => navigator.clipboard.writeText(link).then(() => aviso('Link copiado.'), () => dialogo(`<h2 style="margin-top:0">Copie o link</h2><input value="${esc(link)}" readonly onfocus="this.select()" style="width:100%">`, 'Fechar', null, () => { const f = $('.fundo-dialogo:last-child'); $('#dCancela', f)?.remove(); $('input', f).select(); }));
   if ($('#vender')) $('#vender').onclick = async () => {
@@ -2592,7 +2813,7 @@ async function telaOrcamentos(modo) {
     else if ($('#st').value) { qy = qy.eq('status', $('#st').value); if ($('#st').value !== 'vendido') qy = qy.gte('date', limVal); }
     else if (modo === 'abertos') qy = qy.neq('status', 'vendido');
     const qs = await ok(qy);
-    $('#lista').innerHTML = qs.map((q) => `<tr class="clica" onclick="location.hash='#/orcamento/${q.id}'"><td>${esc(q.number)}${q.origem === 'cliente' ? ' <span title="Pedido feito pelo cliente no link">🛒</span>' : ''}</td><td>${q.client_code ? `<small style="color:var(--muted)">${q.client_code}</small> ` : ""}${esc(q.client_name)}</td><td class="esconde-cel">${dataBR(q.date)}</td><td class="esconde-cel">${esc(q.employee_name || '')}</td><td class="num">${brl(q.total)}</td><td>${seloOrc(q)}${q.status !== 'vendido' ? `<br><small style="color:var(--muted)">até ${dataBR(validadeOrc(q))}</small>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhum orçamento.</td></tr>';
+    $('#lista').innerHTML = qs.map((q) => `<tr class="clica" onclick="location.hash='#/orcamento/${q.id}'"><td>${esc(q.number)}${q.origem === 'cliente' ? ' <span title="Pedido feito pelo cliente no link">🛒</span>' : q.origem === 'recorrente' ? ' <span title="Pedido recorrente gerado pelo sistema">🔁</span>' : ''}</td><td>${q.client_code ? `<small style="color:var(--muted)">${q.client_code}</small> ` : ""}${esc(q.client_name)}</td><td class="esconde-cel">${dataBR(q.date)}</td><td class="esconde-cel">${esc(q.employee_name || '')}</td><td class="num">${brl(q.total)}</td><td>${seloOrc(q)}${q.status !== 'vendido' ? `<br><small style="color:var(--muted)">até ${dataBR(validadeOrc(q))}</small>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhum orçamento.</td></tr>';
   };
   let t; $('#busca').oninput = () => { clearTimeout(t); t = setTimeout(carregar, 300); }; $('#st').onchange = carregar; carregar();
 }
@@ -4901,6 +5122,10 @@ async function telaAdmin(modo) {
   <div class="card" ${modo === 'empresa' ? '' : 'hidden'}><h2 style="margin-top:0">Empresa</h2><form id="fe"><div class="linha">${campo('name', 'Nome')}${campo('cnpj', 'CNPJ')}</div><div class="linha">${campo('phone', 'Telefone')}${campo('email', 'E-mail')}</div>
   <div class="linha">${campo('address', 'Endereço')}${campo('monthly_goal', 'Meta mensal (R$)', 'inputmode="decimal"')}</div>
   <label>Texto padrão no rodapé do orçamento</label><textarea name="observations_text">${esc(e.observations_text || '')}</textarea>
+  <h3 style="margin:16px 0 4px">Proposta comercial (PDF)</h3><p class="dica" style="margin-top:0">Textos da proposta que sai pelo botão 📑 do orçamento. Em branco = o texto padrão do sistema (aparece apagado no campo).</p>
+  <label>Quem somos</label><textarea name="pr_apresentacao" rows="3" placeholder="${esc(PROPOSTA_PADRAO.apresentacao)}">${esc(e.proposta_config?.apresentacao || '')}</textarea>
+  <label>Por que a HIGIVARO (um por linha)</label><textarea name="pr_diferenciais" rows="5" placeholder="${esc(PROPOSTA_PADRAO.diferenciais)}">${esc(e.proposta_config?.diferenciais || '')}</textarea>
+  <label>Condições extras (uma por linha)</label><textarea name="pr_condicoes" rows="2" placeholder="Ex.: Pedido mínimo de R$ 200 para entrega">${esc(e.proposta_config?.condicoes || '')}</textarea>
   <p class="dica">A formação de preço (margem, frete, comissão, regime de impostos) agora fica em <a href="#/admin/precos">Admin › Formação de preços</a>.</p>
   <div class="acoes"><button class="btn pri">Salvar empresa</button></div></form></div>
   ${modo === 'precos' ? formPrecosAdmin(e) : ''}
@@ -4981,6 +5206,7 @@ async function telaAdmin(modo) {
   if (modo === 'nfe') ligarNFeAdmin(e);
   $('#fe').onsubmit = async (ev) => {
     ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target)); f.monthly_goal = num(f.monthly_goal);
+    f.proposta_config = { apresentacao: f.pr_apresentacao.trim(), diferenciais: f.pr_diferenciais.trim(), condicoes: f.pr_condicoes.trim() }; delete f.pr_apresentacao; delete f.pr_diferenciais; delete f.pr_condicoes;
     try { await ok(sb.from('company_settings').update(f).eq('id', 1)); S.empresa = { ...S.empresa, ...f }; aviso('Empresa salva.'); } catch (err) { falhou(err); }
   };
   $$('tr[data-id] [data-c]').forEach((el) => (el.onchange = async () => {
@@ -6110,6 +6336,15 @@ function ligarPrecosAdmin(e) {
 }
 
 // ---------- orçamento público (link para o cliente) ----------
+// Fichas dos itens (FDS, ficha técnica, ANVISA) no orçamento: links para o cliente abrir ou baixar.
+function fichasHtml(fichas, itens) {
+  if (!Array.isArray(fichas) || !fichas.length) return '';
+  const nome = Object.fromEntries((itens || []).map((i) => [i.code, i.description]));
+  const porCod = {}; fichas.forEach((f) => (porCod[f.code] = porCod[f.code] || []).push(f));
+  const rot = { fds: 'FDS', ficha: 'Ficha técnica', anvisa: 'ANVISA' };
+  return `<div class="card"><h3 style="margin-top:0">📄 Fichas dos produtos</h3><p style="color:var(--muted);font-size:13px;margin-top:0">FDS (Ficha com Dados de Segurança) e ficha técnica publicadas pelo fabricante.</p>
+    ${Object.entries(porCod).map(([cod, l]) => `<div class="doc-linha"><div><b>${esc(nome[cod] || cod)}</b><br><small>${l.map((f) => f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${rot[f.tipo] || f.tipo}</a>` : `${rot[f.tipo] || f.tipo}${f.numero ? ' nº ' + esc(f.numero) : ''}`).join(' · ')}</small></div></div>`).join('')}</div>`;
+}
 async function telaOrcamentoPublico(id) {
   const d = await ok(sb.rpc('orcamento_publico', { p_id: id }));
   if (!d?.quote) { app.innerHTML = '<p class="vazio">Orçamento não encontrado.</p>'; return; }
@@ -6118,10 +6353,73 @@ async function telaOrcamentoPublico(id) {
   <h1>Orçamento nº ${esc(q.number)}</h1><div class="card"><b>${esc(q.client_name)}</b><br><small>${dataBR(q.date)} · atendido por ${esc(q.employee_name || '')} · ${hoje() > validadeOrc(q) ? '<b style="color:var(--red)">vencido em ' + dataBR(validadeOrc(q)) + '</b>' : 'válido até ' + dataBR(validadeOrc(q))}</small>${q.observations ? `<p>${esc(q.observations)}</p>` : ''}</div>
   ${tabelaItens(d.items, q.discount_percent)}
   <div class="acoes"><button class="btn azul" id="pdf">Baixar PDF</button>${c.phone ? `<a class="btn pri" target="_blank" href="https://wa.me/55${soDig(c.phone).replace(/^55/, '')}?text=${encodeURIComponent('Olá! Quero fechar o orçamento nº ' + q.number)}">Fechar pelo WhatsApp</a>` : ''}</div>
-  ${c.observations_text ? `<p style="color:var(--muted)">${esc(c.observations_text)}</p>` : ''}`;
+  ${c.observations_text ? `<p style="color:var(--muted)">${esc(c.observations_text)}</p>` : ''}
+  ${fichasHtml(d.fichas, d.items)}`;
   $('#pdf').onclick = () => pdfDocumento('ORÇAMENTO', q, d.items, c).catch(falhou);
 }
 
+// ---------- Pedidos recorrentes (script 72, pedido do dono em 15/12/2026) ----------
+// O banco gera o orçamento em rascunho sozinho, alguns dias antes da entrega, com o preço do dia, e avisa no celular.
+const FREQ_RECORRENTE = [[7, 'Toda semana'], [14, 'A cada 2 semanas'], [15, 'A cada 15 dias'], [21, 'A cada 3 semanas'], [30, 'Todo mês (30 dias)'], [45, 'A cada 45 dias'], [60, 'A cada 2 meses'], [90, 'A cada 3 meses']];
+const freqTexto = (d) => (FREQ_RECORRENTE.find((f) => f[0] === Number(d)) || [0, `A cada ${d} dias`])[1];
+// Janela de criar/editar. r = pedido recorrente (ou {client_id, itens, ...} vindo do orçamento); nomes = {product_id: {description, unit}}.
+async function dialogoRecorrente(r, nomes) {
+  const itens = (r.itens || []).map((x) => ({ ...x }));
+  const ops = FREQ_RECORRENTE.some((f) => f[0] === Number(r.a_cada_dias)) || !r.a_cada_dias ? FREQ_RECORRENTE : [[Number(r.a_cada_dias), freqTexto(r.a_cada_dias)], ...FREQ_RECORRENTE];
+  const linhas = () => itens.map((x, k) => `<tr><td>${esc(nomes[x.id]?.description || 'produto removido')}<br><small style="color:var(--muted)">${esc(nomes[x.id]?.code || '')}${nomes[x.id]?.active === false ? ' · <b style="color:var(--red)">inativo (fica de fora)</b>' : ''}</small></td><td class="num"><input data-q="${k}" inputmode="numeric" value="${x.qtd}" style="width:70px"></td><td><button type="button" class="btn mini perigo" data-xi="${k}">✕</button></td></tr>`).join('') || '<tr><td colspan="3" class="vazio">Sem itens.</td></tr>';
+  return dialogo(`<h2 style="margin-top:0">🔁 ${r.id ? 'Editar pedido recorrente' : 'Tornar recorrente'}</h2><p style="margin-top:0"><b>${esc(r.cliente || '')}</b></p>
+    <p class="dica" style="margin-top:0">Alguns dias antes da entrega o sistema cria sozinho o orçamento em rascunho, com o <b>preço do dia</b>, e avisa no celular. O vendedor confere e confirma a venda.</p>
+    <div class="linha"><div><label>Nome (opcional)</label><input id="rNome" value="${esc(r.nome || '')}" placeholder="Ex.: Limpeza mensal da escola"></div></div>
+    <div class="linha"><div><label>Frequência</label><select id="rFreq">${ops.map(([d, t]) => `<option value="${d}" ${Number(r.a_cada_dias || 30) === d ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div><label>Próxima entrega</label><input id="rProx" type="date" value="${esc(r.proxima || somaDias(hoje(), Number(r.a_cada_dias || 30)))}"></div>
+      <div style="flex:0 1 150px"><label>Gerar com antecedência</label><select id="rAnt">${[0, 1, 2, 3, 5, 7].map((d) => `<option value="${d}" ${Number(r.antecedencia ?? 2) === d ? 'selected' : ''}>${d === 0 ? 'no dia' : d + (d === 1 ? ' dia antes' : ' dias antes')}</option>`).join('')}</select></div></div>
+    <div class="linha"><div><label>Informação para o orçamento (opcional)</label><input id="rObs" value="${esc(r.observacoes || '')}" placeholder="Ex.: entregar na secretaria"></div></div>
+    <div class="tabela" style="margin-top:8px"><table><thead><tr><th>Produto</th><th class="num">Qtd</th><th></th></tr></thead><tbody id="rItens">${linhas()}</tbody></table></div>
+    ${r.id ? `<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="rAtivo" style="width:auto" ${r.ativo !== false ? 'checked' : ''}> Ativo (desmarque para pausar)</label>` : ''}`,
+  r.id ? 'Salvar' : '🔁 Criar pedido recorrente', () => {
+    const f = $('.fundo-dialogo:last-child');
+    const its = itens.filter((x) => Number(x.qtd) > 0 && Number.isInteger(Number(x.qtd)));
+    if (!its.length) { aviso('Deixe pelo menos um item com quantidade inteira.', true); return undefined; }
+    const prox = $('#rProx', f).value; if (!prox || prox < hoje()) { aviso('A próxima entrega precisa ser hoje ou depois.', true); return undefined; }
+    return { nome: $('#rNome', f).value.trim() || null, a_cada_dias: Number($('#rFreq', f).value), proxima: prox, antecedencia: Number($('#rAnt', f).value), observacoes: $('#rObs', f).value.trim() || null, itens: its.map((x) => ({ id: x.id, qtd: Number(x.qtd) })), ...(r.id ? { ativo: $('#rAtivo', f).checked } : {}) };
+  }, () => {
+    const f = $('.fundo-dialogo:last-child'); $('.dialogo', f).classList.add('largo');
+    const ligar = () => {
+      $$('[data-q]', f).forEach((i) => (i.onchange = () => { itens[i.dataset.q].qtd = num(i.value); }));
+      $$('[data-xi]', f).forEach((b) => (b.onclick = () => { itens.splice(b.dataset.xi, 1); $('#rItens', f).innerHTML = linhas(); ligar(); }));
+    };
+    ligar();
+  });
+}
+async function tornarRecorrente(q, itens) {
+  if (!q.client_id) return aviso('Este orçamento não tem cliente cadastrado. Cadastre o cliente e escolha ele no orçamento para tornar recorrente.', true);
+  const qtds = {}; itens.filter((i) => i.product_id).forEach((i) => (qtds[i.product_id] = (qtds[i.product_id] || 0) + Number(i.quantity)));
+  const nomes = Object.fromEntries(itens.map((i) => [i.product_id, { description: i.description, code: i.code }]));
+  const v = await dialogoRecorrente({ client_id: q.client_id, cliente: q.client_name, itens: Object.entries(qtds).map(([id, qtd]) => ({ id, qtd })), observacoes: null }, nomes);
+  if (!v) return;
+  try { await ok(sb.from('pedidos_recorrentes').insert({ ...v, client_id: q.client_id, payment_method: q.payment_method || null, freight_type: q.freight_type || null, criado_por: S.perfil?.full_name || null })); aviso(`Pedido recorrente criado. O próximo orçamento sai sozinho em ${dataBR(somaDias(v.proxima, -v.antecedencia))}.`); location.hash = '#/orcamentos/recorrentes'; } catch (e) { falhou(e); }
+}
+async function telaRecorrentes() {
+  app.innerHTML = `${secao('orcamentos', '#/orcamentos/recorrentes')}
+  <p class="dica">Para criar: abra um orçamento do cliente e toque em <b>🔁 Tornar recorrente</b>. Todo dia às 7h o sistema gera os orçamentos que chegaram na data (com a antecedência escolhida), com o preço do dia, e avisa no celular.</p>
+  <div id="rec"><p class="vazio">Carregando…</p></div>`;
+  const desenhar = async () => {
+    const rs = await ok(sb.from('pedidos_recorrentes').select('*, clients(name,code)').order('ativo', { ascending: false }).order('proxima'));
+    const ids = [...new Set(rs.flatMap((r) => r.itens.map((x) => x.id)))];
+    const ps = ids.length ? await ok(sb.from('products').select('id,code,description,unit,price,price_wholesale,active').in('id', ids)) : [];
+    const pm = Object.fromEntries(ps.map((p) => [p.id, p]));
+    const estimar = (r) => r.itens.reduce((s, x) => { const p = pm[x.id]; if (!p || p.active === false) return s; return s + Number(x.qtd) * (Number(x.qtd) >= 6 && Number(p.price_wholesale) > 0 ? Number(p.price_wholesale) : Number(p.price)); }, 0);
+    $('#rec').innerHTML = `<div class="tabela"><table><thead><tr><th>Cliente</th><th>Frequência</th><th>Próxima entrega</th><th class="num esconde-cel">Hoje daria</th><th class="esconde-cel">Último</th><th></th></tr></thead><tbody>
+      ${rs.map((r, k) => `<tr${r.ativo ? '' : ' style="opacity:.55"'}><td><b>${esc(r.clients?.name || '—')}</b>${r.nome ? `<br><small>${esc(r.nome)}</small>` : ''}<br><small style="color:var(--muted)">${r.itens.length} ${r.itens.length === 1 ? 'item' : 'itens'}${r.ativo ? '' : ' · <b>pausado</b>'}</small></td>
+        <td>${freqTexto(r.a_cada_dias)}</td><td>${dataBR(r.proxima)}<br><small style="color:var(--muted)">gera em ${dataBR(somaDias(r.proxima, -r.antecedencia))}</small></td>
+        <td class="num esconde-cel">${brl(estimar(r))}</td><td class="esconde-cel">${r.ultima_quote ? `<a href="#/orcamento/${r.ultima_quote}">nº ${esc(r.ultimo_numero)}</a><br><small style="color:var(--muted)">${quandoBR(r.ultima_geracao)}</small>` : '—'}</td>
+        <td style="white-space:nowrap"><button class="btn mini txt" data-ger="${k}" title="Gerar o orçamento agora">▶ Gerar agora</button><button class="btn mini" data-ed="${k}" title="Editar">✏️</button><button class="btn mini perigo" data-x="${k}" title="Apagar">🗑</button></td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhum pedido recorrente ainda.</td></tr>'}</tbody></table></div>`;
+    $$('[data-ger]').forEach((b) => (b.onclick = async () => { const r = rs[b.dataset.ger]; if (!await confirmar(`Gerar agora o orçamento de ${r.clients?.name || ''}?\nA próxima entrega passa a contar a partir de hoje.`, '▶ Gerar')) return; try { const n = await ok(sb.rpc('recorrentes_gerar', { p_id: r.id })); aviso(n ? 'Orçamento gerado em rascunho.' : 'Nada gerado: confira se os produtos ainda estão ativos.', !n); desenhar(); } catch (e) { falhou(e); } }));
+    $$('[data-ed]').forEach((b) => (b.onclick = async () => { const r = rs[b.dataset.ed]; const v = await dialogoRecorrente({ ...r, cliente: r.clients?.name }, pm); if (!v) return; try { await ok(sb.from('pedidos_recorrentes').update(v).eq('id', r.id)); aviso('Pedido recorrente salvo.'); desenhar(); } catch (e) { falhou(e); } }));
+    $$('[data-x]').forEach((b) => (b.onclick = async () => { const r = rs[b.dataset.x]; if (!await confirmar(`Apagar o pedido recorrente de ${r.clients?.name || ''}?\nOs orçamentos já gerados continuam.`, '🗑 Apagar')) return; try { await ok(sb.from('pedidos_recorrentes').delete().eq('id', r.id)); desenhar(); } catch (e) { falhou(e); } }));
+  };
+  desenhar().catch(falhou);
+}
 // ---------- Clientes sumidos (script 57, pedido do dono em 14/12/2026) ----------
 // De quantos em quantos dias cada cliente costuma comprar e quem passou do costume. "Repetir última compra" abre um
 // orçamento novo com os itens da última venda do cliente (o vendedor confere e salva).
@@ -6727,6 +7025,129 @@ async function dialogoPix(v, aoReceber) {
       $('#pxCopia').onclick = async () => { try { await navigator.clipboard.writeText(px.cc); aviso('Código Pix copiado.'); } catch { aviso('Não deu para copiar: segure o código e copie.', true); } };
     });
   if (r && aoReceber) await aoReceber();
+}
+// ---------- Proposta comercial em PDF (15/12/2026) ----------
+// A partir do orçamento: capa com a apresentação da HIGIVARO, os itens com foto, totais, condições, fichas (FDS/ficha técnica) e contato.
+// Os textos ficam em Admin › Empresa (proposta_config); em branco, usa os padrões abaixo.
+const PROPOSTA_PADRAO = {
+  apresentacao: 'A HIGIVARO é uma distribuidora de produtos de limpeza, higiene e descartáveis em Barreiras-BA. Atendemos empresas, escolas, clínicas, restaurantes, condomínios e órgãos públicos com marcas reconhecidas, estoque próprio e entrega rápida.',
+  diferenciais: 'Mais de 1.000 produtos de limpeza, higiene e descartáveis\nEntrega própria em Barreiras e região\nPreço de atacado a partir de 6 unidades do item\nFichas técnicas e FDS dos produtos químicos\nAtendimento direto pelo WhatsApp',
+  condicoes: '',
+};
+// Foto do produto (fotos/<código>.jpg) reduzida para o PDF ficar leve. null se não tiver.
+const fotoPdfCache = {};
+function fotoParaPdf(code) {
+  if (code in fotoPdfCache) return fotoPdfCache[code];
+  return (fotoPdfCache[code] = new Promise((fim) => {
+    const i = new Image(); i.crossOrigin = 'anonymous';
+    i.onload = () => { try { const t = 220, cv = document.createElement('canvas'); cv.width = t; cv.height = t; const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, t, t); const r = Math.min(t / i.width, t / i.height), w = i.width * r, h = i.height * r; g.drawImage(i, (t - w) / 2, (t - h) / 2, w, h); fim(cv.toDataURL('image/jpeg', 0.8)); } catch { fim(null); } };
+    i.onerror = () => fim(null); i.src = 'fotos/' + encodeURIComponent(code) + '.jpg';
+  }));
+}
+async function pdfProposta(q, itens) {
+  const c = S.empresa || {}, cfg = { ...PROPOSTA_PADRAO, ...Object.fromEntries(Object.entries(c.proposta_config || {}).filter(([, v]) => String(v || '').trim())) };
+  const { jsPDF } = window.jspdf; const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+  const [logo, fotos, docs] = await Promise.all([
+    carregarLogo(),
+    Promise.all(itens.map((i) => fotoParaPdf(i.code))),
+    itens.some((i) => i.product_id) ? ok(sb.from('produto_documentos').select('product_id,tipo,url,numero,validade').in('product_id', itens.map((i) => i.product_id).filter(Boolean)).in('tipo', ['fds', 'ficha', 'anvisa'])).catch(() => []) : [],
+  ]);
+  const NAVY = [3, 35, 68], AZUL = [47, 134, 222], VERDE = [108, 197, 49], TINTA = [13, 42, 74], CINZA = [96, 114, 138], LINHA = [223, 231, 240], FUNDO = [244, 247, 251];
+  const M = 12, L = 210 - M * 2, nf = (v) => String(Number(v)).replace('.', ',');
+  const txt = (t, x, y, o = {}) => { pdf.setFont('helvetica', o.b ? 'bold' : 'normal'); pdf.setFontSize(o.s || 9); pdf.setTextColor(...(o.c || TINTA)); pdf.text(t, x, y, o.a ? { align: o.a } : undefined); };
+  const bloco = (t, x, y, w, o = {}) => { pdf.setFont('helvetica', o.b ? 'bold' : 'normal'); pdf.setFontSize(o.s || 9.5); const ls = pdf.splitTextToSize(String(t || ''), w); pdf.setTextColor(...(o.c || TINTA)); pdf.text(ls, x, y, { lineHeightFactor: 1.35 }); return y + ls.length * (o.s || 9.5) * 0.3528 * 1.35; };
+  const titulo = (t, y) => { pdf.setFillColor(...VERDE); pdf.rect(M, y - 4, 1.6, 5.5, 'F'); txt(t, M + 4, y, { s: 12, b: true, c: NAVY }); return y + 6; };
+  const validade = validadeOrc(q);
+
+  cabecalhoPdf(pdf, c, logo, 'PROPOSTA COMERCIAL', 'Nº ' + q.number, `Emissão: ${dataBR(q.date)} · Válida até ${dataBR(validade)}`);
+  let y = 50;
+  // Para quem
+  pdf.setFillColor(...FUNDO); pdf.setDrawColor(...LINHA); pdf.setLineWidth(0.3); pdf.roundedRect(M, y, L, 22, 2.5, 2.5, 'FD');
+  txt('PROPOSTA PARA', M + 5, y + 6, { s: 6.5, b: true, c: CINZA });
+  txt(pdf.splitTextToSize(q.client_name || '—', L - 10)[0], M + 5, y + 12, { s: 13, b: true });
+  txt([q.client_doc, q.client_phone, q.client_email].filter(Boolean).join('   •   ') || ' ', M + 5, y + 18, { s: 8.5, c: CINZA });
+  y += 30;
+  y = titulo('Quem somos', y); y = bloco(cfg.apresentacao, M, y, L) + 4;
+  const difs = String(cfg.diferenciais || '').split('\n').map((s) => s.trim()).filter(Boolean);
+  if (difs.length) {
+    y = titulo('Por que a HIGIVARO', y);
+    const col = Math.ceil(difs.length / 2), w = (L - 6) / 2;
+    let yA = y, yB = y;
+    difs.forEach((d, k) => { const esq = k < col, x = esq ? M : M + w + 6, yy = esq ? yA : yB; pdf.setFillColor(...VERDE); pdf.circle(x + 1.6, yy - 1.2, 1.2, 'F'); const ny = bloco(d, x + 5, yy, w - 6, { s: 9 }) + 1.5; if (esq) yA = ny; else yB = ny; });
+    y = Math.max(yA, yB) + 3;
+  }
+
+  // Itens com foto
+  y = titulo('Produtos', y + 2);
+  const pct = Number(q.discount_percent || 0), bruto = itens.reduce((s, i) => s + Number(i.quantity) * Number(i.unit_price), 0);
+  const FT = 14; // lado da foto em mm
+  pdf.autoTable({
+    startY: y, margin: { left: M, right: M, top: 22, bottom: 22 },
+    head: [['', 'Produto', 'Qtd', 'Unitário', 'Total']], rowPageBreak: 'avoid',
+    body: itens.map((i) => ['', i.description, nf(i.quantity), brl(i.unit_price), brl(Number(i.quantity) * Number(i.unit_price))]),
+    theme: 'plain',
+    styles: { font: 'helvetica', fontSize: 8.6, cellPadding: { top: 2, bottom: 2, left: 2, right: 2 }, textColor: TINTA, lineColor: LINHA, lineWidth: { bottom: 0.2 }, valign: 'middle', minCellHeight: FT + 3 },
+    headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 7.8, lineWidth: 0, minCellHeight: 0 },
+    columnStyles: { 0: { cellWidth: FT + 4 }, 1: { valign: 'top', fontStyle: 'bold', cellPadding: { top: 3.2, bottom: 6, left: 2, right: 2 } }, 2: { cellWidth: 14, halign: 'right' }, 3: { cellWidth: 26, halign: 'right' }, 4: { cellWidth: 28, halign: 'right', fontStyle: 'bold' } },
+    didParseCell: (d) => { if (d.section === 'head' && d.column.index >= 2) d.cell.styles.halign = 'right'; },
+    didDrawCell: (d) => {
+      if (d.section !== 'body' || d.row.index < 0) return;
+      if (d.column.index === 1) { const i = itens[d.row.index]; if (i) txt([i.brand, i.unit, 'cód. ' + i.code].filter(Boolean).join(' · '), d.cell.x + 2, d.cell.y + d.cell.height - 3, { s: 7.3, c: CINZA }); }
+      if (d.column.index === 0) { const f = fotos[d.row.index]; if (f) pdf.addImage(f, 'JPEG', d.cell.x + 2, d.cell.y + (d.cell.height - FT) / 2, FT, FT); else { pdf.setFillColor(...FUNDO); pdf.roundedRect(d.cell.x + 2, d.cell.y + (d.cell.height - FT) / 2, FT, FT, 1.5, 1.5, 'F'); } }
+    },
+    didDrawPage: (d) => { if (d.pageNumber > 1) { pdf.setFillColor(...NAVY); pdf.rect(0, 0, 210, 14, 'F'); txt(`${c.name || 'HIGIVARO'}  •  Proposta comercial Nº ${q.number}`, M, 9, { s: 9, b: true, c: [255, 255, 255] }); txt(q.client_name || '', 210 - M, 9, { s: 8, c: [220, 232, 245], a: 'right' }); } },
+  });
+  y = pdf.lastAutoTable.finalY + 6;
+
+  // Totais
+  if (y + 34 > 275) { pdf.addPage(); y = 22; }
+  const xT = 210 - M - 78;
+  txt('Subtotal', xT + 3, y + 5, { s: 9, c: CINZA }); txt(brl(bruto), 210 - M - 3, y + 5, { s: 9, a: 'right' });
+  txt(`Desconto${pct ? ' (' + nf(pct) + '%)' : ''}`, xT + 3, y + 11, { s: 9, c: CINZA }); txt(pct ? '- ' + brl(bruto * pct / 100) : brl(0), 210 - M - 3, y + 11, { s: 9, a: 'right' });
+  pdf.setFillColor(...NAVY); pdf.roundedRect(xT, y + 15, 78, 14, 2.5, 2.5, 'F');
+  txt('TOTAL', xT + 4, y + 23.8, { s: 10, b: true, c: [255, 255, 255] }); txt(brl(bruto * (1 - pct / 100)), 210 - M - 4, y + 24.2, { s: 15, b: true, c: VERDE, a: 'right' });
+  // Condições (esquerda dos totais)
+  const cond = [
+    'Pagamento: ' + (q.payment_method || 'a combinar') + '.',
+    q.freight_type === 'CIF' ? 'Entrega: feita pela HIGIVARO, sem custo de frete.' : q.freight_type === 'FOB' ? `Frete por conta do cliente${q.freight_carrier ? ' (' + q.freight_carrier + (q.freight_value ? ' · ' + brl(q.freight_value) : '') + ')' : ''}.` : 'Entrega: a combinar.',
+    `Validade da proposta: ${VALIDADE_ORC_DIAS} dias (até ${dataBR(validade)}).`,
+    'Preço de atacado a partir de 6 unidades do mesmo item.',
+    ...String(cfg.condicoes || '').split('\n').map((s) => s.trim()).filter(Boolean),
+  ];
+  let yc = y + 2; txt('CONDIÇÕES', M, yc + 2, { s: 6.5, b: true, c: CINZA }); yc += 6;
+  cond.forEach((t) => { yc = bloco('• ' + t, M, yc, xT - M - 6, { s: 8.6 }) + 0.6; });
+  y = Math.max(y + 34, yc) + 4;
+  const obs = [q.observations, c.observations_text].filter(Boolean).join('\n');
+  if (obs) { if (y + 14 > 275) { pdf.addPage(); y = 22; } txt('INFORMAÇÃO ADICIONAL', M, y, { s: 6.5, b: true, c: CINZA }); y = bloco(obs, M, y + 4.5, L, { s: 8.6 }) + 4; }
+
+  // Fichas dos produtos (links clicáveis no PDF)
+  const porProd = {}; docs.forEach((d) => (porProd[d.product_id] = porProd[d.product_id] || []).push(d));
+  const comFicha = itens.filter((i) => porProd[i.product_id]);
+  if (comFicha.length) {
+    if (y + 20 > 275) { pdf.addPage(); y = 22; }
+    y = titulo('Fichas dos produtos', y + 2);
+    y = bloco('FDS (Ficha com Dados de Segurança) e ficha técnica publicadas pelo fabricante. Clique para abrir.', M, y, L, { s: 8.3, c: CINZA }) + 1;
+    const rot = { fds: 'FDS', ficha: 'Ficha técnica', anvisa: 'ANVISA' };
+    for (const i of comFicha) {
+      if (y > 272) { pdf.addPage(); y = 22; }
+      const nome = pdf.splitTextToSize(i.description, 110)[0]; txt(nome, M, y, { s: 8.5 });
+      let x = M + 114;
+      for (const d of porProd[i.product_id].sort((a, b) => a.tipo.localeCompare(b.tipo))) {
+        const r = rot[d.tipo] + (d.tipo === 'anvisa' && d.numero ? ' ' + d.numero : '');
+        pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8.5); pdf.setTextColor(...AZUL);
+        if (d.url) pdf.textWithLink(r, x, y, { url: d.url }); else pdf.text(r, x, y);
+        x += pdf.getTextWidth(r) + 6;
+      }
+      y += 5.2;
+    }
+  }
+  // Contato
+  if (y + 24 > 278) { pdf.addPage(); y = 22; }
+  y += 4; pdf.setFillColor(...FUNDO); pdf.setDrawColor(...LINHA); pdf.roundedRect(M, y, L, 20, 2.5, 2.5, 'FD');
+  txt('Ficou com alguma dúvida ou quer fechar?', M + 5, y + 7.5, { s: 10.5, b: true, c: NAVY });
+  txt(`Fale com ${q.employee_name ? q.employee_name.split(' ')[0] : 'a gente'} pelo WhatsApp ${c.phone || ''}${c.email ? '  •  ' + c.email : ''}`, M + 5, y + 14, { s: 9, c: TINTA });
+  rodapePdf(pdf, c);
+  pdf.save(`Proposta-HIGIVARO-${q.number}.pdf`);
 }
 async function pdfDocumento(titulo, doc, itens, empresa) {
   const c = empresa || S.empresa || {};

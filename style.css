@@ -496,3 +496,15 @@ body:has(.fundo-conf) #carregando{display:none}
 .espelho-linha.total{background:#f4f7fb}.espelho-linha.total span{font-weight:700;color:inherit}
 .espelho-linha.alerta b{color:var(--red)}
 @media (max-width:640px){.espelho-linha{flex-direction:column;gap:2px}.espelho-linha b{text-align:left;white-space:normal}}
+/* Saúde do cadastro e fichas (15/12/2026) */
+.saude-kpis .kpi{font:inherit;text-align:left;cursor:pointer;color:var(--ink)}
+.saude-kpis .kpi.ativo{border-color:var(--azul);box-shadow:0 0 0 2px #2f86de33}
+.doc-linha{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.doc-linha:last-child{border-bottom:0}
+input.salvo{border-color:#6cc531!important;background:#f2fbec}
+.saude-kpis{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.doc-bt{display:inline-flex;gap:6px;font-size:12px;white-space:nowrap}
+.doc-bt span{color:var(--muted);text-decoration:line-through}
+.doc-bt span.tem{color:#3d8a12;text-decoration:none;font-weight:700}
+.doc-bt span.tem::before{content:'✓ '}
+.btn.mini.txt{font-size:13px;padding:6px 10px;font-weight:600}
