@@ -1134,7 +1134,6 @@ async function telaContabil() {
   const abertura = cfg.abertura || null;
   const anos = []; for (let a = anoAtual; a >= Math.min(abertura ? Number(abertura.slice(0, 4)) : anoAtual, anoAtual); a--) anos.push(a);
   const meiAno = {}; const fatAno = async (ano) => (meiAno[ano] = meiAno[ano] || await ok(sb.rpc('mei_faturamento', { p_ano: ano })));
-  const mesesAtivos = (ano) => { const ini = abertura && Number(abertura.slice(0, 4)) === ano ? Number(abertura.slice(5, 7)) : 1; const fim = ano === anoAtual ? Number(h.slice(5, 7)) : 12; return abertura && Number(abertura.slice(0, 4)) > ano ? 0 : Math.max(0, fim - ini + 1); };
   const dicaCfg = () => (!cfg.atividade ? `<p class="dica">⚠️ Confira a <b>atividade</b> do MEI (botão ⚙️ acima): o valor do DAS depende dela. Está como "${ATIV_TXT.comercio}". O valor certo aparece no PGMEI e no seu CCMEI.</p>` : '');
   let aba = 'pacote';
 
@@ -1270,8 +1269,8 @@ async function telaContabil() {
       const ret = desp.filter((x) => x.category === RETIRADA).reduce((s, x) => s + Number(x.amount), 0);
       const porCat = {}; desp.filter((x) => x.category !== RETIRADA).forEach((x) => { const k = x.category || 'Outros'; porCat[k] = (porCat[k] || 0) + Number(x.amount); });
       const despesas = Object.values(porCat).reduce((s, v) => s + v, 0), lucro = r2(rb - despesas);
-      const nMes = mesesAtivos(ano), dasAno = r2(nMes * dasMei(cfg, ano).total);
-      const limite = r2(Math.max(0, rev * 0.08 + sv * 0.32 - dasAno)), isento = r2(Math.max(0, Math.min(Math.max(lucro, 0), limite))), tributavel = r2(Math.max(0, lucro - isento));
+      // §1º desconta só o IRPJ contido no DAS; o DAS do MEI não tem IRPJ (só INSS, ICMS e ISS), então nada é descontado.
+      const limite = r2(Math.max(0, rev * 0.08 + sv * 0.32)), isento = r2(Math.max(0, Math.min(Math.max(lucro, 0), limite))), tributavel = r2(Math.max(0, lucro - isento));
       const linha = (r, v, cls = '') => `<div class="espelho-linha ${cls}"><span>${r}</span><b>${v}</b></div>`;
       $('#iRes').innerHTML = `${dicaCfg()}${ano === anoAtual ? `<p class="dica">${ano} ainda não terminou: os números mudam até 31/12. A declaração de ${ano} é feita em ${ano + 1}.</p>` : ''}
         <div class="espelho"><div class="espelho-faixa">CÁLCULO PARA CONFERÊNCIA COM O CONTADOR</div>
@@ -1281,17 +1280,17 @@ async function telaContabil() {
           ${linha('= Lucro evidenciado (receita − despesas pagas)', brl(lucro), 'total')}
           <div class="espelho-sub">2. Parte isenta (LC 123/2006, art. 14, §1º)</div>
           ${linha(`8% da receita de comércio (${brl(rev)})`, brl(rev * 0.08))}${sv ? linha(`32% da receita de serviços (${brl(sv)})`, brl(sv * 0.32)) : ''}
-          ${linha(`− DAS devido no ano (${nMes} ${nMes === 1 ? 'mês' : 'meses'} × ${brl(dasMei(cfg, ano).total)})`, brl(dasAno))}
+          ${linha('− IRPJ contido no DAS (o DAS do MEI não tem IRPJ)', brl(0))}
           ${linha('= Lucro isento (limitado ao lucro do ano)', brl(isento), 'total')}
           <div class="espelho-sub">3. Na sua declaração de Imposto de Renda (pessoa física)</div>
           ${linha('Rendimentos isentos e não tributáveis › Lucros e dividendos recebidos (fonte: CNPJ da HIGIVARO)', brl(isento))}
           ${linha('Rendimentos tributáveis recebidos de pessoa jurídica (fonte: CNPJ da HIGIVARO)', brl(tributavel))}
           ${linha('Retiradas do dono registradas no ano (para conferir)', brl(ret))}</div>
         <div class="acoes"><button class="btn" id="iPdf">📄 Cálculo (PDF)</button></div>
-        <p class="dica">Regra usada: a parte isenta é 8% da receita de comércio (32% de serviços) <b>menos o DAS devido no ano</b>, limitada ao lucro. O que passar disso é rendimento tributável na sua declaração. <b>Tributável não é imposto a pagar</b>: ele soma com as suas outras rendas na tabela do IR, que tem faixa de isenção. Despesas = só as <b>pagas no ano e com documento</b> (as "Retiradas do dono" não entram). Se a empresa tiver <b>escrituração contábil</b> feita por contador, o lucro inteiro pode ser isento (art. 14, §2º). Quem é obrigado a declarar e o valor final do imposto dependem das suas outras rendas: confira com o contador.</p>`;
+        <p class="dica">Regra usada: a parte isenta é 8% da receita de comércio (32% de serviços), limitada ao lucro. A lei manda descontar só o IRPJ que vem dentro do DAS, e o DAS do MEI não tem IRPJ (só INSS e ICMS/ISS), por isso nada é descontado. O que passar disso é rendimento tributável na sua declaração. <b>Tributável não é imposto a pagar</b>: ele soma com as suas outras rendas na tabela do IR, que tem faixa de isenção. Despesas = só as <b>pagas no ano e com documento</b> (as "Retiradas do dono" não entram). Se a empresa tiver <b>escrituração contábil</b> feita por contador, o lucro inteiro pode ser isento (art. 14, §2º). Quem é obrigado a declarar e o valor final do imposto dependem das suas outras rendas: confira com o contador.</p>`;
       $('#iPdf').onclick = () => pdfEspelho('IR DO DONO', `Lucro do MEI · ${ano}`, 'CÁLCULO PARA CONFERÊNCIA COM O CONTADOR. Não é declaração nem documento oficial. Valores do sistema HIGIVARO.',
         [['1. Lucro do MEI no ano', [['Receita bruta', brl(rb)], ...Object.entries(porCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => ['(-) ' + k, brl(v)]), [{ content: '(=) Lucro evidenciado', styles: { fontStyle: 'bold' } }, brl(lucro)]]],
-          ['2. Parte isenta (LC 123/2006, art. 14, §1º)', [[`8% da receita de comércio (${brl(rev)})`, brl(rev * 0.08)], ...(sv ? [[`32% da receita de serviços (${brl(sv)})`, brl(sv * 0.32)]] : []), [`(-) DAS devido no ano (${nMes} x ${brl(dasMei(cfg, ano).total)})`, brl(dasAno)], [{ content: '(=) Lucro isento (limitado ao lucro)', styles: { fontStyle: 'bold' } }, brl(isento)]]],
+          ['2. Parte isenta (LC 123/2006, art. 14, §1º)', [[`8% da receita de comércio (${brl(rev)})`, brl(rev * 0.08)], ...(sv ? [[`32% da receita de serviços (${brl(sv)})`, brl(sv * 0.32)]] : []), ['(-) IRPJ contido no DAS (o DAS do MEI não tem IRPJ)', brl(0)], [{ content: '(=) Lucro isento (limitado ao lucro)', styles: { fontStyle: 'bold' } }, brl(isento)]]],
           ['3. Na declaração de IR da pessoa física', [['Rendimentos isentos: lucros e dividendos recebidos (CNPJ ' + cnpj + ')', brl(isento)], ['Rendimentos tributáveis recebidos de PJ (CNPJ ' + cnpj + ')', brl(tributavel)], ['Retiradas do dono registradas no ano', brl(ret)]]]],
         'Despesas consideradas: pagas no ano e com documento; retiradas do dono não entram. Com escrituração contábil, o lucro inteiro pode ser isento (LC 123/2006, art. 14, §2º). A obrigatoriedade de declarar e o imposto final dependem das demais rendas do titular: confira com o contador.', `IR do dono ${ano}`).catch(falhou);
     };
