@@ -512,4 +512,5 @@ input.salvo{border-color:#6cc531!important;background:#f2fbec}
 .doc-bt span.tem::before{content:'✓ '}
 .btn.mini.txt{font-size:13px;padding:6px 10px;font-weight:600}
 .copiavel{cursor:copy;text-decoration:underline dotted}
-.lic-plat{text-transform:none;white-space:nowrap}
+.lic-plat{text-transform:none}
+@media (min-width:641px){.lic-tab th:not(:nth-child(2)),.lic-tab td:not(:nth-child(2)){width:1%}.lic-tab td:nth-child(5),.lic-tab td:nth-child(6),.lic-tab td:nth-child(7){white-space:nowrap}.lic-tab td:nth-child(3){min-width:150px}}
