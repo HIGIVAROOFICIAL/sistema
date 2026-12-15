@@ -3925,6 +3925,195 @@ async function caixaPush(el, onde = 'chat') {
   acao('#pDesl', desativarPush, 'Notificações desativadas neste aparelho.');
 }
 const horaBA = (v) => (v ? new Date(v).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '');
+// ===== Leitor de edital (fase 1, sem IA) =====
+const edNrm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ');
+// Itens do catálogo de documentos: [chave, nome, grupo, regex no texto normalizado, tipos da Documentação que atendem]
+const ED_DOCS = [
+  ['ccmei', 'CCMEI / ato constitutivo (contrato social)', 'Habilitação jurídica', /(ccmei|condicao de microempreendedor individual|ato constitutivo|contrato social|estatuto social|requerimento de empresario)/, ['ccmei']],
+  ['cnpj', 'Inscrição no CNPJ (Cartão CNPJ)', 'Fiscal, social e trabalhista', /(cadastro nacional d[ae] pessoas? juridicas?|inscricao no cnpj|cartao (do )?cnpj|situacao cadastral)/, ['cartao_cnpj']],
+  ['insc', 'Inscrição estadual ou municipal (cadastro de contribuinte)', 'Fiscal, social e trabalhista', /cadastro de contribuintes? (estadual|municipal|distrital)/, ['boletim_economico']],
+  ['cnd_federal', 'Regularidade federal (Receita/PGFN)', 'Fiscal, social e trabalhista', /(fazenda federal|tributos federais|divida ativa da uniao|receita federal do brasil e|procuradoria-geral da fazenda nacional|\bpgfn\b|creditos tributarios federais)/, ['cnd_federal']],
+  ['cnd_estadual', 'Regularidade estadual', 'Fiscal, social e trabalhista', /(fazenda estadual|fazenda (publica )?do estado|tributos estaduais|debitos estaduais|regularidade (fiscal )?(perante|com|junto a) a fazenda estadual)/, ['cnd_estadual']],
+  ['cnd_municipal', 'Regularidade municipal', 'Fiscal, social e trabalhista', /(fazenda municipal|tributos municipais|debitos municipais|fazenda (publica )?do municipio)/, ['cnd_municipal']],
+  ['fgts', 'Regularidade do FGTS (CRF)', 'Fiscal, social e trabalhista', /(\bfgts\b|fundo de garantia (do|por) tempo de servico)/, ['crf_fgts']],
+  ['cndt', 'Débitos trabalhistas (CNDT)', 'Fiscal, social e trabalhista', /(\bcndt\b|debitos trabalhistas|justica do trabalho)/, ['cndt']],
+  ['falencia', 'Certidão de falência / recuperação judicial', 'Econômico-financeira', /(certidao negativa de falencia|falencia (e|ou) (de )?recuperacao judicial|pedidos? de falencia)/, ['falencia']],
+  ['balanco', 'Balanço patrimonial e demonstrações contábeis', 'Econômico-financeira', /balanco patrimonial/, []],
+  ['indices', 'Índices contábeis (LG, SG, LC)', 'Econômico-financeira', /(liquidez geral|solvencia geral|liquidez corrente)/, []],
+  ['pl', 'Capital social ou patrimônio líquido mínimo', 'Econômico-financeira', /(patrimonio liquido minimo|capital social minimo|capital minimo|patrimonio liquido (de|igual|nao inferior))/, []],
+  ['atestado', 'Atestado de capacidade técnica', 'Técnica', /atestados? de capacidade tecnica|atestados? de (aptidao|desempenho)/, []],
+  ['alvara_sanit', 'Alvará / licença sanitária', 'Técnica', /(alvara sanitario|licenca sanitaria|licenca de funcionamento (sanitaria|expedida pela vigilancia)|alvara (de funcionamento )?(da|expedido pela) vigilancia sanitaria)/, []],
+  ['alvara', 'Alvará de funcionamento', 'Técnica', /alvara de (funcionamento|localizacao)/, []],
+  ['afe', 'AFE da Anvisa (autorização de funcionamento)', 'Técnica', /(autorizacao de funcionamento( de empresa)?( \(afe\))? (expedida|emitida|concedida) pela (anvisa|agencia)|\bafe\b)/, []],
+  ['anvisa', 'Registro / notificação Anvisa dos produtos', 'Produtos', /(registro (do produto |dos produtos )?(no|na|junto ao|junto a|perante a) (ministerio da saude|anvisa)|notificad[oa]s? (na|junto a|pela) anvisa|registro na anvisa)/, []],
+  ['fispq', 'FISPQ / FDS', 'Produtos', /(\bfispq\b|ficha de informacoes de seguranca|ficha com dados de seguranca|\bfds\b)/, []],
+  ['amostra', 'Amostra', 'Produtos', /(apresenta\w* (de |da |das |a |as )?amostras?|amostras? (do|dos|de|da) (produto|item|ite)|exig\w* (de |a )?amostras?|envio (de |das )?amostras?)/, []],
+  ['catalogo', 'Catálogo, folder ou ficha técnica', 'Produtos', /(catalogos?(?! de (servicos?|materia))|folders?|fichas? tecnicas?|prospectos?)/, []],
+  ['visita', 'Visita técnica', 'Técnica', /visita tecnica/, []],
+  ['sancoes', 'Consulta de sanções (CEIS, CNEP, TCU, CNJ)', 'Consultas do pregoeiro', /(\bceis\b|\bcnep\b|licitantes inidoneos|improbidade administrativa)/, ['tcu_consolidada', 'ceis_cnep', 'tcu_inidoneos', 'improbidade']],
+  ['sicaf', 'SICAF (cadastro que substitui documentos)', 'Consultas do pregoeiro', /\bsicaf\b/, []],
+  ['garantia', 'Garantia da proposta', 'Econômico-financeira', /garantia (de|da) proposta/, []],
+];
+const ED_DECL = [['Menor de idade (art. 7º, XXXIII)', /(menores? de (16|18|dezesseis|dezoito)|art(igo)?\.? ?7[ºo°]?,? (inciso )?xxxiii)/], ['Enquadramento ME/EPP', /(enquadramento como (microempresa|me)|condicao de microempresa|beneficios da lei complementar n?[º°.]? ?123)/],
+  ['Cumpre os requisitos de habilitação', /cumpre (plenamente )?os requisitos de habilitacao/], ['Inexistência de fato impeditivo', /(inexistencia de fatos? (superveniente|impeditivo)|fatos? impeditivos?)/],
+  ['Reserva de cargos para PcD / reabilitados', /(reserva de cargos|pessoa(s)? com deficiencia|reabilitado)/], ['Trabalho degradante / forçado', /(trabalho (forcado|degradante|escravo)|condicao analoga)/],
+  ['Proposta compatível com o mercado / custos', /(proposta economica compreende|integralidade dos custos)/], ['Elaboração independente da proposta', /elaboracao independente de proposta/]];
+// Linhas de todos os arquivos com página e item (número de cláusula mais próximo acima).
+function edLinhas(docs) {
+  const out = [];
+  for (const d of docs) { let item = '', al = '';
+    d.paginas.forEach((ls, k) => ls.forEach((t) => { const m0 = t.match(/^\s*(\d{1,2}(?:\.\d{1,3}){0,5})([.)])?\s+([A-Za-zÀ-ú(“"].{0,3})/), m = m0 && (m0[1].includes('.') || m0[2] || /^[A-ZÀ-Ú]{3}/.test(m0[3])) ? m0 : null, ma = t.match(/^\s*([a-z]{1,2}(?:\.\d)?)\)\s/);
+      if (m && m[1].length <= 14) { const top = Number(item.split(/[.,]/)[0]); if (!m[1].includes('.') && item.includes('.') && Number(m[1]) < top) item = item.split(',')[0] + ', nº ' + m[1]; else item = m[1]; al = ''; } else if (ma) al = ma[1];
+      out.push({ doc: d.nome, pg: k + 1, item: item + (al ? ', alínea ' + al : ''), t, n: edNrm(t) }); }));
+  }
+  return out;
+}
+const edTrecho = (L, i, n = 2) => L.slice(i, i + 1 + n).filter((x) => x.doc === L[i].doc).map((x) => x.t).join(' ').slice(0, 360);
+// Faixas de habilitação: do título "... HABILITAÇÃO ..." até o próximo título de 1º nível sem habilitação.
+function edZonaHab(L) {
+  const z = new Uint8Array(L.length); let dentro = 0, nivel = 0;
+  for (let i = 0; i < L.length; i++) {
+    const t = L[i].t, n = L[i].n, curto = t.length < 95;
+    const tit = t.match(/^\s*(\d{1,2}(?:\.\d{1,3})*)\.?\s+(.*)$/), titHab = curto && /habilita/.test(n) && (t === t.toUpperCase() || (tit && /^(da|das|do|dos|fase|exigencias|documentos|relativos)?\s*\S*\s*habilita/.test(edNrm(tit[2]))));
+    if (titHab) { dentro = 260; nivel = tit ? tit[1].split('.').length : 1; }
+    else if (dentro && tit && curto && tit[1].split('.').length <= Math.max(1, nivel - 0) && tit[2] === tit[2].toUpperCase() && /[A-Z]{4}/.test(tit[2]) && !/habilita/.test(n)) dentro = 0;
+    if (dentro) { z[i] = 1; dentro--; }
+  }
+  return z;
+}
+function edAnalisar(docs, atuais, dataDisputa) {
+  const L = edLinhas(docs), z = edZonaHab(L), texto = L.reduce((s, x) => s + x.t.length, 0), pags = docs.reduce((s, d) => s + d.paginas.length, 0);
+  const achar = (re) => { const v = []; for (let i = 0; i < L.length; i++) { const jun = L[i].n + ' ' + (L[i + 1]?.doc === L[i].doc ? L[i + 1].n : ''); if (re.test(L[i].n) || (re.test(jun) && !re.test(L[i + 1]?.n || ''))) v.push(i); } return v; };
+  const docsAch = [];
+  for (const [k, nome, grupo, re, tipos] of ED_DOCS) {
+    const v = achar(re); if (!v.length) continue;
+    const vh = v.filter((i) => z[i]); const i = (vh.length ? vh : v)[0];
+    let st = 'conferir', venc = null;
+    if (tipos.length) {
+      const ds = (atuais || []).filter((d) => (d.titular || 'pj') === 'pj' && tipos.includes(d.tipo));
+      const val = ds.filter((d) => !d.validade || d.validade >= hoje()).sort((a, b) => String(b.validade || '9999').localeCompare(String(a.validade || '9999')))[0];
+      if (!val) st = 'falta'; else { venc = val.validade; st = dataDisputa && val.validade && val.validade < dataDisputa ? 'vence' : 'ok'; }
+    }
+    docsAch.push({ k, nome, grupo, hab: vh.length > 0, vezes: v.length, st, venc, loc: { doc: L[i].doc, pg: L[i].pg, item: L[i].item }, trecho: edTrecho(L, i) });
+  }
+  const decl = ED_DECL.map(([nome, re]) => { const v = achar(re); return v.length ? { nome, loc: { doc: L[v[0]].doc, pg: L[v[0]].pg, item: L[v[0]].item }, trecho: edTrecho(L, v[0]) } : null; }).filter(Boolean);
+  // Fatos do processo
+  const fato = (nome, reLinha, reValor, n = 2) => { for (let i = 0; i < L.length; i++) if (reLinha.test(L[i].n)) { const jun = L.slice(i, i + 1 + n).filter((x) => x.doc === L[i].doc).map((x) => x.n).join(' '); const m = jun.match(reValor); if (m) return { nome, valor: m, loc: { doc: L[i].doc, pg: L[i].pg, item: L[i].item }, trecho: edTrecho(L, i, n) }; } return null; };
+  const DIAS = /(\d{1,3})\s*(\([a-z ]+\))?\s*(dias?( uteis| corridos| consecutivos)?|horas)/;
+  const fatos = [
+    fato('Impugnação', /impugna/, DIAS), fato('Pedido de esclarecimento', /esclarecimento/, DIAS),
+    fato('Validade da proposta', /validade (da|das|de) propostas?|propostas? (tera|terao) validade|prazo de validade/, DIAS),
+    fato('Prazo de entrega', /prazo (maximo )?(de|para) (a )?entrega|entregues? no prazo|prazo de fornecimento/, DIAS),
+    fato('Critério de julgamento', /criterio de julgamento|menor preco/, /menor preco( (por|do)? ?(item|lote|grupo|global|unitario))?|maior desconto( (por|do)? ?(item|lote|grupo|global))?/, 1),
+    fato('Modo de disputa', /modo de disputa/, /(aberto e fechado|fechado e aberto|aberto|fechado)/, 1),
+    fato('Exclusivo para ME/EPP', /exclusiv[ao]s?/, /(microempresas?|me\/epp|me e epp|me\/epp\/mei)/, 1),
+    fato('Registro de preços', /registro de precos/, /registro de precos/, 0),
+    fato('MEI e o balanço', /balanco|demonstracoes contabeis/, /(dispens\w*|nao (sera|serao) exigid\w*).{0,160}(microempreendedor|\bmei\b)|(microempreendedor|\bmei\b).{0,160}(dispens\w*|nao (sera|serao) exigid\w*)/, 3),
+  ].filter(Boolean).map((f) => ({ ...f, valor: f.nome === 'Exclusivo para ME/EPP' ? 'Sim (confira: pode valer só para parte dos itens)' : f.nome === 'Registro de preços' ? 'Sim' : f.nome === 'MEI e o balanço' ? 'O edital fala em dispensa para MEI: confira o trecho' : f.valor[0] }));
+  return { docs: docsAch, decl, fatos, linhas: L, escaneado: texto / Math.max(1, pags) < 120, pags };
+}
+// Busca no edital: linhas (com a vizinha) que têm todas as palavras.
+const ED_PARA = new Set('a o as os de da do das dos e em no na nos nas um uma para por com que se ao aos qual quais como sobre edital'.split(' '));
+function edBuscar(L, q) {
+  const ws = edNrm(q).replace(/[^a-z0-9/ ]/g, ' ').split(' ').filter((w) => w.length >= 3 && !ED_PARA.has(w)).map((w) => w.replace(/s$/, '')).map((w) => (w.length > 6 ? w.slice(0, -1) : w));
+  if (!ws.length) return { ws, res: [], total: 0 };
+  const frase = edNrm(q).replace(/[^a-z0-9]/g, '');
+  const res = [];
+  for (let i = 0; i < L.length; i++) {
+    const jun = L.slice(i, i + 3).filter((x) => x.doc === L[i].doc).map((x) => x.n).join(' '), junC = jun.replace(/ /g, ''), tem = (w) => jun.includes(w);
+    if (ws.every(tem) && ws.some((w) => L[i].n.includes(w))) {
+      const pos = ws.map((w) => jun.indexOf(w)), junto = pos.every((p) => p >= 0) && Math.max(...pos) - Math.min(...pos) < 60 + 10 * ws.length;
+      res.push({ i, nota: (frase && junC.includes(frase) ? 2 : 0) + (junto ? 1 : 0), loc: { doc: L[i].doc, pg: L[i].pg, item: L[i].item }, trecho: edTrecho(L, i) }); i += 2;
+    }
+  }
+  res.sort((a, b) => b.nota - a.nota || a.i - b.i);
+  return { ws, res: res.slice(0, 40), total: res.length };
+}
+// Leitura do PDF: linhas de cada página (mesma altura = mesma linha; espaço quando há folga entre os pedaços).
+async function edLerPdf(bytes) {
+  await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const pdf = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise, pags = [];
+  for (let p = 1; p <= Math.min(pdf.numPages, 400); p++) {
+    const tc = await (await pdf.getPage(p)).getTextContent();
+    const its = tc.items.filter((i) => String(i.str || '').trim()).map((i) => ({ x: i.transform[4], y: i.transform[5], s: i.str, w: i.width || 0, f: Math.abs(i.transform[0]) || 10 }));
+    its.sort((a, b) => b.y - a.y || a.x - b.x);
+    const linhas = []; let cur = null;
+    for (const i of its) { if (cur && Math.abs(cur.y - i.y) <= 3) cur.p.push(i); else { cur = { y: i.y, p: [i] }; linhas.push(cur); } }
+    pags.push(linhas.map((l) => { l.p.sort((a, b) => a.x - b.x); let t = '', fx = null; for (const i of l.p) { if (fx !== null && i.x - fx > Math.max(1, i.f * 0.2) && !/\s$/.test(t)) t += ' '; t += i.s; fx = i.x + i.w; } return t.replace(/\s+/g, ' ').trim(); }).filter(Boolean));
+  }
+  return pags;
+}
+// Arquivos do processo no PNCP: o Edital mais recente (retificação/republicação substitui o anterior) e o Termo de Referência mais recente.
+const ED_CACHE = {};
+async function edArquivosPNCP(cnpj, ano, seq) {
+  const lista = ((await pncpJSON(`https://pncp.gov.br/api/pncp/v1/orgaos/${cnpj}/compras/${ano}/${seq}/arquivos`)) || []).filter((a) => a.statusAtivo !== false);
+  const ult = (re) => lista.filter((a) => re.test(semAcento(a.tipoDocumentoNome || '') + ' ' + semAcento(a.titulo || ''))).sort((a, b) => String(b.dataPublicacaoPncp).localeCompare(String(a.dataPublicacaoPncp)) || b.sequencialDocumento - a.sequencialDocumento)[0];
+  const ed = lista.filter((a) => /edital/i.test(a.tipoDocumentoNome || '')).sort((a, b) => String(b.dataPublicacaoPncp).localeCompare(String(a.dataPublicacaoPncp)) || b.sequencialDocumento - a.sequencialDocumento)[0] || ult(/edital/);
+  const tr = lista.filter((a) => /termo de referencia/i.test(semAcento(a.tipoDocumentoNome || ''))).sort((a, b) => String(b.dataPublicacaoPncp).localeCompare(String(a.dataPublicacaoPncp)))[0];
+  return { lista, escolhidos: [ed, tr].filter(Boolean) };
+}
+async function edBaixar(a, passo) {
+  const url = a.url || a.uri, r = await fetch(url); if (!r.ok) throw new Error('O PNCP não entregou o arquivo (' + r.status + ').');
+  const bytes = new Uint8Array(await r.arrayBuffer()), rot = /termo de refer/i.test(semAcento(a.tipoDocumentoNome || '')) ? 'TR' : 'Edital';
+  const data = String(a.dataPublicacaoPncp || '').slice(0, 10);
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) { // ZIP: lê os PDFs de dentro
+    await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+    const z = await JSZip.loadAsync(bytes), pdfs = Object.values(z.files).filter((f) => !f.dir && /\.pdf$/i.test(f.name)).slice(0, 12), out = [];
+    for (const f of pdfs) { passo?.('Abrindo ' + f.name.split('/').pop()); const b = await f.async('uint8array'); out.push({ nome: f.name.split('/').pop().replace(/\.pdf$/i, ''), rot, data, bytes: b }); }
+    if (!out.length) throw new Error('O arquivo compactado do edital não tem PDF dentro.');
+    return out;
+  }
+  if (!(bytes[0] === 0x25 && bytes[1] === 0x50)) throw new Error(`"${a.titulo}" não é PDF nem ZIP (pode ser RAR ou Word): abra pelo PNCP.`);
+  return [{ nome: String(a.titulo || rot).replace(/\.pdf$/i, ''), rot, data, bytes, url }];
+}
+const edLoc = (loc, docs) => { const d = docs.find((x) => x.nome === loc.doc), u = d ? d.url || d.blob : null, unico = d && docs.filter((x) => x.rot === d.rot).length === 1;
+  const txt = `📄 ${docs.length > 1 ? esc(unico ? d.rot : loc.doc.length > 28 ? loc.doc.slice(0, 26) + '…' : loc.doc) + ' · ' : ''}p. ${loc.pg}${loc.item ? ' · item ' + esc(loc.item) : ''}`;
+  return u ? `<a href="${esc(u)}#page=${loc.pg}" target="_blank" rel="noopener" title="Abrir o PDF nesta página">${txt}</a>` : txt; };
+const edAcento = (s) => String(s).replace(/\bpreco\b/g, 'preço').replace(/\buteis\b/g, 'úteis').replace(/\btres\b/g, 'três').replace(/\bunitario\b/g, 'unitário').replace(/\bquarenta e oito\b/g, 'quarenta e oito');
+const ED_ST = { ok: ['✅', 'Temos, válido'], vence: ['⚠️', 'Vence antes da disputa, em'], falta: ['❌', 'Não temos válido na Documentação'], conferir: ['📎', 'Conferir (fora da Documentação)'] };
+// Janela "Ler o edital": baixa a versão mais recente do PNCP (ou o PDF escolhido), lê e mostra prazos, documentos e a busca.
+async function dialogoEdital(l, m) {
+  await dialogo(`<h2 style="margin-top:0">📑 Edital · ${esc(l.orgao || '')}</h2><div id="edCorpo"><p class="carregando">Procurando o edital mais recente no PNCP…</p></div>
+    <div class="acoes" style="margin-top:8px"><label class="btn" style="margin:0">📎 Ler outro PDF<input type="file" id="edArq" accept="application/pdf" hidden></label></div>`, 'Fechar', null, () => {
+    const j = $('.fundo-dialogo:last-child'); $('.dialogo', j).classList.add('largo'); const c = $('#dCancela', j); if (c) c.remove();
+    const corpo = $('#edCorpo', j), passo = (t) => { corpo.innerHTML = `<p class="carregando">${esc(t)}</p>`; };
+    const ler = async (docs, origem) => {
+      for (const d of docs) { passo(`Lendo ${d.nome}…`); d.paginas = await edLerPdf(d.bytes); if (!d.url) d.blob = URL.createObjectURL(new Blob([d.bytes], { type: 'application/pdf' })); }
+      let atuais = []; try { atuais = await documentosAtuais(); } catch { /* sem acesso à Documentação: tudo fica "conferir" */ }
+      const disputa = String(l.encerramento_proposta || l.abertura_proposta || '').slice(0, 10) || null;
+      const r = edAnalisar(docs, atuais, disputa); if (l.chave) ED_CACHE[l.chave] = { docs, r, origem };
+      mostrar(docs, r, origem, disputa);
+    };
+    const mostrar = (docs, r, origem, disputa) => {
+      const hab = r.docs.filter((d) => d.hab), fora = r.docs.filter((d) => !d.hab), grupos = [...new Set(hab.map((d) => d.grupo))];
+      const linhaDoc = (d) => `<tr><td>${ED_ST[d.st][0]}</td><td><b>${esc(d.nome)}</b><br><small>${ED_ST[d.st][1]}${d.venc ? (d.st === 'vence' ? ' ' : ' até ') + dataBR(d.venc) : ''} · ${edLoc(d.loc, docs)}</small><details><summary><small>trecho do edital</small></summary><small>“${esc(d.trecho)}”</small></details></td></tr>`;
+      corpo.innerHTML = `<p class="dica" style="margin-top:0">${origem}: ${docs.map((d) => `<b>${esc(d.rot === 'TR' ? 'TR · ' : '')}${esc(d.nome)}</b>${d.data ? ' (publicado em ' + dataBR(d.data) + ')' : ''} · ${d.paginas.length} p.`).join('; ')}.${disputa ? ` Documentos conferidos para a data da disputa (${dataBR(disputa)}).` : ''}</p>
+        ${r.escaneado ? '<p class="aviso-inline">⚠️ Este PDF parece escaneado (imagem): quase não tem texto para ler. Os resultados abaixo podem estar incompletos; confira no PDF.</p>' : ''}
+        <h3 style="margin:10px 0 4px">Resumo</h3>${r.fatos.length ? `<div class="tabela"><table><tbody>${r.fatos.map((f) => `<tr><td><b>${esc(f.nome)}</b></td><td>${esc(edAcento(f.valor))}<br><small>${edLoc(f.loc, docs)}</small><details><summary><small>trecho</small></summary><small>“${esc(f.trecho)}”</small></details></td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Não achei prazos no texto.</p>'}
+        <h3 style="margin:14px 0 4px">Documentos de habilitação</h3>${hab.length ? grupos.map((g) => `<p style="margin:8px 0 2px;color:var(--muted);font-size:13px"><b>${esc(g)}</b></p><div class="tabela"><table class="ed-docs"><tbody>${hab.filter((d) => d.grupo === g).map(linhaDoc).join('')}</tbody></table></div>`).join('') : '<p class="vazio">Não achei a parte de habilitação no texto. Use a busca abaixo.</p>'}
+        ${r.decl.length ? `<p style="margin:10px 0 2px"><b>Declarações citadas:</b> ${r.decl.map((d) => `${esc(d.nome)} <small>(${edLoc(d.loc, docs)})</small>`).join(' · ')}</p>` : ''}
+        ${fora.length ? `<details style="margin-top:8px"><summary>Também citados fora da habilitação (${fora.length})</summary><div class="tabela"><table class="ed-docs"><tbody>${fora.map(linhaDoc).join('')}</tbody></table></div></details>` : ''}
+        <p class="dica">Achados por regras no texto (sem IA). Sempre abra o trecho antes de decidir: o sistema mostra onde está, a palavra final é do edital.</p>
+        <h3 style="margin:14px 0 4px">🔎 Buscar no edital</h3><div class="linha"><input id="edQ" placeholder="ex.: amostra, prazo de entrega, garantia, ME/EPP"><button type="button" class="btn azul" id="edBusca" style="flex:0 0 auto">Buscar</button></div><div id="edRes"></div>`;
+      const buscar = () => { const q = $('#edQ', j).value.trim(), b = edBuscar(r.linhas, q), res = $('#edRes', j); if (!q) { res.innerHTML = ''; return; }
+        const marca = (t) => { let h = esc(t); b.ws.forEach((w) => { h = h.replace(new RegExp('(' + w.split('').map((c) => c.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&') + '[\\u0300-\\u036f]?').join('') + ')', 'gi'), '<mark>$1</mark>'); }); return h; };
+        res.innerHTML = b.res.length ? `<p class="dica">${b.total} trecho(s)${b.total > b.res.length ? `, mostrando ${b.res.length}` : ''}.</p>` + b.res.map((x) => `<div class="ed-res"><small>${edLoc(x.loc, docs)}</small><div>“${marca(x.trecho)}”</div></div>`).join('') : '<p class="vazio">Nada encontrado com todas essas palavras.</p>'; };
+      $('#edBusca', j).onclick = buscar; $('#edQ', j).onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); buscar(); } };
+    };
+    $('#edArq', j).onchange = async (ev) => { const f = ev.target.files[0]; if (!f) return; try { await ler([{ nome: f.name.replace(/\.pdf$/i, ''), rot: 'Edital', data: null, bytes: new Uint8Array(await f.arrayBuffer()) }], 'PDF escolhido'); } catch (e) { corpo.innerHTML = `<p class="vazio">Não consegui ler este PDF: ${esc(e.message || e)}</p>`; } };
+    (async () => {
+      const c = l.chave && ED_CACHE[l.chave]; if (c) return mostrar(c.docs, c.r, c.origem, String(l.encerramento_proposta || l.abertura_proposta || '').slice(0, 10) || null);
+      if (!m) { corpo.innerHTML = '<p class="vazio">Esta licitação não veio do PNCP: escolha o PDF do edital no botão abaixo.</p>'; return; }
+      try {
+        const { escolhidos } = await edArquivosPNCP(m[1], m[2], m[3]);
+        if (!escolhidos.length) { corpo.innerHTML = '<p class="vazio">O PNCP não tem o edital deste processo. Baixe na plataforma e escolha o PDF no botão abaixo.</p>'; return; }
+        let docs = []; for (const a of escolhidos) { passo('Baixando ' + (a.titulo || 'edital') + '…'); try { docs = docs.concat(await edBaixar(a, passo)); } catch (e) { if (a === escolhidos[0]) throw e; } }
+        await ler(docs, 'Versão mais recente no PNCP');
+      } catch (e) { corpo.innerHTML = `<p class="vazio">Não deu para ler o edital: ${esc(e.message || e)}</p>`; }
+    })();
+  });
+}
 // Plataforma onde a disputa corre: pelo link do sistema de origem ou, sem link, pelo "[Nome]" que o PNCP põe no começo do objeto.
 function portalLic(link, objeto) {
   const pre = String(objeto || '').match(/^\s*\[([^\]]{3,60})\]/)?.[1]?.trim();
@@ -4223,12 +4412,13 @@ async function telaLicitacoes(modo) {
       ${kmTxt(l) ? `<p style="margin:0 0 8px">🚚 <b>${kmTxt(l)}</b> de Barreiras até ${esc(l.municipio || '')}${String(kmTxt(l)).startsWith('~') ? ' (estimativa)' : ' por estrada'}</p>` : ''}
       <p style="white-space:pre-wrap">${esc(l.objeto || '')}</p>
       <p class="dica">${l.abertura_proposta ? `Propostas a partir de ${dataHoraBR(l.abertura_proposta)} · ` : ''}${l.encerramento_proposta ? `até ${dataHoraBR(l.encerramento_proposta)}` : ''}${l.valor_estimado ? ' · valor estimado ' + brl(l.valor_estimado) : ''}${l.situacao ? ' · ' + esc(l.situacao) : ''} · portal: ${esc(l._portal)}${l.palavras?.length ? '<br>Achada pelas palavras: ' + esc(l.palavras.join(', ')) : ''}${l.status_por ? `<br>Marcada por ${esc(l.status_por)} em ${new Date(l.status_em).toLocaleString('pt-BR')}` : ''}</p>
-      <div class="acoes" style="margin-top:0">${l.link_origem ? `<a class="btn" href="${esc(l.link_origem)}" target="_blank" rel="noopener">Abrir na plataforma ↗</a>` : ''}${l.link_pncp ? `<a class="btn azul" href="${esc(l.link_pncp)}" target="_blank" rel="noopener">Edital no PNCP ↗</a>` : ''}</div>
+      <div class="acoes" style="margin-top:0">${l.link_origem ? `<a class="btn" href="${esc(l.link_origem)}" target="_blank" rel="noopener">Abrir na plataforma ↗</a>` : ''}${l.link_pncp ? `<a class="btn azul" href="${esc(l.link_pncp)}" target="_blank" rel="noopener">Edital no PNCP ↗</a>` : ''}<button type="button" class="btn pri" id="dLerEdital">📑 Ler o edital</button></div>
       <h3 style="margin:14px 0 6px">💬 Chat do pregão</h3><div id="dChat"></div>
       ${m ? '<h3 style="margin:14px 0 6px">Itens do edital</h3><div id="dItens"><p class="carregando"></p></div><h3 style="margin:14px 0 6px">Arquivos</h3><div id="dArq"><p class="carregando"></p></div>' : ''}
       <label>Anotações da equipe</label><textarea id="dObs" rows="3" placeholder="Ex.: pedir catálogo, conferir habilitação, itens que atendemos">${esc(l.observacao || '')}</textarea>`, 'Salvar anotação', () => $('#dObs').value, () => {
       $('.fundo-dialogo:last-child .dialogo').classList.add('largo');
       if (m) carregarItens(m[1], m[2], m[3], termo);
+      $('#dLerEdital').onclick = () => dialogoEdital(l, m).catch(falhou);
       painelChat(l);
     });
     if (obs !== null && obs !== undefined && obs !== (l.observacao || '')) marcar(chave, l.status, obs.trim() || null);
