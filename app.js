@@ -13,6 +13,16 @@ async function carregando(msg, fn) { cargaIni(msg); try { return await (typeof f
 
 const sb = supabase.createClient(HGV.url, HGV.chave);
 const $ = (s, el = document) => el.querySelector(s);
+// Modo escuro (15/12/2026): segue o celular até o usuário escolher no botão 🌙/☀️ do topo; a escolha fica no aparelho.
+// O escuro.css é gerado do style.css por TI/ferramentas/tema-escuro.py (repositório da empresa).
+function temaAplicar(escuro) {
+  document.documentElement.classList.toggle('escuro', escuro);
+  const b = document.getElementById('tema'); if (b) { b.textContent = escuro ? '☀️' : '🌙'; b.title = b.ariaLabel = escuro ? 'Modo claro' : 'Modo escuro'; }
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', escuro ? '#011630' : '#032344');
+}
+temaAplicar(document.documentElement.classList.contains('escuro'));
+document.getElementById('tema')?.addEventListener('click', () => { const e = !document.documentElement.classList.contains('escuro'); try { localStorage.setItem('tema', e ? 'escuro' : 'claro'); } catch {} temaAplicar(e); });
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (ev) => { if (!localStorage.getItem('tema')) temaAplicar(ev.matches); }); } catch {}
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const app = $('#app');
 const S = { user: null, perfil: null, empresa: null };
@@ -366,7 +376,7 @@ sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') telaTrocarSe
 // Tela inicial: logo da HIGIVARO + janelas com os avisos do dia (vencimentos de hoje, atrasados, validade dos lotes).
 // Cada janela só aparece para quem tem acesso àquela área.
 async function telaInicio() {
-  app.innerHTML = `<div id="inicioPush" class="inicio-push"></div><div class="inicio-logo"><img src="logo-inicio.jpg" alt="HIGIVARO - Distribuidora de produtos de limpeza"></div>`;
+  app.innerHTML = `<div id="inicioPush" class="inicio-push"></div><div class="inicio-logo"><img class="so-claro" src="logo-inicio.webp" alt="HIGIVARO - Distribuidora de produtos de limpeza"><img class="so-escuro" src="logo-inicio-escuro.webp" alt="HIGIVARO - Distribuidora de produtos de limpeza"></div>`;
   // Notificações (14/12): a caixa de ativar aparece no Início enquanto o aparelho não recebe os avisos.
   estadoPush().then((e) => { if (!['ligado', 'sem'].includes(e.st) && $('#inicioPush')) caixaPush($('#inicioPush'), 'inicio'); }).catch(() => {});
   // Avisos do dia: abrem toda vez que o usuário entra no sistema (login ou abrir o sistema); não repetem ao só voltar ao Início.

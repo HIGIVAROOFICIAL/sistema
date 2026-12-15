@@ -1,0 +1,151 @@
+/* GERADO por TI/ferramentas/tema-escuro.py (repositório da empresa) a partir do style.css. Não edite à mão: mude o gerador e rode de novo. */
+html.escuro #topo{background:#0b2d56}
+html.escuro #menu a,html.escuro #menu .sair{border:1.5px solid #355c8c;background:#0b2d56;color:#afbed2}
+html.escuro #menu a:hover{background:#092548}
+html.escuro #menu a.ativo{background:#071e3a}
+html.escuro #menu .sair{border-color:#6f3434}
+html.escuro #menu .sair:hover{background:#082343}
+html.escuro input,html.escuro select,html.escuro textarea{background:#0b2d56}
+html.escuro .btn{background:#0b2d56}
+html.escuro .btn.perigo{border-color:#6f3434}
+html.escuro table{background:#0b2d56}
+html.escuro th{background:#071f3d}
+html.escuro tr.clica:hover td{background:#09274b}
+html.escuro .selo{background:#071f3d}
+html.escuro .selo.vendido,html.escuro .selo.confirmada,html.escuro .selo.liberado{background:#304b1b}
+html.escuro .selo.finalizado{background:#061b34}
+html.escuro .selo.devolvida,html.escuro .selo.aguardando{background:#4b3c1b;color:#f0d296}
+html.escuro .sugestoes{background:#0b2d56}
+html.escuro .sugestoes div:hover{background:#092446}
+html.escuro .meta{background:#061a32}
+html.escuro .selo.recebido{background:#304b1b}
+html.escuro .selo.aberto{background:#061b34}
+html.escuro .selo.vencido{background:#4b1b1b}
+html.escuro .atalhos a{background:#0b2d56;border:1.5px solid #355c8c;color:#afbed2}
+html.escuro .atalhos a:hover{background:#092548}
+html.escuro .atalhos a.ativo{background:#071e3a}
+html.escuro .faixa-tema{background:#0b2d56;border:1.5px solid #355c8c;color:#afbed2}
+html.escuro .item-nota{background:#0a2a51}
+html.escuro .chip{border:1.5px solid #355c8c;background:#0b2d56}
+html.escuro .chip:hover{background:#092548}
+html.escuro .chip.melhor{background:#324b1b}
+html.escuro .dica{background:#4b3e1b;border:1px solid #6f5e34;color:#f2dea5}
+html.escuro .btn.voltar{border-color:#355c8c}
+html.escuro .falta{background:#09274b}
+html.escuro .conf-aviso{color:#f1d89d}
+html.escuro details.multi summary{background:#0b2d56}
+html.escuro .multi-op{background:#0b2d56}
+html.escuro .multi-op label:hover{background:#092548}
+html.escuro .lic-mod{background:#09264a}
+html.escuro .lic-acoes .ic{background:#0b2d56}
+html.escuro .lic-acoes .ic.lic-tira:hover{background:#4b1b1b}
+html.escuro .lic-vivo{background:#071e3a;border:1px solid #34506f}
+html.escuro .lic-match{background:#071d38}
+html.escuro .lic-match.exata{background:#2f4b1b}
+html.escuro tr.lic-item-ok td{background:#324b1b}
+html.escuro .lic-arq{background:#0b2d56}
+html.escuro .lic-arq.novo{background:#082242}
+html.escuro .lic-chat{background:#071e3a}
+html.escuro .lic-chat.erro{background:#4b401b;color:#f2d4a5}
+html.escuro .lic-msg{background:#09264a}
+html.escuro .lic-podem-it{background:#0b2d56}
+html.escuro .lic-msg.prio-urgente{background:#4b201b;border-color:#6f3b34}
+html.escuro .lic-msg.prio-urgente small b{color:#f0a095}
+html.escuro .lic-msg.prio-alta{background:#4b401b}
+html.escuro .lic-msg.prio-alta small b{color:#f2d4a5}
+html.escuro .lic-msg.prio-normal{background:#071e3a;border-color:#34506f}
+html.escuro .lic-msg.prio-normal small b{color:#a7cdf2}
+html.escuro .lic-chip.prio-urgente{background:#4b201b;border-color:#6f3b34;color:#f0a095}
+html.escuro .lic-chip.prio-normal{background:#071e3a;border-color:#34506f}
+html.escuro .popup-aviso.urgente{background:#4b201b}
+html.escuro .popup-aviso{background:#0b2d56}
+html.escuro .popup-aviso.alerta{background:#4b421b}
+html.escuro .lic-chip{background:#4b401b;color:#f2d4a5}
+@media (max-width:640px){
+html.escuro .lic-tab tr{background:#0b2d56}
+}
+html.escuro .selo.classe-A{background:#304b1b}
+html.escuro .selo.classe-B{background:#061b34}
+html.escuro .selo.classe-C{background:#4b3c1b;color:#f0d296}
+html.escuro .selo.classe-S{background:#071d37;color:#acacac}
+html.escuro .selo.aviso-venc{background:#4b3c1b;color:#f0d296}
+html.escuro .abas-ficha button{background:#092446}
+html.escuro .abas-ficha button.ativa{background:#0b2d56;border-bottom:2px solid #18293f}
+html.escuro .grade-preco h3{background:#071f3d}
+html.escuro .pc.destaque input{background:#4b421b}
+html.escuro input.auto,html.escuro input[readonly].auto{background:#071f3d}
+html.escuro .selo.saida{background:#4b1b1b}
+html.escuro .atencao{color:#eecf8b}
+html.escuro .chips-validade .v1{background:#4b1b1b}
+html.escuro .chips-validade .v2{background:#4b3c1b;color:#f0d296}
+html.escuro .chips-validade .v3{background:#061b34}
+html.escuro .avisos-topo .btn{background:#0b2d56}
+html.escuro }
+.fechar-janela{background:#0b2d56}
+html.escuro tr.item-novo td{background:#314b1b!important}
+html.escuro .tempo-envio li>span{background:#0b2d56}
+html.escuro .kcol{background:#071c36}
+html.escuro .kcol.sobre{background:#06182e}
+html.escuro .kcol-topo em{background:#0b2d56}
+html.escuro .kcard{background:#0b2d56}
+html.escuro .kpi.destaque-liquido{background:#071e3a;border-color:#4f683c}
+html.escuro .caixa-info{color:#90c3e0}
+html.escuro #carregando{background:#0b2d56;border:1.5px solid #355c8c}
+html.escuro #carregando .roda{border:3.5px solid #28466a}
+html.escuro .conf p{color:#afbed2}
+html.escuro .conf-ic{background:#071e3a}
+html.escuro .conf-ic.perigo{background:#4b1b1b}
+html.escuro .credito.ok{background:#2f4b1b;border-color:#4d6b38}
+html.escuro .credito.ruim{background:#4b1b1b;border-color:#6f3434;color:#e79696}
+html.escuro .diga.ok{background:#08213f;color:#c8efb0}
+html.escuro .diga.ruim{background:#09264a;border-color:#6f3535;color:#e79696}
+html.escuro .mei-barra{background:#061a32}
+html.escuro .mei-dasn span{background:#092446}
+html.escuro .pix-qr{background:#0b2d56}
+html.escuro .pix-cc{background:#092446;border:1px dashed #3b669b;color:#b3c3d7}
+html.escuro .cx-alerta{background:#4b1b1b;border:1px solid #6f3434;color:#e79696}
+html.escuro .pc-aviso{background:#061b34}
+html.escuro .pc-prod{background:#0b2d56}
+html.escuro .pc-atac{background:#071f3d}
+html.escuro .pc-atac.on{background:#304b1b}
+html.escuro .pc-qtd button{background:#092446}
+html.escuro .pc-barra{background:#0b2d56}
+html.escuro .pc-foto{background:#0b2d56}
+html.escuro .pc-foto.sem{background:#092446}
+html.escuro .pc-foto-grande{background:#0b2d56}
+html.escuro .pc-rev{background:#0b2d56}
+html.escuro .cr-bom{background:#304b1b}
+html.escuro .cr-regular{background:#4b3d1b;color:#f1d49d}
+html.escuro .cr-arriscado{background:#4b1b1b}
+html.escuro .cr-sinal{background:#4b1b1b}
+html.escuro .cr-chave{background:#4b3e1b;border-color:#6f5d34}
+html.escuro .fi-aceite{background:#092446}
+html.escuro .cont-ult{background:#304b1b;border:1px solid #4d6b38}
+html.escuro .sep-folha.feita{background:#082140;border-color:#4d6b38}
+html.escuro .sep-itens td{border-bottom:1px solid #213a58}
+html.escuro .espelho{background:#0b2d56}
+html.escuro .espelho-faixa{background:#4b201b;color:#e98383;border-bottom:1px solid #6f3434}
+html.escuro .espelho-linha{border-bottom:1px solid #213a58}
+html.escuro .espelho-linha span{color:#b4c3d6}
+html.escuro .espelho-linha.total{background:#092446}
+html.escuro input.salvo{background:#071f3d}
+html.escuro .doc-bt span.tem{color:#b5f095}
+html.escuro [style*="background:#fdecea"]{background:#4b201b !important}
+html.escuro [style*="background:#fff8e6"]{background:#4b3e1b !important}
+html.escuro [style*="background:#fff"]{background:#0b2d56 !important}
+html.escuro [style*="background:#e5f6d8"]{background:#304b1b !important}
+html.escuro [style*="color:#b07800"]{color:#eecf8b !important}
+html.escuro [style*="color:#9a6700"]{color:#f0d296 !important}
+html.escuro [style*="color:#8a1f1f"]{color:#e79696 !important}
+html.escuro [style*="color:#2d5a12"]{color:#c8efb0 !important}
+html.escuro [style*="border-color:#f0d58a"]{border-color:#6f5f34 !important}
+html.escuro [style*="border-color:#bfe3a5"]{border-color:#4d6b38 !important}
+
+/* ---- ajustes do tema escuro (à mão) ---- */
+html.escuro{color-scheme:dark;--navy:#011630;--blue:#9cc4ef;--azul:#4a9bec;--green:#6cc531;--green-d:#86d64f;--ink:#e4ecf6;--muted:#9fb3cc;--line:#24466f;--bg:#012047;--card:#0a2d58;--red:#ef6b6b;--amber:#f0b429}
+html.escuro body{background:var(--bg);color:var(--ink)}
+html.escuro input::placeholder,html.escuro textarea::placeholder{color:#7f97b5}
+html.escuro .so-claro{display:none!important}
+html:not(.escuro) .so-escuro{display:none!important}
+html.escuro .inicio-logo img{mix-blend-mode:normal;filter:none}
+html.escuro img[src^="fotos/"],html.escuro .foto img{background:#fff}

@@ -10,6 +10,9 @@ a{color:var(--azul)}
 .marca img{width:42px;height:28px;object-fit:cover;border-radius:6px}
 .marca b{color:var(--green)}
 #quem{font-size:13px;color:#b9cde4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.faixa-dir{display:flex;align-items:center;gap:10px;min-width:0}
+.btn-tema{flex:0 0 auto;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);font-size:16px;line-height:1;cursor:pointer;padding:0}
+.btn-tema:hover{background:rgba(255,255,255,.18)}
 #menu{display:flex;gap:10px;padding:10px 16px;overflow-x:auto;border-bottom:1px solid var(--line);scrollbar-width:thin}
 #menu a,#menu .sair{flex:0 0 auto;width:92px;height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border:1.5px solid #c9d5e3;border-radius:12px;background:#fff;color:#3b4f68;text-decoration:none;font:inherit;font-size:12.5px;cursor:pointer;transition:.15s}
 #menu svg{width:30px;height:30px;flex:0 0 auto}
@@ -98,7 +101,7 @@ tr.clica:hover td{background:#f7fafd}
 .faixa-tema.verm{border-left-color:var(--red)}.faixa-tema.verm svg{color:var(--red)}
 /* Tela inicial: só a logo, centralizada; "multiply" faz o fundo branco da logo sumir no fundo da tela */
 .inicio-logo{min-height:calc(100vh - 190px);display:flex;align-items:center;justify-content:center;padding:20px}
-.inicio-logo img{width:min(560px,86vw);height:auto;mix-blend-mode:multiply;filter:brightness(1.05) contrast(1.03)}
+.inicio-logo img{width:min(560px,86vw);height:auto}
 /* Itens da nota de entrada na tela de revisão */
 .item-nota{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:#fbfcfe;overflow:hidden}
 .item-nota label{margin-top:4px}
