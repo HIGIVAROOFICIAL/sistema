@@ -40,7 +40,7 @@ async function gemini(chave: string, modelo: string, partes: unknown[]) {
       contents: [{ role: "user", parts: partes }],
       generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: ESQUEMA },
     }),
-    signal: AbortSignal.timeout(120000),
+    signal: AbortSignal.timeout(75000),
   });
   return r;
 }
@@ -78,10 +78,24 @@ Deno.serve(async (req) => {
     }
     partes.push({ text: "PERGUNTA: " + pergunta });
 
-    const modelo = Deno.env.get("GEMINI_MODELO") || "gemini-flash-latest";
-    let r = await gemini(chave, modelo, partes);
-    if (r.status === 404 && modelo !== "gemini-2.5-flash") r = await gemini(chave, "gemini-2.5-flash", partes);
-    if (r.status === 429) return resp({ ok: false, motivo: "limite", texto: "O limite grátis do Google acabou por agora. Tente mais tarde; a busca no edital continua funcionando." });
+    // Google ocupado (503/500), modelo inexistente (404) ou limite do modelo (429, que é por modelo): tenta de novo e passa para o próximo.
+    const modelos = [...new Set([Deno.env.get("GEMINI_MODELO"), "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"].filter(Boolean) as string[])];
+    const inicio = Date.now(); let r: Response | null = null, modelo = modelos[0], limite = false;
+    for (const m of modelos) {
+      modelo = m;
+      for (let t = 0; t < 2; t++) {
+        if (Date.now() - inicio > 65000) break;
+        try { r = await gemini(chave, m, partes); } catch { r = null; }
+        if (r && r.ok) break;
+        if (r?.status === 429) { limite = true; break; }
+        if (r && ![500, 502, 503, 504].includes(r.status)) break;
+        await new Promise((ok) => setTimeout(ok, 1500 * (t + 1)));
+      }
+      if (r && (r.ok || r.status === 400 || r.status === 403)) break;
+    }
+    if (!r) return resp({ ok: false, motivo: "google", texto: "O Google não respondeu a tempo. Tente de novo em instantes." });
+    if (!r.ok && limite) return resp({ ok: false, motivo: "limite", texto: "O limite grátis do Google acabou por agora. Tente mais tarde; a busca no edital continua funcionando." });
+    if ([500, 502, 503, 504].includes(r.status)) return resp({ ok: false, motivo: "google", texto: "O Google está sobrecarregado agora (tentei 3 modelos). Tente de novo em alguns minutos." });
     if (r.status === 400 || r.status === 403) { const e = await r.json().catch(() => ({})); return resp({ ok: false, motivo: "google", texto: "O Google recusou: " + String(e?.error?.message || r.status).slice(0, 200) }); }
     if (!r.ok) return resp({ ok: false, motivo: "google", texto: "O Google respondeu " + r.status + ". Tente de novo." });
     const j = await r.json();
