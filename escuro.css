@@ -293,6 +293,7 @@ html.escuro .doc-bt span.tem{color:#b5f095}
 html.escuro .ed-res{border-top:1px solid var(--line)}
 html.escuro .ed-res mark{background:#4b451b}
 html.escuro .aviso-inline{background:#4b401b;border:1px solid #6f5f34}
+html.escuro .ed-ia{border:1px solid var(--line)}
 html.escuro [style*="background:#fdecea"]{background:#4b201b !important}
 html.escuro [style*="background:#fff8e6"]{background:#4b3e1b !important}
 html.escuro [style*="background:#fff"]{background:#0b2d56 !important}

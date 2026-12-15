@@ -4070,6 +4070,23 @@ async function edBaixar(a, passo) {
 const edLoc = (loc, docs) => { const d = docs.find((x) => x.nome === loc.doc), u = d ? d.url || d.blob : null, unico = d && docs.filter((x) => x.rot === d.rot).length === 1;
   const txt = `📄 ${docs.length > 1 ? esc(unico ? d.rot : loc.doc.length > 28 ? loc.doc.slice(0, 26) + '…' : loc.doc) + ' · ' : ''}p. ${loc.pg}${loc.item ? ' · item ' + esc(loc.item) : ''}`;
   return u ? `<a href="${esc(u)}#page=${loc.pg}" target="_blank" rel="noopener" title="Abrir o PDF nesta página">${txt}</a>` : txt; };
+// Confere a citação da IA: cada pedaço do trecho (sem acento, sem espaço e sem pontuação) tem que estar na página citada
+// (ou na seguinte, quando o trecho vira a página); se não estiver, procura no edital todo. Devolve onde achou ou null.
+const edComp = (s) => edNrm(s).replace(/[^a-z0-9]/g, '');
+function edConferir(docs, c) {
+  const partes = String(c.trecho || '').split(/\.\.\.|…|\[\s*\.\.\.\s*\]/).map(edComp).filter((p) => p.length >= 12);
+  if (!partes.length) return null;
+  const alvo = docs.filter((d) => c.doc && (edNrm(d.nome).includes(edNrm(c.doc)) || edNrm(c.doc).includes(edNrm(d.nome)))), ordem = (alvo.length ? alvo : []).concat(docs.filter((d) => !alvo.includes(d)));
+  for (const d of ordem) {
+    d._comp = d._comp || d.paginas.map((ls) => edComp(ls.join(' ')));
+    const pgs = [...new Set([Number(c.pagina) - 1, ...d._comp.keys()])].filter((k) => k >= 0 && k < d._comp.length);
+    for (const k of pgs) { const t = d._comp[k] + (d._comp[k + 1] || ''); if (partes.every((p) => t.includes(p))) {
+      d._L = d._L || edLinhas([d]); const p0 = partes[0].slice(0, 12), li = d._L.find((x) => x.pg === k + 1 && edComp(x.t).includes(p0)) || d._L.find((x) => x.pg === k + 1);
+      return { doc: d.nome, pg: k + 1, item: li?.item || '' }; } }
+  }
+  return null;
+}
+const edBase64 = (b) => new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.readAsDataURL(new Blob([b])); });
 const edAcento = (s) => String(s).replace(/\bpreco\b/g, 'preço').replace(/\buteis\b/g, 'úteis').replace(/\btres\b/g, 'três').replace(/\bunitario\b/g, 'unitário').replace(/\bquarenta e oito\b/g, 'quarenta e oito');
 const ED_ST = { ok: ['✅', 'Temos, válido'], vence: ['⚠️', 'Vence antes da disputa, em'], falta: ['❌', 'Não temos válido na Documentação'], conferir: ['📎', 'Conferir (fora da Documentação)'] };
 // Janela "Ler o edital": baixa a versão mais recente do PNCP (ou o PDF escolhido), lê e mostra prazos, documentos e a busca.
@@ -4095,7 +4112,30 @@ async function dialogoEdital(l, m) {
         ${r.decl.length ? `<p style="margin:10px 0 2px"><b>Declarações citadas:</b> ${r.decl.map((d) => `${esc(d.nome)} <small>(${edLoc(d.loc, docs)})</small>`).join(' · ')}</p>` : ''}
         ${fora.length ? `<details style="margin-top:8px"><summary>Também citados fora da habilitação (${fora.length})</summary><div class="tabela"><table class="ed-docs"><tbody>${fora.map(linhaDoc).join('')}</tbody></table></div></details>` : ''}
         <p class="dica">Achados por regras no texto (sem IA). Sempre abra o trecho antes de decidir: o sistema mostra onde está, a palavra final é do edital.</p>
+        <h3 style="margin:14px 0 4px">🤖 Perguntar à IA</h3><p class="dica" style="margin-top:0">A IA do Google lê <b>só o edital</b> (nada da empresa vai junto). A resposta só aparece com o trecho do edital, a página e o item, e o sistema confere se o trecho existe mesmo no edital.</p>
+        <div class="linha"><input id="edP" placeholder="ex.: o MEI precisa apresentar balanço? Pede amostra?"><button type="button" class="btn pri" id="edPerg" style="flex:0 0 auto">Perguntar</button></div><div id="edIA"></div>
         <h3 style="margin:14px 0 4px">🔎 Buscar no edital</h3><div class="linha"><input id="edQ" placeholder="ex.: amostra, prazo de entrega, garantia, ME/EPP"><button type="button" class="btn azul" id="edBusca" style="flex:0 0 auto">Buscar</button></div><div id="edRes"></div>`;
+      const perguntar = async () => {
+        const q = $('#edP', j).value.trim(), box = $('#edIA', j); if (q.length < 3) return;
+        const bt = $('#edPerg', j); bt.disabled = true; const caixa = document.createElement('div'); caixa.className = 'ed-ia'; caixa.innerHTML = `<p><b>❓ ${esc(q)}</b></p><p class="carregando">A IA está lendo o edital…</p>`; box.prepend(caixa);
+        try {
+          const escan = r.escaneado && docs[0].bytes.length <= 10 * 1024 * 1024;
+          const body = escan ? { pergunta: q, pdf: { nome: docs[0].nome, base64: await edBase64(docs[0].bytes) } } : { pergunta: q, fontes: docs.map((d) => ({ nome: d.nome, paginas: d.paginas.map((ls) => ls.join('\n')) })) };
+          const { data: x, error } = await sb.functions.invoke('edital', { body });
+          if (error) throw new Error('a IA ainda não está disponível no sistema');
+          if (!x?.ok) { caixa.innerHTML = `<p><b>❓ ${esc(q)}</b></p><p class="vazio">${x?.motivo === 'sem_chave' ? 'A IA ainda não foi ligada: falta cadastrar a chave grátis do Google no Supabase.' : esc(x?.texto || x?.motivo || 'Não deu certo agora.')}</p>`; return; }
+          const conf = (x.citacoes || []).map((c) => ({ c, ach: escan ? null : edConferir(docs, c) }));
+          const boas = conf.filter((k) => escan || k.ach), ruins = conf.length - boas.length;
+          let html = `<p><b>❓ ${esc(q)}</b></p>`;
+          if (!x.encontrado) html += '<p>🔍 <b>Não encontrei no edital.</b> Confira com a busca abaixo ou no PDF.</p>';
+          else if (!boas.length) html += '<p class="aviso-inline">⚠️ A IA respondeu, mas não mostrou um trecho que exista no edital, então a resposta foi descartada. Use a busca abaixo ou leia o PDF.</p>';
+          else html += `<div class="ed-resp">${esc(x.resposta).replace(/\n/g, '<br>')}</div>` + boas.map((k) => `<div class="ed-res"><small>${k.ach ? '✅ conferido no edital · ' + edLoc(k.ach, docs) : '📄 ' + esc(k.c.doc || 'Edital') + ' · p. ' + esc(k.c.pagina) + (k.c.item ? ' · item ' + esc(k.c.item) : '') + ' <i>(PDF escaneado: confira no PDF)</i>'}</small><div>“${esc(k.c.trecho)}”</div></div>`).join('');
+          if (ruins && boas.length) html += `<p class="dica">${ruins} trecho(s) citado(s) pela IA não foram achados no edital e foram descartados.</p>`;
+          caixa.innerHTML = html;
+        } catch (e) { caixa.innerHTML = `<p><b>❓ ${esc(q)}</b></p><p class="vazio">Não deu certo: ${esc(e.message || e)}</p>`; }
+        finally { bt.disabled = false; }
+      };
+      $('#edPerg', j).onclick = perguntar; $('#edP', j).onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); perguntar(); } };
       const buscar = () => { const q = $('#edQ', j).value.trim(), b = edBuscar(r.linhas, q), res = $('#edRes', j); if (!q) { res.innerHTML = ''; return; }
         const marca = (t) => { let h = esc(t); b.ws.forEach((w) => { h = h.replace(new RegExp('(' + w.split('').map((c) => c.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&') + '[\\u0300-\\u036f]?').join('') + ')', 'gi'), '<mark>$1</mark>'); }); return h; };
         res.innerHTML = b.res.length ? `<p class="dica">${b.total} trecho(s)${b.total > b.res.length ? `, mostrando ${b.res.length}` : ''}.</p>` + b.res.map((x) => `<div class="ed-res"><small>${edLoc(x.loc, docs)}</small><div>“${marca(x.trecho)}”</div></div>`).join('') : '<p class="vazio">Nada encontrado com todas essas palavras.</p>'; };
