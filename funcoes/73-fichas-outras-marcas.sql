@@ -1,4 +1,4 @@
--- 73: FDS de mais 93 produtos químicos (outras marcas e nomes que o casamento automático não pegou).
+-- 73: FDS de mais 95 produtos químicos (outras marcas e nomes que o casamento automático não pegou).
 -- Cada documento foi conferido pelo texto do PDF. As cópias de terceiros ficam em sistema/fichas/ (GitHub Pages).
 -- Pode rodar de novo: não duplica nada.
 
@@ -158,6 +158,9 @@ select p.id, v.tipo, v.titulo, v.url, v.origem, v.nota, case v.origem when 'manu
 ('1941','fds','FDS · Tuff Amaciante de Roupas Diluível (Baby, Classic, Soft)','https://www.startquimica.com.br/storage/PIM_66947ecc-a603-4976-b4f0-87ffee4e53b4.pdf','manual',null),
 ('1942','fds','FDS · Tuff Amaciante de Roupas Diluível (Baby, Classic, Soft)','https://www.startquimica.com.br/storage/PIM_66947ecc-a603-4976-b4f0-87ffee4e53b4.pdf','manual',null),
 ('1943','fds','FDS · Tuff Amaciante de Roupas Diluível (Baby, Classic, Soft)','https://www.startquimica.com.br/storage/PIM_66947ecc-a603-4976-b4f0-87ffee4e53b4.pdf','manual',null),
+('1550','fds','FDS · Desinfetante Perfumado Azulim Lavanda (Lavics Lavanda é o nome antigo, conforme a ficha técnica FT 15 da Start)','https://www.startquimica.com.br/storage/PIM_2a7e5f3e-f94c-4492-bdf0-06940a3a8611.pdf','manual',null),
+('1550','ficha','Ficha técnica · Desinfetante Azulim (versão Lavics Lavanda)','https://www.startquimica.com.br/storage/PIM_cd16f092-fbbe-44a8-86a3-1db3a2398919.pdf','manual',null),
+('1436','fds','FDS · Azulim Diluível, versão Lavanda (a Start vende o 5 L Lavanda na mesma linha)','https://www.startquimica.com.br/storage/PIM_f34ce571-e93c-4639-99c6-7af4a9a9bf73.pdf','manual',null),
 ('1125','fds','FDS · Lava Louças Ypê (Neutro, Capim-Limão, Clear, Clear Care, Coco, Limão, Maçã) · Química Amparo (Ypê)','https://assets.ype.ind.br/wp2022/uploads/2015/08/FISPQ-LAVA-LOUCAS-REGULAR.pdf','manual',null),
 ('1126','fds','FDS · Lava Louças Ypê (Neutro, Capim-Limão, Clear, Clear Care, Coco, Limão, Maçã) · Química Amparo (Ypê)','https://assets.ype.ind.br/wp2022/uploads/2015/08/FISPQ-LAVA-LOUCAS-REGULAR.pdf','manual',null),
 ('1128','fds','FDS · Lava Louças Ypê (Neutro, Capim-Limão, Clear, Clear Care, Coco, Limão, Maçã) · Química Amparo (Ypê)','https://assets.ype.ind.br/wp2022/uploads/2015/08/FISPQ-LAVA-LOUCAS-REGULAR.pdf','manual',null),
