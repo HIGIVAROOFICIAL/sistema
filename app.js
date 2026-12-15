@@ -1740,13 +1740,13 @@ async function formProduto(p, depois) {
   const opClasse = () => uniq([...CLASSES_SUGERIDAS, ...listas.class_name]);
   const combo = (nome, valor, ops) => { const v = String(valor || '').toUpperCase(); const l = v && !ops.includes(v) ? [v, ...ops] : ops; return `<select name="${nome}" data-combo="${nome}"><option value="">— escolha —</option>${l.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}<option value="__novo">＋ Cadastrar novo…</option></select>`; };
   $('#form').innerHTML = `<div class="card ficha"><h2 style="margin-top:0">${p.id ? 'Editar produto ' + esc(p.code) : 'Novo produto'} <small style="color:var(--muted);font-weight:400">(campos com * são obrigatórios)</small></h2>
-  <div class="abas-ficha"><button type="button" data-aba="dados" class="ativa">Dados do produto</button><button type="button" data-aba="preco">Formação de preço</button><button type="button" data-aba="trib">Tributos</button><button type="button" data-aba="emb">Códigos e embalagens</button>${p.id ? '<button type="button" data-aba="lotes">Lotes</button>' : ''}<button type="button" data-aba="docs">Fichas (FDS)</button></div>
+  <div class="abas-ficha"><button type="button" data-aba="dados" class="ativa">Dados do produto</button><button type="button" data-aba="preco">Formação de preço</button><button type="button" data-aba="trib">Tributos</button><button type="button" data-aba="emb">Códigos e embalagens</button>${p.id ? '<button type="button" data-aba="lotes">Lotes</button>' : ''}<button type="button" data-aba="docs">Fichas (FDS)</button>${p.id ? '<button type="button" data-aba="mov">Movimentação</button>' : ''}</div>
   <form id="fp" novalidate>
   <div data-painel="dados">
     <div class="linha"><div style="flex:0 1 160px"><label>Código interno</label><input name="code" value="${esc(p.code || '')}" readonly tabindex="-1" class="auto" placeholder="${esc(proxCodigo)}" title="Gerado pelo sistema"></div><div style="flex:0 1 170px"><label>Cód. fabricante</label><input name="mfr_code" value="${esc(p.mfr_code)}"></div><div><label>Fabricante / marca *</label><input name="brand" list="dlMarca" value="${esc(p.brand)}"></div></div>
     <div class="linha"><div style="flex:3 1 300px"><label>Descrição *</label><input name="description" value="${esc(p.description)}"></div><div style="flex:2 1 220px"><label>Descrição PDV (curta)</label><input name="pdv_description" maxlength="40" value="${esc(p.pdv_description)}"></div></div>
     <div class="linha"><div><label>Grupo</label>${combo('group_name', p.group_name, opGrupos())}</div><div><label>Subgrupo</label><span id="boxSub">${combo('subgroup', p.subgroup, opSub(p.group_name))}</span></div><div><label>Classe</label>${combo('class_name', p.class_name, opClasse())}</div></div>
-    <div class="linha"><div style="flex:0 1 150px"><label>Un. comercial *</label><input name="unit" value="${esc(p.unit || 'UND')}"></div><div style="flex:0 1 150px"><label>Un. tributável</label><input name="unit_tax" value="${esc(p.unit_tax || '')}" placeholder="igual à comercial"></div><div style="flex:0 1 130px"><label>Múltiplo de venda</label><input name="unit_multiple" inputmode="decimal" value="${dec(p.unit_multiple)}"></div><div style="flex:0 1 130px"><label>Estoque</label><input name="stock" inputmode="decimal" value="${dec(p.stock ?? 0)}"></div></div>
+    <div class="linha"><div style="flex:0 1 150px"><label>Un. comercial *</label><input name="unit" value="${esc(p.unit || 'UND')}"></div><div style="flex:0 1 150px"><label>Un. tributável</label><input name="unit_tax" value="${esc(p.unit_tax || '')}" placeholder="igual à comercial"></div><div style="flex:0 1 130px"><label>Múltiplo de venda</label><input name="unit_multiple" inputmode="decimal" value="${dec(p.unit_multiple)}"></div><div style="flex:0 1 130px"><label>Estoque</label><input name="stock" inputmode="decimal" value="${dec(p.stock ?? 0)}"></div>${p.id ? '<div style="flex:1 1 220px" id="motivoEst" hidden><label>Motivo da mudança no estoque</label><input name="motivo_estoque" placeholder="ex.: quebra, uso interno, acerto"></div>' : ''}</div>
     <div class="linha"><div><label>Localizador</label><input name="location" value="${esc(p.location)}"></div><div><label>Prateleira</label><input name="shelf" value="${esc(p.shelf)}"></div><div><label>Último fornecedor</label><input value="${esc(p.last_supplier || '')}" disabled></div><div style="flex:0 1 200px"><label>Vlr. últ. compra</label><div class="com-botao"><input value="${p.last_purchase_price != null ? brl(p.last_purchase_price) : ''}" disabled>${p.id ? '<button type="button" class="btn mini" id="histCompras" title="Histórico de compras deste produto">＋</button>' : ''}</div></div></div>
     <label style="display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--ink)"><input type="checkbox" name="inativo" style="width:auto" ${p.active === false ? 'checked' : ''}> Inativar produto (não aparece mais nos orçamentos)</label>
   </div>
@@ -1803,6 +1803,24 @@ async function formProduto(p, depois) {
       painel.querySelectorAll('[data-lote]').forEach((inp) => (inp.onchange = async () => { try { await ok(sb.from('lotes').update({ [inp.dataset.campo]: inp.value.trim() ? num(inp.value) : null }).eq('id', inp.dataset.lote)); aviso('Preço do lote salvo. O preço do produto passa a ser o maior entre os lotes com saldo.'); } catch (e) { falhou(e); } }));
     };
     desenharLotes().catch(() => {});
+    // Movimentação (pedido do dono, 15/12/2026): entradas, vendas, devoluções, contagens e ajustes, com o saldo depois de cada uma.
+    const pm = document.createElement('div'); pm.dataset.painel = 'mov'; pm.hidden = true; $('#fp').insertBefore(pm, $('#fp .acoes'));
+    const TIPOS_MOV = { entrada: '📥 Entrada', venda: '🛒 Venda', bonificacao: '🎁 Bonificação', devolucao: '↩️ Devolução', contagem: '📋 Contagem', ajuste: '✏️ Ajuste' };
+    const quando = (t) => t ? new Date(t).toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).slice(0, 17).replace(',', '') : '—';
+    let movCarregado = false;
+    const desenharMov = async () => {
+      movCarregado = true; pm.innerHTML = '<p class="vazio">Carregando…</p>';
+      try {
+        const ms = (await ok(sb.rpc('produto_movimentacao', { p_product: p.id }))) || [];
+        const qtd = (n) => (Number(n) > 0 ? '+' : '') + fq(n);
+        pm.innerHTML = `<p style="color:var(--muted);font-size:13px;margin:4px 0 8px">Tudo o que mexeu no estoque deste produto, do mais novo para o mais antigo. <b>Saldo</b> é o estoque logo depois de cada movimento (estoque de hoje: <b>${fq(p.stock)}</b>).</p>
+          <div class="tabela"><table class="mov"><thead><tr><th>Quando</th><th>Movimento</th><th class="num">Qtd.</th><th>Documento</th><th>Cliente / fornecedor</th><th>Por quem</th><th class="num">Saldo</th><th>Obs.</th></tr></thead><tbody>
+          ${ms.map((m) => `<tr><td><small>${quando(m.em)}</small></td><td>${TIPOS_MOV[m.tipo] || esc(m.tipo)}</td><td class="num" style="font-weight:600;color:${Number(m.qtd) < 0 ? 'var(--red)' : 'var(--green-d)'}">${qtd(m.qtd)}</td><td>${esc(m.doc || '')}</td><td>${esc(m.quem || '—')}</td><td>${esc(m.por || '—')}</td><td class="num"><b>${fq(m.saldo)}</b></td><td><small>${esc(m.obs || '')}</small></td></tr>`).join('') || '<tr><td colspan="8" class="vazio">Nenhuma movimentação registrada ainda.</td></tr>'}</tbody></table></div>
+          ${ms.length >= 1000 ? '<p class="dica">Mostrando os 1.000 movimentos mais recentes.</p>' : ''}<p class="dica">Ajustes feitos à mão no campo Estoque passam a aparecer aqui a partir de 15/12/2026. Antes disso, se o saldo mais antigo não bater, a diferença veio de mudança manual ou da importação inicial.</p>`;
+      } catch (e) { movCarregado = false; pm.innerHTML = `<p class="vazio">Não deu para carregar a movimentação: ${esc(e.message || e)}</p>`; }
+    };
+    $('[data-aba="mov"]').addEventListener('click', () => { if (!movCarregado) desenharMov(); });
+    const motEst = $('#motivoEst'); fp.stock.addEventListener('input', () => { motEst.hidden = num(fp.stock.value) === Number(p.stock || 0); });
   }
   const lerPr = () => { $$('[data-pr]').forEach((i) => (f[i.dataset.pr] = num(i.value))); return f; };
   const calc = () => {
@@ -1914,6 +1932,8 @@ async function formProduto(p, depois) {
     };
     try {
       const salvo = await ok(p.id ? sb.from('products').update(reg).eq('id', p.id).select('id,code').single() : sb.from('products').insert(reg).select('id,code').single());
+      // Ajuste manual de estoque: fica registrado na aba Movimentação.
+      if (p.id && reg.stock !== Number(p.stock || 0)) { try { await ok(sb.from('estoque_ajustes').insert({ product_id: p.id, antes: Number(p.stock || 0), depois: reg.stock, motivo: String(d.motivo_estoque || '').trim() || null, feito_por: S.perfil?.full_name || null })); } catch (e3) { console.warn(e3); } }
       // Fichas do fabricante: liga sozinho a FDS e a ficha técnica que a biblioteca tiver.
       let nDocs = 0; try { nDocs = await fdsLigarAuto([{ id: salvo.id, description: reg.description, brand: reg.brand }]); } catch (e2) { console.warn(e2); }
       aviso((p.id ? 'Produto salvo.' : `Produto salvo com o código ${salvo.code}.`) + (nDocs ? ` ${nDocs === 2 ? 'FDS e ficha técnica ligadas' : 'Ficha do fabricante ligada'} automaticamente.` : '')); $('#form').innerHTML = ''; depois();
