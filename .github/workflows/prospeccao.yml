@@ -1,0 +1,43 @@
+# Prospecção (script 78): todo dia 8, 12, 16 e 20 às 3h (Brasília) confere se saiu base nova do CNPJ na Receita e, se saiu,
+# importa as empresas ativas num raio de até 400 km de Barreiras para a fila de Clientes › Prospecção. Se a base do mês já
+# foi importada, não baixa nada. Também roda à mão em Actions › Prospecção (Receita) › Run workflow.
+# Segredo: SUPABASE_ACCESS_TOKEN. Repositório público: o log mostra só contagens.
+name: Prospecção (Receita)
+
+on:
+  schedule:
+    - cron: '0 6 8,12,16,20 * *'
+  workflow_dispatch:
+    inputs:
+      forcar:
+        description: 'Importar de novo mesmo que a base do mês já tenha sido importada'
+        type: boolean
+        default: false
+      raio:
+        description: 'Raio em km a partir de Barreiras (até 400)'
+        type: string
+        default: '400'
+
+concurrency:
+  group: prospeccao
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prospeccao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      PROJETO: mhwilrexiplamaziufmm
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      FORCAR: ${{ inputs.forcar && '1' || '0' }}
+      RAIO_KM: ${{ inputs.raio || '400' }}
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar mawk
+        run: sudo apt-get install -y -qq mawk >/dev/null || true
+      - name: Importar empresas da base da Receita
+        run: python3 .github/scripts/prospeccao_rf.py

@@ -69,6 +69,7 @@ const ROTAS = [
   [/^#\/clientes$/, () => telaSecao('clientes')],
   [/^#\/clientes\/(novo|lista)$/, (modo) => telaClientes(modo)],
   [/^#\/clientes\/credito$/, telaCreditoClientes],
+  [/^#\/clientes\/prospeccao(\/removidas)?$/, telaProspeccao],
   [/^#\/orcamento\/([\w-]+)\/editar$/, (id) => telaEditorOrcamento(id)],
   [/^#\/orcamento\/([\w-]+)$/, telaOrcamento],
   [/^#\/orcamentos$/, () => telaSecao('orcamentos')],
@@ -270,7 +271,7 @@ const icone = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 const SECOES = {
   orcamentos: ['Orçamentos', [['#/orcamento/novo', 'novo', 'Novo orçamento'], ['#/orcamentos/abertos', 'orcamentos', 'Orçamentos em aberto'], ['#/orcamentos/todos', 'lista', 'Todos os orçamentos'], ['#/orcamentos/recorrentes', 'calendario', 'Pedidos recorrentes']]],
   vendas: ['Vendas', [['#/vendas/lista', 'vendas', 'Vendas do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/vendas/recompra', 'clientes', 'Clientes sumidos'], ['#/vendas/devolvidas', 'devolucao', 'Devoluções']]],
-  clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados'], ['#/clientes/credito', 'alerta', 'Crédito dos clientes', 1]]],
+  clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados'], ['#/clientes/prospeccao', 'grafico', 'Prospecção (novos clientes)'], ['#/clientes/prospeccao/removidas', 'cancelada', 'Removidas da prospecção'], ['#/clientes/credito', 'alerta', 'Crédito dos clientes', 1]]],
   produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/contagem', 'lista', 'Contagem de estoque'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/saude', 'alerta', 'Saúde do cadastro', 'ep'], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
   financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/lucro', 'grafico', 'Lucro real', 1], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/caixa', 'grafico', 'Fluxo de caixa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/contabil', 'pasta', 'Contador e impostos (MEI)', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
   admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1]]],
@@ -6758,6 +6759,130 @@ async function telaRecorrentes() {
 // ---------- Clientes sumidos (script 57, pedido do dono em 14/12/2026) ----------
 // De quantos em quantos dias cada cliente costuma comprar e quem passou do costume. "Repetir última compra" abre um
 // orçamento novo com os itens da última venda do cliente (o vendedor confere e salva).
+// Clientes › Prospecção (script 78): empresas ativas da base da Receita num raio de até 400 km de Barreiras, importadas todo mês
+// pelo workflow "Prospecção (Receita)". O vendedor trabalha a fila: Novo → Contatado → Interessado → Orçamento → Cliente.
+const PORTE_PROSP = { MEI: 'MEI', ME: 'ME', EPP: 'EPP', DEMAIS: 'Demais portes' };
+const ETAPAS_PROSP = { novo: ['Na fila', 'aberto'], contatado: ['Contatado', 'devolvida'], interessado: ['Interessado', 'recebido'], orcamento: ['Orçamento', 'recebido'], cliente: ['Cliente', 'recebido'], perdido: ['Sem interesse', 'vencido'], sem_resposta: ['Sem resposta', 'vencido'], nao_contatar: ['Não contatar', 'vencido'], removida: ['Removida', 'vencido'] };
+const RESULTADOS_PROSP = [['nao_atendeu', '📵 Não atendeu / não respondeu', 3], ['contatado', '💬 Conversei, vou retornar', 7], ['interessado', '👍 Interessado', 2], ['orcamento', '🧾 Pediu orçamento', 1], ['cliente', '🎉 Virou cliente', 0], ['perdido', '👎 Não tem interesse', 0], ['nao_contatar', '🚫 Pediu para não contatar', 0], ['novo', '↩️ Voltar para a fila', 0], ['removida', '🗑️ Removida da lista', 0]];
+const zapProsp = (f) => { const d = soDig(f); return d.length === 11 && d[2] === '9' ? 'https://wa.me/55' + d : ''; };
+async function telaProspeccao(sub) {
+  const rem = sub === '/removidas';
+  app.innerHTML = `${secao('clientes', rem ? '#/clientes/prospeccao/removidas' : '#/clientes/prospeccao')}<div id="prResumo"><p class="vazio">Carregando…</p></div>
+  <div class="linha pr-filtros"><select id="prEtapa"><option value="fila">Na fila (ainda não contatadas)</option><option value="retorno">Retornar hoje e atrasados</option><option value="contatado">Contatadas</option><option value="interessado">Interessadas</option><option value="orcamento">Com orçamento</option><option value="cliente">Viraram cliente</option><option value="sem_resposta">Sem resposta (voltam em 90 dias)</option><option value="perdido">Sem interesse</option><option value="nao_contatar">Não contatar</option><option value="todas">Todas</option></select>
+  <select id="prKm"><option value="50">Até 50 km</option><option value="100">Até 100 km</option><option value="200">Até 200 km</option><option value="300">Até 300 km</option><option value="">Todo o raio (400 km)</option></select>
+  <select id="prCid"><option value="">Todas as cidades</option></select><select id="prRamo"><option value="">Todos os ramos</option></select></div>
+  <div class="linha pr-filtros"><input id="prBusca" placeholder="Buscar por nome, CNPJ ou bairro"><label class="chk"><input type="checkbox" id="prNova"> Só empresas novas</label><label class="chk"><input type="checkbox" id="prFone" checked> Só com telefone</label></div>
+  <div id="prLista"></div>`;
+  if (rem) { ['#prEtapa', '#prCid', '#prRamo'].forEach((s) => ($(s).hidden = true)); $('#prNova').closest('label').hidden = true; $('#prFone').checked = false; $('#prKm').value = '';
+    $('#prResumo').innerHTML = '<p class="dica" style="margin-top:0">Empresas que você tirou da lista de prospecção. Elas não voltam sozinhas, nem quando a base da Receita é atualizada. Para trazer uma de volta, toque em <b>↩️ Voltar para a fila</b>.</p>'; }
+  let resumo = null;
+  const carregarResumo = async () => {
+    if (rem) return;
+    try { resumo = await ok(sb.rpc('prospeccao_resumo', { p_km: Number($('#prKm').value) || null })); } catch (e) { $('#prResumo').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; return; }
+    const et = resumo.etapas || {}, cfg = resumo.config || {};
+    $('#prResumo').innerHTML = `<p class="dica" style="margin-top:0">${cfg.base ? `Empresas <b>ativas</b> da base da Receita de <b>${esc(String(cfg.base).split('-').reverse().join('/'))}</b> (importada em ${new Date(cfg.importado_em).toLocaleDateString('pt-BR')}), num raio de ${cfg.raio_km || 400} km de Barreiras, MEI incluído. Todo mês entram as novas; quem não foi atendido continua na fila; 3 tentativas sem resposta e a empresa volta para a fila em 90 dias.` : 'A primeira importação da base da Receita ainda não rodou (ela roda sozinha todo mês, ou à mão no GitHub: Actions › Prospecção (Receita)).'}${et.removida ? ` <a href="#/clientes/prospeccao/removidas">🗑️ ${et.removida} removida(s)</a>` : ''}</p>
+    <div class="grade pr-cartoes"><div class="kpi"><small>Na fila</small><strong>${(et.novo || 0).toLocaleString('pt-BR')}</strong><small>${resumo.novas ? '🆕 ' + resumo.novas.toLocaleString('pt-BR') + ' empresas novas' : '&nbsp;'}</small></div>
+    <div class="kpi clica" data-f="retorno"><small>Retornar hoje</small><strong>${resumo.retorno_hoje}</strong><small>${resumo.atrasados ? '⚠️ ' + resumo.atrasados + ' atrasado(s)' : 'nenhum atrasado'}</small></div>
+    <div class="kpi clica" data-f="interessado"><small>Interessadas</small><strong>${et.interessado || 0}</strong><small>${et.orcamento || 0} com orçamento</small></div>
+    <div class="kpi clica" data-f="cliente"><small>Viraram cliente</small><strong>${et.cliente || 0}</strong><small>${resumo.contatos_mes} contato(s) no mês</small></div></div>`;
+    $$('#prResumo [data-f]').forEach((c) => (c.onclick = () => { $('#prEtapa').value = c.dataset.f; buscar(); }));
+    const cidSel = $('#prCid').value, ramoSel = $('#prRamo').value;
+    $('#prCid').innerHTML = '<option value="">Todas as cidades</option>' + (resumo.cidades || []).map((c) => `<option value="${esc(c.cidade)}|${esc(c.uf)}">${esc(c.cidade)}-${esc(c.uf)} · ${c.km} km · ${c.n}</option>`).join('');
+    $('#prRamo').innerHTML = '<option value="">Todos os ramos</option>' + (resumo.ramos || []).map((r) => `<option value="${esc(r.ramo)}">${r.prioridade === 1 ? '⭐ ' : ''}${esc(r.ramo)} · ${r.n}</option>`).join('');
+    $('#prCid').value = cidSel; $('#prRamo').value = ramoSel;
+  };
+  let pagina = 0, lista = [];
+  const consulta = () => {
+    const et = rem ? 'removida' : $('#prEtapa').value, km = Number($('#prKm').value) || null, [cid, uf] = ($('#prCid').value || '|').split('|');
+    let q = sb.from('prospeccao_empresas').select('*', { count: 'exact' });
+    if (et === 'fila') q = q.eq('etapa', 'novo').eq('ativa', true);
+    else if (et === 'retorno') q = q.lte('proximo_contato', hoje()).in('etapa', ['contatado', 'interessado', 'orcamento']);
+    else if (et !== 'todas') q = q.eq('etapa', et);
+    else q = q.neq('etapa', 'removida');
+    if (km) q = q.lte('km', km);
+    if (cid) q = q.eq('cidade', cid).eq('uf', uf);
+    if ($('#prRamo').value) q = q.eq('ramo', $('#prRamo').value);
+    if ($('#prNova').checked) q = q.eq('nova', true);
+    if ($('#prFone').checked) q = q.not('fone1', 'is', null);
+    const t = $('#prBusca').value.replace(/[,()%*\\]/g, ' ').trim();
+    if (t) { const d = soDig(t); q = d.length >= 5 && d.length === t.replace(/[\s./-]/g, '').length ? q.like('cnpj', d + '%') : q.or(`fantasia.ilike.*${t}*,razao.ilike.*${t}*,bairro.ilike.*${t}*`); }
+    if (et === 'retorno') q = q.order('proximo_contato').order('km');
+    else if (et === 'fila') q = q.order('km').order('prioridade').order('nova', { ascending: false }).order('cnpj');
+    else q = q.order('etapa_em', { ascending: false, nullsFirst: false }).order('cnpj');
+    return q.range(pagina * 50, pagina * 50 + 49);
+  };
+  const cartao = (e, k) => {
+    const nome = e.fantasia || e.razao || 'Sem nome', [rot, cls] = ETAPAS_PROSP[e.etapa] || [e.etapa, ''], fones = [e.fone1, e.fone2].filter(Boolean);
+    const end = [e.logradouro && [e.logradouro, e.numero].filter(Boolean).join(', '), e.complemento, e.bairro].filter(Boolean).join(' · ');
+    const atras = e.proximo_contato && e.proximo_contato < hoje() && ['contatado', 'interessado', 'orcamento'].includes(e.etapa);
+    const meses = Math.floor((new Date(hoje()) - new Date(e.entrou_em)) / 2592e6);
+    return `<div class="card pr-emp"><div class="pr-topo"><div><b>${esc(nome)}</b>${e.nova ? ' <span class="selo aberto">🆕 nova</span>' : ''}${e.prioridade === 1 ? ' <span title="ramo que mais compra limpeza">⭐</span>' : ''}
+      ${e.fantasia && e.razao && e.razao !== e.fantasia ? `<small style="color:var(--muted)">${esc(e.razao)}</small>` : ''}
+      <small>${esc(e.ramo || '')}${e.cnae_desc ? ' · ' + esc(e.cnae_desc) : ''}</small></div><span class="selo ${cls}">${rot}${e.tentativas ? ' · ' + e.tentativas + 'ª tentativa' : ''}</span></div>
+      <small>📍 ${esc(e.cidade)}-${esc(e.uf)} · ${e.km} km${end ? ' · ' + esc(end) : ''}${e.ativa ? '' : ' · <b>não aparece mais ativa na Receita</b>'}</small>
+      <small style="color:var(--muted)">CNPJ ${formatarDoc(e.cnpj)}${e.mei ? ' · MEI' : PORTE_PROSP[e.porte] ? ' · ' + PORTE_PROSP[e.porte] : ''}${e.abertura ? ' · aberta em ' + dataBR(e.abertura) : ''}${e.etapa === 'novo' && meses >= 1 ? ' · na fila há ' + meses + (meses === 1 ? ' mês' : ' meses') : ''}</small>
+      ${e.proximo_contato && !['cliente', 'perdido', 'nao_contatar'].includes(e.etapa) ? `<small${atras ? ' style="color:var(--vermelho, #c0392b);font-weight:600"' : ''}>📅 ${e.etapa === 'sem_resposta' ? 'Volta para a fila em' : 'Retornar em'} ${dataBR(e.proximo_contato)}${atras ? ' (atrasado)' : ''}</small>` : ''}
+      ${e.obs ? `<small>📝 ${esc(e.obs)}${e.responsavel ? ' — ' + esc(e.responsavel) : ''}</small>` : ''}
+      <div class="acoes pr-acoes">${fones.map((f) => `<a class="btn" href="tel:${soDig(f)}">📞 ${esc(f)}</a>${zapProsp(f) ? `<a class="btn" target="_blank" rel="noopener" href="${zapProsp(f)}">WhatsApp</a>` : ''}`).join('')}${e.email ? `<a class="btn" href="mailto:${esc(e.email)}">✉️ E-mail</a>` : ''}
+        ${e.etapa === 'removida' ? `<button class="btn pri" data-volta="${k}">↩️ Voltar para a fila</button>` : `<button class="btn pri" data-reg="${k}">📝 Registrar contato</button>${e.client_id ? '' : pode('orcamentos') ? `<button class="btn" data-cli="${k}">➕ Cadastrar e orçar</button>` : ''}`}<button class="btn" data-hist="${k}">Histórico</button>${e.etapa === 'removida' ? '' : `<button class="btn perigo" data-rem="${k}">🗑️ Remover da lista</button>`}</div></div>`;
+  };
+  const desenhar = (total) => {
+    $('#prLista').innerHTML = `<p class="dica">${total.toLocaleString('pt-BR')} empresa(s)${total > lista.length ? ' · mostrando ' + lista.length : ''}</p>${lista.map(cartao).join('') || '<p class="vazio">Nenhuma empresa com esses filtros.</p>'}${total > lista.length ? '<div class="acoes"><button class="btn" id="prMais">Mostrar mais 50</button></div>' : ''}`;
+    if ($('#prMais')) $('#prMais').onclick = async () => { pagina++; try { const r = await consulta(); if (r.error) throw r.error; lista = lista.concat(r.data || []); desenhar(r.count ?? total); } catch (e) { falhou(e); } };
+    $$('[data-reg]').forEach((b) => (b.onclick = () => registrarProsp(lista[b.dataset.reg], () => { carregarResumo(); buscar(true); }).catch(falhou)));
+    $$('[data-cli]').forEach((b) => (b.onclick = () => clienteDaProsp(lista[b.dataset.cli]).catch(falhou)));
+    $$('[data-hist]').forEach((b) => (b.onclick = () => historicoProsp(lista[b.dataset.hist]).catch(falhou)));
+    $$('[data-rem]').forEach((b) => (b.onclick = () => removerProsp(lista[b.dataset.rem], () => { carregarResumo(); buscar(true); }).catch(falhou)));
+    $$('[data-volta]').forEach((b) => (b.onclick = async () => { try { await ok(sb.rpc('prospeccao_registrar', { p_cnpj: lista[b.dataset.volta].cnpj, p_resultado: 'novo', p_nota: null, p_proximo: null })); aviso('A empresa voltou para a fila.'); buscar(true); } catch (e) { falhou(e); } }));
+  };
+  const buscar = async (manter) => {
+    const y = window.scrollY; pagina = 0;
+    if (!manter) $('#prLista').innerHTML = '<p class="vazio">Buscando…</p>';
+    try { const r = await consulta(); if (r.error) throw r.error; lista = r.data || []; desenhar(r.count ?? lista.length); if (manter) window.scrollTo(0, y); } catch (e) { $('#prLista').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; }
+  };
+  let tb; $('#prBusca').oninput = () => { clearTimeout(tb); tb = setTimeout(() => buscar(), 300); };
+  ['#prEtapa', '#prCid', '#prRamo', '#prNova', '#prFone'].forEach((s) => ($(s).onchange = () => buscar()));
+  $('#prKm').onchange = () => { carregarResumo(); buscar(); };
+  await carregarResumo(); buscar();
+}
+async function removerProsp(e, depois) {
+  const r = await dialogo(`<h2 style="margin-top:0">Remover da lista</h2><p><b>${esc(e.fantasia || e.razao || '')}</b><br><small>${esc(e.cidade)}-${esc(e.uf)}</small></p>
+    <label>Por quê?</label><select id="prMot"><option>Não compra produto de limpeza</option><option>Empresa fechada ou mudou de ramo</option><option>Telefone errado ou inexistente</option><option>Já é atendida por outra empresa do grupo</option><option>Duplicada</option><option>Outro motivo</option></select>
+    <label>Anotação <small>(opcional)</small></label><textarea id="prMotTxt" rows="2"></textarea>
+    <p class="dica" style="margin:6px 0 0">Ela vai para <b>Removidas da prospecção</b> e não volta sozinha. Dá para trazer de volta lá.</p>`, 'Remover',
+    () => [$('#prMot').value, $('#prMotTxt').value.trim()].filter(Boolean).join(' — '));
+  if (!r) return;
+  await ok(sb.rpc('prospeccao_registrar', { p_cnpj: e.cnpj, p_resultado: 'removida', p_nota: r, p_proximo: null }));
+  aviso('Removida da lista.');
+  depois();
+}
+async function registrarProsp(e, depois) {
+  const mais = (d) => { const x = new Date(hoje() + 'T12:00:00'); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
+  const r = await dialogo(`<h2 style="margin-top:0">Registrar contato</h2><p><b>${esc(e.fantasia || e.razao || '')}</b><br><small>${esc(e.cidade)}-${esc(e.uf)} · ${ETAPAS_PROSP[e.etapa]?.[0] || ''}${e.tentativas ? ' · ' + e.tentativas + ' tentativa(s) sem resposta' : ''}</small></p>
+    <label>Como foi?</label><div class="pr-res">${RESULTADOS_PROSP.filter(([v]) => v !== 'removida' && (v !== 'novo' || e.etapa !== 'novo')).map(([v, t, d]) => `<label class="chk"><input type="radio" name="prRes" value="${v}" data-d="${d}"> ${t}</label>`).join('')}</div>
+    <div id="prProxBox"><label>Próximo contato</label><input type="date" id="prProx"></div>
+    <label>Anotação <small>(o que conversou, com quem falar, o que compram)</small></label><textarea id="prNota" rows="3">${esc(e.obs || '')}</textarea>
+    <p class="dica" style="margin:6px 0 0">Na 3ª vez sem resposta a empresa vai para "Sem resposta" e volta para a fila sozinha em 90 dias.</p>`, 'Salvar',
+    () => { const v = $('input[name="prRes"]:checked')?.value; if (!v) { aviso('Escolha como foi o contato.', true); return undefined; } return { v, prox: $('#prProx').value || null, nota: $('#prNota').value }; },
+    () => { $$('input[name="prRes"]').forEach((i) => (i.onchange = () => { const d = Number(i.dataset.d); $('#prProxBox').hidden = !d; $('#prProx').value = d ? mais(d) : ''; })); $('#prProxBox').hidden = true; });
+  if (!r) return;
+  const res = await ok(sb.rpc('prospeccao_registrar', { p_cnpj: e.cnpj, p_resultado: r.v, p_nota: r.nota, p_proximo: r.prox }));
+  aviso(res.etapa === 'sem_resposta' ? '3 tentativas sem resposta: volta para a fila em 90 dias.' : 'Contato registrado.');
+  if (r.v === 'orcamento' && !e.client_id && pode('orcamentos') && await confirmar('Cadastrar a empresa como cliente e abrir o orçamento agora?')) return clienteDaProsp(e);
+  depois();
+}
+async function clienteDaProsp(e) {
+  const end = [[e.logradouro, e.numero].filter(Boolean).join(', '), e.complemento, e.bairro, e.cidade && e.cidade + '-' + e.uf, e.cep && 'CEP ' + e.cep].filter(Boolean).join(', ');
+  const cli = await salvarCliente(null, { name: String(e.razao || e.fantasia || '').toUpperCase(), doc: formatarDoc(e.cnpj), phone: e.fone1 || null, email: e.email || null, address: end || null, notes: e.fantasia && e.razao !== e.fantasia ? 'Nome fantasia: ' + e.fantasia : null });
+  await ok(sb.rpc('prospeccao_registrar', { p_cnpj: e.cnpj, p_resultado: 'orcamento', p_nota: null, p_proximo: null, p_client: cli.id }));
+  aviso('Cliente ' + cli.code + ' cadastrado.');
+  location.hash = '#/orcamento/novo?cliente=' + cli.code;
+}
+async function historicoProsp(e) {
+  const hs = await ok(sb.from('prospeccao_historico').select('*').eq('cnpj', e.cnpj).order('feito_em', { ascending: false }).limit(50));
+  const rot = Object.fromEntries(RESULTADOS_PROSP.map(([v, t]) => [v, t]));
+  await dialogo(`<h2 style="margin-top:0">Histórico</h2><p><b>${esc(e.fantasia || e.razao || '')}</b></p>${hs.length ? `<div class="tabela"><table><tbody>${hs.map((h) => `<tr><td style="white-space:nowrap"><small>${new Date(h.feito_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</small></td><td>${esc(rot[h.resultado] || h.resultado)}${h.nota ? `<br><small>${esc(h.nota)}</small>` : ''}<br><small style="color:var(--muted)">${esc(h.feito_por || '')}${h.proximo ? ' · retorno ' + dataBR(h.proximo) : ''}</small></td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Nenhum contato registrado ainda.</p>'}`, 'Fechar', null, () => { const b = $('.fundo-dialogo:last-child #dCancela'); if (b) b.remove(); });
+}
 const SIT_RECOMPRA = { sumido: ['👋 Sumido', 'vencido'], atencao: ['⏳ Passou do dia', 'devolvida'], em_dia: ['✅ Em dia', 'recebido'], novo: ['🆕 Comprou 1 vez', 'aberto'] };
 async function telaRecompra() {
   app.innerHTML = `${secao('vendas', '#/vendas/recompra')}
