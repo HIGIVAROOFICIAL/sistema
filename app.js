@@ -2420,7 +2420,7 @@ async function telaCreditoClientes() {
     try { const a = await analiseCredito({ id: x.client_id, doc: x.doc, name: x.nome }); await dialogo(`<h2 style="margin-top:0">${esc(x.nome)}</h2>${caixaCredito(a, 'Venda a prazo para este cliente')}<p><a href="#/clientes/lista" onclick="setTimeout(()=>{const b=document.querySelector('#busca');if(b){b.value='${esc(String(x.codigo))}';b.oninput();}},300)">Abrir o cadastro do cliente</a></p>`, 'Fechar', null, () => $('#dCancela')?.remove()); } catch (e) { falhou(e); }
   }));
 }
-// POP de limpeza para o cliente (PDF): regras gerais, passo a passo por área com os produtos que o cliente compra da
+// Sugestões de limpeza para o cliente (PDF de cortesia, sem logo, sem marcas e sem citar a HIGIVARO): regras gerais, passo a passo por área com os produtos que o cliente compra da
 // HIGIVARO (vendas e orçamentos) e folha de registro. Diluição e tempo de ação nunca são inventados: sempre "conforme o rótulo/FDS".
 const POP_PROD = [
   ['detergente', /detergente/, 'Detergente neutro', 'Remover sujeira e gordura leve de louças, bancadas, pias e pisos.', 'Não serve para desinfetar: depois de limpar, use o desinfetante onde for preciso.'],
@@ -2481,46 +2481,54 @@ async function produtosDoCliente(c) {
   try { let s = sb.from('sales').select('id').neq('status', 'cancelada').limit(300); s = c.doc ? s.eq('client_doc', c.doc) : s.eq('client_name', c.name); const v = await ok(s);
     if (v.length) (await ok(sb.from('sale_items').select('description,brand').in('sale_id', v.map((x) => x.id)).limit(3000))).forEach((i) => desc.add(JSON.stringify([i.description, i.brand || '']))); } catch { /* sem acesso às vendas */ }
   const porCat = {};
-  for (const j of desc) { const [d, b] = JSON.parse(j), n = semAcento(String(d || '')).toLowerCase(); const cat = POP_PROD.find(([, re]) => re.test(n)); if (!cat) continue; (porCat[cat[0]] = porCat[cat[0]] || new Set()).add(nomeProdutoPop(d) + (b ? ' (' + b + ')' : '')); }
+  for (const j of desc) { const [d, b] = JSON.parse(j), n = semAcento(String(d || '')).toLowerCase(); const cat = POP_PROD.find(([, re]) => re.test(n)); if (!cat) continue; (porCat[cat[0]] = porCat[cat[0]] || new Set()).add(nomeProdutoPop(d)); }
   return popOrdenar(porCat);
 }
 // Ordem dentro da categoria: o mais típico primeiro (é o que aparece na linha "Produtos" de cada área).
 const popOrdenar = (porCat) => { const pri = (t) => { const n = semAcento(t); return /papel higienico/.test(n) ? 0 : /toalha/.test(n) ? 1 : /guardanapo/.test(n) ? 3 : 2; }; return Object.fromEntries(Object.entries(porCat).map(([k, s]) => [k, [...s].sort((a, b) => pri(a) - pri(b) || a.localeCompare(b)).slice(0, 4)])); };
 const nomeProdutoPop = (d) => { const s = String(d || '').trim().toLowerCase().replace(/(\d)\s?ml\b/g, '$1 mL').replace(/(\d)\s?l\b/g, '$1 L').replace(/(\d)\s?kg\b/g, '$1 kg'); return s.charAt(0).toUpperCase() + s.slice(1); };
 async function dialogoPop(c) {
-  const areas = await dialogo(`<h2 style="margin-top:0">📋 POP de limpeza · ${esc(c.name)}</h2>
-    <p class="dica" style="margin-top:0">Procedimento Operacional Padrão em PDF, com o passo a passo de cada área e os produtos que o cliente compra da HIGIVARO. Diluição e tempo de ação ficam sempre "conforme o rótulo/FDS".</p>
+  const areas = await dialogo(`<h2 style="margin-top:0">🎁 Sugestões de limpeza · ${esc(c.name)}</h2>
+    <p class="dica" style="margin-top:0">Um agrado para o cliente: PDF com dicas de rotina de limpeza por área, usando os produtos que ele compra da gente (sem logo, sem marcas e sem o nome da HIGIVARO). Diluição e tempo de ação ficam sempre "conforme o rótulo/FDS".</p>
     <label>Áreas do cliente</label>${POP_AREAS.map(([k, nome]) => `<label class="chk"><input type="checkbox" name="popA" value="${k}" checked> ${esc(nome)}</label>`).join('')}
-    <label class="chk" style="margin-top:8px"><input type="checkbox" id="popReg" checked> Incluir folha de registro de limpeza</label>`, 'Gerar PDF', () => {
+    <label class="chk" style="margin-top:8px"><input type="checkbox" id="popReg"> Incluir folha de controle da limpeza</label>`, 'Gerar PDF', () => {
     const a = [...document.querySelectorAll('input[name=popA]:checked')].map((x) => x.value); if (!a.length) { aviso('Marque ao menos uma área.'); return; } return { a, reg: $('#popReg').checked }; });
   if (!areas) return;
-  aviso('Montando o POP…');
+  aviso('Montando as sugestões…');
   await pdfPop(c, areas.a, areas.reg, await produtosDoCliente(c));
 }
+// Cabeçalho simples (todas as páginas): título e nome do cliente; rodapé só com a página. Sem logo e sem citar a HIGIVARO.
+function popMoldura(pdf, c, data) {
+  const M = 12, NAVY = [3, 35, 68], CINZA = [96, 114, 138], VERDE = [108, 197, 49], n = pdf.internal.getNumberOfPages();
+  for (let p = 1; p <= n; p++) {
+    pdf.setPage(p); pdf.setFillColor(...NAVY); pdf.rect(0, 0, 210, 26, 'F'); pdf.setFillColor(...VERDE); pdf.rect(0, 26, 210, 1.2, 'F');
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(14); pdf.setTextColor(255, 255, 255); pdf.text('Sugestões de limpeza e higienização', M, 12.5);
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9.5); pdf.setTextColor(200, 215, 232); pdf.text(pdf.splitTextToSize('Preparado para ' + c.name, 150)[0], M, 19.5);
+    pdf.setFontSize(8.5); pdf.text(data, 198, 12.5, { align: 'right' });
+    pdf.setFontSize(7.5); pdf.setTextColor(...CINZA); pdf.text(`Página ${p} de ${n}`, 198, 291, { align: 'right' });
+  }
+}
 async function pdfPop(c, areasSel, comRegistro, prods, opcoes = {}) {
-  const e = S.empresa || {}, { jsPDF } = window.jspdf, pdf = new jsPDF({ unit: 'mm', format: 'a4' }), logo = await carregarLogo();
+  const { jsPDF } = window.jspdf, pdf = new jsPDF({ unit: 'mm', format: 'a4' });
   const M = 12, NAVY = [3, 35, 68], TINTA = [13, 42, 74], LINHA = [223, 231, 240], VERDE = [108, 197, 49], CINZA = [96, 114, 138];
   const data = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' });
-  cabecalhoPdf(pdf, e, logo, 'POP de limpeza', c.name.length > 34 ? c.name.slice(0, 33) + '…' : c.name, 'Emitido em ' + data);
-  let y = 50;
-  const txt = (t, o = {}) => { pdf.setFont('helvetica', o.b ? 'bold' : 'normal'); pdf.setFontSize(o.s || 9.5); pdf.setTextColor(...(o.c || TINTA)); const ls = pdf.splitTextToSize(String(t), o.w || 186); if (y + ls.length * (o.lh || 4.4) > 278) { pdf.addPage(); y = 20; } pdf.text(ls, o.x || M, y); y += ls.length * (o.lh || 4.4) + (o.depois ?? 1.5); };
-  const titulo = (t) => { if (y > 255) { pdf.addPage(); y = 20; } pdf.setFillColor(...NAVY); pdf.roundedRect(M, y - 5, 186, 8, 1.5, 1.5, 'F'); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10.5); pdf.setTextColor(255, 255, 255); pdf.text(t, M + 3, y + 0.5); y += 8; };
+  const TOPO = 36; let y = TOPO + 2;
+  const txt = (t, o = {}) => { pdf.setFont('helvetica', o.b ? 'bold' : 'normal'); pdf.setFontSize(o.s || 9.5); pdf.setTextColor(...(o.c || TINTA)); const ls = pdf.splitTextToSize(String(t), o.w || 186); if (y + ls.length * (o.lh || 4.4) > 278) { pdf.addPage(); y = TOPO; } pdf.text(ls, o.x || M, y); y += ls.length * (o.lh || 4.4) + (o.depois ?? 1.5); };
+  const titulo = (t) => { if (y > 255) { pdf.addPage(); y = TOPO; } pdf.setFillColor(...NAVY); pdf.roundedRect(M, y - 5, 186, 8, 1.5, 1.5, 'F'); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10.5); pdf.setTextColor(255, 255, 255); pdf.text(t, M + 3, y + 0.5); y += 8; };
   const usados = new Set(POP_AREAS.filter(([k]) => areasSel.includes(k)).flatMap((a) => a[4]));
-  txt('Procedimento Operacional Padrão de limpeza e higienização', { b: true, s: 12.5 });
-  txt(`Cliente: ${c.name}${c.doc ? ' · ' + c.doc : ''}${c.address ? ' · ' + c.address : ''}`, { c: CINZA, s: 9 });
-  txt('Objetivo: padronizar a limpeza para manter os ambientes limpos, seguros e com o uso correto dos produtos, sem desperdício.', { s: 9.5, depois: 4 });
+  txt('Separamos algumas dicas de rotina de limpeza para ajudar a sua equipe no dia a dia. São sugestões: adapte ao que a empresa já faz e aos procedimentos que já usa.', { s: 9.8, depois: 4 });
   titulo('1. Regras gerais (valem para todas as áreas)');
   POP_GERAIS.forEach((g, k) => txt(`${k + 1}. ${g}`, { x: M + 2, w: 182 }));
   y += 3;
-  titulo('2. Produtos usados neste POP');
+  titulo('2. Produtos e para que servem');
   const linhasProd = POP_PROD.filter(([k]) => usados.has(k)).map(([k, , nome, uso, cuid]) => [{ content: (prods[k] ? prods[k].join('\n') : nome + '\n(sugestão)'), styles: { fontStyle: prods[k] ? 'bold' : 'italic' } }, uso, cuid]);
-  pdf.autoTable({ startY: y, margin: { left: M, right: M, top: 20, bottom: 18 }, head: [['Produto', 'Para que serve', 'Cuidados']], body: linhasProd, theme: 'grid',
+  pdf.autoTable({ startY: y, margin: { left: M, right: M, top: TOPO, bottom: 18 }, head: [['Produto', 'Para que serve', 'Cuidados']], body: linhasProd, theme: 'grid', rowPageBreak: 'avoid',
     styles: { font: 'helvetica', fontSize: 8.3, cellPadding: 2, textColor: TINTA, lineColor: LINHA, lineWidth: 0.2, valign: 'top' }, headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold' }, columnStyles: { 0: { cellWidth: 52 }, 1: { cellWidth: 64 } } });
   y = pdf.lastAutoTable.finalY + 4;
-  txt(Object.keys(prods).length ? 'Em negrito, os produtos que o cliente já compra da HIGIVARO; em itálico, sugestões para completar. Diluição e tempo de ação: conforme o rótulo/FDS de cada produto.' : 'Produtos sugeridos para cada uso. Diluição e tempo de ação: conforme o rótulo/FDS de cada produto.', { s: 8, c: CINZA, depois: 4 });
+  txt(Object.keys(prods).length ? 'Em negrito, os produtos em uso pela empresa; em itálico, sugestões para completar. Diluição e tempo de ação: conforme o rótulo/FDS de cada produto.' : 'Produtos sugeridos para cada uso. Diluição e tempo de ação: conforme o rótulo/FDS de cada produto.', { s: 8, c: CINZA, depois: 4 });
   let n = 3;
   for (const [k, nome, freq, epi, cats, passos, atencao] of POP_AREAS.filter(([k]) => areasSel.includes(k))) {
-    if (y > 200) { pdf.addPage(); y = 20; }
+    if (y > 200) { pdf.addPage(); y = TOPO; }
     titulo(`${n++}. ${nome}`);
     txt('Frequência: ', { b: true, depois: -4.4 }); txt(freq, { x: M + 20, w: 166 });
     txt('EPI: ', { b: true, depois: -4.4 }); txt(epi, { x: M + 20, w: 166 });
@@ -2529,27 +2537,23 @@ async function pdfPop(c, areasSel, comRegistro, prods, opcoes = {}) {
     txt('Passo a passo', { b: true, s: 10, depois: 1 });
     passos.forEach((p, i) => txt(`${i + 1}. ${p}`, { x: M + 3, w: 181, depois: 1.2 }));
     y += 1;
-    const ls = pdf.splitTextToSize('Atenção: ' + atencao, 178); if (y + ls.length * 4.3 + 4 > 278) { pdf.addPage(); y = 20; }
+    const ls = pdf.splitTextToSize('Atenção: ' + atencao, 178); if (y + ls.length * 4.3 + 4 > 278) { pdf.addPage(); y = TOPO; }
     pdf.setFillColor(255, 248, 230); pdf.setDrawColor(243, 220, 163); pdf.roundedRect(M, y - 3.5, 186, ls.length * 4.3 + 3.5, 1.5, 1.5, 'FD');
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(122, 90, 0); pdf.text(ls, M + 4, y + 0.8); y += ls.length * 4.3 + 6;
   }
-  if (y > 235) { pdf.addPage(); y = 20; }
-  titulo(`${n}. Aprovação`);
-  txt('Este POP foi entregue pela HIGIVARO como orientação. Diluições, tempos de ação e cuidados seguem sempre o rótulo e a FDS de cada produto. Serviços de saúde e de alimentação seguem também as normas da vigilância sanitária.', { s: 8.8, c: CINZA, depois: 10 });
-  pdf.setDrawColor(...CINZA); pdf.setLineWidth(0.3); pdf.line(M, y, M + 85, y); pdf.line(M + 101, y, M + 186, y);
-  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5); pdf.setTextColor(...CINZA); pdf.text('Responsável pelo cliente (nome e assinatura)', M, y + 4); pdf.text('Data de início do POP', M + 101, y + 4);
+  y += 2; txt('Importante: estas são sugestões gerais. Diluições, tempos de ação e cuidados seguem sempre o rótulo e a FDS de cada produto. Serviços de saúde e de alimentação seguem também as normas da vigilância sanitária e os procedimentos próprios da empresa.', { s: 8.6, c: CINZA });
   if (comRegistro) {
-    pdf.addPage(); y = 20; titulo('Registro de limpeza');
+    pdf.addPage(); y = TOPO + 4; titulo('Controle da limpeza');
     txt(`Cliente: ${c.name}        Mês/ano: ______ / ______`, { s: 9.5, depois: 2 });
     const nomes = POP_AREAS.filter(([k]) => areasSel.includes(k)).map((a) => a[1]).join(' · ');
     txt('Áreas: ' + nomes, { s: 8, c: CINZA, depois: 2 });
-    pdf.autoTable({ startY: y, margin: { left: M, right: M, top: 20, bottom: 18 }, head: [['Data', 'Área', 'Horário', 'Responsável', 'Visto do supervisor']], body: Array.from({ length: 24 }, () => ['', '', '', '', '']), theme: 'grid',
+    pdf.autoTable({ startY: y, margin: { left: M, right: M, top: TOPO, bottom: 18 }, head: [['Data', 'Área', 'Horário', 'Responsável', 'Visto do supervisor']], body: Array.from({ length: 24 }, () => ['', '', '', '', '']), theme: 'grid',
       styles: { font: 'helvetica', fontSize: 9, minCellHeight: 8.4, lineColor: [190, 200, 214], lineWidth: 0.2, textColor: TINTA }, headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold', minCellHeight: 7 },
       columnStyles: { 0: { cellWidth: 22 }, 1: { cellWidth: 56 }, 2: { cellWidth: 22 }, 3: { cellWidth: 46 } } });
   }
-  rodapePdf(pdf, e);
+  popMoldura(pdf, c, data);
   if (opcoes.blob) return pdf.output('blob');
-  pdf.save(`POP-limpeza-${semAcento(c.name).replace(/[^A-Za-z0-9]+/g, '-').slice(0, 40)}.pdf`);
+  pdf.save(`Sugestoes-de-limpeza-${semAcento(c.name).replace(/[^A-Za-z0-9]+/g, '-').slice(0, 40)}.pdf`);
 }
 function formCliente(c, depois, aoCancelar) {
   c = c || {};
@@ -2559,7 +2563,7 @@ function formCliente(c, depois, aoCancelar) {
     <div id="credNovo"></div>
     <label>Endereço</label><input name="address" id="cend" value="${esc(c.address)}">
     <label>Observações</label><textarea name="notes">${esc(c.notes)}</textarea>
-    <div class="acoes"><button class="btn pri">Salvar</button>${c.id ? `<a class="btn" href="#/orcamento/novo?cliente=${c.code}">Novo orçamento para este cliente</a>` : ''}${c.id && pode('orcamentos') ? '<button type="button" class="btn" id="linkPed">🔗 Link de pedido</button>' : ''}${c.id ? '<button type="button" class="btn" id="popLimp">📋 POP de limpeza</button>' : ''}<button type="button" class="btn" id="cancela">Cancelar</button>${c.id && ehAdmin() ? '<button type="button" class="btn perigo" id="apaga">Excluir</button>' : ''}</div></form></div>${c.id ? '<div class="card"><h2 style="margin-top:0">💳 Crédito (venda a prazo)</h2><div id="credCli"></div></div>' : ''}`;
+    <div class="acoes"><button class="btn pri">Salvar</button>${c.id ? `<a class="btn" href="#/orcamento/novo?cliente=${c.code}">Novo orçamento para este cliente</a>` : ''}${c.id && pode('orcamentos') ? '<button type="button" class="btn" id="linkPed">🔗 Link de pedido</button>' : ''}${c.id ? '<button type="button" class="btn" id="popLimp">🎁 Sugestões de limpeza</button>' : ''}<button type="button" class="btn" id="cancela">Cancelar</button>${c.id && ehAdmin() ? '<button type="button" class="btn perigo" id="apaga">Excluir</button>' : ''}</div></form></div>${c.id ? '<div class="card"><h2 style="margin-top:0">💳 Crédito (venda a prazo)</h2><div id="credCli"></div></div>' : ''}`;
   $('#form').scrollIntoView({ behavior: 'smooth' });
   if (c.id) quadroCredito(c);
   if ($('#linkPed')) $('#linkPed').onclick = () => dialogoLinkPedido(c).catch(falhou);
