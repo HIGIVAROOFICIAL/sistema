@@ -4007,9 +4007,10 @@ function edAnalisar(docs, atuais, dataDisputa) {
     fato('Critério de julgamento', /criterio de julgamento|menor preco/, /menor preco( (por|do)? ?(item|lote|grupo|global|unitario))?|maior desconto( (por|do)? ?(item|lote|grupo|global))?/, 1),
     fato('Modo de disputa', /modo de disputa/, /(aberto e fechado|fechado e aberto|aberto|fechado)/, 1),
     fato('Exclusivo para ME/EPP', /exclusiv[ao]s?/, /(microempresas?|me\/epp|me e epp|me\/epp\/mei)/, 1),
+    fato('Data da sessão (no edital)', /(inicio (da |de )?sessao|sessao de disputa|abertura (das propostas|da sessao)|data da sessao|data da abertura|sessao publica (sera|ocorrera|tera)|data e hora)/, /(?:(\d{1,2}) ?h ?(\d{2})\D{0,15})?(\d{1,2})[/.](\d{1,2})[/.](20\d{2})(?:\D{0,25}?(\d{1,2}) ?(?:h|:) ?(\d{2}))?/, 0),
     fato('Registro de preços', /registro de precos/, /registro de precos/, 0),
     fato('MEI e o balanço', /balanco|demonstracoes contabeis/, /(dispens\w*|nao (sera|serao) exigid\w*).{0,160}(microempreendedor|\bmei\b)|(microempreendedor|\bmei\b).{0,160}(dispens\w*|nao (sera|serao) exigid\w*)/, 3),
-  ].filter(Boolean).map((f) => ({ ...f, valor: f.nome === 'Exclusivo para ME/EPP' ? 'Sim (confira: pode valer só para parte dos itens)' : f.nome === 'Registro de preços' ? 'Sim' : f.nome === 'MEI e o balanço' ? 'O edital fala em dispensa para MEI: confira o trecho' : f.valor[0] }));
+  ].filter(Boolean).map((f) => ({ ...f, ...(f.nome === 'Data da sessão (no edital)' ? (() => { const v = f.valor, h = v[6] || v[1], mi = v[7] || v[2], iso = `${v[5]}-${v[4].padStart(2, '0')}-${v[3].padStart(2, '0')}`; return { data: iso + (h ? 'T' + h.padStart(2, '0') + ':' + mi : ''), dataTxt: dataBR(iso) + (h ? ' às ' + h.padStart(2, '0') + 'h' + mi : '') }; })() : {}), valor: f.nome === 'Data da sessão (no edital)' ? '' : f.nome === 'Exclusivo para ME/EPP' ? 'Sim (confira: pode valer só para parte dos itens)' : f.nome === 'Registro de preços' ? 'Sim' : f.nome === 'MEI e o balanço' ? 'O edital fala em dispensa para MEI: confira o trecho' : f.valor[0] }));
   return { docs: docsAch, decl, fatos, linhas: L, escaneado: texto / Math.max(1, pags) < 120, pags };
 }
 // Busca no edital: linhas (com a vizinha) que têm todas as palavras.
@@ -4086,7 +4087,19 @@ function edConferir(docs, c) {
   }
   return null;
 }
+// Cabeçalho e rodapé que se repetem em quase todas as páginas não vão para a IA (menos texto = resposta mais rápida).
+function edSemRepetidas(pags) { if (pags.length < 6) return pags; const c = new Map(); pags.forEach((ls) => new Set(ls).forEach((t) => c.set(t, (c.get(t) || 0) + 1))); const lim = pags.length * 0.4; return pags.map((ls) => ls.filter((t) => (c.get(t) || 0) < lim || t.length > 160)); }
 const edBase64 = (b) => new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.readAsDataURL(new Blob([b])); });
+// Dias úteis: sem sábado, domingo e feriados nacionais (Carnaval e Corpus Christi também contam como não úteis, para o prazo
+// calculado ficar sempre do lado seguro). Feriado estadual/municipal não entra: o aviso na tela lembra disso.
+const edPascoa = (y) => { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1; return new Date(Date.UTC(y, mes - 1, dia)); };
+const edIso = (d) => d.toISOString().slice(0, 10);
+const edFeriado = (d) => { const y = d.getUTCFullYear(), md = edIso(d).slice(5); if (['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'].includes(md)) return true;
+  const p = edPascoa(y).getTime(), dia = 864e5; return [-48, -47, -2, 60].some((k) => edIso(new Date(p + k * dia)) === edIso(d)); };
+const edUtil = (d) => d.getUTCDay() !== 0 && d.getUTCDay() !== 6 && !edFeriado(d);
+// n dias (úteis ou corridos) antes (sinal -1) ou depois (+1) da data ISO.
+function edMoveDias(iso, n, uteis, sinal) { const d = new Date(String(iso).slice(0, 10) + 'T12:00:00Z'); if (!uteis) { d.setUTCDate(d.getUTCDate() + sinal * n); return edIso(d); } let k = 0; while (k < n) { d.setUTCDate(d.getUTCDate() + sinal); if (edUtil(d)) k++; } return edIso(d); }
+const edDias = (v) => { const m = String(v || '').match(/(\d{1,3})\s*(?:\([^)]*\))?\s*(dias?|horas)(\s+uteis|\s+úteis)?/i); return m && /dia/i.test(m[2]) ? { n: Number(m[1]), uteis: !!m[3] } : null; };
 const edAcento = (s) => String(s).replace(/\bpreco\b/g, 'preço').replace(/\buteis\b/g, 'úteis').replace(/\btres\b/g, 'três').replace(/\bunitario\b/g, 'unitário').replace(/\bquarenta e oito\b/g, 'quarenta e oito');
 const ED_ST = { ok: ['✅', 'Temos, válido'], vence: ['⚠️', 'Vence antes da disputa, em'], falta: ['❌', 'Não temos válido na Documentação'], conferir: ['📎', 'Conferir (fora da Documentação)'] };
 // Janela "Ler o edital": baixa a versão mais recente do PNCP (ou o PDF escolhido), lê e mostra prazos, documentos e a busca.
@@ -4102,12 +4115,33 @@ async function dialogoEdital(l, m) {
       const r = edAnalisar(docs, atuais, disputa); if (l.chave) ED_CACHE[l.chave] = { docs, r, origem };
       mostrar(docs, r, origem, disputa);
     };
+    const baseSessao = (r) => String(l.encerramento_proposta || '').slice(0, 10) || r.fatos.find((f) => f.nome === 'Data da sessão (no edital)')?.data?.slice(0, 10) || null;
+    const edDataFato = (f, r) => { const d = edDias(f.valor), base = baseSessao(r); if (!d || !base) return '';
+      if (['Impugnação', 'Pedido de esclarecimento'].includes(f.nome)) return ` → <b>até ${dataBR(edMoveDias(base, d.n, d.uteis, -1))}</b>`;
+      if (f.nome === 'Validade da proposta') return ` → <b>até ${dataBR(edMoveDias(base, d.n, d.uteis, 1))}</b>`; return ''; };
+    const datasHtml = (r, docs) => {
+      const ses = String(l.encerramento_proposta || '').slice(0, 16), noEd = r.fatos.find((f) => f.nome === 'Data da sessão (no edital)'), base = baseSessao(r);
+      const lin = [], fato = (n) => r.fatos.find((f) => f.nome === n), sem = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], dsem = (iso) => sem[new Date(iso.slice(0, 10) + 'T12:00:00Z').getUTCDay()];
+      const comDia = (iso, hora) => `<b>${dataBR(iso)}</b> (${dsem(iso)})${hora ? ' às ' + hora : ''}`;
+      if (l.data_publicacao) lin.push(['Publicado no PNCP', comDia(String(l.data_publicacao).slice(0, 10))]);
+      if (l.abertura_proposta) lin.push(['Propostas a partir de', comDia(String(l.abertura_proposta).slice(0, 10), String(l.abertura_proposta).slice(11, 16))]);
+      if (ses) lin.push(['Fim das propostas / sessão (PNCP)', comDia(ses, ses.slice(11, 16)) + (prazoLic(l.encerramento_proposta).dias >= 0 ? ` · faltam ${prazoLic(l.encerramento_proposta).dias} dia(s)` : ' · encerrada')]);
+      if (noEd) lin.push(['Sessão (escrito no edital)', comDia(noEd.data, noEd.data.slice(11, 16)) + (ses && noEd.data.slice(0, 10) !== ses.slice(0, 10) ? ' <b style="color:var(--amber)">⚠️ diferente do PNCP: confira (pode ter sido remarcada)</b>' : '') + ` · <small>${edLoc(noEd.loc, docs)}</small>`]);
+      for (const [n, rot] of [['Impugnação', 'Impugnar até'], ['Pedido de esclarecimento', 'Pedir esclarecimento até']]) { const f = fato(n), d = f && edDias(f.valor);
+        if (d && base) { const ate = edMoveDias(base, d.n, d.uteis, -1); lin.push([rot, comDia(ate) + ` · <small>${d.n} dia(s) ${d.uteis ? 'úteis' : 'corridos'} antes da sessão · ${edLoc(f.loc, docs)}${ate < hoje() ? ' · <b>prazo já passou</b>' : ''}</small>`]); } }
+      { const f = fato('Validade da proposta'), d = f && edDias(f.valor); if (d && base) lin.push(['Proposta vale até', comDia(edMoveDias(base, d.n, d.uteis, 1)) + ` · <small>${d.n} dias contados da sessão · ${edLoc(f.loc, docs)}</small>`]); }
+      { const f = fato('Prazo de entrega'), d = f && edDias(f.valor); if (d) lin.push(['Entrega', `${d.n} dia(s) ${d.uteis ? 'úteis' : 'corridos'} depois do pedido/empenho · <small>${edLoc(f.loc, docs)}</small>`]); }
+      if (!lin.length) return '';
+      return `<h3 style="margin:10px 0 4px">📅 Datas</h3><div class="tabela"><table class="ed-datas"><tbody>${lin.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${b}</td></tr>`).join('')}</tbody></table></div>
+        <p class="dica" style="margin-top:4px">Prazos calculados pelos dias do edital, sem sábados, domingos e feriados nacionais. Feriado da cidade do órgão não entra: em dúvida, faça um dia antes.</p>`;
+    };
     const mostrar = (docs, r, origem, disputa) => {
       const hab = r.docs.filter((d) => d.hab), fora = r.docs.filter((d) => !d.hab), grupos = [...new Set(hab.map((d) => d.grupo))];
       const linhaDoc = (d) => `<tr><td>${ED_ST[d.st][0]}</td><td><b>${esc(d.nome)}</b><br><small>${ED_ST[d.st][1]}${d.venc ? (d.st === 'vence' ? ' ' : ' até ') + dataBR(d.venc) : ''} · ${edLoc(d.loc, docs)}</small><details><summary><small>trecho do edital</small></summary><small>“${esc(d.trecho)}”</small></details></td></tr>`;
       corpo.innerHTML = `<p class="dica" style="margin-top:0">${origem}: ${docs.map((d) => `<b>${esc(d.rot === 'TR' ? 'TR · ' : '')}${esc(d.nome)}</b>${d.data ? ' (publicado em ' + dataBR(d.data) + ')' : ''} · ${d.paginas.length} p.`).join('; ')}.${disputa ? ` Documentos conferidos para a data da disputa (${dataBR(disputa)}).` : ''}</p>
         ${r.escaneado ? '<p class="aviso-inline">⚠️ Este PDF parece escaneado (imagem): quase não tem texto para ler. Os resultados abaixo podem estar incompletos; confira no PDF.</p>' : ''}
-        <h3 style="margin:10px 0 4px">Resumo</h3>${r.fatos.length ? `<div class="tabela"><table><tbody>${r.fatos.map((f) => `<tr><td><b>${esc(f.nome)}</b></td><td>${esc(edAcento(f.valor))}<br><small>${edLoc(f.loc, docs)}</small><details><summary><small>trecho</small></summary><small>“${esc(f.trecho)}”</small></details></td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Não achei prazos no texto.</p>'}
+        ${datasHtml(r, docs)}
+        <h3 style="margin:10px 0 4px">Resumo</h3>${r.fatos.length ? `<div class="tabela"><table><tbody>${r.fatos.filter((f) => f.nome !== 'Data da sessão (no edital)').map((f) => `<tr><td><b>${esc(f.nome)}</b></td><td>${esc(edAcento(f.valor))}${edDataFato(f, r)}<br><small>${edLoc(f.loc, docs)}</small><details><summary><small>trecho</small></summary><small>“${esc(f.trecho)}”</small></details></td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Não achei prazos no texto.</p>'}
         <h3 style="margin:14px 0 4px">Documentos de habilitação</h3>${hab.length ? grupos.map((g) => `<p style="margin:8px 0 2px;color:var(--muted);font-size:13px"><b>${esc(g)}</b></p><div class="tabela"><table class="ed-docs"><tbody>${hab.filter((d) => d.grupo === g).map(linhaDoc).join('')}</tbody></table></div>`).join('') : '<p class="vazio">Não achei a parte de habilitação no texto. Use a busca abaixo.</p>'}
         ${r.decl.length ? `<p style="margin:10px 0 2px"><b>Declarações citadas:</b> ${r.decl.map((d) => `${esc(d.nome)} <small>(${edLoc(d.loc, docs)})</small>`).join(' · ')}</p>` : ''}
         ${fora.length ? `<details style="margin-top:8px"><summary>Também citados fora da habilitação (${fora.length})</summary><div class="tabela"><table class="ed-docs"><tbody>${fora.map(linhaDoc).join('')}</tbody></table></div></details>` : ''}
@@ -4117,10 +4151,10 @@ async function dialogoEdital(l, m) {
         <h3 style="margin:14px 0 4px">🔎 Buscar no edital</h3><div class="linha"><input id="edQ" placeholder="ex.: amostra, prazo de entrega, garantia, ME/EPP"><button type="button" class="btn azul" id="edBusca" style="flex:0 0 auto">Buscar</button></div><div id="edRes"></div>`;
       const perguntar = async () => {
         const q = $('#edP', j).value.trim(), box = $('#edIA', j); if (q.length < 3) return;
-        const bt = $('#edPerg', j); bt.disabled = true; const caixa = document.createElement('div'); caixa.className = 'ed-ia'; caixa.innerHTML = `<p><b>❓ ${esc(q)}</b></p><p class="carregando">A IA está lendo o edital…</p>`; box.prepend(caixa);
+        const bt = $('#edPerg', j); bt.disabled = true; const caixa = document.createElement('div'); caixa.className = 'ed-ia'; caixa.innerHTML = `<p><b>❓ ${esc(q)}</b></p><p class="carregando">A IA está lendo o edital… (pode levar até 2 minutos)</p>`; box.prepend(caixa);
         try {
           const escan = r.escaneado && docs[0].bytes.length <= 10 * 1024 * 1024;
-          const body = escan ? { pergunta: q, pdf: { nome: docs[0].nome, base64: await edBase64(docs[0].bytes) } } : { pergunta: q, fontes: docs.map((d) => ({ nome: d.nome, paginas: d.paginas.map((ls) => ls.join('\n')) })) };
+          const body = escan ? { pergunta: q, pdf: { nome: docs[0].nome, base64: await edBase64(docs[0].bytes) } } : { pergunta: q, fontes: docs.map((d) => ({ nome: d.nome, paginas: edSemRepetidas(d.paginas).map((ls) => ls.join('\n')) })) };
           const { data: x, error } = await sb.functions.invoke('edital', { body });
           if (error) throw new Error('a IA ainda não está disponível no sistema');
           if (!x?.ok) { caixa.innerHTML = `<p><b>❓ ${esc(q)}</b></p><p class="vazio">${x?.motivo === 'sem_chave' ? 'A IA ainda não foi ligada: falta cadastrar a chave grátis do Google no Supabase.' : esc(x?.texto || x?.motivo || 'Não deu certo agora.')}</p>`; return; }
