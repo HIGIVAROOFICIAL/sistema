@@ -1,7 +1,30 @@
-// Service worker do Sistema HIGIVARO: só recebe as notificações (Web Push, script 53) e abre o sistema quando tocadas.
-// Não guarda nada em cache: o sistema continua sempre carregando a versão publicada.
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+// Service worker do Sistema HIGIVARO: recebe as notificações (Web Push, script 53) e guarda uma cópia das telas para o
+// "Pedido sem internet". Sempre tenta a internet primeiro (o sistema continua carregando a versão publicada); a cópia só
+// é usada quando não há conexão. Dados do banco (Supabase) nunca passam pelo cache.
+const CACHE = 'hgv-telas-v1';
+const BASE = ['./', 'index.html', 'app.js', 'config.js', 'style.css', 'escuro.css', 'manifest.json', 'logo.png', 'icone-192.png', 'logo-inicio.webp', 'logo-inicio-escuro.webp',
+  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'];
+const CDN = /^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//;
+self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => Promise.all(BASE.map((u) => fetch(u, { cache: 'no-cache' }).then((r) => r.ok && c.put(u, r)).catch(() => {}))))); });
+self.addEventListener('activate', (e) => e.waitUntil((async () => { for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k); await self.clients.claim(); })()));
+self.addEventListener('fetch', (e) => {
+  const r = e.request, u = new URL(r.url);
+  if (r.method !== 'GET' || !(u.origin === self.location.origin || CDN.test(r.url))) return;
+  e.respondWith((async () => {
+    const c = await caches.open(CACHE);
+    try {
+      const resp = await fetch(r);
+      const inicio = r.mode === 'navigate' && /\/(index\.html)?$/.test(u.pathname);
+      if (resp.ok && resp.type !== 'opaque') c.put(inicio ? './' : r, resp.clone()).catch(() => {});
+      return resp;
+    } catch (err) {
+      const salvo = await c.match(r) || (r.mode === 'navigate' && /\/(index\.html)?$/.test(u.pathname) && await c.match('./')) || await c.match(r, { ignoreSearch: true }) || await c.match(u.pathname.split('/').pop() || './');
+      if (salvo) return salvo;
+      throw err;
+    }
+  })());
+});
 
 self.addEventListener('push', (e) => {
   let d = {};

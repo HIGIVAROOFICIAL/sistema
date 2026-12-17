@@ -112,6 +112,7 @@ const ROTAS = [
   [/^#\/licitacoes\/contratos$/, telaContratos],
   [/^#\/licitacoes\/contrato\/(\d+)$/, telaContrato],
   [/^#\/admin\/(empresa|usuarios|precos|nfe)$/, (m) => telaAdmin(m)],
+  [/^#\/pedido-offline$/, telaPedidoOffline],
 ];
 async function rotear() {
   const h = location.hash || '#/';
@@ -119,7 +120,9 @@ async function rotear() {
     const m = h.match(re);
     if (!m) continue;
     if (publica) { $('#topo').hidden = true; return fn(m[1]).catch(falhou); }
-    if (!(await garantirAcesso())) return;
+    if (!navigator.onLine && abrirModoOffline()) return;
+    try { if (!(await garantirAcesso())) return; } catch (e) { if (/fetch|network|rede|Load failed/i.test(String(e?.message || e)) && abrirModoOffline()) return; throw e; }
+    if (navigator.onLine) { offAtualizar().catch(() => {}); if (offFila().length) offEnviar(true); }
     montarMenu(h); S.sujo = false; S.navegacoes = (S.navegacoes || 0) + 1;
     const area = areaDoEndereco(h);
     if ((area && !pode(area)) || !podeSub(h)) { app.innerHTML = '<div class="card vazio">🔒 Você não tem permissão para esta área. Peça ao administrador para liberar em Admin › Usuários e acessos.</div>'; return; }
@@ -181,6 +184,7 @@ function janelaAcessos(u) {
 }
 function areaDoEndereco(h) {
   if (/^#\/orcamento/.test(h)) return 'orcamentos';
+  if (h === '#/pedido-offline') return 'orcamentos';
   if (/^#\/financeiro\/(receber|quitadas|devolucoes)$/.test(h)) return pode('vendas') ? 'vendas' : 'financeiro';
   if (/^#\/venda/.test(h)) return 'vendas';
   if (/^#\/cliente/.test(h)) return 'clientes';
@@ -269,7 +273,7 @@ const ICONES = {
 const icone = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONES[n]}</svg>`;
 // Cada área do menu abre com botões grandes de opções sobre o tema (pedido do dono).
 const SECOES = {
-  orcamentos: ['Orçamentos', [['#/orcamento/novo', 'novo', 'Novo orçamento'], ['#/orcamentos/abertos', 'orcamentos', 'Orçamentos em aberto'], ['#/orcamentos/todos', 'lista', 'Todos os orçamentos'], ['#/orcamentos/recorrentes', 'calendario', 'Pedidos recorrentes']]],
+  orcamentos: ['Orçamentos', [['#/orcamento/novo', 'novo', 'Novo orçamento'], ['#/orcamentos/abertos', 'orcamentos', 'Orçamentos em aberto'], ['#/orcamentos/todos', 'lista', 'Todos os orçamentos'], ['#/orcamentos/recorrentes', 'calendario', 'Pedidos recorrentes'], ['#/pedido-offline', 'nota', 'Pedido sem internet']]],
   vendas: ['Vendas', [['#/vendas/lista', 'vendas', 'Vendas do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/vendas/recompra', 'clientes', 'Clientes sumidos'], ['#/vendas/devolvidas', 'devolucao', 'Devoluções']]],
   clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados'], ['#/clientes/prospeccao', 'grafico', 'Prospecção (novos clientes)'], ['#/clientes/prospeccao/removidas', 'cancelada', 'Removidas da prospecção'], ['#/clientes/credito', 'alerta', 'Crédito dos clientes', 1]]],
   produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/contagem', 'lista', 'Contagem de estoque'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/saude', 'alerta', 'Saúde do cadastro', 'ep'], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
@@ -294,7 +298,7 @@ function montarMenu(h) {
   for (let k = itens.length - 1; k > 0; k--) { const area = itens[k][0].slice(2); if (AREAS.some(([a]) => a === area) && !pode(area)) itens.splice(k, 1); }
   const ativo = (href) => h === href || (href !== '#/' && h.startsWith(href + '/')) || (href === '#/orcamentos' && /^#\/orcamento\/(?!novo)/.test(h)) || (href === '#/vendas' && h.startsWith('#/venda/')) || (href === '#/notas' && h.startsWith('#/nota/')) || (href === '#/financeiro' && h.startsWith('#/financeiro')) || (href === '#/clientes' && h.startsWith('#/clientes'));
   $('#menu').innerHTML = itens.map(([href, t, ic]) => `<a href="${href}" class="${ativo(href) ? 'ativo' : ''}">${icone(ic)}<span>${t}</span></a>`).join('') + `<button id="sair" class="sair">${icone('sair')}<span>Sair</span></button>`;
-  $('#sair').onclick = async () => { await sb.auth.signOut(); S.user = S.perfil = S.empresa = null; location.hash = '#/'; rotear(); };
+  $('#sair').onclick = async () => { await sb.auth.signOut(); offLimpar(); S.user = S.perfil = S.empresa = null; location.hash = '#/'; rotear(); };
 }
 
 // ---------- login ----------
@@ -356,7 +360,7 @@ function telaLogin(modo = 'entrar') {
 function telaTrocarSenha(obrigatoria) {
   // No primeiro acesso (senha temporária dada pelo administrador) só o logo e o "Sair" ficam visíveis até criar a senha pessoal.
   $('#topo').hidden = !obrigatoria; if (obrigatoria) $('#menu').innerHTML = `<button id="sair" class="sair">${icone('sair')}<span>Sair</span></button>`;
-  if ($('#sair')) $('#sair').onclick = async () => { await sb.auth.signOut(); S.user = S.perfil = S.empresa = null; location.hash = '#/'; rotear(); };
+  if ($('#sair')) $('#sair').onclick = async () => { await sb.auth.signOut(); offLimpar(); S.user = S.perfil = S.empresa = null; location.hash = '#/'; rotear(); };
   app.innerHTML = `<div class="auth card"><h1>${obrigatoria ? 'Bem-vindo(a)! Crie a sua senha pessoal' : 'Criar nova senha'}</h1>
     ${obrigatoria ? '<p style="color:var(--muted)">Você entrou com uma <b>senha temporária</b>. Para continuar, crie a sua senha pessoal (mínimo 8 caracteres, diferente da temporária). Só você vai saber essa senha.</p>' : ''}
     <form id="f"><label>Nova senha</label><input name="s1" type="password" minlength="8" required autocomplete="new-password"><label>Repita a senha</label><input name="s2" type="password" minlength="8" required autocomplete="new-password"><div class="acoes"><button class="btn pri grande">Salvar minha senha</button></div></form></div>`;
@@ -2416,6 +2420,135 @@ async function telaCreditoClientes() {
     try { const a = await analiseCredito({ id: x.client_id, doc: x.doc, name: x.nome }); await dialogo(`<h2 style="margin-top:0">${esc(x.nome)}</h2>${caixaCredito(a, 'Venda a prazo para este cliente')}<p><a href="#/clientes/lista" onclick="setTimeout(()=>{const b=document.querySelector('#busca');if(b){b.value='${esc(String(x.codigo))}';b.oninput();}},300)">Abrir o cadastro do cliente</a></p>`, 'Fechar', null, () => $('#dCancela')?.remove()); } catch (e) { falhou(e); }
   }));
 }
+// POP de limpeza para o cliente (PDF): regras gerais, passo a passo por área com os produtos que o cliente compra da
+// HIGIVARO (vendas e orçamentos) e folha de registro. Diluição e tempo de ação nunca são inventados: sempre "conforme o rótulo/FDS".
+const POP_PROD = [
+  ['detergente', /detergente/, 'Detergente neutro', 'Remover sujeira e gordura leve de louças, bancadas, pias e pisos.', 'Não serve para desinfetar: depois de limpar, use o desinfetante onde for preciso.'],
+  ['desengordurante', /desengordur|limpa forno|limpa coifa/, 'Desengordurante', 'Gordura pesada em fogão, coifa, chapa e azulejo de cozinha.', 'Use luvas; não aplique em superfície quente nem em alumínio, se o rótulo não permitir.'],
+  ['desinfetante', /desinfet|pinho|bactericida|quaternario|germicida|eucalipto/, 'Desinfetante', 'Desinfetar pisos, ralos, vasos sanitários, lixeiras e áreas comuns.', 'Não use em superfície que toca alimento, a não ser que o rótulo diga que pode.'],
+  ['cloro', /agua sanitaria|hipoclorito|cloro/, 'Água sanitária', 'Desinfecção de banheiros, pisos, lixeiras e, se o rótulo permitir, de superfícies de alimentos.', 'Nunca misture com outros produtos (amônia, ácidos, desinfetantes): solta gás tóxico. Prepare só o que vai usar no dia.'],
+  ['alcool', /alcool/, 'Álcool 70%', 'Pontos de toque: maçanetas, interruptores, corrimãos, telefones, teclados e bancadas.', 'Inflamável: longe de fogo e de tomadas. Aplique no pano, não direto no equipamento.'],
+  ['multiuso', /multiuso|multi uso|limpador/, 'Limpador multiuso', 'Mesas, móveis, azulejos, portas e superfícies laváveis em geral.', 'Teste antes em superfície delicada.'],
+  ['vidro', /vidro/, 'Limpa-vidros', 'Vidros, espelhos e janelas.', 'Pano seco e macio para não manchar.'],
+  ['saponaceo', /saponaceo|sapolio|pasta (de )?brilho|limpa (inox|aluminio)/, 'Saponáceo', 'Encardido em pias, azulejos, vasos e panelas.', 'É abrasivo: não use em acrílico, vidro ou superfície pintada.'],
+  ['sabao', /sabao|lava roupa/, 'Sabão', 'Lavar panos, roupas e utensílios de limpeza.', 'Enxágue bem antes de secar.'],
+  ['lustra', /lustra|cera|polidor|brilho moveis/, 'Lustra-móveis ou cera', 'Proteger e dar brilho a móveis de madeira e pisos que aceitam cera.', 'Pouca quantidade, com flanela seca. Cera só em piso indicado pelo fabricante.'],
+  ['sabonete', /sabonete|alcool gel|alcool em gel/, 'Sabonete líquido e álcool em gel', 'Higiene das mãos nas pias e entradas.', 'Reponha antes de acabar; não complete refil usado sem lavar o recipiente.'],
+  ['papel', /papel higienico|papel toalha|toalha (interfolha|bobina)|guardanapo|lenco/, 'Papel higiênico e papel toalha', 'Reposição nos banheiros, cozinha e pias.', 'Guarde em local seco e longe do piso.'],
+  ['saco', /saco (de |para |p\/ ?)?lixo|saco lixo|saco preto|saco azul/, 'Saco de lixo', 'Forrar lixeiras e retirar o lixo.', 'Use o tamanho certo para a lixeira; não encha além de 2/3.'],
+  ['luva', /luva/, 'Luvas', 'Proteção das mãos em toda limpeza.', 'Use uma cor só para banheiro e outra para cozinha e demais áreas.'],
+  ['pano', /pano|flanela|perfex|esponja|fibra|mop|refil|rodo|vassoura|balde|escova|pa de lixo/, 'Panos, esponjas e utensílios', 'Aplicar produtos, esfregar, puxar e secar.', 'Lave e deixe secar depois do uso. Separe por área (cores).'],
+  ['odor', /odorizador|aromatizante|bom ar|purificador|neutralizador/, 'Odorizador', 'Perfumar ambientes depois da limpeza.', 'Não substitui a limpeza nem a ventilação.'],
+];
+const POP_AREAS = [
+  ['banheiro', 'Banheiros e vestiários', 'Todos os dias; nos de muito uso, revisar a cada turno.', 'Luvas de borracha (cor só do banheiro), calçado fechado antiderrapante e óculos ao usar água sanitária.',
+    ['desinfetante', 'cloro', 'saponaceo', 'multiuso', 'vidro', 'alcool', 'sabonete', 'papel', 'saco', 'luva', 'pano'],
+    ['Coloque a placa de piso molhado e abra janelas ou ligue o exaustor.', 'Recolha o lixo: amarre o saco, retire e coloque um saco novo.', 'Aplique o desinfetante (ou a água sanitária diluída) dentro do vaso e do mictório e deixe agir pelo tempo do rótulo.', 'Limpe espelhos com limpa-vidros e pano seco.', 'Limpe pias, torneiras, saboneteiras e suportes de papel com multiuso ou detergente e pano; enxágue e seque.', 'Esfregue o vaso com escova: por fora, assento, tampa e base; por dentro por último. Dê descarga.', 'Passe pano com desinfetante ou álcool 70% em portas, maçanetas, trincos, interruptores, divisórias e descargas.', 'Lave ou passe pano no piso do fundo para a porta, com desinfetante ou água sanitária diluída conforme o rótulo; puxe com rodo e seque.', 'Reponha papel higiênico, papel toalha e sabonete.', 'Lave os panos, a escova e as luvas do banheiro e guarde separados dos de outras áreas.'],
+    'Nunca misture água sanitária com desinfetante, amônia, removedores ou outros produtos. Panos, baldes e luvas do banheiro não entram na cozinha.'],
+  ['cozinha', 'Cozinha, copa e refeitório', 'Depois de cada uso ou turno; limpeza pesada (geladeira por dentro, azulejos, coifa) uma vez por semana.', 'Luvas (cor só da cozinha), avental impermeável e touca ou cabelo preso.',
+    ['detergente', 'desengordurante', 'cloro', 'alcool', 'saponaceo', 'multiuso', 'papel', 'saco', 'luva', 'pano'],
+    ['Retire alimentos e utensílios da área que vai limpar; o que não puder sair, cubra.', 'Recolha o lixo e troque o saco. A lixeira da cozinha deve ter tampa e pedal.', 'Tire restos e gordura de bancadas, fogão e pias com detergente (gordura pesada: desengordurante) e esponja.', 'Enxágue com água limpa.', 'Desinfete bancadas, tábuas e superfícies que tocam alimento só com produto que o rótulo libere para isso (água sanitária sem perfume diluída conforme o rótulo, ou álcool 70%). Respeite o tempo de ação e enxágue se o rótulo pedir.', 'Louça: tire os restos, lave com detergente, enxágue e deixe secar no escorredor (evite secar com pano).', 'Limpe por fora fogão, micro-ondas, geladeira e armários; por dentro, uma vez por semana.', 'Lave o piso do fundo para a saída com detergente ou desinfetante; puxe e seque.', 'Guarde os produtos de limpeza fechados, longe dos alimentos.'],
+    'Em superfície que toca alimento, não use desinfetante perfumado de piso. Restaurantes, cantinas e cozinhas industriais seguem também as regras da vigilância sanitária (RDC 216/2004).'],
+  ['salas', 'Salas, escritórios e salas de aula', 'Todos os dias; vidros, paredes e cortinas uma vez por semana.', 'Luvas.',
+    ['multiuso', 'alcool', 'lustra', 'vidro', 'desinfetante', 'saco', 'luva', 'pano'],
+    ['Abra janelas e recolha o lixo.', 'Tire o pó de cima para baixo: prateleiras, armários, mesas e cadeiras, com pano úmido e multiuso.', 'Passe álcool 70% no pano e limpe maçanetas, interruptores, telefones, teclados, mouses e braços de cadeira (nunca borrife direto no aparelho).', 'Móveis de madeira: lustra-móveis em pouca quantidade, com flanela.', 'Vidros e janelas: limpa-vidros e pano seco.', 'Varra ou aspire o piso e passe pano úmido com desinfetante ou multiuso, do fundo para a porta.'],
+    'Desligue aparelhos da tomada antes de limpar. Não molhe tomadas e fios.'],
+  ['comuns', 'Recepção, corredores e áreas comuns', 'Todos os dias, com repasse nos horários de mais movimento.', 'Luvas e calçado fechado antiderrapante.',
+    ['multiuso', 'alcool', 'desinfetante', 'vidro', 'odor', 'saco', 'luva', 'pano'],
+    ['Esvazie as lixeiras e troque os sacos.', 'Tire o pó de balcões, bancos e móveis com pano úmido e multiuso.', 'Limpe pontos de toque com álcool 70%: corrimãos, maçanetas, botões de elevador, balcões e máquinas de cartão.', 'Bebedouro: limpe por fora com pano e multiuso e os bicos e o botão com álcool 70%.', 'Vidros e portas de vidro: limpa-vidros.', 'Piso: sinalize e limpe metade do corredor por vez, para as pessoas passarem pelo lado seco.', 'Sacuda ou aspire os capachos.'],
+    'Piso molhado sempre com placa até secar.'],
+  ['lixo', 'Lixo e reposição de materiais', 'Lixo pelo menos uma vez por dia e sempre que a lixeira chegar a 2/3; lavar as lixeiras uma vez por semana.', 'Luvas grossas e calçado fechado.',
+    ['saco', 'detergente', 'desinfetante', 'cloro', 'papel', 'sabonete', 'luva'],
+    ['Feche o saco com nó, sem apertar o lixo com as mãos.', 'Carregue o saco afastado do corpo, sem arrastar no chão.', 'Leve ao local de lixo externo, fechado e longe de alimentos.', 'Uma vez por semana, lave as lixeiras com detergente, enxágue e desinfete com desinfetante ou água sanitária diluída conforme o rótulo.', 'Confira papel higiênico, papel toalha, sabonete e álcool em gel em todos os pontos e reponha.', 'Anote o que está acabando e avise o responsável pelas compras com antecedência.'],
+    'Vidro quebrado e objetos cortantes vão embrulhados em papelão, com aviso escrito. Lixo de serviço de saúde segue regra própria (RDC 222/2018).'],
+];
+const POP_GERAIS = [
+  'Use sempre os EPIs indicados: luvas, calçado fechado antiderrapante e, quando o rótulo pedir, óculos e avental.',
+  'Nunca misture produtos de limpeza. Água sanitária com amônia, ácidos ou outros produtos solta gás tóxico.',
+  'Diluição e tempo de ação: sempre conforme o rótulo e a FDS (Ficha de Dados de Segurança) de cada produto. Meça a quantidade; mais produto não limpa mais.',
+  'Prepare a diluição só para o dia, em recipiente limpo e com etiqueta (nome do produto e data). Nunca use garrafa de bebida.',
+  'Guarde os produtos fechados, na embalagem original, em local ventilado, longe de alimentos, do sol e do alcance de crianças.',
+  'Ordem da limpeza: de cima para baixo, do mais limpo para o mais sujo e de dentro para fora (do fundo para a porta).',
+  'Primeiro limpe (tirar a sujeira), depois desinfete. Desinfetante não funciona bem sobre superfície suja.',
+  'Separe panos e luvas por cor, por exemplo: azul para salas, verde para cozinha, vermelho ou amarelo para banheiro.',
+  'Sinalize o piso molhado e ventile o ambiente durante e depois da limpeza.',
+  'Em caso de contato com os olhos ou a pele, ingestão ou mal-estar, siga as orientações de primeiros socorros do rótulo/FDS e procure atendimento levando a embalagem.',
+];
+// Produtos que o cliente compra (vendas confirmadas e orçamentos), agrupados por categoria do POP.
+async function produtosDoCliente(c) {
+  const desc = new Set();
+  try { const q = await ok(sb.from('quotes').select('id').eq('client_id', c.id).limit(200)); if (q.length) (await ok(sb.from('quote_items').select('description,brand').in('quote_id', q.map((x) => x.id)).limit(3000))).forEach((i) => desc.add(JSON.stringify([i.description, i.brand || '']))); } catch { /* sem acesso aos orçamentos */ }
+  try { let s = sb.from('sales').select('id').neq('status', 'cancelada').limit(300); s = c.doc ? s.eq('client_doc', c.doc) : s.eq('client_name', c.name); const v = await ok(s);
+    if (v.length) (await ok(sb.from('sale_items').select('description,brand').in('sale_id', v.map((x) => x.id)).limit(3000))).forEach((i) => desc.add(JSON.stringify([i.description, i.brand || '']))); } catch { /* sem acesso às vendas */ }
+  const porCat = {};
+  for (const j of desc) { const [d, b] = JSON.parse(j), n = semAcento(String(d || '')).toLowerCase(); const cat = POP_PROD.find(([, re]) => re.test(n)); if (!cat) continue; (porCat[cat[0]] = porCat[cat[0]] || new Set()).add(nomeProdutoPop(d) + (b ? ' (' + b + ')' : '')); }
+  return Object.fromEntries(Object.entries(porCat).map(([k, s]) => [k, [...s].sort().slice(0, 4)]));
+}
+const nomeProdutoPop = (d) => { const s = String(d || '').trim().toLowerCase().replace(/(\d)\s?ml\b/g, '$1 mL').replace(/(\d)\s?l\b/g, '$1 L').replace(/(\d)\s?kg\b/g, '$1 kg'); return s.charAt(0).toUpperCase() + s.slice(1); };
+async function dialogoPop(c) {
+  const areas = await dialogo(`<h2 style="margin-top:0">📋 POP de limpeza · ${esc(c.name)}</h2>
+    <p class="dica" style="margin-top:0">Procedimento Operacional Padrão em PDF, com o passo a passo de cada área e os produtos que o cliente compra da HIGIVARO. Diluição e tempo de ação ficam sempre "conforme o rótulo/FDS".</p>
+    <label>Áreas do cliente</label>${POP_AREAS.map(([k, nome]) => `<label class="chk"><input type="checkbox" name="popA" value="${k}" checked> ${esc(nome)}</label>`).join('')}
+    <label class="chk" style="margin-top:8px"><input type="checkbox" id="popReg" checked> Incluir folha de registro de limpeza</label>`, 'Gerar PDF', () => {
+    const a = [...document.querySelectorAll('input[name=popA]:checked')].map((x) => x.value); if (!a.length) { aviso('Marque ao menos uma área.'); return; } return { a, reg: $('#popReg').checked }; });
+  if (!areas) return;
+  aviso('Montando o POP…');
+  await pdfPop(c, areas.a, areas.reg, await produtosDoCliente(c));
+}
+async function pdfPop(c, areasSel, comRegistro, prods, opcoes = {}) {
+  const e = S.empresa || {}, { jsPDF } = window.jspdf, pdf = new jsPDF({ unit: 'mm', format: 'a4' }), logo = await carregarLogo();
+  const M = 12, NAVY = [3, 35, 68], TINTA = [13, 42, 74], LINHA = [223, 231, 240], VERDE = [108, 197, 49], CINZA = [96, 114, 138];
+  const data = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' });
+  cabecalhoPdf(pdf, e, logo, 'POP de limpeza', c.name.length > 34 ? c.name.slice(0, 33) + '…' : c.name, 'Emitido em ' + data);
+  let y = 50;
+  const txt = (t, o = {}) => { pdf.setFont('helvetica', o.b ? 'bold' : 'normal'); pdf.setFontSize(o.s || 9.5); pdf.setTextColor(...(o.c || TINTA)); const ls = pdf.splitTextToSize(String(t), o.w || 186); if (y + ls.length * (o.lh || 4.4) > 278) { pdf.addPage(); y = 20; } pdf.text(ls, o.x || M, y); y += ls.length * (o.lh || 4.4) + (o.depois ?? 1.5); };
+  const titulo = (t) => { if (y > 255) { pdf.addPage(); y = 20; } pdf.setFillColor(...NAVY); pdf.roundedRect(M, y - 5, 186, 8, 1.5, 1.5, 'F'); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10.5); pdf.setTextColor(255, 255, 255); pdf.text(t, M + 3, y + 0.5); y += 8; };
+  const usados = new Set(POP_AREAS.filter(([k]) => areasSel.includes(k)).flatMap((a) => a[4]));
+  txt('Procedimento Operacional Padrão de limpeza e higienização', { b: true, s: 12.5 });
+  txt(`Cliente: ${c.name}${c.doc ? ' · ' + c.doc : ''}${c.address ? ' · ' + c.address : ''}`, { c: CINZA, s: 9 });
+  txt('Objetivo: padronizar a limpeza para manter os ambientes limpos, seguros e com o uso correto dos produtos, sem desperdício.', { s: 9.5, depois: 4 });
+  titulo('1. Regras gerais (valem para todas as áreas)');
+  POP_GERAIS.forEach((g, k) => txt(`${k + 1}. ${g}`, { x: M + 2, w: 182 }));
+  y += 3;
+  titulo('2. Produtos usados neste POP');
+  const linhasProd = POP_PROD.filter(([k]) => usados.has(k)).map(([k, , nome, uso, cuid]) => [{ content: (prods[k] ? prods[k].join('\n') : nome + '\n(sugestão)'), styles: { fontStyle: prods[k] ? 'bold' : 'italic' } }, uso, cuid]);
+  pdf.autoTable({ startY: y, margin: { left: M, right: M, top: 20, bottom: 18 }, head: [['Produto', 'Para que serve', 'Cuidados']], body: linhasProd, theme: 'grid',
+    styles: { font: 'helvetica', fontSize: 8.3, cellPadding: 2, textColor: TINTA, lineColor: LINHA, lineWidth: 0.2, valign: 'top' }, headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold' }, columnStyles: { 0: { cellWidth: 52 }, 1: { cellWidth: 64 } } });
+  y = pdf.lastAutoTable.finalY + 4;
+  txt(Object.keys(prods).length ? 'Em negrito, os produtos que o cliente já compra da HIGIVARO; em itálico, sugestões para completar. Diluição e tempo de ação: conforme o rótulo/FDS de cada produto.' : 'Produtos sugeridos para cada uso. Diluição e tempo de ação: conforme o rótulo/FDS de cada produto.', { s: 8, c: CINZA, depois: 4 });
+  let n = 3;
+  for (const [k, nome, freq, epi, cats, passos, atencao] of POP_AREAS.filter(([k]) => areasSel.includes(k))) {
+    if (y > 200) { pdf.addPage(); y = 20; }
+    titulo(`${n++}. ${nome}`);
+    txt('Frequência: ', { b: true, depois: -4.4 }); txt(freq, { x: M + 20, w: 166 });
+    txt('EPI: ', { b: true, depois: -4.4 }); txt(epi, { x: M + 20, w: 166 });
+    const ps = cats.filter((x) => x !== 'luva' && x !== 'pano').map((x) => prods[x] ? prods[x][0] : POP_PROD.find((p) => p[0] === x)[2]);
+    txt('Produtos: ', { b: true, depois: -4.4 }); txt(ps.join('; ') + '.', { x: M + 20, w: 166, depois: 2.5 });
+    txt('Passo a passo', { b: true, s: 10, depois: 1 });
+    passos.forEach((p, i) => txt(`${i + 1}. ${p}`, { x: M + 3, w: 181, depois: 1.2 }));
+    y += 1;
+    const ls = pdf.splitTextToSize('Atenção: ' + atencao, 178); if (y + ls.length * 4.3 + 4 > 278) { pdf.addPage(); y = 20; }
+    pdf.setFillColor(255, 248, 230); pdf.setDrawColor(243, 220, 163); pdf.roundedRect(M, y - 3.5, 186, ls.length * 4.3 + 3.5, 1.5, 1.5, 'FD');
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(122, 90, 0); pdf.text(ls, M + 4, y + 0.8); y += ls.length * 4.3 + 6;
+  }
+  if (y > 235) { pdf.addPage(); y = 20; }
+  titulo(`${n}. Aprovação`);
+  txt('Este POP foi entregue pela HIGIVARO como orientação. Diluições, tempos de ação e cuidados seguem sempre o rótulo e a FDS de cada produto. Serviços de saúde e de alimentação seguem também as normas da vigilância sanitária.', { s: 8.8, c: CINZA, depois: 10 });
+  pdf.setDrawColor(...CINZA); pdf.setLineWidth(0.3); pdf.line(M, y, M + 85, y); pdf.line(M + 101, y, M + 186, y);
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5); pdf.setTextColor(...CINZA); pdf.text('Responsável pelo cliente (nome e assinatura)', M, y + 4); pdf.text('Data de início do POP', M + 101, y + 4);
+  if (comRegistro) {
+    pdf.addPage(); y = 20; titulo('Registro de limpeza');
+    txt(`Cliente: ${c.name}        Mês/ano: ______ / ______`, { s: 9.5, depois: 2 });
+    const nomes = POP_AREAS.filter(([k]) => areasSel.includes(k)).map((a) => a[1]).join(' · ');
+    txt('Áreas: ' + nomes, { s: 8, c: CINZA, depois: 2 });
+    pdf.autoTable({ startY: y, margin: { left: M, right: M, top: 20, bottom: 18 }, head: [['Data', 'Área', 'Horário', 'Responsável', 'Visto do supervisor']], body: Array.from({ length: 24 }, () => ['', '', '', '', '']), theme: 'grid',
+      styles: { font: 'helvetica', fontSize: 9, minCellHeight: 8.4, lineColor: [190, 200, 214], lineWidth: 0.2, textColor: TINTA }, headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold', minCellHeight: 7 },
+      columnStyles: { 0: { cellWidth: 22 }, 1: { cellWidth: 56 }, 2: { cellWidth: 22 }, 3: { cellWidth: 46 } } });
+  }
+  rodapePdf(pdf, e);
+  if (opcoes.blob) return pdf.output('blob');
+  pdf.save(`POP-limpeza-${semAcento(c.name).replace(/[^A-Za-z0-9]+/g, '-').slice(0, 40)}.pdf`);
+}
 function formCliente(c, depois, aoCancelar) {
   c = c || {};
   $('#form').innerHTML = `<div class="card"><h2 style="margin-top:0">${c.id ? 'Cliente ' + c.code : 'Novo cliente'} <small style="color:var(--muted);font-weight:400">${c.id ? '' : '(o código é gerado ao salvar)'}</small></h2><form id="fc">
@@ -2424,10 +2557,11 @@ function formCliente(c, depois, aoCancelar) {
     <div id="credNovo"></div>
     <label>Endereço</label><input name="address" id="cend" value="${esc(c.address)}">
     <label>Observações</label><textarea name="notes">${esc(c.notes)}</textarea>
-    <div class="acoes"><button class="btn pri">Salvar</button>${c.id ? `<a class="btn" href="#/orcamento/novo?cliente=${c.code}">Novo orçamento para este cliente</a>` : ''}${c.id && pode('orcamentos') ? '<button type="button" class="btn" id="linkPed">🔗 Link de pedido</button>' : ''}<button type="button" class="btn" id="cancela">Cancelar</button>${c.id && ehAdmin() ? '<button type="button" class="btn perigo" id="apaga">Excluir</button>' : ''}</div></form></div>${c.id ? '<div class="card"><h2 style="margin-top:0">💳 Crédito (venda a prazo)</h2><div id="credCli"></div></div>' : ''}`;
+    <div class="acoes"><button class="btn pri">Salvar</button>${c.id ? `<a class="btn" href="#/orcamento/novo?cliente=${c.code}">Novo orçamento para este cliente</a>` : ''}${c.id && pode('orcamentos') ? '<button type="button" class="btn" id="linkPed">🔗 Link de pedido</button>' : ''}${c.id ? '<button type="button" class="btn" id="popLimp">📋 POP de limpeza</button>' : ''}<button type="button" class="btn" id="cancela">Cancelar</button>${c.id && ehAdmin() ? '<button type="button" class="btn perigo" id="apaga">Excluir</button>' : ''}</div></form></div>${c.id ? '<div class="card"><h2 style="margin-top:0">💳 Crédito (venda a prazo)</h2><div id="credCli"></div></div>' : ''}`;
   $('#form').scrollIntoView({ behavior: 'smooth' });
   if (c.id) quadroCredito(c);
   if ($('#linkPed')) $('#linkPed').onclick = () => dialogoLinkPedido(c).catch(falhou);
+  if ($('#popLimp')) $('#popLimp').onclick = () => dialogoPop(c).catch(falhou);
   $('#cancela').onclick = () => (aoCancelar ? aoCancelar() : ($('#form').innerHTML = ''));
   $('#cdoc').oninput = async () => {
     const d = soDig($('#cdoc').value); if (d.length !== 11 && d.length !== 14) return;
@@ -2538,7 +2672,7 @@ async function telaEditorOrcamento(id, codCliente) {
   const pmIni = await custosDosItens(itens);
   const lmIni = await lotesDosProdutos(itens.map((i) => i.product_id)).catch(() => ({}));
   if (id) await conferirPrecosOrcamento(q, itens); // preço do sistema mudou? pergunta antes de editar
-  itens.forEach((i) => { const p = pmIni[i.product_id]; if (p) { i._varejo = Number(p.price); i._atacado = Number(p.price_wholesale) || 0; i._custo = Number(p.cost) || 0; i._lotes = lmIni[i.product_id] || []; i._cx = p; if (q.origem === 'cliente' && q.status === 'rascunho') { i.unit_price = r2(precoAutomatico(i)); i._manual = false; } else i._manual = Math.abs(Number(i.unit_price) - precoAutomatico(i)) > 0.005; } }); // pedido do link: o vendedor confere com o preço automático (lote)
+  itens.forEach((i) => { const p = pmIni[i.product_id]; if (p) { i._varejo = Number(p.price); i._atacado = Number(p.price_wholesale) || 0; i._custo = Number(p.cost) || 0; i._lotes = lmIni[i.product_id] || []; i._cx = p; if ((q.origem === 'cliente' || q.origem === 'offline') && q.status === 'rascunho') { i.unit_price = r2(precoAutomatico(i)); i._manual = false; } else i._manual = Math.abs(Number(i.unit_price) - precoAutomatico(i)) > 0.005; } }); // pedido do link: o vendedor confere com o preço automático (lote)
   const desenhar = () => {
     $('#carrinho').innerHTML = itens.map((i, n) => `<tr><td>${esc(i.description)}<br><small style="color:var(--muted)">${esc(i.code)} · ${esc(i.brand || '')} · ${esc(i.unit || '')}</small>${i._cx ? '<br>' + caixaHtml(i._cx) : ''}
         <br><small class="so-tela" style="color:var(--muted)">📊 estoque <b>${i._cx && i._cx.stock != null ? String(i._cx.stock).replace('.', ',') : '—'}</b> · custo un. <b>${precosDoItem(i).c ? brl(precosDoItem(i).c) : '—'}</b></small>
@@ -2701,6 +2835,7 @@ async function telaOrcamento(id) {
   const venda = q.status === 'vendido' ? await ok(sb.from('sales').select('id,number').eq('quote_id', id).eq('status', 'confirmada').maybeSingle()) : null;
   const link = location.origin + location.pathname + '#/o/' + id;
   app.innerHTML = `${barraVoltar('Orçamento nº ' + esc(q.number) + ' ' + seloOrc(q), '#/orcamentos')}
+  ${q.origem === 'offline' && q.status === 'rascunho' ? '<p class="dica pc-aviso">📴 <b>Pedido feito sem internet.</b> Os preços foram os guardados no aparelho: clique em <b>Editar</b> para conferir estoque, preço do lote, frete e pagamento, salve e depois confirme a venda.</p>' : ''}
   ${q.origem === 'cliente' && q.status === 'rascunho' ? '<p class="dica pc-aviso">🛒 <b>Pedido feito pelo cliente no link.</b> Confira o estoque, o frete e a forma de pagamento: clique em <b>Editar</b>, ajuste o que precisar e salve. Depois é só confirmar a venda.</p>' : ''}
   ${q.origem === 'recorrente' && q.status === 'rascunho' ? '<p class="dica pc-aviso">🔁 <b>Pedido recorrente gerado pelo sistema</b> com o preço de hoje. Confira estoque e quantidades (clique em <b>Editar</b> se mudar algo) e confirme a venda. <a href="#/orcamentos/recorrentes">Ver pedidos recorrentes</a></p>' : ''}
   ${q.status !== 'vendido' ? `<p class="dica" style="margin:0 0 8px;${orcVencido(q) ? 'color:var(--red);font-weight:600' : ''}">⏳ ${textoValidadeOrc(q)}${orcVencido(q) ? ' · edite o orçamento para renovar a validade por mais ' + VALIDADE_ORC_DIAS + ' dias' : ''}</p>` : ''}
@@ -2880,7 +3015,7 @@ async function telaOrcamentos(modo) {
     else if ($('#st').value) { qy = qy.eq('status', $('#st').value); if ($('#st').value !== 'vendido') qy = qy.gte('date', limVal); }
     else if (modo === 'abertos') qy = qy.neq('status', 'vendido');
     const qs = await ok(qy);
-    $('#lista').innerHTML = qs.map((q) => `<tr class="clica" onclick="location.hash='#/orcamento/${q.id}'"><td>${esc(q.number)}${q.origem === 'cliente' ? ' <span title="Pedido feito pelo cliente no link">🛒</span>' : q.origem === 'recorrente' ? ' <span title="Pedido recorrente gerado pelo sistema">🔁</span>' : ''}</td><td>${q.client_code ? `<small style="color:var(--muted)">${q.client_code}</small> ` : ""}${esc(q.client_name)}</td><td class="esconde-cel">${dataBR(q.date)}</td><td class="esconde-cel">${esc(q.employee_name || '')}</td><td class="num">${brl(q.total)}</td><td>${seloOrc(q)}${q.status !== 'vendido' ? `<br><small style="color:var(--muted)">até ${dataBR(validadeOrc(q))}</small>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhum orçamento.</td></tr>';
+    $('#lista').innerHTML = qs.map((q) => `<tr class="clica" onclick="location.hash='#/orcamento/${q.id}'"><td>${esc(q.number)}${q.origem === 'cliente' ? ' <span title="Pedido feito pelo cliente no link">🛒</span>' : q.origem === 'recorrente' ? ' <span title="Pedido recorrente gerado pelo sistema">🔁</span>' : q.origem === 'offline' ? ' <span title="Pedido feito sem internet">📴</span>' : ''}</td><td>${q.client_code ? `<small style="color:var(--muted)">${q.client_code}</small> ` : ""}${esc(q.client_name)}</td><td class="esconde-cel">${dataBR(q.date)}</td><td class="esconde-cel">${esc(q.employee_name || '')}</td><td class="num">${brl(q.total)}</td><td>${seloOrc(q)}${q.status !== 'vendido' ? `<br><small style="color:var(--muted)">até ${dataBR(validadeOrc(q))}</small>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhum orçamento.</td></tr>';
   };
   let t; $('#busca').oninput = () => { clearTimeout(t); t = setTimeout(carregar, 300); }; $('#st').onchange = carregar; carregar();
 }
@@ -7906,6 +8041,110 @@ async function pdfDocumento(titulo, doc, itens, empresa) {
     txt(`Página ${p} de ${n}`, 210 - M, 290.5, { s: 7.5, c: CINZA, a: 'right' });
   }
   pdf.save(`${ehVenda ? 'Venda' : 'Orcamento'}-${doc.number}-${String(doc.client_name || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w]+/g, '-').slice(0, 30)}.pdf`);
+}
+
+// ---------- Pedido sem internet ----------
+// Com internet, o sistema guarda no aparelho os produtos ativos (preços) e os clientes. Sem internet, o vendedor monta o pedido
+// por esses dados; ele fica na fila do aparelho e, quando a internet volta, vira orçamento em rascunho (origem 'offline')
+// para conferir estoque e preço antes de confirmar. Ao sair do sistema, os dados guardados e a fila do aparelho são apagados.
+const OFF_DADOS = 'hgv_off_dados', OFF_FILA = 'hgv_off_pedidos', OFF_HORAS = 6;
+const offLer = (k, pad) => { try { return JSON.parse(localStorage.getItem(k)) ?? pad; } catch { return pad; } };
+const offGravar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+const offFila = () => offLer(OFF_FILA, []);
+const offDados = () => offLer(OFF_DADOS, null);
+function offLimpar() { localStorage.removeItem(OFF_DADOS); localStorage.removeItem(OFF_FILA); }
+async function offAtualizar(forcar = false) {
+  if (!S.perfil || !pode('orcamentos') || !navigator.onLine) return;
+  const d = offDados(); if (!forcar && d && d.uid === S.perfil.id && Date.now() - d.em < OFF_HORAS * 36e5) return;
+  const [ps, cs] = await Promise.all([ok(sb.from('products').select('id,code,description,brand,unit,price,price_wholesale,stock').eq('active', true).order('description').limit(5000)), ok(sb.from('clients').select('id,code,name,doc,phone').order('name').limit(5000))]);
+  const e = S.empresa || {};
+  offGravar(OFF_DADOS, { em: Date.now(), uid: S.perfil.id, perfil: { id: S.perfil.id, full_name: S.perfil.full_name, role: S.perfil.role, permissions: S.perfil.permissions }, empresa: { name: e.name, phone: e.phone, email: e.email, cnpj: e.cnpj, address: e.address },
+    produtos: ps.map((p) => [p.id, p.code, p.description, p.brand || '', p.unit || 'UN', Number(p.price) || 0, Number(p.price_wholesale) || 0, Number(p.stock) || 0]), clientes: cs.map((c) => [c.id, c.code, c.name, c.doc || '', c.phone || '']) });
+}
+const offPreco = (p, q) => (Number(q) >= ATACADO_MIN && p[6] > 0 ? p[6] : p[5]);
+let offEnviando = false;
+// Envia a fila: cada pedido vira orçamento em rascunho. Guarda o id do orçamento antes dos itens para não duplicar se cair no meio.
+async function offEnviar(silencioso = false) {
+  if (offEnviando || !navigator.onLine || !S.perfil) return 0;
+  let fila = offFila(); if (!fila.length) return 0;
+  offEnviando = true; let n = 0;
+  try {
+    for (const p of [...fila]) {
+      const cli = p.cliente.id ? { id: p.cliente.id, code: p.cliente.code } : await salvarCliente(null, { name: p.cliente.name, doc: p.cliente.doc || null, phone: p.cliente.phone || null });
+      const nAt = p.itens.filter((i) => i.atacado).length;
+      if (!p.quote_id) {
+        const q = await ok(sb.from('quotes').insert({ client_id: cli.id, client_code: cli.code, client_name: p.cliente.name, client_doc: p.cliente.doc || null, client_phone: p.cliente.phone || null,
+          observations: (`Pedido feito sem internet em ${new Date(p.criado).toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).slice(0, 17).replace(',', ' às')}. ` + (p.obs || '')).trim(),
+          employee_name: p.vendedor.name, employee_id: p.vendedor.id, discount_percent: 0, total: p.total, items_count: p.itens.length, status: 'rascunho', origem: 'offline', price_table: nAt === p.itens.length ? 'atacado' : nAt === 0 ? 'varejo' : null }).select('id').single());
+        p.quote_id = q.id; fila = offFila().map((x) => (x.uid === p.uid ? { ...x, quote_id: q.id } : x)); offGravar(OFF_FILA, fila);
+      } else await ok(sb.from('quote_items').delete().eq('quote_id', p.quote_id));
+      await ok(sb.from('quote_items').insert(p.itens.map((i) => ({ quote_id: p.quote_id, product_id: i.product_id, code: i.code, description: i.description, brand: i.brand, unit: i.unit, quantity: i.quantity, unit_price: i.unit_price, total: r2(i.quantity * i.unit_price), ref_price: i.unit_price }))));
+      fila = offFila().filter((x) => x.uid !== p.uid); offGravar(OFF_FILA, fila); n++;
+    }
+  } catch (e) { if (!silencioso) throw e; }
+  finally { offEnviando = false; }
+  if (n) aviso(`📶 ${n} pedido(s) feito(s) sem internet ${n > 1 ? 'viraram orçamentos' : 'virou orçamento'} em rascunho. Confira em Orçamentos em aberto.`);
+  return n;
+}
+window.addEventListener('online', () => { if (!S.user) { if (location.hash === '#/pedido-offline' && offDados()) location.reload(); return; } offEnviar(true).then(() => { if (location.hash === '#/pedido-offline') telaPedidoOffline(); }); });
+window.addEventListener('offline', () => { if (location.hash === '#/pedido-offline') telaPedidoOffline(); });
+// Tela "Pedido sem internet": funciona com e sem conexão (só com os dados guardados no aparelho).
+async function telaPedidoOffline() {
+  const d = offDados(), on = navigator.onLine, fila = offFila();
+  if (!d) { app.innerHTML = `<div class="card"><h2 style="margin-top:0">📴 Pedido sem internet</h2><p class="vazio">${on ? 'Guardando os produtos e clientes neste aparelho…' : 'Este aparelho ainda não guardou os produtos e clientes. Abra o sistema uma vez com internet.'}</p></div>`; if (on) { await offAtualizar(true); return telaPedidoOffline(); } return; }
+  const it = [];
+  const ps = d.produtos, cs = d.clientes;
+  app.innerHTML = `${on ? barraVoltar('📴 Pedido sem internet', '#/orcamentos') : '<h2 style="margin:4px 0 10px">📴 Pedido sem internet</h2>'}
+    <p class="${on ? 'dica' : 'aviso-inline'}" style="margin-top:0">${on ? '📶 Com internet agora.' : '📴 Sem internet.'} Produtos e preços guardados em ${new Date(d.em).toLocaleString('pt-BR').slice(0, 17).replace(',', ' às')} (${ps.length} produtos, ${cs.length} clientes). O pedido fica no aparelho e vira orçamento em rascunho quando a internet voltar.</p>
+    ${fila.length ? `<div class="card"><h3 style="margin-top:0">Fila do aparelho (${fila.length})</h3><div class="tabela"><table><tbody>${fila.map((p) => `<tr><td><b>${esc(p.cliente.name)}</b><br><small>${new Date(p.criado).toLocaleString('pt-BR').slice(0, 17).replace(',', ' às')} · ${p.itens.length} item(ns)${p.quote_id ? ' · enviando…' : ''}</small></td><td class="num">${brl(p.total)}</td><td style="width:1%"><button type="button" class="btn perigo" data-apaga="${p.uid}" style="padding:6px 10px">Apagar</button></td></tr>`).join('')}</tbody></table></div>
+      <div class="acoes" style="margin-top:8px">${on ? '<button type="button" class="btn pri" id="offEnv">📶 Enviar agora</button>' : '<span class="dica" style="margin:0">Envia sozinho quando a internet voltar.</span>'}</div></div>` : ''}
+    <div class="card"><h3 style="margin-top:0">Novo pedido</h3>
+      <label>Cliente</label><input id="offCli" list="offCliL" placeholder="Digite o nome ou o código do cliente" autocomplete="off"><datalist id="offCliL">${cs.map((c) => `<option value="${esc(c[1] + ' · ' + c[2])}">`).join('')}</datalist>
+      <div id="offNovo" hidden><p class="dica">Cliente novo: será cadastrado quando o pedido for enviado.</p><div class="linha"><div><label>CPF ou CNPJ</label><input id="offDoc" inputmode="numeric"></div><div><label>Telefone / WhatsApp</label><input id="offFone" inputmode="tel"></div></div></div>
+      <label>Produto</label><input id="offBusca" placeholder="Buscar produto por nome, marca ou código" autocomplete="off"><div id="offRes" class="off-res"></div>
+      <div class="tabela" style="margin-top:8px"><table><thead><tr><th>Produto</th><th style="width:90px">Qtd.</th><th class="num">Unit.</th><th class="num">Total</th><th></th></tr></thead><tbody id="offItens"></tbody></table></div>
+      <p style="text-align:right;margin:8px 0"><b>Total: <span id="offTot">R$ 0,00</span></b></p>
+      <label>Observações</label><textarea id="offObs" rows="2" placeholder="Ex.: entregar amanhã cedo, pagamento no Pix"></textarea>
+      <div class="acoes"><button type="button" class="btn pri" id="offSalva">💾 Guardar pedido</button>${!on ? '<button type="button" class="btn" id="offRecarrega">🔄 Tentar conectar</button>' : ''}</div></div>`;
+  const cliEsc = () => { const v = $('#offCli').value.trim(), m = v.match(/^(\d+) · /); return m ? cs.find((c) => String(c[1]) === m[1]) : null; };
+  $('#offCli').oninput = () => { $('#offNovo').hidden = !$('#offCli').value.trim() || !!cliEsc(); };
+  const desenhar = () => {
+    $('#offItens').innerHTML = it.map((i, k) => `<tr><td>${esc(i.description)}${i.brand ? ` <small style="color:var(--muted)">${esc(i.brand)}</small>` : ''}${i.atacado ? ' <span class="selo" style="font-size:11px">atacado</span>' : ''}</td><td><input type="number" min="1" step="1" value="${i.quantity}" data-q="${k}" style="padding:6px"></td><td class="num">${brl(i.unit_price)}</td><td class="num">${brl(r2(i.quantity * i.unit_price))}</td><td><button type="button" class="btn" data-x="${k}" style="padding:4px 9px">✕</button></td></tr>`).join('') || '<tr><td colspan="5" class="vazio">Nenhum produto.</td></tr>';
+    $('#offTot').textContent = brl(r2(it.reduce((s, i) => s + i.quantity * i.unit_price, 0)));
+    $$('#offItens [data-q]').forEach((e) => (e.onchange = () => { const i = it[e.dataset.q], q = Math.max(1, Math.round(Number(e.value) || 1)); i.quantity = q; i.unit_price = offPreco(i._p, q); i.atacado = q >= ATACADO_MIN && i._p[6] > 0; desenhar(); }));
+    $$('#offItens [data-x]').forEach((e) => (e.onclick = () => { it.splice(Number(e.dataset.x), 1); desenhar(); }));
+  };
+  $('#offBusca').oninput = () => {
+    const ws = semAcento($('#offBusca').value).split(/\s+/).filter(Boolean);
+    const r = ws.length ? ps.filter((p) => { const t = semAcento(p[2] + ' ' + p[3] + ' ' + p[1]); return ws.every((w) => t.includes(w)); }).slice(0, 15) : [];
+    $('#offRes').innerHTML = r.map((p) => `<button type="button" class="off-op" data-p="${esc(p[0])}"><b>${esc(p[2])}</b> <small>${esc(p[3])} · cód. ${esc(p[1])}${p[7] <= 0 ? ' · sem estoque' : ''}</small><span>${brl(p[5])}${p[6] > 0 ? ` <small>· 6+ ${brl(p[6])}</small>` : ''}</span></button>`).join('') || (ws.length ? '<p class="vazio" style="margin:6px 0">Nenhum produto.</p>' : '');
+    $$('#offRes [data-p]').forEach((b) => (b.onclick = () => { const p = ps.find((x) => x[0] === b.dataset.p), ja = it.find((i) => i.product_id === p[0]);
+      if (ja) { ja.quantity++; ja.unit_price = offPreco(p, ja.quantity); ja.atacado = ja.quantity >= ATACADO_MIN && p[6] > 0; } else it.push({ _p: p, product_id: p[0], code: p[1], description: p[2], brand: p[3], unit: p[4], quantity: 1, unit_price: p[5], atacado: false });
+      $('#offBusca').value = ''; $('#offRes').innerHTML = ''; desenhar(); $('#offBusca').focus(); }));
+  };
+  desenhar();
+  $('#offSalva').onclick = () => {
+    const nome = $('#offCli').value.trim(), c = cliEsc();
+    if (!nome) return aviso('Escolha ou digite o cliente.', true);
+    if (!it.length) return aviso('Adicione ao menos um produto.', true);
+    const cliente = c ? { id: c[0], code: c[1], name: c[2], doc: c[3], phone: c[4] } : { name: nome.toUpperCase(), doc: $('#offDoc').value.trim() ? formatarDoc(soDig($('#offDoc').value)) : '', phone: $('#offFone').value.trim() };
+    const p = { uid: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()), criado: new Date().toISOString(), cliente, obs: $('#offObs').value.trim(), vendedor: { id: d.perfil.id, name: d.perfil.full_name },
+      itens: it.map(({ _p, ...i }) => i), total: r2(it.reduce((s, i) => s + i.quantity * i.unit_price, 0)) };
+    if (!offGravar(OFF_FILA, offFila().concat(p))) return aviso('Não deu para guardar no aparelho (memória cheia).', true);
+    aviso('Pedido guardado no aparelho.' + (navigator.onLine ? ' Enviando…' : ' Ele será enviado quando a internet voltar.'));
+    if (navigator.onLine && S.user) offEnviar().then(() => telaPedidoOffline()).catch((e) => { falhou(e); telaPedidoOffline(); }); else telaPedidoOffline();
+  };
+  if ($('#offRecarrega')) $('#offRecarrega').onclick = () => location.reload();
+  if ($('#offEnv')) $('#offEnv').onclick = () => offEnviar().then(() => telaPedidoOffline()).catch(falhou);
+  $$('[data-apaga]').forEach((b) => (b.onclick = async () => { if (!(await confirmar('Apagar este pedido da fila do aparelho? Ele não será enviado.'))) return; offGravar(OFF_FILA, offFila().filter((x) => x.uid !== b.dataset.apaga)); telaPedidoOffline(); }));
+}
+// Sem internet: abre direto a tela do pedido com o perfil guardado (sem menu, porque as outras telas precisam da internet).
+function abrirModoOffline() {
+  const d = offDados(); if (!d) return false;
+  S.perfil = S.perfil || d.perfil; S.empresa = S.empresa || d.empresa;
+  $('#topo').hidden = false; $('#menu').innerHTML = '<span class="dica" style="margin:0;padding:4px 10px">📴 Sem internet</span>';
+  if (location.hash !== '#/pedido-offline') history.replaceState(null, '', '#/pedido-offline');
+  telaPedidoOffline().catch(falhou); return true;
 }
 
 rotear();

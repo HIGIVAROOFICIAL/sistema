@@ -303,6 +303,8 @@ html.escuro .multi-lista label:hover{background:var(--bg)}
 html.escuro .multi-rodape{border-top:1px solid var(--line)}
 html.escuro .chk{color:var(--ink)}
 html.escuro .lic-info-sec{color:var(--muted)}
+html.escuro .off-op{background:var(--card,#0b2d56);border:1px solid var(--line,#29476b);color:var(--ink)}
+html.escuro .off-op small{color:var(--muted)}
 html.escuro [style*="background:#fdecea"]{background:#4b201b !important}
 html.escuro [style*="background:#fff8e6"]{background:#4b3e1b !important}
 html.escuro [style*="background:#fff"]{background:#0b2d56 !important}
