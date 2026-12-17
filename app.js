@@ -7506,7 +7506,7 @@ function ctLinhaProvada(l, cab) {
   if (!cab && meio.desc.length > 1) { const iu = meio.desc.findIndex((x) => CT_UN.test(x)); if (iu >= 0) meio.un.push(...meio.desc.splice(iu, 1)); }
   if (!meio.desc.length && !item) return null;
   const xs = antes.length ? antes.map((x) => x.x) : [q.x];
-  return { item, q: q.v, u: u.v, t: t.v, prova: true, tCand: null, meio, xDesc: Math.min(...xs), xNum: q.x };
+  return { item, q: q.v, u: u.v, t: t.v, prova: true, tCand: null, meio, xDesc: Math.min(...xs), xNum: q.x, sujo: true };
 }
 // Pedaços de uma célula: só número (vários números juntos viram vários), número + unidade ("1.129 unid.") ou texto inteiro.
 function ctPedacos(c) {
@@ -7764,7 +7764,9 @@ function ctAnalisar(doc) {
     // A unidade grudada no começo da marca ("UN Ypê", comum na leitura pela imagem) volta para a coluna da unidade.
     if (!un) { const m = marca.match(/^(\S+)\s+(\S.*)$/); if (m && CT_UN.test(m[1])) { un = m[1]; marca = m[2]; } }
     if (!marca) { const m = desc.match(/\bmarca\s*:?\s*([^/;|]+?)(?:\s*\/|\s*;|\s*\||\s+fabricante|\s+proced|$)/i); if (m) marca = m[1].trim(); }
-    return { item: r.item && r.lote ? `${r.item} (lote ${r.lote})` : r.item, descricao: desc.slice(0, 1000), unidade: un.toUpperCase().slice(0, 30), marca: marca.slice(0, 80), quantidade: r.q, preco: r.u, total: r.t, prova: r.prova, dono: r.dono, k: r.k };
+    // Documento escaneado: o OCR troca I por 1 e O por 0 nas marcas em maiúsculas ("DAB1" = DABI).
+    if (r.sujo || doc.ocr) marca = marca.replace(/\b[A-Z][A-Z01]*[01][A-Z01]*\b/g, (w) => (/[A-Z]{2}/.test(w) ? w.replace(/1/g, 'I').replace(/0/g, 'O') : w));
+    return { item: r.item && r.lote ? `${r.item} (lote ${r.lote})` : r.item, descricao: desc.slice(0, 1000), unidade: un.toUpperCase().slice(0, 30), marca: marca.slice(0, 80), quantidade: r.q, preco: r.u, total: r.t, prova: r.prova, dono: r.dono, k: r.k, sujo: !!(r.sujo || doc.ocr) };
   });
   // De quem são os itens: da HIGIVARO, quando a ata tem vários fornecedores.
   const donos = [...new Set(itens.map((i) => i.dono))];
@@ -7836,6 +7838,30 @@ function ctCabecalhoContrato(L, orgaoCnpj) {
 // só libera quando tudo fecha (ou, no que não dá para provar, depois do "conferi" do usuário).
 const brl4 = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const ctVirg = (v) => (v == null ? '' : String(v).replace('.', ','));
+// Contrato publicado no PNCP (Lei 14.133): acha o contrato pelo CNPJ do órgão, fornecedor, número e valor, e traz os itens
+// da compra como o órgão digitou. Só troca a descrição do item quando o número e a quantidade batem.
+async function ctPncpCompra(a) {
+  const cnpj = soDig(a.cab.orgao_cnpj || ''); if (cnpj.length !== 14 || !a.itens.length) return null;
+  const forn = new Set(a.itens.map((x) => soDig(x.dono || '')).filter(Boolean)), num = Number(((a.cab.numero || '').match(/^0*(\d+)/) || [])[1] || NaN);
+  const base = a.cab.inicio ? new Date(a.cab.inicio + 'T12:00:00') : new Date(Date.now() - 200 * 864e5), hoje = new Date();
+  const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, ''), ini = new Date(base - 20 * 864e5), fim = new Date(Math.min(hoje, +base + 200 * 864e5));
+  const pega = async (u) => { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 20000); try { const r = await fetch(u, { signal: ac.signal }); return r.ok && r.status !== 204 ? r.json() : null; } finally { clearTimeout(t); } };
+  let ct = null;
+  for (let pg = 1; pg <= 2 && !ct; pg++) {
+    const d = await pega(`https://pncp.gov.br/api/consulta/v1/contratos?dataInicial=${ymd(ini)}&dataFinal=${ymd(fim)}&cnpjOrgao=${cnpj}&pagina=${pg}&tamanhoPagina=500`); if (!d?.data?.length) break;
+    ct = d.data.find((c) => { const nOk = Number(String(c.numeroContratoEmpenho || '').replace(/\D.*$/, '')) === num, vOk = a.totaisTodos.some((v) => Math.abs(v - c.valorGlobal) <= 0.05), fOk = forn.has(soDig(c.niFornecedor || ''));
+      return forn.size ? fOk && (nOk || vOk) : nOk && vOk; });
+    if (!d.paginasRestantes) break;
+  }
+  const m = ct && String(ct.numeroControlePncpCompra || '').match(/^(\d{14})-1-0*(\d+)\/(\d{4})$/); if (!m) return null;
+  const itens = await pega(`https://pncp.gov.br/api/pncp/v1/orgaos/${m[1]}/compras/${m[3]}/${m[2]}/itens?pagina=1&tamanhoPagina=1000`);
+  return Array.isArray(itens) && itens.length ? { itens, compra: `${m[2]}/${m[3]}`, contrato: ct } : null;
+}
+// Para cada item lido, a descrição do mesmo item na compra do PNCP (mesmo número e mesma quantidade).
+function ctPncpDoItem(x, pn) {
+  const k = Number(String(x.item || '').match(/^\d+/)?.[0]), pi = pn.itens.find((i) => i.numeroItem === k && Math.abs(Number(i.quantidade) - x.quantidade) < 1e-6);
+  const d = pi && String(pi.descricao || '').replace(/\s+/g, ' ').trim(); return d ? { descricao: d.slice(0, 1000), unidade: String(pi.unidadeMedida || '').toUpperCase().slice(0, 30) } : null;
+}
 async function lerContratoArquivo() {
   const arq = await new Promise((fim) => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.pdf,.doc,.docx,.odt,.rtf,.xls,.xlsx,.ods,.csv,.txt,.htm,.html,.zip,.rar'; i.onchange = () => fim(i.files[0] || null); i.oncancel = () => fim(null); i.click(); });
   if (!arq) return null;
@@ -7900,8 +7926,22 @@ async function dialogoLeituraContrato(nome, a, lics, sugs) {
     $('#lcConf', f).onchange = () => conferir();
     $('#lcLic', f).onchange = () => buscarPncp();
     $('#lcChecks', f).onclick = (e) => { const b = e.target.closest('[data-ign]'); if (b) { ignorados.add(Number(b.dataset.ign)); conferir(); } };
-    conferir(); buscarPncp();
+    conferir(); buscarPncp(); buscarOficial(f);
   });
+  // Texto oficial no PNCP, por trás e com limite de tempo: a tela já abre com o que foi lido; se achar, troca só o que o usuário não mexeu.
+  async function buscarOficial(fd) {
+    if (!a.itens.length || !soDig(c.orgao_cnpj || '')) return;
+    a.pncpDesc = 'buscando'; conferir();
+    const pn = await Promise.race([ctPncpCompra(a).catch(() => null), new Promise((ok) => setTimeout(() => ok(null), 25000))]);
+    if (!document.body.contains(fd)) return;
+    let n = 0;
+    if (pn) {
+      for (const x of it) { const o = ctPncpDoItem(a.itens[x.i], pn), t = $(`tr[data-r="${x.i}"] [data-f="descricao"]`, fd); if (!o || !t || t.value.trim() !== a.itens[x.i].descricao) continue; t.value = o.descricao; const u = $(`tr[data-r="${x.i}"] [data-f="unidade"]`, fd); if (u && !u.value.trim()) u.value = o.unidade; n++; }
+      const ob = String(pn.contrato?.objetoContrato || '').replace(/\s+/g, ' ').trim(), eo = $('#lcObj', fd);
+      if (ob.length > 15 && eo && eo.value.trim() === (c.objeto || '')) { eo.value = ob.charAt(0).toUpperCase() + ob.slice(1); eo.classList.remove('lc-duvida'); }
+    }
+    a.pncpDesc = n ? { n, compra: pn.compra } : null; conferir();
+  }
   function lerCab() {
     const f = $('.fundo-dialogo:last-child');
     return { licitacao_id: Number($('#lcLic', f).value) || null, tipo: $('#lcTipo', f).value, numero: $('#lcNum', f).value.trim() || null, orgao: $('#lcOrg', f).value.trim().toUpperCase(), orgao_cnpj: formatarDoc(soDig($('#lcCnpj', f).value)) || null,
@@ -7963,6 +8003,8 @@ async function dialogoLeituraContrato(nome, a, lics, sugs) {
     const cab = lerCab();
     if (!cab.orgao) st.erro.push('Informe o órgão.');
     if (cab.inicio && cab.fim && cab.fim < cab.inicio) st.erro.push('O fim da vigência está antes do início.');
+    if (a.pncpDesc === 'buscando') st.aviso.push('Procurando o texto oficial dos itens no PNCP (no máximo 25 segundos). Pode ir conferindo: se achar, os nomes são trocados sozinhos.');
+    else if (a.pncpDesc) st.ok.push(`Descrição de ${a.pncpDesc.n} ${a.pncpDesc.n === 1 ? 'item trazida' : 'itens trazida'} do PNCP (compra ${a.pncpDesc.compra}), como o órgão publicou.`);
     if (a.ocr) st.aviso.push('Lido pela imagem do documento (escaneado): os números foram conferidos pela conta, mas confira nomes, marcas e datas com o papel.' + (a.ocrParcial ? ` Só as ${CT_OCR_MAX} primeiras páginas foram lidas.` : ''));
     if (!cab.fim) st.aviso.push('Sem a data de fim da vigência, o sistema não avisa quando o contrato vai vencer.');
     // Pontos a conferir: o "conferi" vale só para a lista que estava na tela.
