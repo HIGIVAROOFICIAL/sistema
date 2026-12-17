@@ -2427,17 +2427,17 @@ const POP_PROD = [
   ['desengordurante', /desengordur|limpa forno|limpa coifa/, 'Desengordurante', 'Gordura pesada em fogão, coifa, chapa e azulejo de cozinha.', 'Use luvas; não aplique em superfície quente nem em alumínio, se o rótulo não permitir.'],
   ['desinfetante', /desinfet|pinho|bactericida|quaternario|germicida|eucalipto/, 'Desinfetante', 'Desinfetar pisos, ralos, vasos sanitários, lixeiras e áreas comuns.', 'Não use em superfície que toca alimento, a não ser que o rótulo diga que pode.'],
   ['cloro', /agua sanitaria|hipoclorito|cloro/, 'Água sanitária', 'Desinfecção de banheiros, pisos, lixeiras e, se o rótulo permitir, de superfícies de alimentos.', 'Nunca misture com outros produtos (amônia, ácidos, desinfetantes): solta gás tóxico. Prepare só o que vai usar no dia.'],
-  ['alcool', /alcool/, 'Álcool 70%', 'Pontos de toque: maçanetas, interruptores, corrimãos, telefones, teclados e bancadas.', 'Inflamável: longe de fogo e de tomadas. Aplique no pano, não direto no equipamento.'],
-  ['multiuso', /multiuso|multi uso|limpador/, 'Limpador multiuso', 'Mesas, móveis, azulejos, portas e superfícies laváveis em geral.', 'Teste antes em superfície delicada.'],
+  ['alcool', /^(?!.*\bgel\b).*(alcool.*\b70\b|\b70\b.*alcool)/, 'Álcool 70%', 'Pontos de toque: maçanetas, interruptores, corrimãos, telefones, teclados e bancadas.', 'Inflamável: longe de fogo e de tomadas. Aplique no pano, não direto no equipamento.'],
+  ['multiuso', /^(?!.*(esponja|pano|flanela|fibra)).*(multiuso|multi uso|limpador)/, 'Limpador multiuso', 'Mesas, móveis, azulejos, portas e superfícies laváveis em geral.', 'Teste antes em superfície delicada.'],
   ['vidro', /vidro/, 'Limpa-vidros', 'Vidros, espelhos e janelas.', 'Pano seco e macio para não manchar.'],
   ['saponaceo', /saponaceo|sapolio|pasta (de )?brilho|limpa (inox|aluminio)/, 'Saponáceo', 'Encardido em pias, azulejos, vasos e panelas.', 'É abrasivo: não use em acrílico, vidro ou superfície pintada.'],
   ['sabao', /sabao|lava roupa/, 'Sabão', 'Lavar panos, roupas e utensílios de limpeza.', 'Enxágue bem antes de secar.'],
   ['lustra', /lustra|cera|polidor|brilho moveis/, 'Lustra-móveis ou cera', 'Proteger e dar brilho a móveis de madeira e pisos que aceitam cera.', 'Pouca quantidade, com flanela seca. Cera só em piso indicado pelo fabricante.'],
-  ['sabonete', /sabonete|alcool gel|alcool em gel/, 'Sabonete líquido e álcool em gel', 'Higiene das mãos nas pias e entradas.', 'Reponha antes de acabar; não complete refil usado sem lavar o recipiente.'],
-  ['papel', /papel higienico|papel toalha|toalha (interfolha|bobina)|guardanapo|lenco/, 'Papel higiênico e papel toalha', 'Reposição nos banheiros, cozinha e pias.', 'Guarde em local seco e longe do piso.'],
+  ['sabonete', /sabonete|alcool (em )?gel/, 'Sabonete líquido e álcool em gel', 'Higiene das mãos nas pias e entradas.', 'Reponha antes de acabar; não complete refil usado sem lavar o recipiente.'],
+  ['papel', /papel higienico|papel toalha|toalha (de )?papel|toalha (interfolha|bobina)|guardanapo|lenco/, 'Papel higiênico e papel toalha', 'Reposição nos banheiros, cozinha e pias.', 'Guarde em local seco e longe do piso.'],
   ['saco', /saco (de |para |p\/ ?)?lixo|saco lixo|saco preto|saco azul/, 'Saco de lixo', 'Forrar lixeiras e retirar o lixo.', 'Use o tamanho certo para a lixeira; não encha além de 2/3.'],
   ['luva', /luva/, 'Luvas', 'Proteção das mãos em toda limpeza.', 'Use uma cor só para banheiro e outra para cozinha e demais áreas.'],
-  ['pano', /pano|flanela|perfex|esponja|fibra|mop|refil|rodo|vassoura|balde|escova|pa de lixo/, 'Panos, esponjas e utensílios', 'Aplicar produtos, esfregar, puxar e secar.', 'Lave e deixe secar depois do uso. Separe por área (cores).'],
+  ['pano', /pano|flanela|perfex|esponja|fibra|mop|refil|rodo|vassoura|balde|escova|pa de lixo|(la|palha) de aco/, 'Panos, esponjas e utensílios', 'Aplicar produtos, esfregar, puxar e secar.', 'Lave e deixe secar depois do uso. Separe por área (cores).'],
   ['odor', /odorizador|aromatizante|bom ar|purificador|neutralizador/, 'Odorizador', 'Perfumar ambientes depois da limpeza.', 'Não substitui a limpeza nem a ventilação.'],
 ];
 const POP_AREAS = [
@@ -2482,8 +2482,10 @@ async function produtosDoCliente(c) {
     if (v.length) (await ok(sb.from('sale_items').select('description,brand').in('sale_id', v.map((x) => x.id)).limit(3000))).forEach((i) => desc.add(JSON.stringify([i.description, i.brand || '']))); } catch { /* sem acesso às vendas */ }
   const porCat = {};
   for (const j of desc) { const [d, b] = JSON.parse(j), n = semAcento(String(d || '')).toLowerCase(); const cat = POP_PROD.find(([, re]) => re.test(n)); if (!cat) continue; (porCat[cat[0]] = porCat[cat[0]] || new Set()).add(nomeProdutoPop(d) + (b ? ' (' + b + ')' : '')); }
-  return Object.fromEntries(Object.entries(porCat).map(([k, s]) => [k, [...s].sort().slice(0, 4)]));
+  return popOrdenar(porCat);
 }
+// Ordem dentro da categoria: o mais típico primeiro (é o que aparece na linha "Produtos" de cada área).
+const popOrdenar = (porCat) => { const pri = (t) => { const n = semAcento(t); return /papel higienico/.test(n) ? 0 : /toalha/.test(n) ? 1 : /guardanapo/.test(n) ? 3 : 2; }; return Object.fromEntries(Object.entries(porCat).map(([k, s]) => [k, [...s].sort((a, b) => pri(a) - pri(b) || a.localeCompare(b)).slice(0, 4)])); };
 const nomeProdutoPop = (d) => { const s = String(d || '').trim().toLowerCase().replace(/(\d)\s?ml\b/g, '$1 mL').replace(/(\d)\s?l\b/g, '$1 L').replace(/(\d)\s?kg\b/g, '$1 kg'); return s.charAt(0).toUpperCase() + s.slice(1); };
 async function dialogoPop(c) {
   const areas = await dialogo(`<h2 style="margin-top:0">📋 POP de limpeza · ${esc(c.name)}</h2>
