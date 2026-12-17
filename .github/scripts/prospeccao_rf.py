@@ -141,6 +141,17 @@ RAMOS = [
 RAMOS.sort(key=lambda x: -len(x[0]))
 
 
+def interessa(cnae):
+    """Decisão do dono (17/12): só prioridade 1 e 2 e o transporte; o resto não entra no banco."""
+    nome, pri = ramo(cnae)
+    return pri in (1, 2) or nome == 'Transporte'
+
+
+LIMPAR = ("delete from public.prospeccao_empresas p where p.etapa = 'novo' and p.client_id is null "
+          "and not (p.prioridade in (1, 2) or p.ramo = 'Transporte') "
+          "and not exists (select 1 from public.prospeccao_historico h where h.cnpj = p.cnpj)")
+
+
 def ramo(cnae):
     for pre, nome, pri in RAMOS:
         if cnae.startswith(pre):
@@ -211,6 +222,8 @@ def main():
         with open(est_ok + '.' + n, 'rb') as f:
             linhas += f.read().decode('latin-1').splitlines()
     print(f'Estabelecimentos ativos no raio: {len(linhas)}')
+    linhas = [l for l in linhas if interessa(campos(l)[11].strip())]
+    print(f'Dos ramos que interessam (prioridade 1 e 2 + transporte): {len(linhas)}')
 
     basicos = sorted({l.split('";"', 1)[0].lstrip('"') for l in linhas})
     chaves = os.path.join(tmp, 'basicos.txt')
@@ -292,6 +305,7 @@ def main():
     info = json.dumps({'raio_km': RAIO, 'cidades': len(cidades), 'lidas': len(regs), 'novas_rodada': novas})
     r = sql(f"select public.prospeccao_concluir({literal(mes)}, array[{','.join(literal(x) for x in cidades)}]::text[], {literal(info)}::jsonb) r")[0]['r']
     r = json.loads(r) if isinstance(r, str) else r
+    sql(LIMPAR)
     print(f'Gravadas: {total} · novas na fila: {novas} · saíram (não estão mais ativas): {r["baixadas"]} · tempo: {int(time.time() - t0)} s')
 
 
