@@ -141,6 +141,10 @@ RAMOS = [
 RAMOS.sort(key=lambda x: -len(x[0]))
 
 
+# MEI com estas CNAEs não entra (decisão do dono, 17/12): 0161-0/03 = serviço de preparação de terreno, cultivo e colheita.
+EXCLUIR_MEI = {'0161003'}
+
+
 def interessa(cnae):
     """Decisão do dono (17/12): só prioridade 1 e 2 e o transporte; o resto não entra no banco."""
     nome, pri = ramo(cnae)
@@ -262,6 +266,7 @@ def main():
 
     PORTE = {'01': 'ME', '03': 'EPP', '05': 'DEMAIS'}
     regs = []
+    fora_mei = 0
     for l in linhas:
         c = campos(l)
         if len(c) < 28:
@@ -272,6 +277,9 @@ def main():
             continue
         rz, nat, porte = empresas.get(b, (None, '', ''))
         cn = c[11].strip()
+        if b in mei and cn in EXCLUIR_MEI:
+            fora_mei += 1
+            continue
         rm, pri = ramo(cn)
         tipo = c[13].strip()
         regs.append({
@@ -285,6 +293,7 @@ def main():
             'email': (c[27].strip().lower() if '@' in c[27] else None), 'abertura': data(c[10]),
         })
     from collections import Counter
+    print(f'MEI de CNAE excluída: {fora_mei}')
     print(f'Para gravar: {len(regs)} · com telefone: {sum(1 for r in regs if r["fone1"])} · prioridade 1: {sum(1 for r in regs if r["prioridade"] == 1)}')
     print('Por anel: ' + ', '.join(f'até {k} km: {v}' for k, v in sorted(Counter(min(x for x in (50, 100, 200, 300, 400) if r['km'] <= x) for r in regs).items())))
     if TESTE_DIR:
