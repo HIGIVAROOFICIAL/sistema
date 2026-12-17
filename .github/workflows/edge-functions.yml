@@ -7,7 +7,7 @@ name: Edge Functions (Supabase)
 on:
   push:
     branches: [main]
-    paths: ['funcoes/boas-vindas.ts', 'funcoes/frete.ts', 'funcoes/envio.ts', 'funcoes/cnd-ba.ts', 'funcoes/chat-licitacoes.ts', 'funcoes/avisos.ts', 'funcoes/credito.ts', 'funcoes/edital.ts']
+    paths: ['funcoes/boas-vindas.ts', 'funcoes/frete.ts', 'funcoes/envio.ts', 'funcoes/cnd-ba.ts', 'funcoes/chat-licitacoes.ts', 'funcoes/avisos.ts', 'funcoes/credito.ts', 'funcoes/edital.ts', 'funcoes/prospeccao-email.ts']
   workflow_dispatch:
     inputs:
       funcao:
