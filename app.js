@@ -6765,6 +6765,26 @@ const PORTE_PROSP = { MEI: 'MEI', ME: 'ME', EPP: 'EPP', DEMAIS: 'Demais portes' 
 const ETAPAS_PROSP = { novo: ['Na fila', 'aberto'], contatado: ['Contatado', 'devolvida'], interessado: ['Interessado', 'recebido'], orcamento: ['Orçamento', 'recebido'], cliente: ['Cliente', 'recebido'], perdido: ['Sem interesse', 'vencido'], sem_resposta: ['Sem resposta', 'vencido'], nao_contatar: ['Não contatar', 'vencido'], removida: ['Removida', 'vencido'] };
 const RESULTADOS_PROSP = [['nao_atendeu', '📵 Não atendeu / não respondeu', 3], ['contatado', '💬 Conversei, vou retornar', 7], ['interessado', '👍 Interessado', 2], ['orcamento', '🧾 Pediu orçamento', 1], ['cliente', '🎉 Virou cliente', 0], ['perdido', '👎 Não tem interesse', 0], ['nao_contatar', '🚫 Pediu para não contatar', 0], ['novo', '↩️ Voltar para a fila', 0], ['removida', '🗑️ Removida da lista', 0]];
 const zapProsp = (f) => { const d = soDig(f); return d.length === 11 && d[2] === '9' ? 'https://wa.me/55' + d : ''; };
+// Nome para mensagem: o fantasia (ou a razão sem LTDA/ME), com maiúsculas só no começo das palavras. Igual ao da função prospeccao-email.
+function nomeProsp(e) {
+  const ps = String(e.fantasia || e.razao || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  while (ps.length > 1 && /^(LTDA|ME|EPP|EIRELI|S\/?A|SS|MEI|SLU)\.?$/i.test(ps[ps.length - 1])) ps.pop();
+  return ps.map((p, i) => { const l = p.toLocaleLowerCase('pt-BR'); if (i > 0 && ['de', 'da', 'do', 'das', 'dos', 'e', 'em'].includes(l)) return l; if (/^[A-Z0-9&]{2,4}$/.test(p) && !/[AEIOU]/.test(p)) return p; return l.charAt(0).toLocaleUpperCase('pt-BR') + l.slice(1); }).join(' ') || 'sua empresa';
+}
+// Mensagem de WhatsApp (texto aprovado pelo dono em 17/12): depois do e-mail, cita a proposta enviada; antes, apresenta a parceria.
+function textoZapProsp(e, jaMandouEmail) {
+  const n = nomeProsp(e);
+  return jaMandouEmail
+    ? `Olá, tudo bem? Aqui é da *HIGIVARO*, distribuidora de produtos de limpeza e higiene de Barreiras-BA.\n\nEnviamos para o e-mail da *${n}* uma proposta de parceria comercial, com a nossa apresentação em anexo. Conseguiram ver?\n\nTrabalhamos com mais de 1.500 itens, preço de atacado a partir de 6 unidades do mesmo item e entrega em Barreiras e região.\n\nSe quiserem, me passem os produtos que vocês mais usam que preparo um orçamento sem compromisso. 😊\n\nCatálogo: https://higivarooficial.github.io/catalogo.html`
+    : `Olá, tudo bem? Aqui é da *HIGIVARO*, distribuidora de produtos de limpeza e higiene de Barreiras-BA. Gostaríamos de propor uma parceria comercial com a *${n}*: preço de atacado a partir de 6 unidades, entrega em Barreiras e região e reposição programada todo mês. Posso enviar nossa apresentação por aqui?`;
+}
+async function abrirZapProsp(e, fone) {
+  const janela = window.open('', '_blank'); // abre já no toque (o celular bloqueia janela aberta depois de esperar o banco)
+  let mandou = false;
+  try { const h = await ok(sb.from('prospeccao_historico').select('id').eq('cnpj', e.cnpj).eq('resultado', 'email').limit(1)); mandou = h.length > 0; } catch { /* sem histórico: usa a apresentação */ }
+  const url = zapProsp(fone) + '?text=' + encodeURIComponent(textoZapProsp(e, mandou));
+  if (janela) janela.location.href = url; else location.href = url;
+}
 async function telaProspeccao(sub) {
   const rem = sub === '/removidas';
   app.innerHTML = `${secao('clientes', rem ? '#/clientes/prospeccao/removidas' : '#/clientes/prospeccao')}<div id="prResumo"><p class="vazio">Carregando…</p></div>
@@ -6823,7 +6843,7 @@ async function telaProspeccao(sub) {
       <small style="color:var(--muted)">${[e.mei ? 'MEI' : PORTE_PROSP[e.porte], e.abertura && 'aberta em ' + dataBR(e.abertura), e.etapa === 'novo' && meses >= 1 && 'na fila há ' + meses + (meses === 1 ? ' mês' : ' meses')].filter(Boolean).join(' · ')}</small>
       ${e.proximo_contato && !['cliente', 'perdido', 'nao_contatar'].includes(e.etapa) ? `<small${atras ? ' style="color:var(--vermelho, #c0392b);font-weight:600"' : ''}>📅 ${e.etapa === 'sem_resposta' ? 'Volta para a fila em' : 'Retornar em'} ${dataBR(e.proximo_contato)}${atras ? ' (atrasado)' : ''}</small>` : ''}
       ${e.obs ? `<small>📝 ${esc(e.obs)}${e.responsavel ? ' — ' + esc(e.responsavel) : ''}</small>` : ''}
-      <div class="acoes pr-acoes">${fones.map((f) => `<a class="btn" href="tel:${soDig(f)}">📞 ${esc(f)}</a>${zapProsp(f) ? `<a class="btn" target="_blank" rel="noopener" href="${zapProsp(f)}">WhatsApp</a>` : ''}`).join('')}${e.email ? `<button class="btn" data-mail="${k}">✉️ E-mail</button>` : ''}
+      <div class="acoes pr-acoes">${fones.map((f) => `<a class="btn" href="tel:${soDig(f)}">📞 ${esc(f)}</a>${zapProsp(f) ? `<button class="btn" data-zap="${k}" data-fone="${esc(f)}">WhatsApp</button>` : ''}`).join('')}${e.email ? `<button class="btn" data-mail="${k}">✉️ E-mail</button>` : ''}
         ${e.etapa === 'removida' ? `<button class="btn pri" data-volta="${k}">↩️ Voltar para a fila</button>` : `<button class="btn pri" data-reg="${k}">📝 Registrar contato</button>${e.client_id ? '' : pode('orcamentos') ? `<button class="btn" data-cli="${k}">➕ Cadastrar e orçar</button>` : ''}`}<button class="btn" data-hist="${k}">Histórico</button>${e.etapa === 'removida' ? '' : `<button class="btn perigo" data-rem="${k}">🗑️ Remover da lista</button>`}</div></div>`;
   };
   const desenhar = (total) => {
@@ -6832,6 +6852,7 @@ async function telaProspeccao(sub) {
     $$('[data-reg]').forEach((b) => (b.onclick = () => registrarProsp(lista[b.dataset.reg], () => { carregarResumo(); buscar(true); }).catch(falhou)));
     $$('[data-cli]').forEach((b) => (b.onclick = () => clienteDaProsp(lista[b.dataset.cli]).catch(falhou)));
     $$('[data-hist]').forEach((b) => (b.onclick = () => historicoProsp(lista[b.dataset.hist]).catch(falhou)));
+    $$('[data-zap]').forEach((b) => (b.onclick = () => abrirZapProsp(lista[b.dataset.zap], b.dataset.fone).catch(falhou)));
     $$('[data-mail]').forEach((b) => (b.onclick = () => emailProsp(lista[b.dataset.mail], () => { carregarResumo(); buscar(true); }).catch(falhou)));
     $$('[data-rem]').forEach((b) => (b.onclick = () => removerProsp(lista[b.dataset.rem], () => { carregarResumo(); buscar(true); }).catch(falhou)));
     $$('[data-volta]').forEach((b) => (b.onclick = async () => { try { await ok(sb.rpc('prospeccao_registrar', { p_cnpj: lista[b.dataset.volta].cnpj, p_resultado: 'novo', p_nota: null, p_proximo: null })); aviso('A empresa voltou para a fila.'); buscar(true); } catch (e) { falhou(e); } }));
