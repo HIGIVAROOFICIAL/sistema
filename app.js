@@ -7919,7 +7919,7 @@ async function ctLeituraLimpa(a, bytes, ehPdf) {
   try { if (!CT_DIC.prod) { const ps = await ok(sb.from('products').select('description,brand').limit(5000)); CT_DIC.prod = new Set(ps.flatMap((x) => (String(x.description || '') + ' ' + String(x.brand || '')).toLowerCase().match(/[a-zà-ÿ]{4,}/g) || [])); } CT_DIC.prod.forEach((w) => extra.add(w)); } catch {}
   // Segunda leitura: OCR das páginas da tabela (quando a primeira foi o texto do scanner).
   let seg = null;
-  if (ehPdf && !a.ocr) { const pgs = [...new Set(sujos.flatMap((x) => (x.zona || []).map((z) => z.pg)))]; if (pgs.length && pgs.length <= 5) seg = await ctLinhasOcr(bytes, pgs).catch(() => null); }
+  // (17/12) A segunda leitura pelo OCR antes de abrir a tela saiu: as IAs leem melhor, por trás, e a tela abre mais rápido.
   let mud = 0;
   for (const x of sujos) {
     let outra = null;
@@ -8020,7 +8020,7 @@ async function lerContratoArquivo() {
   return dialogoLeituraContrato(arq.name, r.a, r.lics, r.sugs);
 }
 async function dialogoLeituraContrato(nome, a, lics, sugs) {
-  const c = a.cab, it = a.itens.map((x, i) => ({ ...x, i, fora: false, prod: '', autoDesc: x.descricao, duvTexto: [...(x.duvTexto || [])] })), pos = new Map(a.itens.map((x, i) => [x, i]));
+  const c = a.cab, it = a.itens.map((x, i) => ({ ...x, i, fora: false, prod: '', autoDesc: x.descricao, duvTexto: [...(x.duvTexto || [])], duvDic: [...(x.duvTexto || [])] })), pos = new Map(a.itens.map((x, i) => [x, i]));
   let ia = null;
   const duv = (k) => (c.duvida.has(k) ? ' lc-duvida' : '');
   const cnpj = soDig(c.orgao_cnpj || ''), pregDig = soDig(c.pregao || '');
@@ -8076,16 +8076,32 @@ async function dialogoLeituraContrato(nome, a, lics, sugs) {
     const pgs = [...new Set([1, ...a.itens.flatMap((x) => (x.zona || []).map((z) => z.pg))])].sort((p, q) => p - q);
     const imagens = await ctPaginasImg(a._bytes, a.itens.some((x) => x.zona?.length) ? pgs : [1, 2, 3, 4]).catch(() => []);
     const fontesIA = [['Gemini Pro', pdf && { acao: 'contrato', ia: 'gemini-pro', pdf }], ['Gemini', pdf && { acao: 'contrato', pdf }], ['GPT', imagens.length && { acao: 'contrato', ia: 'gpt', nome, imagens }], ['Mistral', imagens.length && { acao: 'contrato', ia: 'mistral', nome, imagens }]];
-    const res = await Promise.all(fontesIA.map(([, b]) => (b ? chamar(b) : { erro: 'sem_chave' })));
-    if (!document.body.contains(fd)) return;
-    const erros = fontesIA.map(([n], k) => [n, res[k]]).filter(([, r]) => r.erro && r.erro !== 'sem_chave').map(([n, r]) => `${n}: ${r.erro}`);
-    const lidas = fontesIA.map(([n], k) => ({ nome: n, c: res[k].c })).filter((l) => l.c), fontes = lidas.map((l) => l.nome);
-    if (!lidas.length) { ia = erros.length ? { erro: erros.join('; ') } : null; return conferir(); }
-    const g = ctConsenso(lidas);
+    // Não espera a mais lenta: aplica assim que duas IAs responderem e de novo a cada nova resposta (no máximo 100 s).
+    const res = fontesIA.map(() => null);
+    await new Promise((fim) => {
+      const limite = setTimeout(fim, 100000);
+      fontesIA.forEach(([, b], k) => (b ? chamar(b) : Promise.resolve({ erro: 'sem_chave' })).then((r) => {
+        res[k] = r; if (!document.body.contains(fd)) return;
+        if (res.every(Boolean)) { clearTimeout(limite); fim(); } else if (res.filter((r) => r?.c).length >= 2) passo(false);
+      }));
+    });
+    if (document.body.contains(fd)) passo(true);
+    function passo(final) {
+      const erros = fontesIA.map(([n], k) => [n, res[k]]).filter(([, r]) => r?.erro && r.erro !== 'sem_chave').map(([n, r]) => `${n}: ${r.erro}`);
+      const lidas = fontesIA.map(([n], k) => ({ nome: n, c: res[k]?.c })).filter((l) => l.c), fontes = lidas.map((l) => l.nome);
+      const esperando = final ? [] : fontesIA.filter(([, b], k) => b && !res[k]).map(([n]) => n);
+      if (!lidas.length) { if (final) { ia = erros.length ? { erro: erros.join('; ') } : null; conferir(); } return; }
+      aplicar(ctConsenso(lidas), fontes, erros, esperando);
+    }
+  }
+  function aplicar(g, fontes, erros, esperando) {
+    const fd = $('.fundo-dialogo:last-child'); if (!fd || !$('#lcChecks', fd)) return;
+    // Cada passada recomeça as dúvidas vindas das IAs; ficam as do dicionário e as dos itens que vieram da IA.
+    for (const x of it) { x.iaOk = false; x.iaDifere = null; x.iaY = null; x.duvTexto = x.iaFix ? [...x.iaFix] : x.fonte ? [] : [...(x.duvDic || [])]; }
     const dic = CT_DIC, nrm = (t) => ctSemAcento(String(t || '').toLowerCase()).replace(/[^a-z0-9]+/g, ' ').trim();
     const parecido = (x, y) => { const A = nrm(x).split(' ').filter((w) => w.length >= 3), B = nrm(y).split(' ').filter((w) => w.length >= 3); if (!A.length || !B.length) return 0; let k = 0; for (const w of A) if (B.some((v) => ctCusto(w, v, Math.max(1, w.length * 0.4)) < 99)) k++; return k / Math.max(A.length, B.length); };
     const num0 = (v) => Number(v) || 0, nIt = (v) => String(v || '').match(/\d+/)?.[0] || '';
-    const usados = new Set(); let conf = 0, desc = 0, novos = 0;
+    const usados = new Set(); let conf = 0, desc = 0, novos = 0; const antes = ia && typeof ia === 'object' ? ia : {};
     for (const x of it) {
       let gi = g.itens.findIndex((y, k) => !usados.has(k) && nIt(y.item) === nIt(x.item) && Math.abs(num0(y.quantidade) - x.quantidade) < 1e-6 && Math.abs(num0(y.preco_unitario) - x.preco) < 0.006);
       if (gi < 0) gi = g.itens.findIndex((y, k) => !usados.has(k) && Math.abs(num0(y.quantidade) - x.quantidade) < 1e-6 && Math.abs(num0(y.preco_unitario) - x.preco) < 0.006);
@@ -8094,7 +8110,7 @@ async function dialogoLeituraContrato(nome, a, lics, sugs) {
         const y = g.itens[k], yt = num0(y.total), yOk = num0(y.quantidade) > 0 && num0(y.preco_unitario) > 0 && (!yt || Math.abs(ctR2(num0(y.quantidade) * num0(y.preco_unitario)) - yt) <= 0.011);
         // O scanner leu errado (a conta dele não fecha) e a IA leu números que fecham: ficam os da IA, para conferir.
         if (a.itens[x.i]?.prova !== true && yOk) {
-          Object.assign(x, { quantidade: num0(y.quantidade), preco: num0(y.preco_unitario), total: yt || null, prova: yt ? true : null, descricao: String(y.descricao || x.descricao).replace(/\s+/g, ' ').trim().slice(0, 1000), marca: String(y.marca || x.marca || '').trim().slice(0, 80), unidade: String(y.unidade || x.unidade || '').toUpperCase().slice(0, 30), fonte: 'ia', duvTexto: ['o scanner leu errado; números e texto da IA: confira no documento'] });
+          Object.assign(x, { quantidade: num0(y.quantidade), preco: num0(y.preco_unitario), total: yt || null, prova: yt ? true : null, descricao: String(y.descricao || x.descricao).replace(/\s+/g, ' ').trim().slice(0, 1000), marca: String(y.marca || x.marca || '').trim().slice(0, 80), unidade: String(y.unidade || x.unidade || '').toUpperCase().slice(0, 30), fonte: 'ia', duvTexto: ['o scanner leu errado; números e texto da IA: confira no documento'], iaFix: ['o scanner leu errado; números e texto da IA: confira no documento'] });
           x.autoDesc = x.descricao; Object.assign(a.itens[x.i], { marca: x.marca, prova: x.prova });
           const row = $(`tr[data-r="${x.i}"]`, fd); if (row) { row.outerHTML = tr(x); ligar(fd); } conf++;
         } else { x.iaDifere = `${ctVirg(num0(y.quantidade))} × ${brl4(num0(y.preco_unitario))}`; x.iaY = yOk ? y : null; }
@@ -8122,7 +8138,7 @@ async function dialogoLeituraContrato(nome, a, lics, sugs) {
     g.itens.forEach((y, k) => {
       if (usados.has(k) || !(num0(y.quantidade) > 0 && num0(y.preco_unitario) > 0) || (y.fornecedor_cnpj && soDig(y.fornecedor_cnpj) !== HGV_CNPJ && a.temHgv)) return;
       const t = num0(y.total) || null; if (t && Math.abs(ctR2(num0(y.quantidade) * num0(y.preco_unitario)) - t) > 0.011) return;
-      const x = { item: String(y.item || '').trim() || null, descricao: String(y.descricao || '').replace(/\s+/g, ' ').trim().slice(0, 1000), unidade: String(y.unidade || '').toUpperCase().slice(0, 30), marca: String(y.marca || '').trim().slice(0, 80), quantidade: num0(y.quantidade), preco: num0(y.preco_unitario), total: t, prova: t ? true : null, i: it.length, fora: false, prod: '', duvTexto: ['item lido só pela IA: confira no documento'], fonte: 'ia' };
+      const x = { item: String(y.item || '').trim() || null, descricao: String(y.descricao || '').replace(/\s+/g, ' ').trim().slice(0, 1000), unidade: String(y.unidade || '').toUpperCase().slice(0, 30), marca: String(y.marca || '').trim().slice(0, 80), quantidade: num0(y.quantidade), preco: num0(y.preco_unitario), total: t, prova: t ? true : null, i: it.length, fora: false, prod: '', duvTexto: ['item lido só pela IA: confira no documento'], iaFix: ['item lido só pela IA: confira no documento'], fonte: 'ia' };
       x.autoDesc = x.descricao; it.push(x); a.itens.push({ ...x }); tb.insertAdjacentHTML('beforeend', tr(x)); novos++;
     });
     if (novos) { const nItem = (r) => Number($('[data-f="item"]', r)?.value.match(/\d+/)?.[0] ?? 1e9); [...tb.children].sort((p, q) => nItem(p) - nItem(q)).forEach((r) => tb.appendChild(r)); ligar(fd); }
@@ -8131,14 +8147,14 @@ async function dialogoLeituraContrato(nome, a, lics, sugs) {
     const vivos = it.filter((x) => !x.fora), tot = (x, y) => (y ? num0(y.total) || ctR2(num0(y.quantidade) * num0(y.preco_unitario)) : x.total ?? ctR2(x.quantidade * x.preco));
     const bate = (v) => a.totaisTodos.some((t) => Math.abs(t - v) <= 0.05), dif = vivos.filter((x) => x.iaY);
     if (dif.length && !bate(ctR2(vivos.reduce((s, x) => s + tot(x), 0))) && bate(ctR2(vivos.reduce((s, x) => s + tot(x, x.iaY), 0)))) {
-      for (const x of dif) { const y = x.iaY; Object.assign(x, { quantidade: num0(y.quantidade), preco: num0(y.preco_unitario), total: num0(y.total) || null, prova: num0(y.total) ? true : null, descricao: String(y.descricao || x.descricao).replace(/\s+/g, ' ').trim().slice(0, 1000), marca: String(y.marca || x.marca || '').trim().slice(0, 80), unidade: String(y.unidade || x.unidade || '').toUpperCase().slice(0, 30), fonte: 'ia', iaDifere: null, iaY: null, duvTexto: ['a soma do documento confirma os números da IA (o scanner leu errado): confira no documento'] });
+      for (const x of dif) { const y = x.iaY; Object.assign(x, { quantidade: num0(y.quantidade), preco: num0(y.preco_unitario), total: num0(y.total) || null, prova: num0(y.total) ? true : null, descricao: String(y.descricao || x.descricao).replace(/\s+/g, ' ').trim().slice(0, 1000), marca: String(y.marca || x.marca || '').trim().slice(0, 80), unidade: String(y.unidade || x.unidade || '').toUpperCase().slice(0, 30), fonte: 'ia', iaDifere: null, iaY: null, duvTexto: ['a soma do documento confirma os números da IA (o scanner leu errado): confira no documento'], iaFix: ['a soma do documento confirma os números da IA (o scanner leu errado): confira no documento'] });
         x.autoDesc = x.descricao; const row = $(`tr[data-r="${x.i}"]`, fd); if (row) row.outerHTML = tr(x); conf++; }
       ligar(fd);
     }
     const eo = $('#lcObj', fd), go = String(g.objeto || '').replace(/\s+/g, ' ').trim();
     if (eo && go.length > 15 && eo.value.trim() === (c.objeto || '') && parecido(c.objeto || '', go) >= 0.45) { eo.value = go.slice(0, 1000); eo.classList.remove('lc-duvida'); }
     for (const [id, v] of [['#lcNum', g.numero], ['#lcIni', /^\d{4}-\d{2}-\d{2}$/.test(g.vigencia_inicio || '') && g.vigencia_inicio], ['#lcFim', /^\d{4}-\d{2}-\d{2}$/.test(g.vigencia_fim || '') && g.vigencia_fim]]) { const e = $(id, fd); if (e && !e.value.trim() && v) { e.value = String(v).slice(0, 40); e.classList.add('lc-duvida'); } }
-    ia = { conf, desc, novos, total: g.itens.length, fontes, erros, duas: g.itens.filter((y) => y._duas).length }; conferir();
+    ia = { conf, desc: desc + (antes.desc || 0), novos: novos + (antes.novos || 0), total: g.itens.length, fontes, erros, esperando, duas: g.itens.filter((y) => y._duas).length }; conferir();
   }
   // Texto oficial no PNCP, por trás e com limite de tempo: a tela já abre com o que foi lido; se achar, troca só o que o usuário não mexeu.
   async function buscarOficial(fd) {
@@ -8183,7 +8199,8 @@ async function dialogoLeituraContrato(nome, a, lics, sugs) {
     if (ia?.erros?.length) st.aviso.push('Uma das IAs não respondeu (' + esc(ia.erros.join('; ')) + ').');
     if (ia === 'lendo') st.aviso.push('Leitura pelas IAs (Gemini, GPT e Mistral) em andamento: pode levar até 2 minutos. Pode ir conferindo.');
     else if (ia?.erro) st.aviso.push('A segunda leitura pela IA não deu certo agora (' + esc(ia.erro) + '): confira os nomes com o documento.');
-    else if (ia) st.ok.push(`Leitura pela IA (${ia.fontes.join(', ').replace(/, ([^,]*)$/, ' e $1')}${ia.fontes.length > 1 ? `; ao menos duas concordaram em ${ia.duas} ${ia.duas === 1 ? 'item' : 'itens'}` : ''}): ${ia.conf} ${ia.conf === 1 ? 'item com os mesmos números' : 'itens com os mesmos números'}${ia.desc ? `, descrição corrigida em ${ia.desc}` : ''}${ia.novos ? `, ${ia.novos} ${ia.novos === 1 ? 'item' : 'itens'} que o scanner perdeu` : ''}.`);
+    if (ia?.esperando?.length) st.aviso.push(`Já corrigido com ${esc(ia.fontes.join(' e '))}; esperando ${esc(ia.esperando.join(' e '))} para confirmar (pode ir conferindo).`);
+    else if (ia?.fontes) st.ok.push(`Leitura pela IA (${ia.fontes.join(', ').replace(/, ([^,]*)$/, ' e $1')}${ia.fontes.length > 1 ? `; ao menos duas concordaram em ${ia.duas} ${ia.duas === 1 ? 'item' : 'itens'}` : ''}): ${ia.conf} ${ia.conf === 1 ? 'item com os mesmos números' : 'itens com os mesmos números'}${ia.desc ? `, descrição corrigida em ${ia.desc}` : ''}${ia.novos ? `, ${ia.novos} ${ia.novos === 1 ? 'item' : 'itens'} que o scanner perdeu` : ''}.`);
     let provados = 0;
     for (const x of it) {
       const cel = $(`[data-st="${x.i}"]`, f), linha = cel.closest('tr'); let s = '', ruim = false;
