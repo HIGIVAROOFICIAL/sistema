@@ -7924,10 +7924,47 @@ async function ctLeituraLimpa(a, bytes, ehPdf) {
   for (const x of sujos) {
     let outra = null;
     if (seg && x.zona?.length) { const h = Math.max(...x.zona.map((z) => z.h || 8)); outra = seg.linhas.filter((l) => x.zona.some((z) => z.pg === l.pg && Math.abs(z.y - l.y) <= h * 0.8)).flatMap((l) => l.cells.flatMap((c) => c.s.split(/\s+/))).map((w) => w.replace(/^[^A-Za-zÀ-ÿ]+|[^A-Za-zÀ-ÿ]+$/g, '')).filter((w) => w.length >= 3); }
-    const r = ctCorrigeTexto(x.descricao, dic, extra, outra); x.descricao = r.s; x.duvTexto = [...r.duv, ...r.troca]; mud += r.mud;
+    x.descricaoScanner = x.descricao; const r = ctCorrigeTexto(x.descricao, dic, extra, outra); x.descricao = r.s; x.duvTexto = [...r.duv, ...r.troca]; mud += r.mud;
   }
   if (a.cab.objeto) { const r = ctCorrigeTexto(a.cab.objeto, dic, extra, null); a.cab.objeto = r.s; mud += r.mud; }
   a.limpeza = { mud, segunda: !!seg };
+}
+// Páginas do PDF em imagem (JPEG ~1100 px), para as IAs que não leem PDF direto (GPT do GitHub e Mistral).
+async function ctPaginasImg(bytes, pags) {
+  await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const pdf = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise, out = [];
+  for (const p of pags.filter((p) => p >= 1 && p <= pdf.numPages).slice(0, 8)) {
+    const pg = await pdf.getPage(p), v1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 1100 / v1.width });
+    const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height); const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+    await pg.render({ canvasContext: cx, viewport: vp }).promise; out.push(cv.toDataURL('image/jpeg', 0.82));
+  }
+  return out;
+}
+// O "agente": junta as leituras das IAs item a item e decide pela maioria.
+// Números: vence o par quantidade/preço com mais votos (empate: o que fecha a conta). Descrição e marca: vence o texto com mais votos.
+// O que ficou sem maioria guarda o que as outras leram (_alt, _altMarca, _numAlt) para a tela mostrar em amarelo.
+function ctConsenso(lidas) {
+  if (!lidas.length) return null;
+  const nrm = (t) => ctSemAcento(String(t || '').toLowerCase()).replace(/[^a-z0-9]+/g, ' ').trim(), n = (v) => Number(v) || 0, nIt = (v) => String(v || '').match(/\d+/)?.[0] || '';
+  const fecha = (y) => n(y.quantidade) > 0 && n(y.preco_unitario) > 0 && (!n(y.total) || Math.abs(ctR2(n(y.quantidade) * n(y.preco_unitario)) - n(y.total)) <= 0.011);
+  const igual = (x, y) => { const A = nrm(x).split(' '), B = nrm(y).split(' '); if (!A[0] || !B[0]) return false; const k = A.filter((w) => B.includes(w)).length; return k / Math.max(A.length, B.length) >= 0.85; };
+  const votar = (es, chave, mesmo) => { const gr = []; for (const e of es) { const v = chave(e.y); if (!nrm(v)) continue; const g = gr.find((g) => mesmo(g.v, v)); if (g) g.de.push(e); else gr.push({ v, de: [e] }); } return gr.sort((p, q) => q.de.length - p.de.length); };
+  const chaves = []; for (const l of lidas) for (const y of l.c.itens) { const k = nIt(y.item) || '?' + chaves.length; if (!chaves.includes(k)) chaves.push(k); }
+  const itens = chaves.map((k) => {
+    const es = lidas.flatMap((l) => { const y = l.c.itens.find((y) => (nIt(y.item) || '') === k); return y ? [{ nome: l.nome, y }] : []; });
+    if (!es.length) return null;
+    const nums = votar(es, (y) => `${n(y.quantidade)}|${n(y.preco_unitario)}`, (a, b) => a === b).sort((p, q) => q.de.length - p.de.length || fecha(q.de[0].y) - fecha(p.de[0].y));
+    const base = { ...(nums[0]?.de[0].y || es[0].y) }; base._votos = es.length;
+    if (nums.length > 1) base._numAlt = nums.slice(1).map((g) => `${ctVirg(n(g.de[0].y.quantidade))} × ${brl4(n(g.de[0].y.preco_unitario))} (${g.de.map((e) => e.nome).join(', ')})`).join('; ');
+    const ds = votar(es, (y) => y.descricao, igual);
+    if (ds[0]) { base.descricao = ds[0].de[0].y.descricao; base._duas = ds[0].de.length >= 2; if (ds.length > 1 && !(ds[0].de.length > ds[1].de.length && ds[0].de.length >= 2)) { base._alt = String(ds[1].v).replace(/\s+/g, ' ').trim(); base._altNome = ds[1].de.map((e) => e.nome).join(', '); } }
+    const ms = votar(es, (y) => y.marca, (a, b) => nrm(a) === nrm(b) || nrm(a).includes(nrm(b)) || nrm(b).includes(nrm(a)));
+    if (ms[0]) { base.marca = ms[0].de[0].y.marca; if (ms.length > 1 && !(ms[0].de.length > ms[1].de.length)) base._altMarca = `${ms.map((g) => `“${String(g.v).slice(0, 40)}” (${g.de.map((e) => e.nome).join(', ')})`).join(' ou ')}`; }
+    return base;
+  }).filter(Boolean);
+  const cab = {}; for (const l of lidas) for (const [k, v] of Object.entries(l.c)) if (k !== 'itens' && v != null && v !== '' && cab[k] == null) cab[k] = v;
+  return { ...cab, itens };
 }
 // Contrato publicado no PNCP (Lei 14.133): acha o contrato pelo CNPJ do órgão, fornecedor, número e valor, e traz os itens
 // da compra como o órgão digitou. Só troca a descrição do item quando o número e a quantidade batem.
@@ -8033,14 +8070,18 @@ async function dialogoLeituraContrato(nome, a, lics, sugs) {
   async function buscarIA(fd) {
     if (!a._bytes || !(a.ocr || a.itens.some((x) => x.sujo))) return;
     ia = 'lendo'; conferir();
-    let g = null, motivo = '';
-    try {
-      const body = a._bytes.length <= 10 * 1024 * 1024 ? { acao: 'contrato', pdf: { nome, base64: await edBase64(a._bytes) } } : null;
-      if (!body) motivo = 'arquivo grande demais para a IA';
-      else { const { data: x, error } = await sb.functions.invoke('edital', { body }); if (error) motivo = 'a IA não respondeu'; else if (!x?.ok) motivo = x?.motivo === 'sem_chave' ? 'sem_chave' : x?.texto || x?.motivo || 'a IA não respondeu'; else g = x.contrato; }
-    } catch (e) { motivo = e.message || 'a IA não respondeu'; }
+    // Várias IAs independentes ao mesmo tempo, todas na faixa grátis: Gemini Pro e Flash (leem o PDF), GPT do GitHub e Mistral (leem as páginas da tabela em imagem).
+    const chamar = async (body) => { try { const { data: x, error } = await sb.functions.invoke('edital', { body }); if (error) return { erro: 'não respondeu' }; if (!x?.ok) return { erro: x?.motivo === 'sem_chave' ? 'sem_chave' : x?.texto || x?.motivo || 'não respondeu' }; return Array.isArray(x.contrato?.itens) ? { c: x.contrato } : { erro: 'resposta vazia' }; } catch (e) { return { erro: e.message || 'não respondeu' }; } };
+    const pdfOk = a._bytes.length <= 10 * 1024 * 1024, pdf = pdfOk ? { nome, base64: await edBase64(a._bytes) } : null;
+    const pgs = [...new Set([1, ...a.itens.flatMap((x) => (x.zona || []).map((z) => z.pg))])].sort((p, q) => p - q);
+    const imagens = await ctPaginasImg(a._bytes, a.itens.some((x) => x.zona?.length) ? pgs : [1, 2, 3, 4]).catch(() => []);
+    const fontesIA = [['Gemini Pro', pdf && { acao: 'contrato', ia: 'gemini-pro', pdf }], ['Gemini', pdf && { acao: 'contrato', pdf }], ['GPT', imagens.length && { acao: 'contrato', ia: 'gpt', nome, imagens }], ['Mistral', imagens.length && { acao: 'contrato', ia: 'mistral', nome, imagens }]];
+    const res = await Promise.all(fontesIA.map(([, b]) => (b ? chamar(b) : { erro: 'sem_chave' })));
     if (!document.body.contains(fd)) return;
-    if (!g || !Array.isArray(g.itens)) { ia = motivo === 'sem_chave' ? null : { erro: motivo || 'resposta vazia' }; return conferir(); }
+    const erros = fontesIA.map(([n], k) => [n, res[k]]).filter(([, r]) => r.erro && r.erro !== 'sem_chave').map(([n, r]) => `${n}: ${r.erro}`);
+    const lidas = fontesIA.map(([n], k) => ({ nome: n, c: res[k].c })).filter((l) => l.c), fontes = lidas.map((l) => l.nome);
+    if (!lidas.length) { ia = erros.length ? { erro: erros.join('; ') } : null; return conferir(); }
+    const g = ctConsenso(lidas);
     const dic = CT_DIC, nrm = (t) => ctSemAcento(String(t || '').toLowerCase()).replace(/[^a-z0-9]+/g, ' ').trim();
     const parecido = (x, y) => { const A = nrm(x).split(' ').filter((w) => w.length >= 3), B = nrm(y).split(' ').filter((w) => w.length >= 3); if (!A.length || !B.length) return 0; let k = 0; for (const w of A) if (B.some((v) => ctCusto(w, v, Math.max(1, w.length * 0.4)) < 99)) k++; return k / Math.max(A.length, B.length); };
     const num0 = (v) => Number(v) || 0, nIt = (v) => String(v || '').match(/\d+/)?.[0] || '';
@@ -8064,9 +8105,14 @@ async function dialogoLeituraContrato(nome, a, lics, sugs) {
       const td = $('[data-f="descricao"]', linha), gd = String(y.descricao || '').replace(/\s+/g, ' ').trim();
       if (gd && x.fonte !== 'pncp' && td.value.trim() === x.autoDesc && nrm(gd) === nrm(x.autoDesc) && gd !== x.autoDesc) { td.value = gd.slice(0, 1000); x.autoDesc = td.value; x.duvTexto = []; }
       else if (gd && x.fonte !== 'pncp' && td.value.trim() === x.autoDesc && nrm(gd) !== nrm(x.autoDesc)) {
-        if (parecido(x.autoDesc, gd) >= 0.45) { td.value = gd.slice(0, 1000); x.autoDesc = td.value; x.duvTexto = []; x.fonte = 'ia'; desc++; }
+        if (parecido(x.autoDesc, gd) >= (y._duas ? 0.3 : 0.45)) { td.value = gd.slice(0, 1000); x.autoDesc = td.value; x.duvTexto = []; x.fonte = 'ia'; desc++; }
         else x.duvTexto = [...x.duvTexto, `a IA leu “${gd.slice(0, 90)}”`];
       } else if (gd && nrm(gd) === nrm(x.autoDesc)) x.duvTexto = [];
+      // Maioria: quando as IAs discordam, a leitura do scanner desempata (palavras e números iguais aos dela).
+      const cru = nrm(a.itens[x.i]?.descricaoScanner || ''), pontos = (t) => nrm(t).split(' ').filter((w) => w && cru.split(' ').includes(w)).length;
+      if (y._alt && x.fonte !== 'pncp' && !(cru && pontos(gd) > pontos(y._alt))) x.duvTexto = [...x.duvTexto, `${y._altNome || 'outra IA'} leu “${y._alt.slice(0, 90)}”`];
+      if (y._altMarca) x.duvTexto = [...x.duvTexto, `marca: ${y._altMarca}`];
+      if (y._numAlt && a.itens[x.i]?.prova !== true) x.iaDifere = y._numAlt; // o scanner com a conta fechando concorda com uma das IAs: maioria
       const tm = $('[data-f="marca"]', linha), gm = String(y.marca || '').trim();
       if (gm && tm.value.trim() === (a.itens[x.i]?.marca || '') && nrm(gm) !== nrm(tm.value)) { if (!tm.value.trim() || nrm(tm.value).startsWith(nrm(gm)) || ctCusto(nrm(tm.value), nrm(gm), Math.max(1, gm.length * 0.4)) < 99) tm.value = gm.slice(0, 80); else x.duvTexto = [...x.duvTexto, `marca: a IA leu “${gm.slice(0, 40)}”`]; }
       const tu = $('[data-f="unidade"]', linha); if (tu && (!tu.value.trim() || !CT_UN.test(tu.value.trim().split(' ')[0])) && y.unidade && CT_UN.test(String(y.unidade).trim().split(' ')[0])) tu.value = String(y.unidade).toUpperCase().slice(0, 30);
@@ -8092,7 +8138,7 @@ async function dialogoLeituraContrato(nome, a, lics, sugs) {
     const eo = $('#lcObj', fd), go = String(g.objeto || '').replace(/\s+/g, ' ').trim();
     if (eo && go.length > 15 && eo.value.trim() === (c.objeto || '') && parecido(c.objeto || '', go) >= 0.45) { eo.value = go.slice(0, 1000); eo.classList.remove('lc-duvida'); }
     for (const [id, v] of [['#lcNum', g.numero], ['#lcIni', /^\d{4}-\d{2}-\d{2}$/.test(g.vigencia_inicio || '') && g.vigencia_inicio], ['#lcFim', /^\d{4}-\d{2}-\d{2}$/.test(g.vigencia_fim || '') && g.vigencia_fim]]) { const e = $(id, fd); if (e && !e.value.trim() && v) { e.value = String(v).slice(0, 40); e.classList.add('lc-duvida'); } }
-    ia = { conf, desc, novos, total: g.itens.length }; conferir();
+    ia = { conf, desc, novos, total: g.itens.length, fontes, erros, duas: g.itens.filter((y) => y._duas).length }; conferir();
   }
   // Texto oficial no PNCP, por trás e com limite de tempo: a tela já abre com o que foi lido; se achar, troca só o que o usuário não mexeu.
   async function buscarOficial(fd) {
@@ -8134,9 +8180,10 @@ async function dialogoLeituraContrato(nome, a, lics, sugs) {
       if (dv) st.conf.push(`${esc(nomeIt(x))}: confira a descrição (${esc(x.duvTexto.slice(0, 4).join(' · '))}).`);
       if (!x.fora && x.iaDifere) st.conf.push(`${esc(nomeIt(x))}: a IA leu ${esc(x.iaDifere)}; confira quantidade e preço no documento.`);
     }
-    if (ia === 'lendo') st.aviso.push('Segunda leitura pela IA (Gemini) em andamento: pode levar até 2 minutos. Pode ir conferindo.');
+    if (ia?.erros?.length) st.aviso.push('Uma das IAs não respondeu (' + esc(ia.erros.join('; ')) + ').');
+    if (ia === 'lendo') st.aviso.push('Leitura pelas IAs (Gemini, GPT e Mistral) em andamento: pode levar até 2 minutos. Pode ir conferindo.');
     else if (ia?.erro) st.aviso.push('A segunda leitura pela IA não deu certo agora (' + esc(ia.erro) + '): confira os nomes com o documento.');
-    else if (ia) st.ok.push(`Segunda leitura pela IA: ${ia.conf} ${ia.conf === 1 ? 'item com os mesmos números' : 'itens com os mesmos números'}${ia.desc ? `, descrição corrigida em ${ia.desc}` : ''}${ia.novos ? `, ${ia.novos} ${ia.novos === 1 ? 'item' : 'itens'} que o scanner perdeu` : ''}.`);
+    else if (ia) st.ok.push(`Leitura pela IA (${ia.fontes.join(', ').replace(/, ([^,]*)$/, ' e $1')}${ia.fontes.length > 1 ? `; ao menos duas concordaram em ${ia.duas} ${ia.duas === 1 ? 'item' : 'itens'}` : ''}): ${ia.conf} ${ia.conf === 1 ? 'item com os mesmos números' : 'itens com os mesmos números'}${ia.desc ? `, descrição corrigida em ${ia.desc}` : ''}${ia.novos ? `, ${ia.novos} ${ia.novos === 1 ? 'item' : 'itens'} que o scanner perdeu` : ''}.`);
     let provados = 0;
     for (const x of it) {
       const cel = $(`[data-st="${x.i}"]`, f), linha = cel.closest('tr'); let s = '', ruim = false;

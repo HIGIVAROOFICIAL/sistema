@@ -7,6 +7,11 @@
 // 17/12/2026, decisão do dono: contrato e ata de órgão público (documento público) também podem ir ao Gemini, como segunda leitura
 // do leitor de contrato. { acao: "contrato", pdf: { nome, base64 } } ou { acao: "contrato", fontes } devolve a tabela de itens transcrita.
 // A tela cruza com a leitura do scanner, o OCR e a conta quantidade × preço = total; o que não bater fica para o usuário conferir.
+// Outras leituras independentes, todas na faixa grátis (pedido do dono, 17/12/2026), com { ia }:
+//   "gemini-pro": Gemini 2.5 Pro (mesma chave GEMINI_API_KEY);
+//   "gpt": GPT-4.1 pelo GitHub Models (segredo GITHUB_MODELS_TOKEN, token do GitHub com a permissão Models);
+//   "mistral": Mistral (segredo MISTRAL_API_KEY, conta grátis "Experiment").
+// GPT e Mistral recebem as páginas como imagens ({ imagens: ["data:image/jpeg;base64,..."] }), que a tela gera só das páginas da tabela.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const cors = {
@@ -52,6 +57,29 @@ const ESQUEMA_CONTRATO = {
   required: ["itens"],
 };
 
+const FORMATO = `Responda SOMENTE com um JSON neste formato: {"itens":[{"item":"1","descricao":"...","unidade":"...","marca":"...","quantidade":0,"preco_unitario":0,"total":0,"fornecedor_cnpj":""}],"numero":"","orgao":"","orgao_cnpj":"","objeto":"","vigencia_inicio":"AAAA-MM-DD","vigencia_fim":"AAAA-MM-DD","valor_total":0}`;
+// GPT (GitHub Models) e Mistral: mesma conversa no formato de chat, com as páginas em imagem.
+async function chatContrato(url: string, chave: string, modelos: string[], imagens: string[], nome: string) {
+  const conteudo: unknown[] = [{ type: "text", text: `Documento: ${nome}. Transcreva a tabela de itens e os dados do contrato/ata. ${FORMATO}` }, ...imagens.map((u) => ({ type: "image_url", image_url: { url: u } }))];
+  const inicio = Date.now(); let ultimo = "";
+  for (const m of modelos) {
+    const resta = 135000 - (Date.now() - inicio); if (resta < 15000) break;
+    let r: Response;
+    try {
+      r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + chave },
+        body: JSON.stringify({ model: m, temperature: 0, max_tokens: 4000, response_format: { type: "json_object" }, messages: [{ role: "system", content: INSTRUCAO_CONTRATO }, { role: "user", content: conteudo }] }),
+        signal: AbortSignal.timeout(resta) });
+    } catch (e) { ultimo = (e as Error)?.name === "TimeoutError" ? "demorou demais" : "não respondeu"; break; }
+    if (r.ok) { const j = await r.json(); const t = String(j?.choices?.[0]?.message?.content || "").replace(/^```(json)?|```$/g, "").trim(); try { return { ok: true, contrato: JSON.parse(t), modelo: j?.model || m }; } catch { return { ok: false, motivo: "ia", texto: "não devolveu a tabela no formato esperado" }; } }
+    const e = await r.json().catch(() => ({})); ultimo = String(e?.error?.message || e?.message || r.status).slice(0, 200);
+    if (r.status === 401 || r.status === 403) return { ok: false, motivo: "ia", texto: "a chave não foi aceita" };
+    if (r.status === 413 || /too large|tokens/i.test(ultimo)) return { ok: false, motivo: "ia", texto: "o documento passou do limite grátis" };
+    if (r.status === 429) return { ok: false, motivo: "ia", texto: "limite grátis do dia atingido" };
+    if (![404, 500, 502, 503, 504].includes(r.status) && !/model/i.test(ultimo)) break;
+  }
+  return { ok: false, motivo: "ia", texto: "não respondeu: " + ultimo };
+}
+
 async function gemini(chave: string, modelo: string, partes: unknown[], ms: number, pensar = false, contrato = false) {
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
     method: "POST",
@@ -78,7 +106,19 @@ Deno.serve(async (req) => {
 
     const chave = Deno.env.get("GEMINI_API_KEY");
     const b = await req.json();
-    if (b.acao === "status") return resp({ ok: true, chave: !!chave });
+    if (b.acao === "status") return resp({ ok: true, chave: !!chave, gpt: !!Deno.env.get("GITHUB_MODELS_TOKEN"), mistral: !!Deno.env.get("MISTRAL_API_KEY") });
+    if (b.acao === "contrato" && (b.ia === "gpt" || b.ia === "mistral")) {
+      const k = Deno.env.get(b.ia === "gpt" ? "GITHUB_MODELS_TOKEN" : "MISTRAL_API_KEY"); if (!k) return resp({ ok: false, motivo: "sem_chave" });
+      const imagens = (Array.isArray(b.imagens) ? b.imagens : []).filter((u: unknown) => /^data:image\/(jpeg|png);base64,/.test(String(u))).slice(0, 8) as string[];
+      if (!imagens.length) return resp({ ok: false, motivo: "ia", texto: "sem as páginas" });
+      if (imagens.reduce((t, u) => t + u.length, 0) > 12_000_000) return resp({ ok: false, motivo: "ia", texto: "páginas grandes demais" });
+      const nome = String(b.nome || "Contrato").slice(0, 120);
+      const g = b.ia === "gpt"
+        ? await chatContrato("https://models.github.ai/inference/chat/completions", k, [...new Set([Deno.env.get("GITHUB_MODELS_MODELO"), "openai/gpt-4.1", "openai/gpt-4o"].filter(Boolean) as string[])], imagens, nome)
+        : await chatContrato("https://api.mistral.ai/v1/chat/completions", k, [...new Set([Deno.env.get("MISTRAL_MODELO"), "mistral-medium-latest", "pixtral-large-latest"].filter(Boolean) as string[])], imagens, nome);
+      if (g.ok) { const c = (g.contrato || {}) as Record<string, unknown>; return resp({ ok: true, contrato: { ...c, itens: Array.isArray(c.itens) ? (c.itens as unknown[]).slice(0, 500) : [] }, modelo: g.modelo }); }
+      return resp(g);
+    }
     if (!chave) return resp({ ok: false, motivo: "sem_chave" });
     const contrato = b.acao === "contrato";
     const pergunta = contrato ? "Transcreva a tabela de itens e os dados do contrato/ata." : String(b.pergunta || "").trim().slice(0, 1000);
@@ -103,7 +143,7 @@ Deno.serve(async (req) => {
 
     // Google ocupado (503/500), modelo inexistente (404) ou limite do modelo (429, que é por modelo): tenta o próximo modelo.
     // A função tem até 150 s no total: cada tentativa usa só o tempo que sobra.
-    const modelos = [...new Set([Deno.env.get("GEMINI_MODELO"), "gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite"].filter(Boolean) as string[])];
+    const modelos = contrato && b.ia === "gemini-pro" ? ["gemini-2.5-pro", "gemini-pro-latest"] : [...new Set([Deno.env.get("GEMINI_MODELO"), "gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite"].filter(Boolean) as string[])];
     const inicio = Date.now(); let r: Response | null = null, modelo = modelos[0], limite = false, estourou = false;
     for (const m of modelos) {
       const resta = 135000 - (Date.now() - inicio); if (resta < 15000) break;
