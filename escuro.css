@@ -306,6 +306,18 @@ html.escuro .lic-info-sec{color:var(--muted)}
 html.escuro .off-op{background:var(--card,#0b2d56);border:1px solid var(--line,#29476b);color:var(--ink)}
 html.escuro .off-op small{color:var(--muted)}
 html.escuro .multi-n{color:var(--muted)}
+html.escuro .lc-duvida{background:#4b431b!important;border-color:#e3c24a!important}
+html.escuro .lc-checks .ruim{background:#4b1b1b;color:var(--red)}
+html.escuro .lc-checks .duvida{background:#4b431b;color:#f2dea5}
+html.escuro .lc-checks .info{background:#08213f;color:var(--blue)}
+html.escuro .lc-checks .bom{background:#2f4b1b;color:var(--green-d)}
+html.escuro .lc-tab tr.lc-erro td{background:#4b1b1b}
+html.escuro .lc-conf{background:#4b431b;border:1px solid #e3c24a;color:#f2dea5}
+@media(max-width:720px){
+html.escuro .lc-tab-wrap{border:0}
+html.escuro .lc-tab tr{border-bottom:1px solid var(--line)}
+html.escuro .lc-tab td::before{color:var(--muted)}
+}
 html.escuro [style*="background:#fdecea"]{background:#4b201b !important}
 html.escuro [style*="background:#fff8e6"]{background:#4b3e1b !important}
 html.escuro [style*="background:#fff"]{background:#0b2d56 !important}

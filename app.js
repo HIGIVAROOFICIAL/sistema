@@ -7258,7 +7258,7 @@ const textoVigencia = (fim) => { if (!fim) return 'sem data de fim'; const d = -
 async function telaContratos() {
   app.innerHTML = `${secao('licitacoes', '#/licitacoes/contratos')}
   <div class="linha" style="align-items:flex-end"><div style="flex:0 1 200px"><label>Mostrar</label><select id="ctSit"><option value="vigente">Vigentes</option><option value="encerrado">Encerrados</option><option value="">Todos</option></select></div>
-    <div style="flex:0 0 auto"><button class="btn pri" id="novoCt">+ Novo contrato ou ata</button></div></div><div id="cts"><p class="vazio">Carregando…</p></div>`;
+    <div style="flex:0 0 auto;display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="novoCt">+ Novo contrato ou ata</button><button class="btn azul" id="lerCt">📄 Ler contrato ou ata (PDF)</button></div></div><div id="cts"><p class="vazio">Carregando…</p></div>`;
   let cts = [], fat = {};
   const desenhar = () => {
     const s = $('#ctSit').value, ls = cts.filter((c) => !s || c.situacao === s);
@@ -7271,7 +7271,7 @@ async function telaContratos() {
         <div class="ct-valor"><small>Saldo a faturar</small><strong>${brl(u.total - u.faturado)}</strong><small>de ${brl(u.total)}</small></div></div>
         <div class="mei-barra" title="${pct.toFixed(0)}% faturado (NF-e)"><span style="width:${pct}%;background:var(--azul)"></span></div>
         <small>${pct.toFixed(0)}% faturado com NF-e · ${pEmp.toFixed(0)}% empenhado${abertos.length ? ` · <b style="color:${atras ? 'var(--red)' : 'inherit'}">${abertos.length} ${abertos.length === 1 ? 'empenho' : 'empenhos'} a entregar${prox?.prazo ? ' · ' + textoPrazo(prox.prazo).replace('Vencida há', 'atrasado').replace('Vence hoje', 'entrega hoje').replace('Faltam', 'faltam') : ''}</b>` : ''}</small></a>`;
-    }).join('') || `<p class="vazio card">${cts.length ? 'Nenhum contrato nesta situação.' : 'Nenhum contrato ou ata ainda. Quando ganhar uma licitação, clique em <b>+ Novo contrato ou ata</b>.'}</p>`;
+    }).join('') || `<p class="vazio card">${cts.length ? 'Nenhum contrato nesta situação.' : 'Nenhum contrato ou ata ainda. Quando ganhar uma licitação, clique em <b>📄 Ler contrato ou ata</b> (o sistema preenche pelo arquivo) ou em <b>+ Novo contrato ou ata</b>.'}</p>`;
   };
   const carregar = async () => {
     const [c1, sd] = await Promise.all([ok(sb.from('contratos').select('*,contrato_itens(id,quantidade,preco),empenhos(id,numero,prazo,situacao,empenho_itens(contrato_item_id,quantidade))').order('fim', { ascending: true, nullsFirst: false }).limit(500)), ok(sb.rpc('contrato_saldos', { p_contrato: null }))]);
@@ -7280,6 +7280,7 @@ async function telaContratos() {
   };
   $('#ctSit').onchange = desenhar;
   $('#novoCt').onclick = () => dialogoContrato(null).then((id) => { if (id) location.hash = '#/licitacoes/contrato/' + id; }).catch(falhou);
+  $('#lerCt').onclick = () => lerContratoArquivo().then((id) => { if (id) location.hash = '#/licitacoes/contrato/' + id; }).catch(falhou);
   await carregar();
 }
 // Novo contrato ou edição: pode puxar órgão, processo e objeto de uma licitação marcada como interesse/participando.
@@ -7420,18 +7421,20 @@ async function dialogoItemContrato(ctId, it, empenhado = 0) {
   if (it.id) await ok(sb.from('contrato_itens').update(r).eq('id', it.id)); else await ok(sb.from('contrato_itens').insert({ ...r, contrato_id: ctId }));
   aviso('Item salvo.'); return true;
 }
+// Itens da compra no PNCP e, para os que já têm resultado, quem ganhou (_ganho = HIGIVARO, com quantidade e preço homologados).
+async function pncpItensResultado(pn) {
+  const base = `https://pncp.gov.br/api/pncp/v1/orgaos/${pn.cnpj}/compras/${pn.ano}/${pn.seq}/itens`;
+  const todos = [];
+  for (let p = 1; p <= 10; p++) { const r = await fetch(`${base}?pagina=${p}&tamanhoPagina=500`); if (r.status === 204) break; if (!r.ok) throw new Error('PNCP indisponível agora (' + r.status + ')'); const l = await r.json(); todos.push(...l); if (l.length < 500) break; }
+  const comRes = todos.filter((i) => i.temResultado);
+  for (let k = 0; k < comRes.length; k += 8) await Promise.all(comRes.slice(k, k + 8).map(async (i) => {
+    try { const r = await fetch(`${base}/${i.numeroItem}/resultados`); if (!r.ok) return; const rs = await r.json(); const g = (rs || []).find((x) => soDig(x.niFornecedor) === HGV_CNPJ && !x.dataCancelamento); if (g) i._ganho = { qtd: Number(g.quantidadeHomologada) || Number(i.quantidade), preco: Number(g.valorUnitarioHomologado) || 0 }; else if ((rs || []).length) i._outro = rs[0].nomeRazaoSocialFornecedor || 'outro fornecedor'; } catch { /* segue sem o resultado */ }
+  }));
+  return todos;
+}
 // PNCP: itens da compra e, para os que já têm resultado, o fornecedor vencedor. Os ganhos pela HIGIVARO vêm marcados.
 async function importarItensPncp(ctId, pn, jaTem) {
-  const base = `https://pncp.gov.br/api/pncp/v1/orgaos/${pn.cnpj}/compras/${pn.ano}/${pn.seq}/itens`;
-  const itens = await carregando('Buscando os itens no PNCP…', async () => {
-    const todos = [];
-    for (let p = 1; p <= 10; p++) { const r = await fetch(`${base}?pagina=${p}&tamanhoPagina=500`); if (r.status === 204) break; if (!r.ok) throw new Error('PNCP indisponível agora (' + r.status + ')'); const l = await r.json(); todos.push(...l); if (l.length < 500) break; }
-    const comRes = todos.filter((i) => i.temResultado);
-    for (let k = 0; k < comRes.length; k += 8) await Promise.all(comRes.slice(k, k + 8).map(async (i) => {
-      try { const r = await fetch(`${base}/${i.numeroItem}/resultados`); if (!r.ok) return; const rs = await r.json(); const g = (rs || []).find((x) => soDig(x.niFornecedor) === HGV_CNPJ && !x.dataCancelamento); if (g) i._ganho = { qtd: Number(g.quantidadeHomologada) || Number(i.quantidade), preco: Number(g.valorUnitarioHomologado) || 0 }; else if ((rs || []).length) i._outro = rs[0].nomeRazaoSocialFornecedor || 'outro fornecedor'; } catch { /* segue sem o resultado */ }
-    }));
-    return todos;
-  });
+  const itens = await carregando('Buscando os itens no PNCP…', () => pncpItensResultado(pn));
   if (!itens.length) return aviso('O PNCP não tem itens publicados para esta compra.', true);
   const existentes = new Set(jaTem.map((i) => String(i.item || '')));
   const desc = (i) => String(i.descricao || '').replace(/^C[oó]digo[^\n]*\n/i, '').replace(/^Especifica[cç][aã]o:\s*/i, '').replace(/\nUnidade:[^\n]*$/i, '').replace(/\s+/g, ' ').trim().slice(0, 400);
@@ -7449,6 +7452,447 @@ async function importarItensPncp(ctId, pn, jaTem) {
   if (!r) return null;
   await ok(sb.from('contrato_itens').insert(r));
   aviso(`${r.length} ${r.length === 1 ? 'item incluído' : 'itens incluídos'}. Vincule cada um ao produto do sistema (✎).`); return true;
+}
+// ---------- Leitor de contrato ou ata (pedido do dono em 17/12/2026) ----------
+// Lê o arquivo do órgão (PDF digital, Word, planilha…), acha a tabela de itens e preenche o contrato. Travas: quantidade × preço
+// tem que bater com o total do item no documento e a soma dos itens com o valor total do documento; o que não dá para provar
+// fica marcado e pede a conferência. Nada vai para a IA: o contrato tem os dados da HIGIVARO.
+const CT_UN = /^(un|und|unid|unidade|unidades|cx|caixa|caixas|pct|pc|p[cç]|pacote|pacotes|fd|fardo|fardos|gl|gal[aã]o|gal[oõ]es|l|lt|litro|litros|kg|quilo|g|ml|frasco|frascos|fr|rl|rolo|rolos|resma|resmas|par|pares|sc|saco|sacos|tubo|tubos|lata|latas|bombona|balde|cj|conjunto|kit|m|metro|metros|dz|d[uú]zia|emb|embalagem|bisnaga|refil|pote|cartela|bloco|milheiro|cento|serv|servi[cç]o)\.?$/i;
+const CT_CNPJ = /\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g;
+const ctR2 = (v) => Math.round(v * 100) / 100;
+// Número no jeito brasileiro: 1.129 = mil cento e vinte e nove; 3,70; R$ 425,0000. Código (7910.34476), data e CNPJ não contam.
+function ctNum(s) {
+  const t = String(s).replace(/R\$\s*/gi, '').trim(); let m;
+  if ((m = t.match(/^\d{1,3}(?:\.\d{3})+(?:,(\d+))?$/)) || (m = t.match(/^\d+(?:,(\d+))?$/))) return { v: Number(t.replace(/\./g, '').replace(',', '.')), dec: m[1] ? m[1].length : 0, din: !!m[1] || /R\$/i.test(s) };
+  if ((m = t.match(/^\d+\.(\d{1,2})$/))) return { v: Number(t), dec: m[1].length, din: true };
+  return null;
+}
+// Pedaços de uma célula: só número (vários números juntos viram vários), número + unidade ("1.129 unid.") ou texto inteiro.
+function ctPedacos(c) {
+  const s = c.s.replace(/R\$\s+/g, 'R$').trim(); if (!s || s === 'R$') return [];
+  const ps = s.split(/\s+/), larg = (c.x2 - c.x) / Math.max(1, s.length);
+  let pos = 0; const pe = ps.map((p) => { const i = s.indexOf(p, pos); pos = i + p.length; return { p, x: c.x + i * larg, x2: c.x + pos * larg }; });
+  const ns = pe.map((x) => ctNum(x.p));
+  const so = ns.every(Boolean), numUn = ns[0] && ps.length <= 3 && !ns.slice(1).some(Boolean) && CT_UN.test(ps.slice(1).join(' ').replace(/\s+/g, ''));
+  if (so) return pe.map((x, k) => ({ tipo: 'n', ...ns[k], s: x.p, x: x.x, x2: x.x2 }));
+  if (numUn) return [{ tipo: 'n', ...ns[0], s: pe[0].p, x: pe[0].x, x2: pe[0].x2 }, { tipo: 't', s: ps.slice(1).join(' '), x: pe[1].x, x2: c.x2 }];
+  return [{ tipo: 't', s, x: c.x, x2: c.x2 }];
+}
+// PDF: linhas com as células (pedaços de texto próximos na mesma altura) e a posição de cada uma.
+async function ctLinhasPdf(bytes) {
+  await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const pdf = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise, linhas = []; let chars = 0;
+  for (let p = 1; p <= Math.min(pdf.numPages, 200); p++) {
+    const pg = await pdf.getPage(p), alt = pg.getViewport({ scale: 1 }).height || 842, tc = await pg.getTextContent();
+    const its = tc.items.filter((i) => String(i.str || '').trim()).map((i) => ({ x: i.transform[4], y: i.transform[5], s: i.str, w: i.width || 0, f: Math.abs(i.transform[3]) || Math.abs(i.transform[0]) || 10 }));
+    its.forEach((i) => (chars += i.s.trim().length));
+    its.sort((a, b) => b.y - a.y || a.x - b.x);
+    const ls = []; let cur = null;
+    for (const i of its) { if (cur && Math.abs(cur.y - i.y) <= Math.max(2, Math.min(cur.f, i.f) * 0.3)) cur.p.push(i); else { cur = { y: i.y, f: i.f, p: [i] }; ls.push(cur); } }
+    for (const l of ls) {
+      l.p.sort((a, b) => a.x - b.x); const cells = []; let c = null;
+      for (const i of l.p) {
+        if (c && i.x - c.x2 <= Math.max(3, i.f * 1.1)) { c.s += (i.x - c.x2 > i.f * 0.15 && !/\s$/.test(c.s) && !/^\s/.test(i.s) ? ' ' : '') + i.s; c.x2 = Math.max(c.x2, i.x + i.w); }
+        else { c = { x: i.x, x2: i.x + i.w, s: i.s }; cells.push(c); }
+      }
+      cells.forEach((k) => (k.s = k.s.replace(/\s+/g, ' ').trim()));
+      linhas.push({ pg: p, y: l.y, yr: l.y / alt, h: l.f, cells: cells.filter((k) => k.s) });
+    }
+  }
+  return { linhas, escaneado: chars < 150 * Math.min(pdf.numPages, 200) * 0.3 && chars < 400, paginas: pdf.numPages };
+}
+// Texto sem posição (Word, planilha, RTF…): cada linha vira células pelo separador " | " das tabelas.
+function ctLinhasTexto(paginas) {
+  const linhas = []; let k = 0;
+  paginas.forEach((ls, pi) => ls.forEach((t) => { const cs = String(t).split(/\s*\|\s*|\u0001/).map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean); if (cs.length) linhas.push({ pg: pi + 1, y: -(k++) * 10, yr: 0.5, h: 10, cells: cs.map((s, j) => ({ x: j * 100, x2: j * 100 + 90, s })) }); }));
+  return { linhas, escaneado: false, paginas: paginas.length };
+}
+async function ctLinhasDocx(z) {
+  const x = await z.file('word/document.xml').async('string');
+  const corpo = x.replace(/<w:tr[ >][\s\S]*?<\/w:tr>/g, (tr) => '<w:p/>' + [...tr.matchAll(/<w:tc[ >][\s\S]*?<\/w:tc>/g)].map((c) => edXml(c[0].replace(/<\/w:p>/g, ' ')).replace(/[|]/g, ' ').replace(/\s+/g, ' ').trim()).join('\u0001') + '</w:p>');
+  return ctLinhasTexto([edXml(corpo).split('\n')]);
+}
+async function ctLinhasArquivo(nome, bytes, passo) {
+  const t = edTipo(bytes);
+  if (t === 'pdf') return ctLinhasPdf(bytes);
+  if (t === 'zip') { await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'); const z = await JSZip.loadAsync(bytes); if (z.file('word/document.xml')) return ctLinhasDocx(z); }
+  const acc = await edAbrir(nome, bytes, { rot: 'Contrato' }, passo);
+  const pdf = acc.docs.find((d) => d.tipo === 'pdf'); if (pdf) return ctLinhasPdf(pdf.bytes);
+  if (!acc.docs.length) throw new Error('Não deu para ler o arquivo' + (acc.pulados.length ? ': ' + acc.pulados.join(', ') : '.'));
+  return ctLinhasTexto(acc.docs.flatMap((d) => d.paginas));
+}
+// Cabeçalho da tabela: coluna de cada título (vários títulos empilhados viram uma coluna só).
+const CT_KW = /\b(item|it|descri\w*|especifica\w*|material|produto|objeto|discrimina\w*|marca|fabricante|modelo|unid\w*|und|un|medida|quant\w*|qtd\w*|qtde|valor|pre[cç]o|unit\w*|total)\b/gi;
+function ctColunaTipo(t) {
+  const s = semAcento(t);
+  if (/descri|especifica|material|produto|objeto|discrimina/.test(s)) return 'desc';
+  if (/marca|fabricante|modelo/.test(s)) return 'marca';
+  if (/quant|qtd|qtde/.test(s)) return 'q';
+  if (/unit/.test(s)) return 'u';
+  if (/total/.test(s)) return 't';
+  if (/unid|\bund\b|\bun\b|medida|embalagem/.test(s)) return 'un';
+  if (/item|lote|^n\W*$/.test(s)) return 'item';
+  if (/valor|preco/.test(s)) return 'u';
+  return null;
+}
+function ctEhCabecalho(l) { if (l.cells.length < 2 || l.cells.some((c) => c.s.length > 60)) return false; const tx = semAcento(l.cells.map((c) => c.s).join(' ')); const ks = new Set((tx.match(CT_KW) || []).map((k) => k.slice(0, 4))); return ks.size >= 3 && !/\d{2},\d{2}\b/.test(tx) && tx.length < 260; }
+function ctMontaCabecalho(ls) {
+  const cols = [];
+  for (const l of ls) for (const c of l.cells) { const o = cols.find((k) => Math.min(k.x2, c.x2) - Math.max(k.x, c.x) > -4 || Math.abs((k.x + k.x2) / 2 - (c.x + c.x2) / 2) < 14); if (o) { o.s += ' ' + c.s; o.x = Math.min(o.x, c.x); o.x2 = Math.max(o.x2, c.x2); } else cols.push({ ...c }); }
+  cols.forEach((k) => { k.tipo = ctColunaTipo(k.s); k.c = (k.x + k.x2) / 2; }); cols.sort((a, b) => a.c - b.c);
+  const uteis = cols.filter((k) => k.tipo); if (uteis.length < 3) return null;
+  // Divisa entre colunas: o meio entre os títulos; a descrição é larga, então vai até perto do título vizinho.
+  const divisa = (a, b) => { const m = (a.c + b.c) / 2; return b.tipo === 'desc' ? Math.min(m, a.x2 + 6) : a.tipo === 'desc' ? Math.max(m, b.x - 4) : m; };
+  uteis.forEach((k, i) => { k.ini = i ? divisa(uteis[i - 1], k) : -1e9; k.fim = i < uteis.length - 1 ? divisa(k, uteis[i + 1]) : 1e9; });
+  return uteis;
+}
+const ctColDe = (cab, tk) => {
+  if (!cab) return null; const c = (tk.x + tk.x2) / 2, k = cab.find((x) => c >= x.ini && c < x.fim); if (!k) return null;
+  // Texto largo (frase corrida) só é da coluna se couber quase todo nela.
+  if (tk.tipo === 't' && tk.x2 - tk.x > 20 && (Math.min(tk.x2, k.fim) - Math.max(tk.x, k.ini)) / (tk.x2 - tk.x) < 0.6) return null;
+  return k.tipo;
+};
+// Uma linha de item: termina com os números (quantidade, preço unitário e, quando tem, o total).
+function ctLinhaItem(l, cab) {
+  const tk = l.cells.flatMap(ctPedacos); if (!tk.length) return null;
+  let i = tk.length - 1; const run = [];
+  while (i >= 0) {
+    const t = tk[i];
+    if (t.tipo === 'n') { run.unshift(t); i--; continue; }
+    if (run.length && i > 0 && tk[i - 1].tipo === 'n' && t.s.length <= 15 && !/\d/.test(t.s) && !run.unid) { run.unid = t; i--; continue; }
+    break;
+  }
+  if (run.length < 2) return null;
+  let antes = tk.slice(0, i + 1), item = null;
+  const tc = (t) => cab ? ctColDe(cab, t) : null;
+  // Com cabeçalho: cada número vai para a coluna dele (quantidade, unitário, total).
+  let q, u, t, tCand = null;
+  if (cab) {
+    const por = {}; const sobra = [];
+    run.forEach((n) => { const c = tc(n); if (['q', 'u', 't'].includes(c) && !por[c]) por[c] = n; else sobra.push(n); });
+    if (por.q && por.u) {
+      q = por.q; u = por.u; t = por.t || null; sobra.forEach((n) => { if (tc(n) === 'item' && n.dec === 0 && !item) item = n; });
+      // Título do total em outra linha: o número à direita do unitário que fecha a conta é o total.
+      if (!t) { const dir = sobra.filter((n) => n.x > u.x && n.din); const x = dir[dir.length - 1]; if (x && Math.abs(ctR2(q.v * u.v) - x.v) <= 0.011) t = x; else if (x) tCand = x.v; }
+    }
+  }
+  if (!q) {
+    const n = run.length, temTotalCol = cab ? cab.some((k) => k.tipo === 't') : true;
+    const tenta = (a, b, c) => Math.abs(ctR2(a.v * b.v) - c.v) <= 0.011;
+    let usados = 2;
+    if (n >= 3 && temTotalCol && tenta(run[n - 3], run[n - 2], run[n - 1])) { [q, u, t] = run.slice(-3); usados = 3; }
+    else if (n >= 3 && temTotalCol && !(run[n - 3] === tk[0] && n === 3 && !antes.length)) { [q, u, t] = run.slice(-3); usados = 3; }
+    else { [q, u] = run.slice(-2); t = null; }
+    if (!t && !u.din) return null;
+    // Sem cabeçalho: a quantidade costuma ser inteira e o preço com centavos.
+    if (!cab && q.dec > 0 && u.dec === 0) [q, u] = [u, q];
+    const sobra = run.slice(0, n - usados); if (sobra.length && sobra[0].dec === 0 && sobra[0] === tk[0]) item = sobra[0];
+  }
+  const ehNumItem = (x) => x && (x.tipo === 'n' ? x.dec === 0 && x.v < 10000 : /^(item\s*)?\d{1,4}(\.\d{1,3})?$/i.test(x.s));
+  // Conta que fecha vale mais que a coluna: entre os 3 últimos números, o que é produto dos outros dois é o total.
+  if ((!t || Math.abs(ctR2(q.v * u.v) - t.v) > 0.011) && run.length >= 3) { const [a, b, c2] = run.slice(-3); if (Math.abs(ctR2(a.v * b.v) - c2.v) <= 0.011) { t = c2; if (![a, b].includes(q) || ![a, b].includes(u)) { q = a; u = b; } } }
+  // Quantidade é número inteiro e preço tem centavos: se veio trocado, destroca (a conta não pega a troca, porque q × u = u × q).
+  if ((q.dec > 0 && u.dec === 0 && !u.din) || (q.din && !u.din && u.dec === 0)) [q, u] = [u, q];
+  if (!item && antes.length && ehNumItem(antes[0]) && (!cab || ['item', null].includes(tc(antes[0])) || antes.length > 1)) { item = antes[0]; antes = antes.slice(1); }
+  // "Lote 1 · Item 109": vale o último número da coluna do item.
+  while (cab && item && ehNumItem(antes[0]) && tc(antes[0]) === 'item') { item = antes[0]; antes = antes.slice(1); }
+  // Célula que pegou duas colunas ("Unidade PLASNEW"): separa palavra por palavra pela posição.
+  if (cab) antes = antes.flatMap((x) => { if (x.tipo !== 't' || tc(x) || !/\s/.test(x.s)) return [x]; const ws = x.s.split(' '), larg = (x.x2 - x.x) / x.s.length; let pos = 0, out = [];
+    for (const w of ws) { const i = x.s.indexOf(w, pos); pos = i + w.length; const p = { tipo: 't', s: w, x: x.x + i * larg, x2: x.x + pos * larg }, c = tc(p), u = out[out.length - 1]; if (u && u._c === c) { u.s += ' ' + w; u.x2 = p.x2; } else out.push({ ...p, _c: c }); }
+    return out.length > 1 && out.every((o) => o._c) ? out : [x]; });
+  const textos = antes.filter((x) => x.tipo === 't' && !/^R\$$/.test(x.s));
+  if (!textos.length && !item) return null;
+  if (!t && !textos.length && !run.unid) return null;
+  const meio = { desc: [], un: [], marca: [] };
+  for (const x of textos) { const c = tc(x); if (c === 'un' || c === 'marca') meio[c].push(x.s); else if (c === 'desc' || c === 'item' || !cab) meio.desc.push(x.s); else meio.desc.push(x.s); }
+  if (run.unid) meio.un.push(run.unid.s);
+  if (!cab && meio.desc.length > 1) { const iu = meio.desc.findIndex((s) => CT_UN.test(s)); if (iu >= 0) meio.un.push(...meio.desc.splice(iu, 1)); }
+  if (!cab && meio.desc.length > 1) { const longa = meio.desc.reduce((a, b) => (b.length > a.length ? b : a)); const outras = meio.desc.filter((s) => s !== longa && s.length <= 30 && s.split(' ').length <= 4); if (outras.length) { meio.marca.push(...outras); meio.desc = meio.desc.filter((s) => !outras.includes(s)); } }
+  const xs = textos.length ? textos.map((x) => x.x) : [run[0].x];
+  return { item: item ? String(item.s ?? item.v).replace(/^item\s*/i, '') : null, q: q.v, u: u.v, t: t ? t.v : null, prova: t ? Math.abs(ctR2(q.v * u.v) - t.v) <= 0.011 : null, tCand, meio, xDesc: Math.min(...xs), xNum: Math.min(...run.map((n) => n.x)) };
+}
+const ctLinhaTexto = (l) => l.cells.map((c) => c.s).join(' ');
+const CT_TOTAL = /\b(total|global|homologad\w*|homologo|adjudicad\w*|valor (da ata|do contrato|registrado))\b/i;
+const ctValores = (s) => [...String(s).matchAll(/(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})(?!\d)/g)].map((m) => Number(m[1].replace(/\./g, '').replace(',', '.')));
+// Análise completa: cabeçalho do contrato, itens por fornecedor, grupos de itens com o total que o documento traz.
+function ctAnalisar(doc) {
+  const L = doc.linhas, nPg = Math.max(1, ...L.map((l) => l.pg));
+  // Cabeçalho e rodapé que se repetem nas páginas (data, nº da página, endereço do site) não entram na descrição.
+  const chave = (l) => semAcento(ctLinhaTexto(l)).replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
+  const pgsDe = {}; L.forEach((l) => { if (l.yr > 0.86 || l.yr < 0.14) (pgsDe[chave(l)] = pgsDe[chave(l)] || new Set()).add(l.pg); });
+  const repetida = (l) => nPg >= 2 && (l.yr > 0.86 || l.yr < 0.14) && pgsDe[chave(l)]?.size >= 2 && !ctLinhaItem(l, null);
+  const cnpjsDe = (s) => [...String(s).matchAll(CT_CNPJ)].map((m) => soDig(m[0])).filter((d) => d.length === 14);
+  let cab = null, cabIdx = -1, dono = null, prev = null, pend = [], lote = null;
+  const rows = [], totais = [], fornecedores = [], ordemCnpj = [];
+  const espaco = []; // distância entre linhas seguidas da descrição, para achar a folga entre um item e outro
+  const reparte = (row) => {
+    if (!pend.length) return;
+    if (!prev) { if (row) pend.forEach((x) => row.extra.push(x)); pend = []; return; }
+    const seq = [prev.l, ...pend.map((x) => x.l), row ? row.l : null].filter(Boolean);
+    const gaps = []; for (let k = 1; k < seq.length; k++) gaps.push(seq[k].pg === seq[k - 1].pg ? seq[k - 1].y - seq[k].y : 0);
+    const med = espaco.length ? [...espaco].sort((a, b) => a - b)[Math.floor(espaco.length / 2)] : 12;
+    if (!row) { pend.forEach((x) => prev.extra.push(x)); pend = []; return; }
+    let gi = -1, gm = 0; gaps.forEach((g, k) => { if (g > gm) { gm = g; gi = k; } });
+    if (gm > med * 1.35 && gi >= 0) { pend.forEach((x, k) => (k < gi ? prev : row).extra.push(x)); }
+    else pend.forEach((x) => { const dp = x.l.pg === prev.l.pg ? prev.l.y - x.l.y : 1e9, dr = x.l.pg === row.l.pg ? x.l.y - row.l.y : 1e9; (dp < dr ? prev : row).extra.push(x); });
+    pend = [];
+  };
+  for (let k = 0; k < L.length; k++) {
+    const l = L[k], tx = ctLinhaTexto(l);
+    if (ctEhCabecalho(l)) {
+      const curta = (o) => o.cells.every((c) => c.s.length <= 30) && !ctLinhaItem(o, null) && !cnpjsDe(ctLinhaTexto(o)).length;
+      const grupo = [l]; for (let j = k + 1; j < L.length && j <= k + 4; j++) { const o = L[j], a = grupo[grupo.length - 1]; if (o.pg !== l.pg || a.y - o.y > l.h * 1.5 || !curta(o)) break; grupo.push(o); }
+      for (let j = k - 1; j >= 0 && j >= k - 3; j--) { const o = L[j], a = grupo[0]; if (o.pg !== l.pg || o.y - a.y > l.h * 1.5 || !curta(o)) break; grupo.unshift(o); }
+      const novo = ctMontaCabecalho(grupo); if (novo) { reparte(null); cab = novo; cabIdx = k + grupo.length - 1 - grupo.indexOf(l); k = Math.max(k, cabIdx); continue; }
+    }
+    if (repetida(l)) continue;
+    const cs = cnpjsDe(tx), r = ctLinhaItem(l, cab);
+    const lm = !r && tx.match(/^\s*LOTE\s*(?:n[º°o.]*\s*)?(\d{1,3})\b/i); if (lm) lote = lm[1];
+    if (r) {
+      const own = cs[0] || (/higivaro/i.test(tx) ? HGV_CNPJ : null);
+      // Item partido na virada da página: o PDF repete a linha com os mesmos números no alto da página seguinte.
+      const ult = rows[rows.length - 1];
+      if (ult && ult.item === r.item && ult.q === r.q && ult.u === r.u && ult.t === r.t && l.pg === ult.l.pg + 1 && !rows.some((x) => x.l.pg === l.pg)) {
+        reparte(null); ult.extra.push({ l: { ...l, pg: ult.l.pg, y: -1e6 }, partes: [...r.meio.desc.map((s) => ({ s, col: 'desc' }))] }); prev = ult; continue;
+      }
+      const row = { ...r, l, k, dono: own || dono, extra: [], lote, cab };
+      reparte(row); rows.push(row); prev = row; continue;
+    }
+    if (cs.length || /higivaro/i.test(tx)) { reparte(null); prev = null; dono = cs.find((c) => c !== dono) || cs[0] || HGV_CNPJ; if (/higivaro/i.test(tx) && !cs.length) dono = HGV_CNPJ; cs.forEach((c) => ordemCnpj.push(c)); if (!fornecedores.includes(dono)) fornecedores.push(dono); }
+    const vs = ctValores(tx);
+    if (vs.length && CT_TOTAL.test(tx) && !/estimad|m[aá]xim|multa|%|garantia|cau[cç][aã]o/i.test(tx)) totais.push({ k, dono, vs, tx: tx.slice(0, 140) });
+    // Linha da descrição (ou da unidade) de um item: dentro das colunas do meio da tabela, sem número no fim.
+    const zonaX = cab ? null : (prev || rows[rows.length - 1]);
+    const dentro = cab ? l.cells.flatMap(ctPedacos).every((x) => ['desc', 'un', 'marca'].includes(ctColDe(cab, x))) && cab.some((c) => c.tipo === 'desc')
+      : zonaX && l.cells.every((c) => c.x >= zonaX.xDesc - 12 && c.x < zonaX.xNum - 4);
+    if (dentro && (prev || rows.length) && tx.length < 200 && !ctEhCabecalho(l) && !cs.length && !(vs.length && CT_TOTAL.test(tx))) {
+      const ant = pend.length ? pend[pend.length - 1].l : prev?.l; if (ant && ant.pg === l.pg) { const d = ant.y - l.y; if (d > 0 && d < l.h * 2.2) espaco.push(d); }
+      pend.push({ l, partes: l.cells.flatMap(ctPedacos).map((x) => ({ s: x.s, col: cab ? ctColDe(cab, x) : 'desc' })) });
+      continue;
+    }
+    if (dentro && !prev && cab) { pend.push({ l, partes: l.cells.flatMap(ctPedacos).map((x) => ({ s: x.s, col: ctColDe(cab, x) })) }); continue; }
+    // Texto corrido: a tabela acabou. O que ficou pendurado é continuação do último item.
+    if (pend.length || prev) { reparte(null); prev = null; }
+  }
+  reparte(null);
+  // Na mesma tabela, se os outros itens têm o total, o número à direita do item que não fechou também é o total (e a conta fica vermelha).
+  rows.forEach((r) => { if (r.t == null && r.tCand != null && rows.some((o) => o !== r && o.cab === r.cab && o.t != null)) { r.t = r.tCand; r.prova = false; } });
+  // Monta cada item: descrição, unidade e marca (inclusive "Marca: X" escrita dentro da descrição).
+  const itens = rows.map((r) => {
+    const ordem = [...r.extra.filter((x) => x.l.pg < r.l.pg || (x.l.pg === r.l.pg && x.l.y > r.l.y)), { l: r.l, partes: [...r.meio.desc.map((s) => ({ s, col: 'desc' })), ...r.meio.un.map((s) => ({ s, col: 'un' })), ...r.meio.marca.map((s) => ({ s, col: 'marca' }))] }, ...r.extra.filter((x) => !(x.l.pg < r.l.pg || (x.l.pg === r.l.pg && x.l.y > r.l.y)))];
+    const j = (col) => ordem.flatMap((x) => x.partes.filter((p) => (col === 'desc' ? !['un', 'marca'].includes(p.col) : p.col === col)).map((p) => p.s)).join(' ').replace(/\s+/g, ' ').replace(/\s+([,.;:])/g, '$1').trim();
+    let desc = j('desc'), un = j('un'), marca = j('marca');
+    if (!marca) { const m = desc.match(/\bmarca\s*:?\s*([^/;|]+?)(?:\s*\/|\s*;|\s*\||\s+fabricante|\s+proced|$)/i); if (m) marca = m[1].trim(); }
+    return { item: r.item && r.lote ? `${r.item} (lote ${r.lote})` : r.item, descricao: desc.slice(0, 1000), unidade: un.toUpperCase().slice(0, 30), marca: marca.slice(0, 80), quantidade: r.q, preco: r.u, total: r.t, prova: r.prova, dono: r.dono, k: r.k };
+  });
+  // De quem são os itens: da HIGIVARO, quando a ata tem vários fornecedores.
+  const donos = [...new Set(itens.map((i) => i.dono))];
+  const temHgv = ordemCnpj.includes(HGV_CNPJ) || L.some((l) => /higivaro/i.test(ctLinhaTexto(l)));
+  let meus, aviso = null;
+  if (donos.includes(HGV_CNPJ)) meus = itens.filter((i) => i.dono === HGV_CNPJ);
+  else if (donos.length <= 1) { meus = itens; if (!temHgv && itens.length) aviso = 'semHgv'; }
+  else { meus = []; aviso = 'outros'; }
+  const outrosItens = itens.length - meus.length;
+  const semItens = ordemCnpj.filter((c) => c !== HGV_CNPJ && !itens.some((i) => i.dono === c));
+  let orgaoCnpj = semItens[0] || null;
+  if (!orgaoCnpj && donos.length === 1 && donos[0] && donos[0] !== HGV_CNPJ && temHgv) orgaoCnpj = donos[0]; // contratante citado antes da contratada
+  // Grupos: os itens entre duas linhas de total; cada grupo confere com o total de antes ou de depois dele.
+  const dm = meus[0]?.dono, meusTot = meus.length ? totais.filter((t) => t.dono === dm) : [];
+  const grupos = []; let g = { itens: [], antes: null };
+  const ks = [...meus.map((i) => ({ k: i.k, i })), ...meusTot.map((t) => ({ k: t.k, t }))].sort((a, b) => a.k - b.k);
+  for (const x of ks) { if (x.i) g.itens.push(x.i); else { if (g.itens.length) { g.depois = x.t; grupos.push(g); } g = { itens: [], antes: x.t }; } }
+  if (g.itens.length) grupos.push(g);
+  const totaisTodos = [...new Set(meusTot.flatMap((t) => t.vs))];
+  return { itens: meus, outrosItens, aviso, grupos, totaisTodos, orgaoCnpj, temHgv, cab: ctCabecalhoContrato(L.filter((l) => !repetida(l)), orgaoCnpj) };
+}
+const CT_ORGAO = /\b(?:O|A)\s+((?:MUNIC[IÍ]PIO|PREFEITURA|SECRETARIA|ESTADO|GOVERNO|UNI[AÃ]O|PRESID[EÊ]NCIA|TRIBUNAL|FUNDO|UNIVERSIDADE|INSTITUTO|CONS[OÓ]RCIO|C[AÂ]MARA|HOSPITAL|FUNDA[CÇ][AÃ]O|SERVI[CÇ]O|AG[EÊ]NCIA|EMPRESA|COMPANHIA|DEPARTAMENTO|CONSELHO|MINIST[EÉ]RIO|ASSEMBLEIA|DEFENSORIA|POL[IÍ]CIA|CORPO|COMANDO|ESCOLA|COL[EÉ]GIO|AUTARQUIA)\b[^,;]{2,140})/gi;
+const CT_MESES = { janeiro: 1, fevereiro: 2, marco: 3, abril: 4, maio: 5, junho: 6, julho: 7, agosto: 8, setembro: 9, outubro: 10, novembro: 11, dezembro: 12 };
+const ctData = (s) => { let m = String(s).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; m = semAcento(s).match(/(\d{1,2})[ºo]?\s+de\s+([a-z]+)\s+de\s+(\d{4})/); return m && CT_MESES[m[2]] ? `${m[3]}-${String(CT_MESES[m[2]]).padStart(2, '0')}-${m[1].padStart(2, '0')}` : null; };
+// Dados do contrato no texto: tipo, número, órgão, processo/pregão, objeto, vigência e prazo de entrega. O que não for certeza fica em dúvida.
+function ctCabecalhoContrato(L, orgaoCnpj) {
+  const pgs = {}; L.forEach((l) => (pgs[l.pg] = (pgs[l.pg] || '') + ctLinhaTexto(l) + '\n'));
+  const tudo = Object.values(pgs).join('\n'), ini = Object.keys(pgs).slice(0, 2).map((k) => pgs[k]).join('\n'), plano = tudo.replace(/\s*\n\s*/g, ' ');
+  const duvida = new Set(); const r = {};
+  r.tipo = /ata\s+de\s+registro\s+de\s+pre/i.test(ini) ? 'ata' : 'contrato';
+  let m = ini.match(r.tipo === 'ata' ? /ata\s+de\s+registro\s+de\s+pre[cç]os?\s*(?:\(?\s*arp\s*\)?\s*)?(?:n[º°o.]*|n[uú]mero)\s*:?\s*(\d[\d./-]*\d|\d)/i : /contrato\s+(?:administrativo\s+)?(?:n[º°o.]*|n[uú]mero)\s*:?\s*(\d[\d./-]*\d|\d)/i);
+  if (!m) { const ls = ini.split('\n'); ls.forEach((x, i) => { if (m || !(r.tipo === 'ata' ? /ata\s+de\s+registro/i : /^\s*contrato/i).test(x)) return; for (const y of ls.slice(i + 1, i + 5)) { const n = y.match(/^\s*n[º°o]\.?\s*:?\s*(\d[\d./-]*\d)\s*$/i); if (n) { m = n; break; } } }); }
+  r.numero = m ? m[1] : null; if (!r.numero) duvida.add('numero');
+  const preg = plano.match(/preg[aã]o(?:\s+eletr[oô]nico)?(?:,?\s*na\s+forma\s+eletr[oô]nica,?)?(?:\s*\([^)]{0,40}\))?(?:\s+para\s+registro\s+de\s+pre[cç]os)?\s*(?:n[º°o.]*|n[uú]mero)?\s*:?\s*(\d[\d./-]*\d)/i) || plano.match(/\bPREG-?e?-?\s*(\d[\d./-]*\d)/i);
+  const proc = plano.match(/processo(?:\s+administrativo|\s+licitat[oó]rio|\s+sei)?\s*(?:n[º°o.]*|n[uú]mero)?\s*:?\s*(\d[\d./-]*\d)/i);
+  r.processo = preg ? 'Pregão ' + preg[1] + (proc && proc[1] !== preg[1] ? ' · processo ' + proc[1] : '') : proc ? proc[1] : null; if (!r.processo) duvida.add('processo');
+  r.pregao = preg ? preg[1] : null;
+  // Órgão: o nome antes do CNPJ dele; sem CNPJ, a primeira frase "O Município de…", "A Secretaria…".
+  let org = (plano.match(/(?:\b[ÓO]rg[ãa]o(?:\s+gerenciador)?|\bcontratante)\s*:\s*(.{4,120}?)(?=\s+(?:modalidade|unidade|cnpj|local|endere[cç]o|data|inscrit|com\s+sede|neste\s+ato)\b|[,;]|$)/i) || [])[1] || null;
+  let iCnpj = -1; if (orgaoCnpj) { iCnpj = plano.indexOf(formatarDoc(orgaoCnpj)); if (iCnpj < 0) iCnpj = plano.search(new RegExp(orgaoCnpj.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1\\.?$2\\.?$3\\/?$4-?$5'))); }
+  const antesCnpj = iCnpj > 0 ? plano.slice(Math.max(0, iCnpj - 500), iCnpj) : '';
+  if (!org && antesCnpj) { const kw = [...antesCnpj.matchAll(CT_ORGAO)].pop(); if (kw) org = kw[1]; }
+  if (!org) { const o = plano.match(new RegExp(CT_ORGAO.source, 'i')); if (o) org = o[1]; }
+  if (!org && antesCnpj) { const fr = antesCnpj.split(/(?<=[.:;])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/).pop(); const n = fr.replace(/^\s*(?:\d+(?:\.\d+)*\s*[-.)]?\s*)?(?:CONTRATANTE|[ÓO]RG[AÃ]O\s+GERENCIADOR)?\s*:?\s*/i, '').split(/,|\s+[-–]\s+|\s+inscrit|\s+pessoa\s+jur|\s+com\s+sede|\s+CNPJ/i)[0]; if (n && n.length >= 5 && n.length <= 150 && /[a-z]{3}/i.test(n)) org = n; }
+  if (org && /^\s*(preg[aã]o|ata|contrato|processo|edital)\b/i.test(org)) org = null;
+  r.orgao = org ? org.replace(/\s+/g, ' ').replace(/^(o|a|os|as)\s+/i, '').replace(/\s+(por intermédio|através|neste ato|doravante|representad).*$/i, '').trim().toUpperCase() : null;
+  duvida.add('orgao'); // o nome sai do texto corrido: sempre conferir
+  r.orgao_cnpj = orgaoCnpj ? formatarDoc(orgaoCnpj) : null; if (!orgaoCnpj) duvida.add('orgao_cnpj');
+  const OBF = /(.{15,400}?)(?:,\s*(?:conforme|especificad|nos\s+termos|de\s+acordo|quando\s+requerid|dos\s+seguintes)|\.\s|;|:\s)/i.source;
+  const ob = plano.match(new RegExp('(?:tem\\s+por\\s+objet(?:o|ivo))\\s*(?:o\\s+|a\\s+)?' + OBF, 'i')) || plano.match(/(?:tem\s+por\s+objeto|tem\s+por\s+objetivo|o\s+objeto\s+(?:desta|deste|da\s+presente|do\s+presente)[^:]{0,40}?\s+(?:é|e)|DO\s+OBJETO\s*:?)\s*(?:o\s+|a\s+)?(.{15,400}?)(?:,\s*(?:conforme|especificad|nos\s+termos|de\s+acordo)|\.\s|;)/i)
+    || plano.match(/(?:para\s+(?:a\s+)?(?:futura\s+e\s+)?eventual\s+aquisi[cç][aã]o\s+de)\s+(.{5,300}?)(?:,|\.\s|;)/i);
+  r.objeto = ob ? ob[1].replace(/\s+/g, ' ').trim().replace(/^./, (c) => c.toUpperCase()) : null; duvida.add('objeto');
+  // Vigência: datas escritas; senão o prazo em meses (fica em dúvida para preencher as datas).
+  let vi = null, vf = null;
+  const vd = plano.match(/(?:vig[eê]ncia|validade)[^.]{0,160}?(\d{1,2}\/\d{1,2}\/\d{4})[^.]{0,60}?(?:\sa\s|\sat[eé]\s|t[eé]rmino|[-–])\s*(?:o\s+dia\s+|em\s+)?(\d{1,2}\/\d{1,2}\/\d{4})/i);
+  if (vd) { vi = ctData(vd[1]); vf = ctData(vd[2]); }
+  if (!vf) { const vv = plano.match(/validade\s+da\s+ata\s*:?\s*(\d{1,2}\/\d{1,2}\/\d{4})/i) || plano.match(/vig[eê]ncia\s*(?:at[eé]|:)\s*(\d{1,2}\/\d{1,2}\/\d{4})/i); if (vv) { vf = ctData(vv[1]); const dp = plano.match(/data\s+(?:de|da)\s+(?:publica[cç][aã]o|assinatura)\s*:?\s*(\d{1,2}\/\d{1,2}\/\d{4})/i); if (dp) vi = ctData(dp[1]); } }
+  const meses = plano.match(/(?:vig[eê]ncia|validade)[^.]{0,120}?(\d{1,2})\s*\(\s*[a-zçõãé ]+\)\s*(meses|m[eê]s|anos?)/i) || plano.match(/(?:vig[eê]ncia|validade)\s*:?\s*(\d{1,2})\s*\(?[a-zçõãé ]*\)?\s*(meses|anos?)/i);
+  r.inicio = vi; r.fim = vf; r.vigenciaTexto = !vf && meses ? `${meses[1]} ${meses[2].toLowerCase()}` : null;
+  if (!vi) duvida.add('inicio'); if (!vf) duvida.add('fim');
+  const pe = plano.match(/prazo\s+(?:m[aá]ximo\s+)?(?:de|para\s+(?:a\s+)?)\s*entrega[^.]{0,100}?(\d{1,3})\s*(?:\([^)]{1,30}\)\s*)?dias(\s+[uú]teis)?/i)
+    || plano.match(/entreg\w+[^.]{0,80}?(?:no\s+prazo\s+(?:m[aá]ximo\s+)?de|em\s+at[eé]|no\s+m[aá]ximo\s+(?:em\s+)?)\s*(\d{1,3})\s*(?:\([^)]{1,30}\)\s*)?dias(\s+[uú]teis)?/i);
+  r.prazo_entrega_dias = pe ? Math.min(365, Number(pe[1])) : null; r.prazoUteis = !!(pe && pe[2]); if (!pe) duvida.add('prazo'); else if (r.prazoUteis) duvida.add('prazo');
+  r.duvida = duvida;
+  return r;
+}
+// Tela de conferência do contrato lido: dados do contrato, itens editáveis, a conta de cada item e da soma, e o botão Criar
+// só libera quando tudo fecha (ou, no que não dá para provar, depois do "conferi" do usuário).
+const brl4 = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 });
+const ctVirg = (v) => (v == null ? '' : String(v).replace('.', ','));
+async function lerContratoArquivo() {
+  const arq = await new Promise((fim) => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.pdf,.doc,.docx,.odt,.rtf,.xls,.xlsx,.ods,.csv,.txt,.htm,.html,.zip,.rar'; i.onchange = () => fim(i.files[0] || null); i.oncancel = () => fim(null); i.click(); });
+  if (!arq) return null;
+  if (arq.size > 40e6) return aviso('Arquivo grande demais (máximo 40 MB).', true);
+  const bytes = new Uint8Array(await arq.arrayBuffer());
+  const r = await carregando('Lendo o contrato…', async () => {
+    const d = await ctLinhasArquivo(arq.name, bytes);
+    if (d.escaneado) return { escaneado: true };
+    const a = ctAnalisar(d);
+    const cnpj = soDig(a.cab.orgao_cnpj || '');
+    const [l1, l2] = await Promise.all([
+      ok(sb.from('licitacoes').select('id,orgao,orgao_cnpj,numero,objeto,municipio,uf,chave,link_pncp,status').in('status', ['interesse', 'participando']).order('encerramento_proposta', { ascending: false, nullsFirst: false }).limit(300)),
+      cnpj ? ok(sb.from('licitacoes').select('id,orgao,orgao_cnpj,numero,objeto,municipio,uf,chave,link_pncp,status').in('orgao_cnpj', [cnpj, formatarDoc(cnpj)]).limit(50)) : [],
+    ]);
+    const lics = [...l2, ...l1.filter((l) => !l2.some((x) => x.id === l.id))];
+    const sugs = []; for (let k = 0; k < a.itens.length; k += 4) sugs.push(...await Promise.all(a.itens.slice(k, k + 4).map((x) => sugerirProdutos(x.descricao.slice(0, 160)).catch(() => []))));
+    return { a, lics, sugs };
+  });
+  if (r.escaneado) return aviso('Este PDF é uma imagem (documento escaneado): não dá para ler o texto com segurança. Crie pelo + Novo contrato ou ata e inclua os itens à mão.', true);
+  if (!r.a.itens.length && r.a.aviso !== 'outros') return aviso('Não achei a tabela de itens neste arquivo. Crie pelo + Novo contrato ou ata e inclua os itens à mão (ou use ⬇ Buscar itens no PNCP).', true);
+  return dialogoLeituraContrato(arq.name, r.a, r.lics, r.sugs);
+}
+async function dialogoLeituraContrato(nome, a, lics, sugs) {
+  const c = a.cab, it = a.itens.map((x, i) => ({ ...x, i, fora: false, prod: '' })), pos = new Map(a.itens.map((x, i) => [x, i]));
+  const duv = (k) => (c.duvida.has(k) ? ' lc-duvida' : '');
+  const cnpj = soDig(c.orgao_cnpj || ''), pregDig = soDig(c.pregao || '');
+  const licSug = lics.filter((l) => cnpj && soDig(l.orgao_cnpj) === cnpj).sort((x, y) => (pregDig && soDig(y.numero).includes(pregDig) ? 1 : 0) - (pregDig && soDig(x.numero).includes(pregDig) ? 1 : 0))[0];
+  const ignorados = new Set(); let pncp = null, assinatura = '';
+  const qtd = (n) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+  const tr = (x) => `<tr data-r="${x.i}"><td data-l="Item"><input data-f="item" value="${esc(x.item || '')}" style="width:64px"></td>
+    <td class="lc-d" data-l="Descrição"><textarea data-f="descricao" rows="3">${esc(x.descricao)}</textarea></td><td data-l="Unid."><input data-f="unidade" value="${esc(x.unidade)}" style="width:80px"></td><td data-l="Marca"><input data-f="marca" value="${esc(x.marca)}" style="width:100px"></td>
+    <td class="num" data-l="Qtd"><input data-f="quantidade" inputmode="decimal" value="${esc(ctVirg(x.quantidade))}" style="width:84px"></td><td class="num" data-l="Preço unit."><input data-f="preco" inputmode="decimal" value="${esc(ctVirg(x.preco))}" style="width:92px"></td>
+    <td class="num" data-l="Total no documento">${x.total != null ? brl(x.total) : '<small style="color:var(--muted)">não tem</small>'}</td><td class="lc-st" data-l="Conta" data-st="${x.i}"></td>
+    <td class="lc-p" data-l="Produto do sistema"><select data-f="prod" style="max-width:220px"><option value="">— vincular depois —</option>${(sugs[x.i] || []).map((p) => `<option value="${esc(p.id)}">${esc(p.code)} · ${esc(String(p.description).slice(0, 48))}${p.brand ? ' · ' + esc(p.brand) : ''}</option>`).join('')}</select></td>
+    <td><button type="button" class="ic lic-tira" data-fora="${x.i}" title="Tirar este item">✕</button></td></tr>`;
+  const r = await dialogo(`<h2 style="margin-top:0">📄 Conferir ${c.tipo === 'ata' ? 'a ata lida' : 'o contrato lido'}</h2>
+    <p class="dica" style="margin-top:0">📎 ${esc(nome)} · ${it.length} ${it.length === 1 ? 'item' : 'itens'} da HIGIVARO. O que está em <span class="lc-duvida" style="padding:0 4px;border-radius:4px">amarelo</span> o sistema não leu com certeza: confira com o documento. O botão <b>Criar</b> só libera quando as contas fecham.</p>
+    <ul id="lcChecks" class="lc-checks"></ul>
+    <label>Licitação de origem</label><select id="lcLic"><option value="">— nenhuma —</option>${lics.map((l) => `<option value="${l.id}" ${l.id === licSug?.id ? 'selected' : ''}>#${l.id} · ${esc(String(l.orgao || '').slice(0, 60))}${l.numero ? ' · ' + esc(l.numero) : ''}</option>`).join('')}</select>
+    ${licSug ? '<small style="color:var(--muted)">Escolhida pelo CNPJ do órgão: confira.</small>' : ''}
+    <div class="linha"><div style="flex:0 1 190px"><label>Tipo</label><select id="lcTipo"><option value="ata" ${c.tipo === 'ata' ? 'selected' : ''}>Ata de registro de preços</option><option value="contrato" ${c.tipo === 'contrato' ? 'selected' : ''}>Contrato</option></select></div><div><label>Número</label><input id="lcNum" class="${duv('numero')}" value="${esc(c.numero || '')}"></div><div><label>Processo / pregão</label><input id="lcProc" class="${duv('processo')}" value="${esc(c.processo || '')}"></div></div>
+    <div class="linha"><div style="flex:2 1 300px"><label>Órgão *</label><input id="lcOrg" class="${duv('orgao')}" value="${esc(c.orgao || '')}"></div><div><label>CNPJ do órgão</label><input id="lcCnpj" class="${duv('orgao_cnpj')}" value="${esc(c.orgao_cnpj || '')}" inputmode="numeric"></div></div>
+    <label>Objeto</label><textarea id="lcObj" class="${duv('objeto')}" rows="2">${esc(c.objeto || '')}</textarea>
+    <div class="linha"><div><label>Início da vigência</label><input id="lcIni" class="${duv('inicio')}" type="date" value="${esc(c.inicio || '')}"></div><div><label>Fim da vigência</label><input id="lcFim" class="${duv('fim')}" type="date" value="${esc(c.fim || '')}"></div><div style="flex:0 1 170px"><label>Prazo de entrega (dias)</label><input id="lcPrazo" class="${duv('prazo')}" inputmode="numeric" value="${c.prazo_entrega_dias ?? 10}"></div></div>
+    ${c.vigenciaTexto ? `<small style="color:var(--muted)">O documento diz vigência de <b>${esc(c.vigenciaTexto)}</b>, sem as datas: preencha o início e o fim.</small><br>` : ''}${c.prazoUteis ? '<small style="color:var(--muted)">O prazo de entrega no documento é em <b>dias úteis</b>.</small>' : ''}${c.prazo_entrega_dias == null ? '<small style="color:var(--muted)">Prazo de entrega não encontrado: ficou 10 dias.</small>' : ''}
+    <h3 style="margin:16px 0 6px">Itens</h3>
+    <div class="tabela lc-tab-wrap"><table class="lc-tab"><thead><tr><th>Item</th><th>Descrição</th><th>Unid.</th><th>Marca</th><th class="num">Qtd</th><th class="num">Preço unit.</th><th class="num">Total no documento</th><th>Conta</th><th>Produto do sistema</th><th></th></tr></thead><tbody>${it.map(tr).join('')}</tbody></table></div>
+    <p id="lcSoma" class="total" style="margin:8px 0 0"></p>
+    <label class="lc-conf" id="lcConfBox" hidden><input type="checkbox" id="lcConf"> <span id="lcConfTxt"></span></label>`, `✅ Criar ${c.tipo === 'ata' ? 'ata' : 'contrato'} e itens`, () => {
+    const st = conferir(); if (st.bloqueia) { aviso(st.erro.length ? 'Ainda há conta que não fecha (em vermelho). Corrija ou tire o item.' : 'Marque que conferiu os pontos em amarelo.', true); return undefined; }
+    return { cab: lerCab(), itens: it.filter((x) => !x.fora) };
+  }, () => {
+    const f = $('.fundo-dialogo:last-child'); $('.dialogo', f).style.maxWidth = '1180px';
+    $$('[data-f]', f).forEach((e) => (e.oninput = e.onchange = () => conferir()));
+    $$('[data-fora]', f).forEach((b) => (b.onclick = () => { const x = it[Number(b.dataset.fora)]; x.fora = !x.fora; b.closest('tr').classList.toggle('lc-fora', x.fora); b.textContent = x.fora ? '↩' : '✕'; b.title = x.fora ? 'Voltar com o item' : 'Tirar este item'; conferir(); }));
+    ['#lcOrg', '#lcIni', '#lcFim'].forEach((s) => ($(s, f).oninput = $(s, f).onchange = () => conferir()));
+    $('#lcConf', f).onchange = () => conferir();
+    $('#lcLic', f).onchange = () => buscarPncp();
+    $('#lcChecks', f).onclick = (e) => { const b = e.target.closest('[data-ign]'); if (b) { ignorados.add(Number(b.dataset.ign)); conferir(); } };
+    conferir(); buscarPncp();
+  });
+  function lerCab() {
+    const f = $('.fundo-dialogo:last-child');
+    return { licitacao_id: Number($('#lcLic', f).value) || null, tipo: $('#lcTipo', f).value, numero: $('#lcNum', f).value.trim() || null, orgao: $('#lcOrg', f).value.trim().toUpperCase(), orgao_cnpj: formatarDoc(soDig($('#lcCnpj', f).value)) || null,
+      processo: $('#lcProc', f).value.trim() || null, objeto: $('#lcObj', f).value.trim() || null, inicio: $('#lcIni', f).value || null, fim: $('#lcFim', f).value || null, prazo_entrega_dias: Math.max(0, Math.min(365, parseInt($('#lcPrazo', f).value, 10) || 0)) };
+  }
+  async function buscarPncp() {
+    const f = $('.fundo-dialogo:last-child'); if (!f || !$('#lcLic', f)) return;
+    const l = lics.find((x) => String(x.id) === $('#lcLic', f).value), pn = pncpDaLicitacao(l);
+    if (!pn) { pncp = null; return conferir(); }
+    pncp = 'carregando'; conferir();
+    try { const todos = await pncpItensResultado(pn); pncp = { ganhos: Object.fromEntries(todos.filter((i) => i._ganho).map((i) => [String(i.numeroItem), i._ganho])), total: todos.length }; }
+    catch { pncp = 'erro'; }
+    conferir();
+  }
+  function conferir() {
+    const f = $('.fundo-dialogo:last-child'); if (!f || !$('#lcChecks', f)) return { bloqueia: true, erro: [] };
+    const st = { erro: [], aviso: [], ok: [], conf: [] };
+    it.forEach((x) => { const t = $(`tr[data-r="${x.i}"]`, f); for (const e of $$('[data-f]', t)) { const k = e.dataset.f; x[k] = k === 'quantidade' || k === 'preco' ? num(e.value) : e.value.trim(); } });
+    const vivos = it.filter((x) => !x.fora), nomeIt = (x) => 'Item ' + (x.item || '(sem nº)');
+    if (!vivos.length) st.erro.push('Nenhum item para lançar.');
+    let provados = 0;
+    for (const x of it) {
+      const cel = $(`[data-st="${x.i}"]`, f), linha = cel.closest('tr'); let s = '', ruim = false;
+      if (x.fora) { cel.innerHTML = '<small>fora</small>'; linha.classList.remove('lc-erro'); continue; }
+      if (!(x.quantidade > 0) || !(x.preco > 0)) { s = '❌ falta qtd/preço'; ruim = true; st.erro.push(`${esc(nomeIt(x))}: falta a quantidade ou o preço.`); }
+      else if (x.total != null) { const conta = ctR2(x.quantidade * x.preco); if (Math.abs(conta - x.total) <= 0.011) { s = '✅ bate'; provados++; } else { s = `❌ dá ${brl(conta)}`; ruim = true; st.erro.push(`${esc(nomeIt(x))}: ${qtd(x.quantidade)} × ${brl4(x.preco)} = ${brl(conta)}, mas o documento diz ${brl(x.total)}.`); } }
+      else s = '<span title="O documento não traz o total deste item">⚠️ sem total</span>';
+      if (!x.descricao) { ruim = true; st.erro.push(`${esc(nomeIt(x))}: falta a descrição.`); }
+      if (pncp && typeof pncp === 'object' && x.item) { const g = pncp.ganhos[String(x.item).replace(/\s*\(lote.*$/, '')]; if (g) { if (Math.abs(g.qtd - x.quantidade) < 0.001 && Math.abs(g.preco - x.preco) < 0.00005) s += '<br><small>PNCP ✅</small>'; else { s += `<br><small style="color:var(--red)">PNCP: ${qtd(g.qtd)} × ${brl4(g.preco)}</small>`; st.conf.push(`${esc(nomeIt(x))}: o PNCP mostra ${qtd(g.qtd)} × ${brl4(g.preco)}.`); } } }
+      cel.innerHTML = s; linha.classList.toggle('lc-erro', ruim);
+    }
+    // Soma: cada grupo de itens confere com o valor que o documento traz antes ou depois dele.
+    const valor = (xs) => ctR2(xs.filter((x) => !x.fora).reduce((s, x) => s + ctR2(x.quantidade * x.preco), 0));
+    const soma = valor(it), bateGeral = a.totaisTodos.some((v) => Math.abs(v - soma) <= 0.05);
+    const comTotal = a.grupos.map((g, gi) => ({ g, gi, vs: [...(g.antes?.vs || []), ...(g.depois?.vs || [])] })).filter((x) => x.vs.length);
+    let gruposOk = 0;
+    for (const { g, gi, vs } of comTotal) {
+      const xs = g.itens.map((x) => it[pos.get(x)]), sg = valor(xs); if (!xs.some((x) => !x.fora)) continue;
+      if (bateGeral || vs.some((v) => Math.abs(v - sg) <= 0.05)) { gruposOk++; continue; }
+      const faixa = xs.length === 1 ? nomeIt(xs[0]).toLowerCase() : `itens ${xs[0].item || '?'} a ${xs[xs.length - 1].item || '?'}`;
+      if (ignorados.has(gi)) st.conf.push(`A soma dos ${esc(faixa)} (${brl(sg)}) não tem valor no documento para conferir.`);
+      else st.erro.push(`A soma dos ${esc(faixa)} dá ${brl(sg)}, mas o documento diz ${vs.map(brl).join(' / ')}. Falta ou sobra item? <button type="button" class="btn mini" data-ign="${gi}">Esse valor não é destes itens</button>`);
+    }
+    const semProva = vivos.filter((x) => x.total == null).length;
+    if (bateGeral) st.ok.push(`Soma dos itens ${brl(soma)} = valor total do documento.`);
+    else if (gruposOk && !st.erro.some((e) => e.includes('A soma'))) st.ok.push(`Soma dos itens confere com ${gruposOk === 1 ? 'o valor do documento' : 'os ' + gruposOk + ' valores do documento (lotes/tabelas)'}.`);
+    else if (!comTotal.length) { if (semProva) st.conf.push('O documento não traz o valor total para conferir a soma, e ' + (semProva === vivos.length ? 'nenhum item traz o total' : `${semProva} ${semProva === 1 ? 'item não traz' : 'itens não trazem'} o total`) + ': confira quantidade e preço item por item.'); else if (vivos.length) st.aviso.push('O documento não traz o valor total; cada item foi conferido pelo total dele.'); }
+    if (provados) st.ok.push(`${provados} ${provados === 1 ? 'item com' : 'itens com'} quantidade × preço = total do documento.`);
+    if (semProva && comTotal.length && (bateGeral || gruposOk)) st.ok.push(`${semProva === 1 ? 'O item sem total entra' : `Os ${semProva} itens sem total entram`} na soma conferida.`);
+    // De quem são os itens e dados do contrato.
+    if (a.outrosItens) st.ok.push(`${a.outrosItens} ${a.outrosItens === 1 ? 'item de outro fornecedor ficou' : 'itens de outros fornecedores ficaram'} de fora.`);
+    if (a.aviso === 'semHgv') st.conf.push('O documento não cita o CNPJ nem o nome da HIGIVARO: confira se é mesmo da HIGIVARO.');
+    if (a.aviso === 'outros') st.erro.push('Esta ata tem itens de outros fornecedores e nenhum da HIGIVARO (CNPJ 69.959.700/0001-04).');
+    if (pncp === 'carregando') st.aviso.push('Conferindo com o resultado no PNCP…');
+    else if (pncp === 'erro') st.aviso.push('Não deu para conferir com o PNCP agora (sem conexão com o portal).');
+    else if (pncp) { const ganhos = Object.keys(pncp.ganhos); const lidos = new Set(vivos.map((x) => String(x.item || '').replace(/\s*\(lote.*$/, '')));
+      const faltam = ganhos.filter((k) => !lidos.has(k)); if (faltam.length) st.conf.push(`O PNCP mostra a HIGIVARO ganhando ${faltam.length === 1 ? 'o item ' + faltam[0] : 'os itens ' + faltam.join(', ')}, que não ${faltam.length === 1 ? 'está' : 'estão'} na lista.`);
+      if (!ganhos.length) st.aviso.push('O PNCP ainda não publicou a HIGIVARO como vencedora nesta compra: sem conferência com o portal.'); else if (!faltam.length && !st.conf.some((x) => x.includes('PNCP'))) st.ok.push('Itens e preços iguais ao resultado no PNCP.'); }
+    const cab = lerCab();
+    if (!cab.orgao) st.erro.push('Informe o órgão.');
+    if (cab.inicio && cab.fim && cab.fim < cab.inicio) st.erro.push('O fim da vigência está antes do início.');
+    if (!cab.fim) st.aviso.push('Sem a data de fim da vigência, o sistema não avisa quando o contrato vai vencer.');
+    // Pontos a conferir: o "conferi" vale só para a lista que estava na tela.
+    const ass = st.conf.join('|'); if (ass !== assinatura) { assinatura = ass; $('#lcConf', f).checked = false; }
+    $('#lcConfBox', f).hidden = !st.conf.length; $('#lcConfTxt', f).textContent = st.conf.length === 1 ? 'Conferi o ponto em amarelo com o documento.' : `Conferi os ${st.conf.length} pontos em amarelo com o documento.`;
+    st.bloqueia = st.erro.length > 0 || (st.conf.length > 0 && !$('#lcConf', f).checked);
+    $('#lcChecks', f).innerHTML = [...st.erro.map((t) => `<li class="ruim">❌ ${t}</li>`), ...st.conf.map((t) => `<li class="duvida">⚠️ ${t}</li>`), ...st.aviso.map((t) => `<li class="info">ℹ️ ${t}</li>`), ...st.ok.map((t) => `<li class="bom">✅ ${t}</li>`)].join('');
+    $('#lcSoma', f).textContent = `Total ${c.tipo === 'ata' ? 'da ata' : 'do contrato'}: ${brl(soma)} · ${vivos.length} ${vivos.length === 1 ? 'item' : 'itens'}`;
+    const b = $('#dOk', f); b.disabled = st.bloqueia; b.title = st.bloqueia ? 'Resolva os pontos em vermelho e confira os amarelos' : '';
+    return st;
+  }
+  if (!r) return null;
+  const novo = await ok(sb.from('contratos').insert({ ...r.cab, observacao: `Lançado pelo leitor de contrato (${nome.slice(0, 80)}).`, criado_por: S.perfil.full_name }).select('id').single());
+  try { await ok(sb.from('contrato_itens').insert(r.itens.map((x) => ({ contrato_id: novo.id, item: x.item || null, descricao: x.descricao, unidade: x.unidade || null, marca: x.marca || null, quantidade: x.quantidade, preco: x.preco, product_id: x.prod || null, fator: 1 })))); }
+  catch (e) { await sb.from('contratos').delete().eq('id', novo.id); throw e; }
+  aviso(`${c.tipo === 'ata' ? 'Ata criada' : 'Contrato criado'} com ${r.itens.length} ${r.itens.length === 1 ? 'item' : 'itens'}.${r.itens.some((x) => !x.prod) ? ' Vincule ao produto do sistema os itens sem produto (✎).' : ''}`);
+  return novo.id;
 }
 async function dialogoEmpenho(ct, itens, uso) {
   const qtd = (n) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
