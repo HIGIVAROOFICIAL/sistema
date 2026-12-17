@@ -302,6 +302,7 @@ html.escuro .multi-op{background:var(--card);border:1px solid var(--line);box-sh
 html.escuro .multi-lista label:hover{background:var(--bg)}
 html.escuro .multi-rodape{border-top:1px solid var(--line)}
 html.escuro .chk{color:var(--ink)}
+html.escuro .lic-info-sec{color:var(--muted)}
 html.escuro [style*="background:#fdecea"]{background:#4b201b !important}
 html.escuro [style*="background:#fff8e6"]{background:#4b3e1b !important}
 html.escuro [style*="background:#fff"]{background:#0b2d56 !important}

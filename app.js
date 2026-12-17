@@ -4055,22 +4055,94 @@ async function edArquivosPNCP(cnpj, ano, seq) {
   const tr = lista.filter((a) => /termo de referencia/i.test(semAcento(a.tipoDocumentoNome || ''))).sort((a, b) => String(b.dataPublicacaoPncp).localeCompare(String(a.dataPublicacaoPncp)))[0];
   return { lista, escolhidos: [ed, tr].filter(Boolean) };
 }
-async function edBaixar(a, passo) {
-  const url = a.url || a.uri, r = await fetch(url); if (!r.ok) throw new Error('O PNCP não entregou o arquivo (' + r.status + ').');
-  const bytes = new Uint8Array(await r.arrayBuffer()), rot = /termo de refer/i.test(semAcento(a.tipoDocumentoNome || '')) ? 'TR' : 'Edital';
-  const data = String(a.dataPublicacaoPncp || '').slice(0, 10);
-  if (bytes[0] === 0x50 && bytes[1] === 0x4b) { // ZIP: lê os PDFs de dentro
-    await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
-    const z = await JSZip.loadAsync(bytes), pdfs = Object.values(z.files).filter((f) => !f.dir && /\.pdf$/i.test(f.name)).slice(0, 12), out = [];
-    for (const f of pdfs) { passo?.('Abrindo ' + f.name.split('/').pop()); const b = await f.async('uint8array'); out.push({ nome: f.name.split('/').pop().replace(/\.pdf$/i, ''), rot, data, bytes: b }); }
-    if (!out.length) throw new Error('O arquivo compactado do edital não tem PDF dentro.');
-    return out;
+// Leitura de qualquer arquivo do processo: PDF, Word (.docx e .doc antigo), ODT, planilhas (.xlsx/.ods/.xls), RTF, TXT/HTML/XML
+// e arquivos compactados (ZIP e RAR, inclusive um dentro do outro). Texto que não é PDF vira "partes" de 45 linhas.
+const ED_LIMITE = 25;
+const edTexto = (b) => { try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); } };
+const edXml = (x) => String(x).replace(/<w:tab\/>|<text:tab\/>/g, ' ').replace(/<\/w:p>|<w:br\/>|<\/text:p>|<\/text:h>|<text:line-break\/>|<\/row>|<\/table:table-row>/g, '\n').replace(/<\/c>|<\/table:table-cell>|<\/w:tc>/g, ' | ')
+  .replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n)).replace(/&amp;/g, '&');
+const edHtml = (h) => edXml(String(h).replace(/<(script|style)[\s\S]*?<\/\1>/gi, '').replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, '\n').replace(/<\/t[dh]>/gi, ' | ').replace(/&nbsp;/g, ' '));
+function edRtfGrupos(r) { let out = '', i = 0; const pular = /^\{\\(\*|fonttbl|colortbl|stylesheet|info|listtable|listoverridetable|rsidtbl|generator|xmlnstbl|pict|themedata|colorschememapping|latentstyles|datastore|mmathPr|pgdsctbl)/;
+  while (i < r.length) { if (r[i] === '{' && pular.test(r.slice(i, i + 40))) { let d = 0; for (; i < r.length; i++) { if (r[i] === '\\') { i++; continue; } if (r[i] === '{') d++; else if (r[i] === '}' && --d === 0) { i++; break; } } } else out += r[i++]; } return out; }
+const edRtf = (r) => edRtfGrupos(String(r)).replace(/\\u(-?\d+) ?(\\'[0-9a-f]{2}|[^\\{}])?/gi, (_, n) => String.fromCharCode(n < 0 ? 65536 + Number(n) : n)).replace(/\\'([0-9a-f]{2})/gi, (_, h) => new TextDecoder('windows-1252').decode(new Uint8Array([parseInt(h, 16)])))
+  .replace(/\\(par|line|row)\b ?/g, '\n').replace(/\\cell\b ?/g, ' | ').replace(/\\tab\b ?/g, ' ').replace(/\{\\\*[^{}]*\}/g, '').replace(/\\[a-z]+-?\d* ?/gi, '').replace(/[{}]/g, '');
+// .doc antigo (Word 97-2003): lê a tabela de peças do arquivo; .xls antigo: SheetJS. Se der errado, edBinario pega os trechos legíveis.
+async function edOle(b, ext) {
+  await carregarScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+  const cfb = XLSX.CFB.read(b, { type: 'array' }), wd = XLSX.CFB.find(cfb, 'WordDocument');
+  if (!wd) { const wb = XLSX.read(b, { type: 'array' }); return wb.SheetNames.map((n) => XLSX.utils.sheet_to_csv(wb.Sheets[n], { FS: ' | ' }).replace(/( \| )+$/gm, '')).join('\n'); }
+  const w = Uint8Array.from(wd.content), dv = new DataView(w.buffer), tb = XLSX.CFB.find(cfb, (dv.getUint16(0x0a, true) & 0x0200) ? '1Table' : '0Table');
+  const t = Uint8Array.from(tb.content), tv = new DataView(t.buffer), fcClx = dv.getUint32(0x1a2, true), lcbClx = dv.getUint32(0x1a6, true);
+  let k = fcClx; while (k < fcClx + lcbClx && t[k] === 1) k += 3 + tv.getInt16(k + 1, true);
+  if (t[k] !== 2) throw new Error('Word sem tabela de peças');
+  const lcb = tv.getUint32(k + 1, true), base = k + 5, n = (lcb - 4) / 12, w1252 = new TextDecoder('windows-1252'), w16 = new TextDecoder('utf-16le'); let txt = '';
+  for (let i = 0; i < n; i++) {
+    const cp0 = tv.getUint32(base + i * 4, true), cp1 = tv.getUint32(base + (i + 1) * 4, true), fc = tv.getUint32(base + (n + 1) * 4 + i * 8 + 2, true), comp = fc & 0x40000000;
+    const ini = comp ? (fc & ~0x40000000) / 2 : fc, tam = (cp1 - cp0) * (comp ? 1 : 2); txt += (comp ? w1252 : w16).decode(w.subarray(ini, ini + tam));
   }
-  if (!(bytes[0] === 0x25 && bytes[1] === 0x50)) throw new Error(`"${a.titulo}" não é PDF nem ZIP (pode ser RAR ou Word): abra pelo PNCP.`);
-  return [{ nome: String(a.titulo || rot).replace(/\.pdf$/i, ''), rot, data, bytes, url }];
+  return txt.replace(/\x13[^\x13\x14\x15]*\x14/g, '').replace(/[\x13\x14\x15]/g, '').replace(/\x07/g, ' | ').replace(/[\r\x0b\x0c]/g, '\n').replace(/[\x00-\x08\x0e-\x1f]/g, '');
 }
-const edLoc = (loc, docs) => { const d = docs.find((x) => x.nome === loc.doc), u = d ? d.url || d.blob : null, unico = d && docs.filter((x) => x.rot === d.rot).length === 1;
-  const txt = `📄 ${docs.length > 1 ? esc(unico ? d.rot : loc.doc.length > 28 ? loc.doc.slice(0, 26) + '…' : loc.doc) + ' · ' : ''}p. ${loc.pg}${loc.item ? ' · item ' + esc(loc.item) : ''}`;
+function edBinario(b) {
+  const l1 = new TextDecoder('windows-1252').decode(b).match(/[\x20-\x7E\xC0-\xFF\t\r\n]{6,}/g) || [];
+  const u16 = new TextDecoder('utf-16le').decode(b.length % 2 ? b.slice(0, -1) : b).match(/[\x20-\x7E\u00C0-\u00FF\t\r\n]{6,}/g) || [];
+  const bom = (xs) => xs.filter((t) => /[a-zà-ú]{3}/i.test(t) && (t.match(/[a-zà-ú ]/gi) || []).length / t.length > 0.7);
+  const a = bom(l1), c = bom(u16), ta = a.join('').length, tc = c.join('').length;
+  return (tc >= ta ? c : a).join('\n').replace(/\r/g, '\n');
+}
+function edPartes(txt) { const ls = String(txt).split(/\n/).map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean), pags = []; for (let i = 0; i < ls.length; i += 45) pags.push(ls.slice(i, i + 45)); return pags; }
+const edTipo = (b) => b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46 ? 'pdf' : b[0] === 0x50 && b[1] === 0x4b ? 'zip' : b[0] === 0x52 && b[1] === 0x61 && b[2] === 0x72 && b[3] === 0x21 ? 'rar'
+  : b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0 ? 'ole' : b[0] === 0x37 && b[1] === 0x7a && b[2] === 0xbc ? '7z' : (b[0] === 0xff && b[1] === 0xd8) || (b[0] === 0x89 && b[1] === 0x50) || (b[0] === 0x49 && b[1] === 0x49) || (b[0] === 0x4d && b[1] === 0x4d) ? 'img'
+  : b[0] === 0x7b && b[1] === 0x5c && b[2] === 0x72 ? 'rtf' : 'texto';
+let ED_UNRAR = null;
+async function edAbrirRar(bytes) {
+  if (!ED_UNRAR) ED_UNRAR = (async () => { const mod = await import('https://cdn.jsdelivr.net/npm/node-unrar-js@2.0.2/+esm'); const w = await (await fetch('https://cdn.jsdelivr.net/npm/node-unrar-js@2.0.2/esm/js/unrar.wasm')).arrayBuffer(); return { mod, w }; })();
+  const { mod, w } = await ED_UNRAR, ex = await mod.createExtractorFromData({ wasmBinary: w.slice(0), data: bytes.slice().buffer });
+  return [...ex.extract().files].filter((f) => !f.fileHeader.flags.directory && f.extraction).map((f) => ({ nome: f.fileHeader.name, bytes: f.extraction }));
+}
+// Devolve { docs, pulados }: cada doc tem nome, rot, data, tipo e bytes (PDF) ou paginas (o resto).
+async function edAbrir(nome, bytes, meta, passo, nivel = 0, acc = { docs: [], pulados: [] }) {
+  const curto = String(nome).split('/').pop(), base = curto.replace(/\.[a-z0-9]{2,4}$/i, ''), ext = (curto.match(/\.([a-z0-9]{2,4})$/i)?.[1] || '').toLowerCase();
+  const doc = (paginas, tipo) => { const n = paginas.reduce((s, ls) => s + ls.join('').length, 0); if (n < 20) acc.pulados.push(curto + ' (sem texto)'); else acc.docs.push({ nome: base, rot: meta.rot, data: meta.data, tipo, paginas }); };
+  if (acc.docs.length >= ED_LIMITE) { acc.pulados.push(curto + ' (limite de arquivos)'); return acc; }
+  const t = edTipo(bytes);
+  try {
+    if (t === 'pdf') acc.docs.push({ nome: base, rot: meta.rot, data: meta.data, tipo: 'pdf', bytes, url: nivel === 0 ? meta.url : undefined });
+    else if (t === 'zip') {
+      await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+      const z = await JSZip.loadAsync(bytes), f = (n) => z.file(n), lerX = async (n) => edXml(await f(n).async('string'));
+      if (f('word/document.xml')) { passo?.('Lendo ' + curto); doc(edPartes(await lerX('word/document.xml')), 'docx'); }
+      else if (f('content.xml') && f('mimetype')) { passo?.('Lendo ' + curto); doc(edPartes(await lerX('content.xml')), 'odt'); }
+      else if (f('xl/workbook.xml')) {
+        passo?.('Lendo ' + curto); const ss = f('xl/sharedStrings.xml') ? [...(await f('xl/sharedStrings.xml').async('string')).matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => edXml(m[1])) : [];
+        let txt = ''; for (const n of Object.keys(z.files).filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort()) {
+          const x = await f(n).async('string'); txt += [...x.matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)].map((r) => [...r[1].matchAll(/<c([^>]*)>([\s\S]*?)<\/c>/g)].map((c) => { const v = (c[2].match(/<v>([\s\S]*?)<\/v>/) || c[2].match(/<t[^>]*>([\s\S]*?)<\/t>/))?.[1] || ''; return /t="s"/.test(c[1]) ? ss[Number(v)] || '' : edXml(v); }).filter(Boolean).join(' | ')).join('\n') + '\n'; }
+        doc(edPartes(txt), 'xlsx');
+      } else {
+        if (nivel > 3) throw new Error('compactado dentro de compactado demais');
+        const fs = Object.values(z.files).filter((x) => !x.dir && !/(^|\/)(__MACOSX|\.)/.test(x.name));
+        if (!fs.length) acc.pulados.push(curto + ' (compactado vazio)');
+        for (const x of fs) { if (acc.docs.length >= ED_LIMITE) { acc.pulados.push(x.name.split('/').pop() + ' (limite de arquivos)'); continue; } passo?.('Abrindo ' + x.name.split('/').pop()); await edAbrir(x.name, await x.async('uint8array'), meta, passo, nivel + 1, acc); }
+      }
+    } else if (t === 'rar') {
+      if (nivel > 3) throw new Error('compactado dentro de compactado demais');
+      passo?.('Descompactando ' + curto + ' (RAR)…'); const fs = await edAbrirRar(bytes);
+      if (!fs.length) acc.pulados.push(curto + ' (compactado vazio)');
+      for (const x of fs) { passo?.('Abrindo ' + x.nome.split('/').pop()); await edAbrir(x.nome, x.bytes, meta, passo, nivel + 1, acc); }
+    } else if (t === 'ole') { passo?.('Lendo ' + curto); let txt = ''; try { txt = await edOle(bytes, ext); } catch { txt = edBinario(bytes); } doc(edPartes(txt), ext === 'xls' ? 'xls' : 'doc'); }
+    else if (t === 'rtf') { passo?.('Lendo ' + curto); doc(edPartes(edRtf(edTexto(bytes))), 'rtf'); }
+    else if (t === '7z') acc.pulados.push(curto + ' (7-Zip: abra pela plataforma)');
+    else if (t === 'img') acc.pulados.push(curto + ' (imagem)');
+    else { const s = edTexto(bytes); if (/<html|<body|<p[ >]|<div/i.test(s.slice(0, 4000))) doc(edPartes(edHtml(s)), 'html'); else if (/^\s*</.test(s)) doc(edPartes(edXml(s)), 'xml'); else if (/[^\x09\x0a\x0d\x20-\x7e\u00a0-\uffff]/.test(s.slice(0, 2000))) acc.pulados.push(curto + ' (formato desconhecido)'); else doc(edPartes(s), 'txt'); }
+  } catch (e) { acc.pulados.push(curto + ' (' + (e.message || 'não abriu') + ')'); }
+  return acc;
+}
+async function edBaixar(a, passo, acc) {
+  const url = a.url || a.uri, r = await fetch(url); if (!r.ok) throw new Error('O PNCP não entregou o arquivo (' + r.status + ').');
+  const bytes = new Uint8Array(await r.arrayBuffer()), rot = /termo de refer/i.test(semAcento(a.tipoDocumentoNome || '')) ? 'TR' : /edital/i.test(semAcento((a.tipoDocumentoNome || '') + ' ' + (a.titulo || ''))) ? 'Edital' : 'Anexo';
+  return edAbrir(String(a.titulo || rot), bytes, { rot, data: String(a.dataPublicacaoPncp || '').slice(0, 10), url }, passo, 0, acc);
+}
+const edLoc = (loc, docs) => { const d = docs.find((x) => x.nome === loc.doc), pdf = !d?.tipo || d.tipo === 'pdf', u = d && pdf ? d.url || d.blob : null, unico = d && docs.filter((x) => x.rot === d.rot).length === 1;
+  const txt = `📄 ${docs.length > 1 ? esc(unico ? d.rot : loc.doc.length > 28 ? loc.doc.slice(0, 26) + '…' : loc.doc) + ' · ' : ''}${pdf ? 'p.' : 'parte'} ${loc.pg}${loc.item ? ' · item ' + esc(loc.item) : ''}`;
   return u ? `<a href="${esc(u)}#page=${loc.pg}" target="_blank" rel="noopener" title="Abrir o PDF nesta página">${txt}</a>` : txt; };
 // Confere a citação da IA: cada pedaço do trecho (sem acento, sem espaço e sem pontuação) tem que estar na página citada
 // (ou na seguinte, quando o trecho vira a página); se não estiver, procura no edital todo. Devolve onde achou ou null.
@@ -4106,11 +4178,13 @@ const ED_ST = { ok: ['✅', 'Temos, válido'], vence: ['⚠️', 'Vence antes da
 // Janela "Ler o edital": baixa a versão mais recente do PNCP (ou o PDF escolhido), lê e mostra prazos, documentos e a busca.
 async function dialogoEdital(l, m) {
   await dialogo(`<h2 style="margin-top:0">📑 Edital · ${esc(l.orgao || '')}</h2><div id="edCorpo"><p class="carregando">Procurando o edital mais recente no PNCP…</p></div>
-    <div class="acoes" style="margin-top:8px"><label class="btn" style="margin:0">📎 Ler outro PDF<input type="file" id="edArq" accept="application/pdf" hidden></label></div>`, 'Fechar', null, () => {
+    <div class="acoes" style="margin-top:8px"><label class="btn" style="margin:0">📎 Ler outro arquivo<input type="file" id="edArq" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.htm,.html,.xls,.xlsx,.ods,.zip,.rar,application/pdf" hidden></label></div>`, 'Fechar', null, () => {
     const j = $('.fundo-dialogo:last-child'); $('.dialogo', j).classList.add('largo'); const c = $('#dCancela', j); if (c) c.remove();
     const corpo = $('#edCorpo', j), passo = (t) => { corpo.innerHTML = `<p class="carregando">${esc(t)}</p>`; };
+    let pulados = [], outros = [];
     const ler = async (docs, origem) => {
-      for (const d of docs) { passo(`Lendo ${d.nome}…`); d.paginas = await edLerPdf(d.bytes); if (!d.url) d.blob = URL.createObjectURL(new Blob([d.bytes], { type: 'application/pdf' })); }
+      for (const d of docs) { if (d.paginas) continue; passo(`Lendo ${d.nome}…`); d.paginas = await edLerPdf(d.bytes); if (!d.url) d.blob = URL.createObjectURL(new Blob([d.bytes], { type: 'application/pdf' })); }
+      if (!docs.length) throw new Error('nenhum arquivo com texto para ler' + (pulados.length ? ': ' + pulados.join('; ') : '') + '.');
       let atuais = []; try { atuais = await documentosAtuais(); } catch { /* sem acesso à Documentação: tudo fica "conferir" */ }
       const disputa = String(l.encerramento_proposta || l.abertura_proposta || '').slice(0, 10) || null;
       const r = edAnalisar(docs, atuais, disputa); if (l.chave) ED_CACHE[l.chave] = { docs, r, origem };
@@ -4139,7 +4213,8 @@ async function dialogoEdital(l, m) {
     const mostrar = (docs, r, origem, disputa) => {
       const hab = r.docs.filter((d) => d.hab), fora = r.docs.filter((d) => !d.hab), grupos = [...new Set(hab.map((d) => d.grupo))];
       const linhaDoc = (d) => `<tr><td>${ED_ST[d.st][0]}</td><td><b>${esc(d.nome)}</b><br><small>${ED_ST[d.st][1]}${d.venc ? (d.st === 'vence' ? ' ' : ' até ') + dataBR(d.venc) : ''} · ${edLoc(d.loc, docs)}</small><details><summary><small>trecho do edital</small></summary><small>“${esc(d.trecho)}”</small></details></td></tr>`;
-      corpo.innerHTML = `<p class="dica" style="margin-top:0">${origem}: ${docs.map((d) => `<b>${esc(d.rot === 'TR' ? 'TR · ' : '')}${esc(d.nome)}</b>${d.data ? ' (publicado em ' + dataBR(d.data) + ')' : ''} · ${d.paginas.length} p.`).join('; ')}.${disputa ? ` Documentos conferidos para a data da disputa (${dataBR(disputa)}).` : ''}</p>
+      corpo.innerHTML = `<p class="dica" style="margin-top:0">${origem}: ${docs.map((d) => `<b>${esc(d.rot === 'TR' ? 'TR · ' : '')}${esc(d.nome)}</b>${d.data ? ' (publicado em ' + dataBR(d.data) + ')' : ''} · ${d.paginas.length} ${!d.tipo || d.tipo === 'pdf' ? 'p.' : (d.paginas.length > 1 ? 'partes' : 'parte') + ' (' + d.tipo.toUpperCase() + ')'}`).join('; ')}.${disputa ? ` Documentos conferidos para a data da disputa (${dataBR(disputa)}).` : ''}${pulados.length ? `<br>Não deu para ler: ${esc(pulados.join('; '))}.` : ''}</p>
+        ${outros.length ? `<p style="margin:0 0 8px"><button type="button" class="btn" id="edOutros">📂 Ler também os outros ${outros.length} arquivo(s) do processo</button></p>` : ''}
         ${r.escaneado ? '<p class="aviso-inline">⚠️ Este PDF parece escaneado (imagem): quase não tem texto para ler. Os resultados abaixo podem estar incompletos; confira no PDF.</p>' : ''}
         ${datasHtml(r, docs)}
         <h3 style="margin:10px 0 4px">Resumo</h3>${r.fatos.length ? `<div class="tabela"><table><tbody>${r.fatos.filter((f) => f.nome !== 'Data da sessão (no edital)').map((f) => `<tr><td><b>${esc(f.nome)}</b></td><td>${esc(edAcento(f.valor))}${edDataFato(f, r)}<br><small>${edLoc(f.loc, docs)}</small><details><summary><small>trecho</small></summary><small>“${esc(f.trecho)}”</small></details></td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Não achei prazos no texto.</p>'}
@@ -4154,7 +4229,7 @@ async function dialogoEdital(l, m) {
         const q = $('#edP', j).value.trim(), box = $('#edIA', j); if (q.length < 3) return;
         const bt = $('#edPerg', j); bt.disabled = true; const caixa = document.createElement('div'); caixa.className = 'ed-ia'; caixa.innerHTML = `<p><b>❓ ${esc(q)}</b></p><p class="carregando">A IA está lendo o edital… (pode levar até 2 minutos)</p>`; box.prepend(caixa);
         try {
-          const escan = r.escaneado && docs[0].bytes.length <= 10 * 1024 * 1024;
+          const escan = r.escaneado && docs[0].bytes && (!docs[0].tipo || docs[0].tipo === 'pdf') && docs[0].bytes.length <= 10 * 1024 * 1024;
           const body = escan ? { pergunta: q, pdf: { nome: docs[0].nome, base64: await edBase64(docs[0].bytes) } } : { pergunta: q, fontes: docs.map((d) => ({ nome: d.nome, paginas: edSemRepetidas(d.paginas).map((ls) => ls.join('\n')) })) };
           const { data: x, error } = await sb.functions.invoke('edital', { body });
           if (error) throw new Error('a IA ainda não está disponível no sistema');
@@ -4175,16 +4250,30 @@ async function dialogoEdital(l, m) {
         const marca = (t) => { let h = esc(t); b.ws.forEach((w) => { h = h.replace(new RegExp('(' + w.split('').map((c) => c.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&') + '[\\u0300-\\u036f]?').join('') + ')', 'gi'), '<mark>$1</mark>'); }); return h; };
         res.innerHTML = b.res.length ? `<p class="dica">${b.total} trecho(s)${b.total > b.res.length ? `, mostrando ${b.res.length}` : ''}.</p>` + b.res.map((x) => `<div class="ed-res"><small>${edLoc(x.loc, docs)}</small><div>“${marca(x.trecho)}”</div></div>`).join('') : '<p class="vazio">Nada encontrado com todas essas palavras.</p>'; };
       $('#edBusca', j).onclick = buscar; $('#edQ', j).onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); buscar(); } };
+      if ($('#edOutros', j)) $('#edOutros', j).onclick = () => lerArquivos(outros, docs).catch((e) => { corpo.innerHTML = `<p class="vazio">Não deu para ler: ${esc(e.message || e)}</p>`; });
     };
-    $('#edArq', j).onchange = async (ev) => { const f = ev.target.files[0]; if (!f) return; try { await ler([{ nome: f.name.replace(/\.pdf$/i, ''), rot: 'Edital', data: null, bytes: new Uint8Array(await f.arrayBuffer()) }], 'PDF escolhido'); } catch (e) { corpo.innerHTML = `<p class="vazio">Não consegui ler este PDF: ${esc(e.message || e)}</p>`; } };
+    // Baixa e abre os arquivos do PNCP; "ja" são os documentos já lidos (para somar os anexos ao edital).
+    const lerArquivos = async (lista, ja = []) => {
+      const acc = { docs: [], pulados: [...pulados] };
+      for (const a of lista) { passo('Baixando ' + (a.titulo || 'arquivo') + '…'); try { await edBaixar(a, passo, acc); } catch (e) { acc.pulados.push(String(a.titulo || 'arquivo') + ' (' + (e.message || 'não baixou') + ')'); } }
+      pulados = acc.pulados; outros = outros.filter((a) => !lista.includes(a));
+      await ler(ja.concat(acc.docs), 'Arquivos do processo no PNCP');
+    };
+    $('#edArq', j).onchange = async (ev) => { const f = ev.target.files[0]; if (!f) return; try { pulados = []; outros = []; passo('Abrindo ' + f.name + '…'); const acc = await edAbrir(f.name, new Uint8Array(await f.arrayBuffer()), { rot: 'Edital', data: null }, passo); pulados = acc.pulados; await ler(acc.docs, 'Arquivo escolhido'); } catch (e) { corpo.innerHTML = `<p class="vazio">Não consegui ler este arquivo: ${esc(e.message || e)}</p>`; } };
     (async () => {
       const c = l.chave && ED_CACHE[l.chave]; if (c) return mostrar(c.docs, c.r, c.origem, String(l.encerramento_proposta || l.abertura_proposta || '').slice(0, 10) || null);
       if (!m) { corpo.innerHTML = '<p class="vazio">Esta licitação não veio do PNCP: escolha o PDF do edital no botão abaixo.</p>'; return; }
       try {
-        const { escolhidos } = await edArquivosPNCP(m[1], m[2], m[3]);
-        if (!escolhidos.length) { corpo.innerHTML = '<p class="vazio">O PNCP não tem o edital deste processo. Baixe na plataforma e escolha o PDF no botão abaixo.</p>'; return; }
-        let docs = []; for (const a of escolhidos) { passo('Baixando ' + (a.titulo || 'edital') + '…'); try { docs = docs.concat(await edBaixar(a, passo)); } catch (e) { if (a === escolhidos[0]) throw e; } }
-        await ler(docs, 'Versão mais recente no PNCP');
+        const { lista, escolhidos } = await edArquivosPNCP(m[1], m[2], m[3]);
+        if (!lista.length) { corpo.innerHTML = '<p class="vazio">O PNCP não tem arquivos deste processo. Baixe na plataforma e escolha o arquivo no botão abaixo.</p>'; return; }
+        // Sem edital marcado, ou edital sem texto (Word, imagem, compactado vazio): lê todos os arquivos do processo.
+        const prim = escolhidos.length ? escolhidos : lista.slice(0, ED_LIMITE);
+        outros = lista.filter((a) => !prim.includes(a)).slice(0, ED_LIMITE);
+        const acc = { docs: [], pulados: [] };
+        for (const a of prim) { passo('Baixando ' + (a.titulo || 'edital') + '…'); try { await edBaixar(a, passo, acc); } catch (e) { acc.pulados.push(String(a.titulo || 'arquivo') + ' (' + (e.message || 'não baixou') + ')'); } }
+        pulados = acc.pulados;
+        if (!acc.docs.some((d) => d.rot === 'Edital' || !escolhidos.length) && outros.length) { const resto = outros; await lerArquivos(resto, acc.docs); return; }
+        await ler(acc.docs, 'Versão mais recente no PNCP');
       } catch (e) { corpo.innerHTML = `<p class="vazio">Não deu para ler o edital: ${esc(e.message || e)}</p>`; }
     })();
   });
@@ -4483,10 +4572,10 @@ async function telaLicitacoes(modo) {
     const termo = vivo && !vivo.link ? vivo.texto : F.texto;
     const obs = await dialogo(`<h2 style="margin-top:0">${l.id ? '#' + l.id + ' · ' : ''}${esc(l.orgao || 'Licitação')}</h2>
       <p style="margin-top:0"><span class="selo ${p.cls}">${p.txt}</span> ${esc(l.uf || '')} · ${esc(l.municipio || '')} · ${esc(ESFERAS_LIC[l.esfera] || '')} · ${esc(l.modalidade || '')}${l.numero ? ' · nº ' + esc(l.numero) : ''}</p>
-      ${l.unidade && l.unidade !== l.orgao ? `<p class="dica" style="margin-top:0">Unidade: ${esc(l.unidade)}</p>` : ''}
+      ${l.unidade && l.unidade !== l.orgao ? `<p style="margin:0 0 8px">Unidade: ${esc(l.unidade)}</p>` : ''}
       ${kmTxt(l) ? `<p style="margin:0 0 8px">🚚 <b>${kmTxt(l)}</b> de Barreiras até ${esc(l.municipio || '')}${String(kmTxt(l)).startsWith('~') ? ' (estimativa)' : ' por estrada'}</p>` : ''}
       <p style="white-space:pre-wrap">${esc(l.objeto || '')}</p>
-      <p class="dica">${l.abertura_proposta ? `Propostas a partir de ${dataHoraBR(l.abertura_proposta)} · ` : ''}${l.encerramento_proposta ? `até ${dataHoraBR(l.encerramento_proposta)}` : ''}${l.valor_estimado ? ' · valor estimado ' + brl(l.valor_estimado) : ''}${l.situacao ? ' · ' + esc(l.situacao) : ''} · portal: ${esc(l._portal)}${l.palavras?.length ? '<br>Achada pelas palavras: ' + esc(l.palavras.join(', ')) : ''}${l.status_por ? `<br>Marcada por ${esc(l.status_por)} em ${new Date(l.status_em).toLocaleString('pt-BR')}` : ''}</p>
+      <div class="lic-info">${l.abertura_proposta || l.encerramento_proposta ? `<div><b>Proposta:</b> ${l.abertura_proposta ? dataHoraBR(l.abertura_proposta) : '—'} - ${l.encerramento_proposta ? dataHoraBR(l.encerramento_proposta) : '—'}</div>` : ''}${l.valor_estimado ? `<div><b>Valor estimado:</b> ${brl(l.valor_estimado)}</div>` : ''}<div><b>Portal:</b> ${esc(l._portal)}</div>${l.situacao ? `<div><b>Situação:</b> ${esc(l.situacao)}</div>` : ''}${l.palavras?.length ? `<div class="lic-info-sec">Achada pelas palavras: ${esc(l.palavras.join(', '))}</div>` : ''}${l.status_por ? `<div class="lic-info-sec">Marcada por ${esc(l.status_por)} em ${new Date(l.status_em).toLocaleString('pt-BR')}</div>` : ''}</div>
       <div class="acoes" style="margin-top:0">${l.link_origem ? `<a class="btn" href="${esc(l.link_origem)}" target="_blank" rel="noopener">Abrir na plataforma ↗</a>` : ''}${l.link_pncp ? `<a class="btn azul" href="${esc(l.link_pncp)}" target="_blank" rel="noopener">Edital no PNCP ↗</a>` : ''}<button type="button" class="btn pri" id="dLerEdital">📑 Ler o edital</button></div>
       <h3 style="margin:14px 0 6px">💬 Chat do pregão</h3><div id="dChat"></div>
       ${m ? '<h3 style="margin:14px 0 6px">Itens do edital</h3><div id="dItens"><p class="carregando"></p></div><h3 style="margin:14px 0 6px">Arquivos</h3><div id="dArq"><p class="carregando"></p></div>' : ''}
