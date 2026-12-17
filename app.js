@@ -4362,8 +4362,7 @@ async function dialogoEdital(l, m) {
         <h3 style="margin:14px 0 4px">Documentos de habilitação</h3>${hab.length ? grupos.map((g) => `<p style="margin:8px 0 2px;color:var(--muted);font-size:13px"><b>${esc(g)}</b></p><div class="tabela"><table class="ed-docs"><tbody>${hab.filter((d) => d.grupo === g).map(linhaDoc).join('')}</tbody></table></div>`).join('') : '<p class="vazio">Não achei a parte de habilitação no texto. Use a busca abaixo.</p>'}
         ${r.decl.length ? `<p style="margin:10px 0 2px"><b>Declarações citadas:</b> ${r.decl.map((d) => `${esc(d.nome)} <small>(${edLoc(d.loc, docs)})</small>`).join(' · ')}</p>` : ''}
         ${fora.length ? `<details style="margin-top:8px"><summary>Também citados fora da habilitação (${fora.length})</summary><div class="tabela"><table class="ed-docs"><tbody>${fora.map(linhaDoc).join('')}</tbody></table></div></details>` : ''}
-        <p class="dica">Achados por regras no texto (sem IA). Sempre abra o trecho antes de decidir: o sistema mostra onde está, a palavra final é do edital.</p>
-        <h3 style="margin:14px 0 4px">🤖 Perguntar à IA</h3><p class="dica" style="margin-top:0">A IA do Google lê <b>só o edital</b> (nada da empresa vai junto). A resposta só aparece com o trecho do edital, a página e o item, e o sistema confere se o trecho existe mesmo no edital.</p>
+        <h3 style="margin:14px 0 4px">🤖 Perguntar à IA</h3>
         <div class="linha"><input id="edP" placeholder="ex.: o MEI precisa apresentar balanço? Pede amostra?"><button type="button" class="btn pri" id="edPerg" style="flex:0 0 auto">Perguntar</button></div><div id="edIA"></div>
         <h3 style="margin:14px 0 4px">🔎 Buscar no edital</h3><div class="linha"><input id="edQ" placeholder="ex.: amostra, prazo de entrega, garantia, ME/EPP"><button type="button" class="btn azul" id="edBusca" style="flex:0 0 auto">Buscar</button></div><div id="edRes"></div>`;
       const perguntar = async () => {
@@ -4536,8 +4535,7 @@ async function telaLicitacoes(modo) {
       <th data-ord="uf">Estado</th><th class="num esconde-cel" data-ord="_km" title="Distância por estrada de Barreiras">Distância</th><th class="num" data-ord="valor_estimado">Valor</th><th class="esconde-cel" data-ord="abertura_proposta">Abertura</th>
       <th data-ord="encerramento_proposta">Status</th><th>Ações</th></tr></thead><tbody id="lista"></tbody></table></div>
     <div id="maisBox"></div>
-    <p class="dica">Fonte: <b>PNCP</b>, Brasil inteiro, órgãos federais, estaduais, municipais e do DF. Busca automática às 10h e às 15h${col?.em ? ` · última: <b>${new Date(col.em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</b> (${col.encontradas} em aberto, ${col.novas} novas)${col.erros?.length ? ` · ⚠️ ${col.erros.length} falha(s) na busca` : ''}` : ' · ainda não rodou'}.
-      Municípios com até 20 mil habitantes podem publicar só no diário oficial até 04/2027: esses podem não aparecer aqui.</p>`;
+    ${col?.erros?.length ? `<p class="aviso-inline">⚠️ ${col.erros.length} falha(s) na última busca automática do PNCP.</p>` : ''}`;
 
   // ----- filtros: tela <-> objeto F -----
   const lerMulti = (id) => $$(`#${id} input:checked`).map((c) => c.value);
@@ -4555,8 +4553,8 @@ async function telaLicitacoes(modo) {
   };
   const filtrosAtivos = () => { const f = lerTela(); return !!(f.id || f.unidade || f.numero || f.ufs.length || f.municipio || f.modalidades.length || f.esferas.length || f.portais.length || f.situacoes.join() !== SIT_PADRAO.join() || f.kmMax || f.vmin || f.vmax || f.pubDe || f.pubAte || f.semRP || f.servicos || (modo !== 'acompanhando' && f.status.join() !== 'nova,interesse,participando') || (modo === 'acompanhando' && f.status.length)); };
   const sem = semAcento;
-  const filtrar = () => {
-    const f = F, ufs = f.ufs.flatMap((u) => (u === '__pri' ? prio : [u])), vmin = num(f.vmin), vmax = num(f.vmax);
+  const filtrar = (f = F, ordenar = true) => {
+    const ufs = f.ufs.flatMap((u) => (u === '__pri' ? prio : [u])), vmin = num(f.vmin), vmax = num(f.vmax);
     const agora = dhBahia().slice(0, 16), em2 = new Date(Date.now() + 2 * 864e5 - 3 * 36e5).toISOString().slice(0, 16);
     const termos = vivo ? [] : sem(f.texto).split(/\s+/).filter(Boolean);
     const l = (vivo ? vivo.lista : todas).filter((x) => {
@@ -4582,6 +4580,7 @@ async function telaLicitacoes(modo) {
       if (termos.length) { const t = sem(`${x.objeto} ${x.orgao} ${x.unidade} ${x.municipio} ${x.numero} ${x.id}`); if (!termos.every((p) => t.includes(p))) return false; }
       return true;
     });
+    if (!ordenar) return l;
     const c = ordem.col, s = ordem.asc ? 1 : -1;
     if (!c) return vivo ? l : l.sort((a, b) => ordemUF(a.uf) - ordemUF(b.uf) || String(a.encerramento_proposta || '9').localeCompare(String(b.encerramento_proposta || '9')));
     return l.sort((a, b) => {
@@ -4610,8 +4609,18 @@ async function telaLicitacoes(modo) {
       <td><span class="selo ${p.cls}" title="${l.encerramento_proposta ? 'Encerra ' + dataHoraBR(l.encerramento_proposta) : ''}">${p.dias === -1 ? 'Encerrada' : p.dias === 0 ? 'Encerra hoje' : p.dias === 9999 ? 'Sem prazo' : `Encerra em ${p.dias}d`}</span>${l.status !== 'nova' ? `<div class="lic-org">${STATUS_LIC[l.status]?.[0] || l.status}</div>` : ''}</td>
       <td class="lic-acoes">${marca('interesse', '☆', 'Interesse')}${marca('participando', '✓', 'Participando')}${marca('descartada', '✕', 'Descartar')}${ir ? `<a class="ic" href="${esc(ir)}" target="_blank" rel="noopener" title="${l.link_origem ? 'Abrir na plataforma (' + esc(l._portal) + ')' : 'Edital no PNCP'}">↗</a>` : ''}</td></tr>`;
   };
+  // Quantidade de processos em cada opção dos filtros (com os outros filtros aplicados, como se só ela estivesse marcada no grupo).
+  const FACETAS = { fUfs: 'ufs', fMod: 'modalidades', fSit: 'situacoes', fSt: 'status', fEsf: 'esferas', fPortal: 'portais' };
+  const contarFacetas = () => {
+    for (const [id, k] of Object.entries(FACETAS)) $$(`#${id} .multi-op label`).forEach((lb) => {
+      const cb = $('input', lb); if (!cb) return;
+      const n = filtrar({ ...F, [k]: [cb.value] }, false).length;
+      let sp = $('.multi-n', lb); if (!sp) { sp = document.createElement('small'); sp.className = 'multi-n'; lb.append(sp); }
+      sp.textContent = ` (${n.toLocaleString('pt-BR')})`; lb.classList.toggle('multi-zero', !n);
+    });
+  };
   const desenhar = () => {
-    const l = filtrar();
+    const l = filtrar(); contarFacetas();
     $('#contagem').textContent = `${l.length} resultado${l.length === 1 ? '' : 's'} · ${ordem.col ? 'ordenado pela coluna escolhida' : vivo ? 'expressão exata primeiro, depois as mais recentes' : 'estados prioritários primeiro, depois o prazo que vence antes'}`;
     $('#faixaVivo').innerHTML = vivo ? `<div class="lic-vivo"><span>🔎 Busca no PNCP, Brasil inteiro: <b>"${esc(vivo.texto)}"</b>${vivo.link ? ' (edital do link colado)' : ` · ${vivo.exatas} com a expressão exata${vivo.total > vivo.lista.length ? ` · mostrando as ${vivo.lista.length} mais recentes de ${vivo.total.toLocaleString('pt-BR')}` : ''}`}</span> <button class="btn" id="sairVivo">✕ Voltar para a lista do dia</button></div>` : '';
     if ($('#sairVivo')) $('#sairVivo').onclick = () => { $('#busca').value = ''; aplicar(); };
