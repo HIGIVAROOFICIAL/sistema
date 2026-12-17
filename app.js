@@ -6785,16 +6785,37 @@ async function abrirZapProsp(e, fone) {
   const url = zapProsp(fone) + '?text=' + encodeURIComponent(textoZapProsp(e, mandou));
   if (janela) janela.location.href = url; else location.href = url;
 }
+// Filtro de várias escolhas (lista com caixinhas). Vazio = todos. Ao mudar, chama aoMudar (com uma pequena espera para marcar vários).
+function multiSel(id, todos, varios, opcoes, marcados = [], busca = false) {
+  return `<details class="multi" id="${id}" data-todos="${esc(todos)}" data-varios="${esc(varios)}"><summary>${esc(todos)}</summary><div class="multi-op">
+    ${busca ? '<input class="multi-busca" placeholder="Procurar…">' : ''}<div class="multi-lista">${opcoes.map(([v, t]) => `<label class="chk"><input type="checkbox" value="${esc(v)}"${marcados.includes(v) ? ' checked' : ''}> ${t}</label>`).join('')}</div>
+    <div class="multi-rodape"><button type="button" class="btn mini" data-limpa>Limpar</button><button type="button" class="btn mini pri" data-fecha>OK</button></div></div></details>`;
+}
+const multiValores = (id) => $$(`#${id} .multi-lista input:checked`).map((i) => i.value);
+function multiLigar(id, aoMudar) {
+  const d = $('#' + id); if (!d) return;
+  const resumo = () => { const v = $$('.multi-lista input:checked', d); d.querySelector('summary').textContent = !v.length ? d.dataset.todos : v.length === 1 ? v[0].parentElement.textContent.trim().split(' · ')[0] : v.length + ' ' + d.dataset.varios; d.classList.toggle('ativo', v.length > 0); };
+  let t; const mudou = () => { resumo(); clearTimeout(t); t = setTimeout(aoMudar, 500); };
+  d.onchange = (e) => { if (e.target.type === 'checkbox') mudou(); };
+  d.querySelector('[data-limpa]').onclick = () => { $$('.multi-lista input', d).forEach((i) => (i.checked = false)); mudou(); };
+  d.querySelector('[data-fecha]').onclick = () => d.removeAttribute('open');
+  const b = d.querySelector('.multi-busca'); if (b) b.oninput = () => { const q = semAcento(b.value).trim(); $$('.multi-lista label', d).forEach((l) => (l.hidden = q && !semAcento(l.textContent).includes(q))); };
+  d.ontoggle = () => { if (d.open) $$('details.multi[open]').forEach((o) => o !== d && o.removeAttribute('open')); };
+  resumo();
+}
+document.addEventListener('click', (e) => { if (!e.target.closest('details.multi')) $$('details.multi[open]').forEach((o) => o.removeAttribute('open')); });
+const ETAPAS_FILTRO = [['fila', 'Na fila (ainda não contatadas)'], ['retorno', 'Retornar hoje e atrasados'], ['contatado', 'Contatadas'], ['interessado', 'Interessadas'], ['orcamento', 'Com orçamento'], ['cliente', 'Viraram cliente'], ['sem_resposta', 'Sem resposta (voltam em 90 dias)'], ['perdido', 'Sem interesse'], ['nao_contatar', 'Não contatar']];
+const PORTES_FILTRO = [['MEI', 'MEI'], ['ME', 'Microempresa (ME)'], ['EPP', 'Pequeno porte (EPP)'], ['DEMAIS', 'Médias e grandes']];
 async function telaProspeccao(sub) {
   const rem = sub === '/removidas';
   app.innerHTML = `${secao('clientes', rem ? '#/clientes/prospeccao/removidas' : '#/clientes/prospeccao')}<div id="prResumo"><p class="vazio">Carregando…</p></div>
-  <div class="linha pr-filtros"><select id="prEtapa"><option value="fila">Na fila (ainda não contatadas)</option><option value="retorno">Retornar hoje e atrasados</option><option value="contatado">Contatadas</option><option value="interessado">Interessadas</option><option value="orcamento">Com orçamento</option><option value="cliente">Viraram cliente</option><option value="sem_resposta">Sem resposta (voltam em 90 dias)</option><option value="perdido">Sem interesse</option><option value="nao_contatar">Não contatar</option><option value="todas">Todas</option></select>
+  <div class="linha pr-filtros">${multiSel('prEtapa', 'Todas as etapas', 'etapas', ETAPAS_FILTRO, ['fila'])}
   <select id="prKm"><option value="50">Até 50 km</option><option value="100">Até 100 km</option><option value="200">Até 200 km</option><option value="300">Até 300 km</option><option value="">Todo o raio (400 km)</option></select>
-  <select id="prCid"><option value="">Todas as cidades</option></select><select id="prRamo"><option value="">Todos os ramos</option></select>
-  <select id="prPorte"><option value="">Todos os portes</option><option value="MEI">Só MEI</option><option value="ME">Microempresa (ME)</option><option value="EPP">Pequeno porte (EPP)</option><option value="DEMAIS">Médias e grandes</option></select></div>
+  <span id="prCidBox">${multiSel('prCid', 'Todas as cidades', 'cidades', [], [], true)}</span><span id="prRamoBox">${multiSel('prRamo', 'Todos os ramos', 'ramos', [])}</span>
+  ${multiSel('prPorte', 'Todos os portes', 'portes', PORTES_FILTRO)}</div>
   <div class="linha pr-filtros"><input id="prBusca" placeholder="Buscar por nome, CNPJ ou bairro"><label class="chk"><input type="checkbox" id="prNova"> Só empresas novas</label><label class="chk"><input type="checkbox" id="prFone" checked> Só com telefone</label></div>
   <div id="prLista"></div>`;
-  if (rem) { ['#prEtapa', '#prCid', '#prRamo'].forEach((s) => ($(s).hidden = true)); $('#prNova').closest('label').hidden = true; $('#prFone').checked = false; $('#prKm').value = '';
+  if (rem) { ['#prEtapa', '#prCidBox', '#prRamoBox'].forEach((s) => ($(s).hidden = true)); $('#prNova').closest('label').hidden = true; $('#prFone').checked = false; $('#prKm').value = '';
     $('#prResumo').innerHTML = '<p class="dica" style="margin-top:0">Empresas que você tirou da lista de prospecção. Elas não voltam sozinhas, nem quando a base da Receita é atualizada. Para trazer uma de volta, toque em <b>↩️ Voltar para a fila</b>.</p>'; }
   let resumo = null;
   const carregarResumo = async () => {
@@ -6806,31 +6827,29 @@ async function telaProspeccao(sub) {
     <div class="kpi clica" data-f="retorno"><small>Retornar hoje</small><strong>${resumo.retorno_hoje}</strong><small>${resumo.atrasados ? '⚠️ ' + resumo.atrasados + ' atrasado(s)' : 'nenhum atrasado'}</small></div>
     <div class="kpi clica" data-f="interessado"><small>Interessadas</small><strong>${et.interessado || 0}</strong><small>${et.orcamento || 0} com orçamento</small></div>
     <div class="kpi clica" data-f="cliente"><small>Viraram cliente</small><strong>${et.cliente || 0}</strong><small>${resumo.contatos_mes} contato(s) no mês</small></div></div>`;
-    $$('#prResumo [data-f]').forEach((c) => (c.onclick = () => { $('#prEtapa').value = c.dataset.f; buscar(); }));
-    const cidSel = $('#prCid').value, ramoSel = $('#prRamo').value;
-    $('#prCid').innerHTML = '<option value="">Todas as cidades</option>' + (resumo.cidades || []).map((c) => `<option value="${esc(c.cidade)}|${esc(c.uf)}">${esc(c.cidade)}-${esc(c.uf)} · ${c.km} km · ${c.n}</option>`).join('');
-    $('#prRamo').innerHTML = '<option value="">Todos os ramos</option>' + (resumo.ramos || []).map((r) => `<option value="${esc(r.ramo)}">${r.prioridade === 1 ? '⭐ ' : ''}${esc(r.ramo)} · ${r.n}</option>`).join('');
-    $('#prCid').value = cidSel; $('#prRamo').value = ramoSel;
+    $$('#prResumo [data-f]').forEach((c) => (c.onclick = () => { $$('#prEtapa .multi-lista input').forEach((i) => (i.checked = i.value === c.dataset.f)); multiLigar('prEtapa', buscar); buscar(); }));
+    const cidSel = multiValores('prCid'), ramoSel = multiValores('prRamo');
+    $('#prCidBox').innerHTML = multiSel('prCid', 'Todas as cidades', 'cidades', (resumo.cidades || []).map((c) => [c.cidade + '|' + c.uf, `${esc(c.cidade)}-${esc(c.uf)} · ${c.km} km · ${c.n.toLocaleString('pt-BR')}`]), cidSel, true);
+    $('#prRamoBox').innerHTML = multiSel('prRamo', 'Todos os ramos', 'ramos', (resumo.ramos || []).map((r) => [r.ramo, `${r.prioridade === 1 ? '⭐ ' : ''}${esc(r.ramo)} · ${r.n.toLocaleString('pt-BR')}`]), ramoSel);
+    multiLigar('prCid', buscar); multiLigar('prRamo', buscar);
   };
   let pagina = 0, lista = [];
   const consulta = () => {
-    const et = rem ? 'removida' : $('#prEtapa').value, km = Number($('#prKm').value) || null, [cid, uf] = ($('#prCid').value || '|').split('|');
+    const ets = rem ? ['removida'] : multiValores('prEtapa'), km = Number($('#prKm').value) || null, cids = multiValores('prCid'), ramos = multiValores('prRamo'), portes = multiValores('prPorte');
+    const aspas = (v) => '"' + String(v).replace(/"/g, '') + '"';
     let q = sb.from('prospeccao_empresas').select('*', { count: 'exact' });
-    if (et === 'fila') q = q.eq('etapa', 'novo').eq('ativa', true);
-    else if (et === 'retorno') q = q.lte('proximo_contato', hoje()).in('etapa', ['contatado', 'interessado', 'orcamento']);
-    else if (et !== 'todas') q = q.eq('etapa', et);
-    else q = q.neq('etapa', 'removida');
+    if (!ets.length) q = q.neq('etapa', 'removida');
+    else q = q.or(ets.map((et) => et === 'fila' ? 'and(etapa.eq.novo,ativa.is.true)' : et === 'retorno' ? `and(proximo_contato.lte.${hoje()},etapa.in.(contatado,interessado,orcamento))` : 'etapa.eq.' + et).join(','));
     if (km) q = q.lte('km', km);
-    if (cid) q = q.eq('cidade', cid).eq('uf', uf);
-    if ($('#prRamo').value) q = q.eq('ramo', $('#prRamo').value);
-    const porte = $('#prPorte').value;
-    if (porte === 'MEI') q = q.eq('mei', true); else if (porte) q = q.eq('porte', porte).eq('mei', false);
+    if (cids.length) { const porUf = {}; cids.forEach((c) => { const [cid, uf] = c.split('|'); (porUf[uf] = porUf[uf] || []).push(cid); }); q = q.or(Object.entries(porUf).map(([uf, cs]) => `and(uf.eq.${uf},cidade.in.(${cs.map(aspas).join(',')}))`).join(',')); }
+    if (ramos.length) q = q.in('ramo', ramos);
+    if (portes.length) q = q.or(portes.map((p) => p === 'MEI' ? 'mei.is.true' : `and(porte.eq.${p},mei.is.false)`).join(','));
     if ($('#prNova').checked) q = q.eq('nova', true);
     if ($('#prFone').checked) q = q.not('fone1', 'is', null);
     const t = $('#prBusca').value.replace(/[,()%*\\]/g, ' ').trim();
     if (t) { const d = soDig(t); q = d.length >= 5 && d.length === t.replace(/[\s./-]/g, '').length ? q.like('cnpj', d + '%') : q.or(`fantasia.ilike.*${t}*,razao.ilike.*${t}*,bairro.ilike.*${t}*`); }
-    if (et === 'retorno') q = q.order('proximo_contato').order('km');
-    else if (et === 'fila') q = q.order('km').order('prioridade').order('nova', { ascending: false }).order('cnpj');
+    if (ets.length === 1 && ets[0] === 'retorno') q = q.order('proximo_contato').order('km');
+    else if (ets.includes('fila')) q = q.order('km').order('prioridade').order('nova', { ascending: false }).order('cnpj');
     else q = q.order('etapa_em', { ascending: false, nullsFirst: false }).order('cnpj');
     return q.range(pagina * 50, pagina * 50 + 49);
   };
@@ -6866,7 +6885,8 @@ async function telaProspeccao(sub) {
     try { const r = await consulta(); if (r.error) throw r.error; lista = r.data || []; desenhar(r.count ?? lista.length); if (manter) window.scrollTo(0, y); } catch (e) { $('#prLista').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; }
   };
   let tb; $('#prBusca').oninput = () => { clearTimeout(tb); tb = setTimeout(() => buscar(), 300); };
-  ['#prEtapa', '#prCid', '#prRamo', '#prPorte', '#prNova', '#prFone'].forEach((s) => ($(s).onchange = () => buscar()));
+  ['#prNova', '#prFone'].forEach((s) => ($(s).onchange = () => buscar()));
+  multiLigar('prEtapa', buscar); multiLigar('prPorte', buscar);
   $('#prKm').onchange = () => { carregarResumo(); buscar(); };
   await carregarResumo(); buscar();
 }
