@@ -7355,14 +7355,16 @@ async function telaContrato(id) {
 </tr>`).join('') || '<tr><td colspan="4" class="vazio">Nenhum empenho ainda. Quando o órgão pedir, clique em <b>+ Novo empenho</b>.</td></tr>'}
   </tbody></table></div>
   <h2>🧾 Notas fiscais do ${ct.tipo === 'ata' ? 'registro' : 'contrato'}</h2>
-  <p class="dica" style="margin-top:0">O saldo de cada item baixa pela NF-e autorizada: entra sozinha a nota da venda gerada pelo orçamento de um empenho. Nota avulsa ou de venda feita fora do empenho: use <b>🔗 Vincular NF-e</b>. Nota cancelada deixa de contar.</p>
-  <div class="acoes topo"><button class="btn" id="nfVinc">🔗 Vincular NF-e</button></div>
+  <p class="dica" style="margin-top:0">O saldo de cada item baixa pela NF-e autorizada: entra sozinha a nota da venda gerada pelo orçamento de um empenho. Nota do sistema feita fora do empenho: use <b>🔗 Vincular NF-e</b>. Nota emitida fora do sistema: use <b>+ NF já emitida</b> e diga quanto saiu de cada item. Nota cancelada deixa de contar.</p>
+  <div class="acoes topo"><button class="btn pri" id="nfMais" ${itens.length ? '' : 'disabled'}>+ NF já emitida</button><button class="btn" id="nfVinc">🔗 Vincular NF-e</button></div>
   <div class="tabela"><table><thead><tr><th>Nota</th><th class="esconde-cel">Itens</th><th class="num">Valor</th><th>Como entrou</th></tr></thead><tbody>
-    ${nfs.map((n) => `<tr><td><b>${nomeNF(n)}</b><br><small style="color:var(--muted)">${n.emitida_em ? new Date(n.emitida_em).toLocaleDateString('pt-BR') : ''}</small></td><td class="esconde-cel"><small>${(n.itens || []).map((x) => `${qtd(x.qtd)} ${esc(String(x.descricao || '').slice(0, 28))}`).join('; ')}</small></td><td class="num">${brl(n.valor)}</td>
-      <td>${n.origem === 'empenho' ? `pelo empenho ${esc(emps.find((e) => e.id === n.empenho_id)?.numero || '')}` : `vinculada à mão <button class="ic lic-tira" data-desv="${n.vinculo}" title="Tirar a nota do contrato">✕</button>`}</td></tr>`).join('') || '<tr><td colspan="4" class="vazio">Nenhuma NF-e ainda.</td></tr>'}
+    ${nfs.map((n) => `<tr><td><b>${nomeNF(n)}</b><br><small style="color:var(--muted)">${n.origem === 'avulsa' ? dataBR(n.emitida_em) : n.emitida_em ? new Date(n.emitida_em).toLocaleDateString('pt-BR') : ''}</small></td><td class="esconde-cel"><small>${(n.itens || []).map((x) => `${qtd(x.qtd)} ${esc(String(x.descricao || '').slice(0, 28))}`).join('; ')}</small></td><td class="num">${brl(n.valor)}</td>
+      <td>${n.origem === 'avulsa' ? `lançada à mão (fora do sistema)${n.empenho_id ? ` · empenho ${esc(emps.find((e) => e.id === n.empenho_id)?.numero || '')}` : ''}${n.criado_por ? `<br><small style="color:var(--muted)">por ${esc(n.criado_por)}</small>` : ''} <button class="ic lic-tira" data-delav="${n.avulsa}" title="Tirar a nota do contrato">✕</button>` : n.origem === 'empenho' ? `pelo empenho ${esc(emps.find((e) => e.id === n.empenho_id)?.numero || '')}` : `vinculada à mão <button class="ic lic-tira" data-desv="${n.vinculo}" title="Tirar a nota do contrato">✕</button>`}</td></tr>`).join('') || '<tr><td colspan="4" class="vazio">Nenhuma NF-e ainda.</td></tr>'}
   </tbody></table></div>`;
   const recarregar = () => telaContrato(id).catch(falhou);
   $('#nfVinc').onclick = () => vincularNfContrato(ct, emps).then((r) => r && recarregar()).catch(falhou);
+  $('#nfMais').onclick = () => nfAvulsaContrato(ct, itens, fat, emps).then((r) => r && recarregar()).catch(falhou);
+  $$('[data-delav]').forEach((b) => (b.onclick = async () => { if (!(await confirmar('Tirar esta nota do contrato?\nAs quantidades dela voltam para o saldo dos itens.', 'Tirar a nota'))) return; try { await ok(sb.from('contrato_nf_avulsa').delete().eq('id', b.dataset.delav)); recarregar(); } catch (e) { falhou(e); } }));
   $$('[data-desv]').forEach((b) => (b.onclick = async () => { if (!(await confirmar('Tirar esta nota do contrato?\nOs itens dela voltam para o saldo.', 'Tirar a nota'))) return; try { await ok(sb.from('contrato_nfe').delete().eq('id', b.dataset.desv)); recarregar(); } catch (e) { falhou(e); } }));
   $('#ctEdit').onclick = () => dialogoContrato(ct).then((r) => r && recarregar()).catch(falhou);
   $('#ctSit').onclick = async () => { const nova = ct.situacao === 'vigente' ? 'encerrado' : 'vigente'; if (nova === 'encerrado' && !(await confirmar('Encerrar este contrato?\nEle sai da lista de vigentes e para de avisar.', '🏁 Sim, encerrar'))) return; try { await ok(sb.from('contratos').update({ situacao: nova }).eq('id', id)); recarregar(); } catch (e) { falhou(e); } };
@@ -7392,6 +7394,82 @@ async function vincularNfContrato(ct, emps) {
   if (!r) return null;
   await ok(sb.from('contrato_nfe').insert(r.sel.map((n) => ({ contrato_id: ct.id, nfe_id: n.id, empenho_id: r.emp, vinculado_por: S.perfil.full_name }))));
   aviso(r.sel.length === 1 ? 'Nota vinculada.' : r.sel.length + ' notas vinculadas.'); return true;
+}
+// "+ NF já emitida" (17/12): nota de fora do sistema. Quantidade de cada item na unidade do contrato; o XML da nota (opcional) preenche sozinho.
+function ctLerXmlNfe(texto) {
+  const x = new DOMParser().parseFromString(texto, 'text/xml'), t = (p, k) => p?.getElementsByTagNameNS('*', k)[0]?.textContent || '';
+  const ide = x.getElementsByTagNameNS('*', 'ide')[0], inf = x.getElementsByTagNameNS('*', 'infNFe')[0];
+  if (!ide || !inf) return null;
+  return {
+    numero: t(ide, 'nNF'), serie: Number(t(ide, 'serie')) || 1, data: (t(ide, 'dhEmi') || t(ide, 'dEmi')).slice(0, 10),
+    chave: (inf.getAttribute('Id') || '').replace(/^NFe/, '') || t(x, 'chNFe'), valor: Number(t(x.getElementsByTagNameNS('*', 'ICMSTot')[0], 'vNF')) || 0,
+    dest: soDig(t(x.getElementsByTagNameNS('*', 'dest')[0], 'CNPJ')), cancelada: /cancel/i.test(t(x, 'xMotivo')) && !/autorizado/i.test(t(x, 'xMotivo')),
+    itens: [...x.getElementsByTagNameNS('*', 'det')].map((d) => { const pr = d.getElementsByTagNameNS('*', 'prod')[0]; return { desc: t(pr, 'xProd'), un: t(pr, 'uCom'), qtd: Number(t(pr, 'qCom')) || 0, preco: Number(t(pr, 'vUnCom')) || 0, total: Number(t(pr, 'vProd')) || 0 }; }),
+  };
+}
+// Casa o item da nota com o item do contrato: preço igual (ou preço ÷ fator) e palavras da descrição.
+function ctCasarItemNf(p, itens) {
+  const pal = (s) => new Set(ctSemAcento(String(s || '').toLowerCase()).split(/[^a-z0-9]+/).filter((w) => w.length > 2));
+  const a = pal(p.desc); let melhor = null, nota = 0;
+  for (const i of itens) {
+    const f = Number(i.fator) || 1, pc = Number(i.preco), b = pal(i.descricao);
+    const comum = [...a].filter((w) => b.has(w)).length / Math.max(1, Math.min(a.size, b.size));
+    const precoIgual = Math.abs(p.preco - pc) < 0.011 ? 1 : Math.abs(p.preco * f - pc) < 0.011 ? f : 0;
+    const n = (precoIgual ? 2 : 0) + comum;
+    if (n > nota && (precoIgual || comum >= 0.5)) { nota = n; melhor = { i, qtd: precoIgual ? p.qtd / precoIgual : p.qtd / f }; }
+  }
+  return melhor;
+}
+async function nfAvulsaContrato(ct, itens, fat, emps) {
+  const qtd = (n) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 }), saldo = (i) => Number(i.quantidade) - (fat[i.id] || 0);
+  let xmlLido = null;
+  const r = await dialogo(`<h2 style="margin-top:0">+ NF já emitida</h2><p class="dica" style="margin-top:0">Para nota emitida fora do sistema. Diga quanto saiu de cada item, na unidade do contrato: o saldo baixa na hora. Se a nota foi emitida pelo sistema, use <b>🔗 Vincular NF-e</b> (senão conta duas vezes).</p>
+    <label>XML da nota (opcional: preenche tudo sozinho)</label><input id="naXml" type="file" accept=".xml,text/xml"><p class="dica" id="naXmlInfo" style="margin:6px 0 0"></p>
+    <div class="linha"><div><label>Número *</label><input id="naNum" inputmode="numeric"></div><div style="flex:0 1 90px"><label>Série</label><input id="naSerie" inputmode="numeric" value="1"></div><div><label>Data de emissão *</label><input id="naData" type="date" value="${hoje()}"></div></div>
+    <label>Chave de acesso (opcional)</label><input id="naChave" inputmode="numeric" maxlength="54" placeholder="44 números">
+    ${emps.some((e) => e.situacao !== 'cancelado') ? `<label>Empenho (opcional)</label><select id="naEmp"><option value="">—</option>${emps.filter((e) => e.situacao !== 'cancelado').map((e) => `<option value="${e.id}">${esc(e.numero || 's/ nº')} de ${dataBR(e.data)}</option>`).join('')}</select>` : ''}
+    <div class="tabela" style="max-height:42vh;overflow:auto;margin-top:10px"><table><thead><tr><th>Item</th><th class="num">Saldo</th><th class="num">Saiu na nota</th></tr></thead><tbody>
+      ${itens.map((i) => `<tr><td>${i.item ? `<b>${esc(i.item)}</b> · ` : ''}${esc(String(i.descricao).slice(0, 70))}<br><small style="color:var(--muted)">${brl(i.preco)}${i.unidade ? ' / ' + esc(i.unidade) : ''}</small></td><td class="num">${qtd(saldo(i))}</td><td class="num"><input data-na="${i.id}" inputmode="decimal" style="width:90px;text-align:right" placeholder="0"><br><small data-nas="${i.id}"></small></td></tr>`).join('')}
+    </tbody></table></div>
+    <p id="naTotal" style="margin:10px 0 0"></p>
+    <label>Observação</label><input id="naObs" maxlength="300">`, 'Lançar a nota', () => {
+    const v = { numero: soDig($('#naNum').value), serie: parseInt($('#naSerie').value, 10) || 1, emitida_em: $('#naData').value, chave: soDig($('#naChave').value) || null, empenho_id: Number($('#naEmp')?.value) || null, observacao: $('#naObs').value.trim() || null };
+    const lin = itens.map((i) => ({ i, q: num($(`[data-na="${i.id}"]`).value) })).filter((x) => x.q);
+    if (!v.numero) { aviso('Informe o número da nota.', true); return undefined; }
+    if (!v.emitida_em) { aviso('Informe a data de emissão.', true); return undefined; }
+    if (v.chave && v.chave.length !== 44) { aviso('A chave de acesso tem 44 números.', true); return undefined; }
+    if (!lin.length) { aviso('Diga quanto saiu de pelo menos um item.', true); return undefined; }
+    const neg = lin.find((x) => x.q < 0); if (neg) { aviso('Quantidade não pode ser negativa.', true); return undefined; }
+    const passa = lin.find((x) => x.q > saldo(x.i) + 1e-9); if (passa) { aviso(`Item ${passa.i.item || passa.i.descricao}: saíram ${qtd(passa.q)}, mas o saldo é ${qtd(saldo(passa.i))}. Confira a quantidade (ou o item do contrato).`, true); return undefined; }
+    if (xmlLido?.cancelada) { aviso('Este XML é de nota cancelada: ela não conta no saldo.', true); return undefined; }
+    return { ...v, valor: Math.round(lin.reduce((s, x) => s + x.q * Number(x.i.preco), 0) * 100) / 100, itens: lin.map((x) => ({ item: x.i.id, qtd: x.q })) };
+  }, (f) => {
+    const conta = () => {
+      let tot = 0;
+      for (const i of itens) { const q = num($(`[data-na="${i.id}"]`, f).value), s = $(`[data-nas="${i.id}"]`, f); tot += q * Number(i.preco); s.innerHTML = q ? (q > saldo(i) + 1e-9 ? '<span style="color:var(--red)">⚠️ passa do saldo</span>' : `fica ${qtd(saldo(i) - q)}`) : ''; }
+      const dif = xmlLido?.valor && Math.abs(xmlLido.valor - tot) > 0.05;
+      $('#naTotal', f).innerHTML = `Valor dos itens pelo preço do contrato: <b>${brl(tot)}</b>${xmlLido?.valor ? ` · valor da nota ${brl(xmlLido.valor)}${dif ? ' <span style="color:var(--red)">⚠️ diferente: confira se faltou item ou se o preço da nota é outro</span>' : ' ✅'}` : ''}`;
+    };
+    $$('[data-na]', f).forEach((e) => (e.oninput = conta)); conta();
+    $('#naXml', f).onchange = async () => {
+      const arq = $('#naXml', f).files[0]; if (!arq) return;
+      const n = ctLerXmlNfe(await arq.text());
+      if (!n) { $('#naXmlInfo', f).innerHTML = '<span style="color:var(--red)">⚠️ Não é o XML de uma NF-e.</span>'; return; }
+      xmlLido = n; $('#naNum', f).value = n.numero; $('#naSerie', f).value = n.serie; if (n.data) $('#naData', f).value = n.data; $('#naChave', f).value = n.chave;
+      const fora = [], usados = {};
+      for (const p of n.itens) { const m = ctCasarItemNf(p, itens); if (m) usados[m.i.id] = (usados[m.i.id] || 0) + m.qtd; else fora.push(p.desc); }
+      for (const i of itens) $(`[data-na="${i.id}"]`, f).value = usados[i.id] ? String(Math.round(usados[i.id] * 1000) / 1000).replace('.', ',') : '';
+      const ok1 = n.itens.length - fora.length, cnpjCt = soDig(ct.orgao_cnpj || '');
+      $('#naXmlInfo', f).innerHTML = `${n.cancelada ? '<span style="color:var(--red)">⚠️ Nota cancelada: não conta.</span><br>' : ''}${cnpjCt && n.dest && n.dest !== cnpjCt ? '<span style="color:var(--red)">⚠️ A nota é para outro CNPJ, não para o órgão do contrato.</span><br>' : ''}${ok1} de ${n.itens.length} ${n.itens.length === 1 ? 'item casado' : 'itens casados'} com o contrato pelo preço e pela descrição: confira as quantidades.${fora.length ? `<br><span style="color:var(--red)">⚠️ Fora do contrato ou não reconhecido: ${esc(fora.slice(0, 4).join('; '))}${fora.length > 4 ? '…' : ''}</span>` : ''}`;
+      conta();
+    };
+  });
+  if (!r) return null;
+  const { data: ja } = await sb.from('nfe').select('id').eq('modelo', '55').eq('status', 'autorizada').eq('numero', Number(r.numero)).eq('serie', r.serie).limit(1);
+  if (ja?.length && !(await confirmar(`A NF-e ${r.numero} já está no sistema.\nSe for a mesma nota, cancele e use 🔗 Vincular NF-e (senão o saldo baixa duas vezes).`, 'Lançar mesmo assim'))) return null;
+  const { error } = await sb.from('contrato_nf_avulsa').insert({ contrato_id: ct.id, ...r, numero: r.numero, criado_por: S.perfil.full_name });
+  if (error) { if (error.code === '23505') aviso(`A NF ${r.numero} série ${r.serie} já foi lançada neste contrato.`, true); else falhou(error); return null; }
+  aviso('Nota lançada: o saldo dos itens foi baixado.'); return true;
 }
 async function dialogoItemContrato(ctId, it, empenhado = 0) {
   it = it || {}; let prod = it.product_id ? { id: it.product_id, code: it.products?.code, description: it.products?.description } : null;
