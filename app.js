@@ -7465,7 +7465,48 @@ function ctNum(s) {
   const t = String(s).replace(/R\$\s*/gi, '').trim(); let m;
   if ((m = t.match(/^\d{1,3}(?:\.\d{3})+(?:,(\d+))?$/)) || (m = t.match(/^\d+(?:,(\d+))?$/))) return { v: Number(t.replace(/\./g, '').replace(',', '.')), dec: m[1] ? m[1].length : 0, din: !!m[1] || /R\$/i.test(s) };
   if ((m = t.match(/^\d+\.(\d{1,2})$/))) return { v: Number(t), dec: m[1].length, din: true };
+  // Documento escaneado: o OCR às vezes lê a vírgula dos centavos como ponto (1.244.72).
+  if (/^\d{1,3}(?:\.\d{3})+\.\d{2}$/.test(t)) return { v: Number(t.slice(0, -3).replace(/\./g, '') + '.' + t.slice(-2)), dec: 2, din: true };
   return null;
+}
+// "R$" lido errado pelo OCR (RS, 1(5, 1IS, 4s…): não é texto do item.
+const CT_LIXO = /^(R\$?|RS|R5|RB|R\$\$|[1Il]?[(\[{]?[5S$]|[1Il]{1,2}[sS5]|\d?[sS]|\$|[•·*'"`´|—–-]+)$/;
+// Palavra por palavra (com a posição estimada), juntando as palavras de texto seguidas.
+function ctPalavras(c) {
+  const s = c.s.replace(/R\$\s+/g, 'R$').trim(); if (!s) return [];
+  const larg = (c.x2 - c.x) / Math.max(1, s.length), out = []; let pos = 0;
+  for (const w of s.split(/\s+/)) { const i = s.indexOf(w, pos); pos = i + w.length; const x = c.x + i * larg, x2 = c.x + pos * larg, n = ctNum(w), ult = out[out.length - 1];
+    if (n) out.push({ tipo: 'n', ...n, s: w, x, x2 }); else if (ult && ult.tipo === 't') { ult.s += ' ' + w; ult.x2 = x2; } else out.push({ tipo: 't', s: w, x, x2 }); }
+  return out;
+}
+const ctItemOcr = (s) => { const t = String(s).trim(); if (/^\d{1,4}(\.\d{1,3})?$/.test(t)) return t; if (/^[0-9IlO|]{1,3}$/.test(t) && /[Il|]/.test(t)) { const v = t.replace(/[Il|]/g, '1').replace(/O/g, '0'); return Number(v) > 0 ? v : null; } return null; };
+// Linha de item pela conta: acha o total (último valor), o unitário e a quantidade que fecham quantidade × unitário = total,
+// mesmo com sujeira do OCR no meio ("115 5.454,31", "1(5 14.200.00") ou com a marca entre a quantidade e o preço.
+function ctLinhaProvada(l, cab) {
+  const fino = l.cells.flatMap(ctPalavras), nums = fino.filter((x) => x.tipo === 'n'), din = nums.filter((x) => x.din);
+  if (din.length < 2) return null;
+  const tc = (x) => (cab ? ctColDe(cab, x) : null), t = din[din.length - 1];
+  if (fino.slice(fino.indexOf(t) + 1).some((x) => x.tipo === 't' && !CT_LIXO.test(x.s) && x.s.length > 3)) return null;
+  let q = null, u = null;
+  for (let k = din.length - 2; k >= 0 && !q; k--) {
+    const uu = din[k]; if (!(uu.v > 0)) continue;
+    const cs = nums.filter((n) => n !== uu && n !== t && n.x2 <= uu.x + 1 && n.v > 0).sort((a, b) => (tc(b) === 'q') - (tc(a) === 'q') || (a.dec ? 1 : 0) - (b.dec ? 1 : 0) || b.x - a.x);
+    for (const qq of cs) if (Math.abs(ctR2(qq.v * uu.v) - t.v) <= 0.011) { q = qq; u = uu; break; }
+  }
+  if (!q) return null;
+  // À esquerda da quantidade: item, descrição e unidade (as células inteiras, para não quebrar "Contra ângulo 500").
+  let antes = l.cells.flatMap(ctPedacos).filter((x) => x.x2 <= q.x + 1 && !(x.tipo === 'n' && Math.abs(x.x - q.x) < 1));
+  let item = null;
+  if (antes.length) { const v = antes[0].tipo === 'n' ? (antes[0].dec === 0 && antes[0].v < 10000 ? String(antes[0].v) : null) : ctItemOcr(antes[0].s); if (v && (!cab || ['item', null].includes(tc(antes[0])))) { item = v; antes = antes.slice(1); } }
+  if (cab && antes[0] && tc(antes[0]) === 'item' && antes[0].s.length <= 3) antes = antes.slice(1); // sujeira na coluna do item
+  const meio = { desc: [], un: [], marca: [] };
+  for (const x of antes) { const c = tc(x), s = x.s; if (x.tipo === 't' && CT_LIXO.test(s)) continue; if (c === 'un' || c === 'marca') meio[c].push(s); else if (!cab && CT_UN.test(s)) meio.un.push(s); else meio.desc.push(s); }
+  // Entre a quantidade e o preço: marca (ou unidade), sem a sujeira do OCR.
+  for (const x of fino.filter((x) => x.tipo === 't' && x.x >= q.x2 - 1 && x.x2 <= u.x + 1)) { const ws = x.s.split(' ').filter((w) => !CT_LIXO.test(w)).join(' '); if (!ws) continue; const c = tc(x); if (c === 'un' || (!cab && CT_UN.test(ws))) meio.un.push(ws); else meio.marca.push(ws); }
+  if (!cab && meio.desc.length > 1) { const iu = meio.desc.findIndex((x) => CT_UN.test(x)); if (iu >= 0) meio.un.push(...meio.desc.splice(iu, 1)); }
+  if (!meio.desc.length && !item) return null;
+  const xs = antes.length ? antes.map((x) => x.x) : [q.x];
+  return { item, q: q.v, u: u.v, t: t.v, prova: true, tCand: null, meio, xDesc: Math.min(...xs), xNum: q.x };
 }
 // Pedaços de uma célula: só número (vários números juntos viram vários), número + unidade ("1.129 unid.") ou texto inteiro.
 function ctPedacos(c) {
@@ -7487,6 +7528,12 @@ async function ctLinhasPdf(bytes) {
     const pg = await pdf.getPage(p), alt = pg.getViewport({ scale: 1 }).height || 842, tc = await pg.getTextContent();
     const its = tc.items.filter((i) => String(i.str || '').trim()).map((i) => ({ x: i.transform[4], y: i.transform[5], s: i.str, w: i.width || 0, f: Math.abs(i.transform[3]) || Math.abs(i.transform[0]) || 10 }));
     its.forEach((i) => (chars += i.s.trim().length));
+    ctAgrupar(its, p, alt, linhas);
+  }
+  return { linhas, escaneado: chars < 150 * Math.min(pdf.numPages, 200) * 0.3 && chars < 400, paginas: pdf.numPages };
+}
+// Junta os pedaços de texto de uma página em linhas (mesma altura) e células (pedaços encostados).
+function ctAgrupar(its, p, alt, linhas) {
     its.sort((a, b) => b.y - a.y || a.x - b.x);
     const ls = []; let cur = null;
     for (const i of its) { if (cur && Math.abs(cur.y - i.y) <= Math.max(2, Math.min(cur.f, i.f) * 0.3)) cur.p.push(i); else { cur = { y: i.y, f: i.f, p: [i] }; ls.push(cur); } }
@@ -7499,8 +7546,35 @@ async function ctLinhasPdf(bytes) {
       cells.forEach((k) => (k.s = k.s.replace(/\s+/g, ' ').trim()));
       linhas.push({ pg: p, y: l.y, yr: l.y / alt, h: l.f, cells: cells.filter((k) => k.s) });
     }
-  }
-  return { linhas, escaneado: chars < 150 * Math.min(pdf.numPages, 200) * 0.3 && chars < 400, paginas: pdf.numPages };
+}
+// Documento escaneado (imagem): lê pela imagem (OCR) aqui no navegador, com o tesseract.js. O arquivo não sai do aparelho.
+// Cada palavra lida vira um pedaço com posição, e daí segue o mesmo caminho do PDF com texto.
+const CT_OCR_MAX = 15;
+async function ctLinhasOcr(bytes) {
+  await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  await carregarScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+  const pdf = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise, n = Math.min(pdf.numPages, CT_OCR_MAX), linhas = [];
+  const w = await Tesseract.createWorker('por', 1, { workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js', corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1', langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/por/4.0.0_best_int' });
+  try {
+    await w.setParameters({ preserve_interword_spaces: '1' });
+    for (let p = 1; p <= n; p++) {
+      const m = `Lendo a imagem do documento: página ${p} de ${n}…`; cargaIni(m);
+      try {
+        const pg = await pdf.getPage(p), v1 = pg.getViewport({ scale: 1 }), zoom = Math.min(3, 2400 / Math.max(v1.width, v1.height) * 1.25), vp = pg.getViewport({ scale: zoom });
+        const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+        const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+        await pg.render({ canvasContext: cx, viewport: vp }).promise;
+        const { data } = await w.recognize(cv), its = [];
+        for (const ln of data.lines || []) {
+          const f = Math.max(4, (ln.bbox.y1 - ln.bbox.y0) / zoom * 0.8), y = v1.height - ln.bbox.y1 / zoom;
+          for (const wd of ln.words || []) { const t = String(wd.text || '').replace(/[|\[\]{}]/g, ' ').trim(); if (t && wd.confidence > 20) its.push({ x: wd.bbox.x0 / zoom, y, s: t, w: (wd.bbox.x1 - wd.bbox.x0) / zoom, f }); }
+        }
+        ctAgrupar(its, p, v1.height, linhas);
+      } finally { cargaFim(m); }
+    }
+  } finally { await w.terminate().catch(() => {}); }
+  return { linhas, escaneado: false, paginas: pdf.numPages, ocr: true, ocrParcial: pdf.numPages > n };
 }
 // Texto sem posição (Word, planilha, RTF…): cada linha vira células pelo separador " | " das tabelas.
 function ctLinhasTexto(paginas) {
@@ -7523,7 +7597,7 @@ async function ctLinhasArquivo(nome, bytes, passo) {
   return ctLinhasTexto(acc.docs.flatMap((d) => d.paginas));
 }
 // Cabeçalho da tabela: coluna de cada título (vários títulos empilhados viram uma coluna só).
-const CT_KW = /\b(item|it|descri\w*|especifica\w*|material|produto|objeto|discrimina\w*|marca|fabricante|modelo|unid\w*|und|un|medida|quant\w*|qtd\w*|qtde|valor|pre[cç]o|unit\w*|total)\b/gi;
+const CT_KW = /\b(item|it|descri\w*|especifica\w*|material|produto|objeto|discrimina\w*|marca|fabricante|modelo|unid\w*|und|un|uno|medida|quant\w*|qtd\w*|qtde|valor|pre[cç]o|unit\w*|total)\b/gi;
 function ctColunaTipo(t) {
   const s = semAcento(t);
   if (/descri|especifica|material|produto|objeto|discrimina/.test(s)) return 'desc';
@@ -7531,7 +7605,7 @@ function ctColunaTipo(t) {
   if (/quant|qtd|qtde/.test(s)) return 'q';
   if (/unit/.test(s)) return 'u';
   if (/total/.test(s)) return 't';
-  if (/unid|\bund\b|\bun\b|medida|embalagem/.test(s)) return 'un';
+  if (/unid|\bund\b|\bun\b|\buno\b|medida|embalagem/.test(s)) return 'un';
   if (/item|lote|^n\W*$/.test(s)) return 'item';
   if (/valor|preco/.test(s)) return 'u';
   return null;
@@ -7554,7 +7628,8 @@ const ctColDe = (cab, tk) => {
   return k.tipo;
 };
 // Uma linha de item: termina com os números (quantidade, preço unitário e, quando tem, o total).
-function ctLinhaItem(l, cab) {
+function ctLinhaItem(l, cab) { const r = ctLinhaItemRun(l, cab); return r && r.prova ? r : ctLinhaProvada(l, cab) || r; }
+function ctLinhaItemRun(l, cab) {
   const tk = l.cells.flatMap(ctPedacos); if (!tk.length) return null;
   let i = tk.length - 1; const run = [];
   while (i >= 0) {
@@ -7664,25 +7739,30 @@ function ctAnalisar(doc) {
     if (vs.length && CT_TOTAL.test(tx) && !/estimad|m[aá]xim|multa|%|garantia|cau[cç][aã]o/i.test(tx)) totais.push({ k, dono, vs, tx: tx.slice(0, 140) });
     // Linha da descrição (ou da unidade) de um item: dentro das colunas do meio da tabela, sem número no fim.
     const zonaX = cab ? null : (prev || rows[rows.length - 1]);
-    const dentro = cab ? l.cells.flatMap(ctPedacos).every((x) => ['desc', 'un', 'marca'].includes(ctColDe(cab, x))) && cab.some((c) => c.tipo === 'desc')
+    const pedL = cab ? l.cells.flatMap(ctPedacos).filter((x) => !(ctColDe(cab, x) === 'item' && x.s.length <= 3)) : [];
+    const dentro = cab ? pedL.length > 0 && pedL.every((x) => ['desc', 'un', 'marca'].includes(ctColDe(cab, x))) && cab.some((c) => c.tipo === 'desc')
       : zonaX && l.cells.every((c) => c.x >= zonaX.xDesc - 12 && c.x < zonaX.xNum - 4);
     if (dentro && (prev || rows.length) && tx.length < 200 && !ctEhCabecalho(l) && !cs.length && !(vs.length && CT_TOTAL.test(tx))) {
       const ant = pend.length ? pend[pend.length - 1].l : prev?.l; if (ant && ant.pg === l.pg) { const d = ant.y - l.y; if (d > 0 && d < l.h * 2.2) espaco.push(d); }
-      pend.push({ l, partes: l.cells.flatMap(ctPedacos).map((x) => ({ s: x.s, col: cab ? ctColDe(cab, x) : 'desc' })) });
+      pend.push({ l, partes: (cab ? pedL : l.cells.flatMap(ctPedacos)).filter((x) => !(x.tipo === 't' && CT_LIXO.test(x.s))).map((x) => ({ s: x.s, col: cab ? ctColDe(cab, x) : 'desc' })) });
       continue;
     }
-    if (dentro && !prev && cab) { pend.push({ l, partes: l.cells.flatMap(ctPedacos).map((x) => ({ s: x.s, col: ctColDe(cab, x) })) }); continue; }
+    if (dentro && !prev && cab) { pend.push({ l, partes: pedL.filter((x) => !(x.tipo === 't' && CT_LIXO.test(x.s))).map((x) => ({ s: x.s, col: ctColDe(cab, x) })) }); continue; }
     // Texto corrido: a tabela acabou. O que ficou pendurado é continuação do último item.
     if (pend.length || prev) { reparte(null); prev = null; }
   }
   reparte(null);
   // Na mesma tabela, se os outros itens têm o total, o número à direita do item que não fechou também é o total (e a conta fica vermelha).
   rows.forEach((r) => { if (r.t == null && r.tCand != null && rows.some((o) => o !== r && o.cab === r.cab && o.t != null)) { r.t = r.tCand; r.prova = false; } });
+  // Número do item que o OCR não leu: entre o 1 e o 3 da mesma tabela, é o 2.
+  rows.forEach((r, k) => { if (r.item) return; const a = rows[k - 1], b = rows[k + 1]; if (a && b && a.cab === r.cab && b.cab === r.cab && /^\d+$/.test(a.item || '') && /^\d+$/.test(b.item || '') && Number(b.item) - Number(a.item) === 2) r.item = String(Number(a.item) + 1); });
   // Monta cada item: descrição, unidade e marca (inclusive "Marca: X" escrita dentro da descrição).
   const itens = rows.map((r) => {
     const ordem = [...r.extra.filter((x) => x.l.pg < r.l.pg || (x.l.pg === r.l.pg && x.l.y > r.l.y)), { l: r.l, partes: [...r.meio.desc.map((s) => ({ s, col: 'desc' })), ...r.meio.un.map((s) => ({ s, col: 'un' })), ...r.meio.marca.map((s) => ({ s, col: 'marca' }))] }, ...r.extra.filter((x) => !(x.l.pg < r.l.pg || (x.l.pg === r.l.pg && x.l.y > r.l.y)))];
     const j = (col) => ordem.flatMap((x) => x.partes.filter((p) => (col === 'desc' ? !['un', 'marca'].includes(p.col) : p.col === col)).map((p) => p.s)).join(' ').replace(/\s+/g, ' ').replace(/\s+([,.;:])/g, '$1').trim();
     let desc = j('desc'), un = j('un'), marca = j('marca');
+    // A unidade grudada no começo da marca ("UN Ypê", comum na leitura pela imagem) volta para a coluna da unidade.
+    if (!un) { const m = marca.match(/^(\S+)\s+(\S.*)$/); if (m && CT_UN.test(m[1])) { un = m[1]; marca = m[2]; } }
     if (!marca) { const m = desc.match(/\bmarca\s*:?\s*([^/;|]+?)(?:\s*\/|\s*;|\s*\||\s+fabricante|\s+proced|$)/i); if (m) marca = m[1].trim(); }
     return { item: r.item && r.lote ? `${r.item} (lote ${r.lote})` : r.item, descricao: desc.slice(0, 1000), unidade: un.toUpperCase().slice(0, 30), marca: marca.slice(0, 80), quantidade: r.q, preco: r.u, total: r.t, prova: r.prova, dono: r.dono, k: r.k };
   });
@@ -7715,15 +7795,15 @@ function ctCabecalhoContrato(L, orgaoCnpj) {
   const tudo = Object.values(pgs).join('\n'), ini = Object.keys(pgs).slice(0, 2).map((k) => pgs[k]).join('\n'), plano = tudo.replace(/\s*\n\s*/g, ' ');
   const duvida = new Set(); const r = {};
   r.tipo = /ata\s+de\s+registro\s+de\s+pre/i.test(ini) ? 'ata' : 'contrato';
-  let m = ini.match(r.tipo === 'ata' ? /ata\s+de\s+registro\s+de\s+pre[cç]os?\s*(?:\(?\s*arp\s*\)?\s*)?(?:n[º°o.]*|n[uú]mero)\s*:?\s*(\d[\d./-]*\d|\d)/i : /contrato\s+(?:administrativo\s+)?(?:n[º°o.]*|n[uú]mero)\s*:?\s*(\d[\d./-]*\d|\d)/i);
+  let m = ini.match(r.tipo === 'ata' ? /ata\s+de\s+registro\s+de\s+pre[cç]os?\s*(?:\(?\s*arp\s*\)?\s*)?(?:n\s*[º°o."'u]*|n[uú]mero)\s*:?\s*(\d[\d./-]*\d|\d)/i : /contrato\s+(?:administrativo\s+)?(?:n\s*[º°o."'u]*|n[uú]mero)\s*:?\s*(\d[\d./-]*\d|\d)/i);
   if (!m) { const ls = ini.split('\n'); ls.forEach((x, i) => { if (m || !(r.tipo === 'ata' ? /ata\s+de\s+registro/i : /^\s*contrato/i).test(x)) return; for (const y of ls.slice(i + 1, i + 5)) { const n = y.match(/^\s*n[º°o]\.?\s*:?\s*(\d[\d./-]*\d)\s*$/i); if (n) { m = n; break; } } }); }
   r.numero = m ? m[1] : null; if (!r.numero) duvida.add('numero');
-  const preg = plano.match(/preg[aã]o(?:\s+eletr[oô]nico)?(?:,?\s*na\s+forma\s+eletr[oô]nica,?)?(?:\s*\([^)]{0,40}\))?(?:\s+para\s+registro\s+de\s+pre[cç]os)?\s*(?:n[º°o.]*|n[uú]mero)?\s*:?\s*(\d[\d./-]*\d)/i) || plano.match(/\bPREG-?e?-?\s*(\d[\d./-]*\d)/i);
-  const proc = plano.match(/processo(?:\s+administrativo|\s+licitat[oó]rio|\s+sei)?\s*(?:n[º°o.]*|n[uú]mero)?\s*:?\s*(\d[\d./-]*\d)/i);
+  const preg = plano.match(/preg[aã]o(?:\s+eletr[oô]nico)?(?:,?\s*na\s+forma\s+eletr[oô]nica,?)?(?:\s*\([^)]{0,40}\))?(?:\s+para\s+registro\s+de\s+pre[cç]os)?\s*(?:n\s*[º°o."'u]*|n[uú]mero)?\s*:?\s*(\d[\d./-]*\d)/i) || plano.match(/\bPREG-?e?-?\s*(\d[\d./-]*\d)/i);
+  const proc = plano.match(/processo(?:\s+administrativo|\s+licitat[oó]rio|\s+sei)?\s*(?:n\s*[º°o."'u]*|n[uú]mero)?\s*:?\s*(\d[\d./-]*\d)/i);
   r.processo = preg ? 'Pregão ' + preg[1] + (proc && proc[1] !== preg[1] ? ' · processo ' + proc[1] : '') : proc ? proc[1] : null; if (!r.processo) duvida.add('processo');
   r.pregao = preg ? preg[1] : null;
   // Órgão: o nome antes do CNPJ dele; sem CNPJ, a primeira frase "O Município de…", "A Secretaria…".
-  let org = (plano.match(/(?:\b[ÓO]rg[ãa]o(?:\s+gerenciador)?|\bcontratante)\s*:\s*(.{4,120}?)(?=\s+(?:modalidade|unidade|cnpj|local|endere[cç]o|data|inscrit|com\s+sede|neste\s+ato)\b|[,;]|$)/i) || [])[1] || null;
+  let org = (plano.match(/(?:(?<![\wÀ-ú])(?:[ÓO]rg[ãa]o|[ÓO]RG[ÃA]O)(?:\s+[Gg]erenciador|\s+GERENCIADOR)?|\bCONTRATANTE)\s*:\s*(.{4,120}?)(?=\s+(?:[Mm]odalidade|[Uu]nidade|CNPJ|[Ll]ocal|[Ee]ndere[cç]o|[Dd]ata|inscrit|com\s+sede|neste\s+ato)\b|[,;]|$)/) || [])[1] || null;
   let iCnpj = -1; if (orgaoCnpj) { iCnpj = plano.indexOf(formatarDoc(orgaoCnpj)); if (iCnpj < 0) iCnpj = plano.search(new RegExp(orgaoCnpj.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1\\.?$2\\.?$3\\/?$4-?$5'))); }
   const antesCnpj = iCnpj > 0 ? plano.slice(Math.max(0, iCnpj - 500), iCnpj) : '';
   if (!org && antesCnpj) { const kw = [...antesCnpj.matchAll(CT_ORGAO)].pop(); if (kw) org = kw[1]; }
@@ -7741,6 +7821,7 @@ function ctCabecalhoContrato(L, orgaoCnpj) {
   let vi = null, vf = null;
   const vd = plano.match(/(?:vig[eê]ncia|validade)[^.]{0,160}?(\d{1,2}\/\d{1,2}\/\d{4})[^.]{0,60}?(?:\sa\s|\sat[eé]\s|t[eé]rmino|[-–])\s*(?:o\s+dia\s+|em\s+)?(\d{1,2}\/\d{1,2}\/\d{4})/i);
   if (vd) { vi = ctData(vd[1]); vf = ctData(vd[2]); }
+  if (!vd) { const D = '(\\d{1,2}[ºo°]?\\s+de\\s+[a-zçA-ZÇ]+\\s+de\\s+\\d{4})'; const ve = plano.match(new RegExp('vig[eê]ncia[^.]{0,80}?' + D + '\\s*(?:a|at[eé]|[-–])\\s*' + D, 'i')); if (ve) { vi = ctData(ve[1]); vf = ctData(ve[2]); } }
   if (!vf) { const vv = plano.match(/validade\s+da\s+ata\s*:?\s*(\d{1,2}\/\d{1,2}\/\d{4})/i) || plano.match(/vig[eê]ncia\s*(?:at[eé]|:)\s*(\d{1,2}\/\d{1,2}\/\d{4})/i); if (vv) { vf = ctData(vv[1]); const dp = plano.match(/data\s+(?:de|da)\s+(?:publica[cç][aã]o|assinatura)\s*:?\s*(\d{1,2}\/\d{1,2}\/\d{4})/i); if (dp) vi = ctData(dp[1]); } }
   const meses = plano.match(/(?:vig[eê]ncia|validade)[^.]{0,120}?(\d{1,2})\s*\(\s*[a-zçõãé ]+\)\s*(meses|m[eê]s|anos?)/i) || plano.match(/(?:vig[eê]ncia|validade)\s*:?\s*(\d{1,2})\s*\(?[a-zçõãé ]*\)?\s*(meses|anos?)/i);
   r.inicio = vi; r.fim = vf; r.vigenciaTexto = !vf && meses ? `${meses[1]} ${meses[2].toLowerCase()}` : null;
@@ -7761,9 +7842,14 @@ async function lerContratoArquivo() {
   if (arq.size > 40e6) return aviso('Arquivo grande demais (máximo 40 MB).', true);
   const bytes = new Uint8Array(await arq.arrayBuffer());
   const r = await carregando('Lendo o contrato…', async () => {
-    const d = await ctLinhasArquivo(arq.name, bytes);
-    if (d.escaneado) return { escaneado: true };
-    const a = ctAnalisar(d);
+    let d = await ctLinhasArquivo(arq.name, bytes), a = d.escaneado ? null : ctAnalisar(d);
+    const ehPdf = /\.pdf$/i.test(arq.name) || (bytes[0] === 0x25 && bytes[1] === 0x50);
+    // Escaneado (só imagem) ou sem tabela no texto que veio junto do scanner: lê pela imagem.
+    if (ehPdf && (d.escaneado || (!a.itens.length && a.aviso !== 'outros'))) {
+      const o = await ctLinhasOcr(bytes).catch(() => null), b = o && ctAnalisar(o);
+      if (b && (b.itens.length || b.aviso === 'outros')) { a = b; a.ocr = true; a.ocrParcial = o.ocrParcial; }
+      else if (d.escaneado) return { escaneado: true };
+    }
     const cnpj = soDig(a.cab.orgao_cnpj || '');
     const [l1, l2] = await Promise.all([
       ok(sb.from('licitacoes').select('id,orgao,orgao_cnpj,numero,objeto,municipio,uf,chave,link_pncp,status').in('status', ['interesse', 'participando']).order('encerramento_proposta', { ascending: false, nullsFirst: false }).limit(300)),
@@ -7773,7 +7859,7 @@ async function lerContratoArquivo() {
     const sugs = []; for (let k = 0; k < a.itens.length; k += 4) sugs.push(...await Promise.all(a.itens.slice(k, k + 4).map((x) => sugerirProdutos(x.descricao.slice(0, 160)).catch(() => []))));
     return { a, lics, sugs };
   });
-  if (r.escaneado) return aviso('Este PDF é uma imagem (documento escaneado): não dá para ler o texto com segurança. Crie pelo + Novo contrato ou ata e inclua os itens à mão.', true);
+  if (r.escaneado) return aviso('Este PDF é uma imagem (documento escaneado) e não deu para ler a tabela de itens pela imagem (foto torta, apagada ou muito pequena). Crie pelo + Novo contrato ou ata e inclua os itens à mão.', true);
   if (!r.a.itens.length && r.a.aviso !== 'outros') return aviso('Não achei a tabela de itens neste arquivo. Crie pelo + Novo contrato ou ata e inclua os itens à mão (ou use ⬇ Buscar itens no PNCP).', true);
   return dialogoLeituraContrato(arq.name, r.a, r.lics, r.sugs);
 }
@@ -7791,7 +7877,7 @@ async function dialogoLeituraContrato(nome, a, lics, sugs) {
     <td class="lc-p" data-l="Produto do sistema"><select data-f="prod" style="max-width:220px"><option value="">— vincular depois —</option>${(sugs[x.i] || []).map((p) => `<option value="${esc(p.id)}">${esc(p.code)} · ${esc(String(p.description).slice(0, 48))}${p.brand ? ' · ' + esc(p.brand) : ''}</option>`).join('')}</select></td>
     <td><button type="button" class="ic lic-tira" data-fora="${x.i}" title="Tirar este item">✕</button></td></tr>`;
   const r = await dialogo(`<h2 style="margin-top:0">📄 Conferir ${c.tipo === 'ata' ? 'a ata lida' : 'o contrato lido'}</h2>
-    <p class="dica" style="margin-top:0">📎 ${esc(nome)} · ${it.length} ${it.length === 1 ? 'item' : 'itens'} da HIGIVARO. O que está em <span class="lc-duvida" style="padding:0 4px;border-radius:4px">amarelo</span> o sistema não leu com certeza: confira com o documento. O botão <b>Criar</b> só libera quando as contas fecham.</p>
+    <p class="dica" style="margin-top:0">📎 ${esc(nome)} · ${it.length} ${it.length === 1 ? 'item' : 'itens'}${a.aviso === 'semHgv' ? '' : ' da HIGIVARO'}. O que está em <span class="lc-duvida" style="padding:0 4px;border-radius:4px">amarelo</span> o sistema não leu com certeza: confira com o documento. O botão <b>Criar</b> só libera quando as contas fecham.</p>
     <ul id="lcChecks" class="lc-checks"></ul>
     <label>Licitação de origem</label><select id="lcLic"><option value="">— nenhuma —</option>${lics.map((l) => `<option value="${l.id}" ${l.id === licSug?.id ? 'selected' : ''}>#${l.id} · ${esc(String(l.orgao || '').slice(0, 60))}${l.numero ? ' · ' + esc(l.numero) : ''}</option>`).join('')}</select>
     ${licSug ? '<small style="color:var(--muted)">Escolhida pelo CNPJ do órgão: confira.</small>' : ''}
@@ -7877,6 +7963,7 @@ async function dialogoLeituraContrato(nome, a, lics, sugs) {
     const cab = lerCab();
     if (!cab.orgao) st.erro.push('Informe o órgão.');
     if (cab.inicio && cab.fim && cab.fim < cab.inicio) st.erro.push('O fim da vigência está antes do início.');
+    if (a.ocr) st.aviso.push('Lido pela imagem do documento (escaneado): os números foram conferidos pela conta, mas confira nomes, marcas e datas com o papel.' + (a.ocrParcial ? ` Só as ${CT_OCR_MAX} primeiras páginas foram lidas.` : ''));
     if (!cab.fim) st.aviso.push('Sem a data de fim da vigência, o sistema não avisa quando o contrato vai vencer.');
     // Pontos a conferir: o "conferi" vale só para a lista que estava na tela.
     const ass = st.conf.join('|'); if (ass !== assinatura) { assinatura = ass; $('#lcConf', f).checked = false; }
