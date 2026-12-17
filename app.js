@@ -5392,7 +5392,7 @@ function lerTextoDanfe(pedacos) {
     if (m) {
       const q = numBR(m[6]), vu = numBR(m[7]), vt = numBR(m[8]);
       const ncmPdf = soDig(m[3]);
-      itens.push({ supplier_code: m[1], ean: '', description: m[2].trim(), unit: m[5].replace('.', '').toUpperCase(), quantity: q, unit_cost: q ? Math.round((vt / q) * 10000) / 10000 : vu, vProd: vt, lot: '', expiry: '', xmlFrete: null, xmlImposto: null, fiscal: { ncm: /^\d{8}$/.test(ncmPdf) && ncmPdf !== '00000000' ? ncmPdf : '', cest: '', origin: '', cst: '', cfop: '' } });
+      itens.push({ vUnit: vu, supplier_code: m[1], ean: '', description: m[2].trim(), unit: m[5].replace('.', '').toUpperCase(), quantity: q, unit_cost: q ? Math.round((vt / q) * 10000) / 10000 : vu, vProd: vt, lot: '', expiry: '', xmlFrete: null, xmlImposto: null, fiscal: { ncm: /^\d{8}$/.test(ncmPdf) && ncmPdf !== '00000000' ? ncmPdf : '', cest: '', origin: '', cst: '', cfop: '' } });
     } else if (itens.length && l.pg === linhas[k - 1].pg && !/^[\d.,\s%]+$/.test(t) && t.length < 140) itens[itens.length - 1].description += ' ' + t; // descrição que quebrou de linha
   });
   // Lote e validade escritos na descrição (ex.: "LOTE: AS2611 VAL: 30/05/2027").
@@ -5407,7 +5407,7 @@ function lerTextoDanfe(pedacos) {
   // Frete, IPI e ST da nota inteira rateados pelo valor dos produtos (vira % em cada item).
   const vp = numBR(totalProd) || itens.reduce((s, i) => s + i.vProd, 0);
   if (vp) { const pf = numBR(frete) / vp * 100, pi = (numBR(ipi) + numBR(st)) / vp * 100; itens.forEach((i) => { if (pf) i.xmlFrete = Math.round(pf * 100) / 100; if (pi) i.xmlImposto = Math.round(pi * 100) / 100; }); }
-  return { nota: { ...base, supplier_name: nome, issue_date: data ? data.split('/').reverse().join('-') : '', total: numBR(total), source: 'pdf' }, itens, parcelas, texto: !!plano.trim() };
+  return { nota: { ...base, supplier_name: nome, issue_date: data ? data.split('/').reverse().join('-') : '', total: numBR(total), totalProd: numBR(totalProd), source: 'pdf' }, itens, parcelas, texto: !!plano.trim(), digitos: soDig(plano) };
 }
 async function lerFotoDanfe(arq) {
   const url = URL.createObjectURL(arq);
@@ -7355,8 +7355,8 @@ async function telaContrato(id) {
 </tr>`).join('') || '<tr><td colspan="4" class="vazio">Nenhum empenho ainda. Quando o órgão pedir, clique em <b>+ Novo empenho</b>.</td></tr>'}
   </tbody></table></div>
   <h2>🧾 Notas fiscais do ${ct.tipo === 'ata' ? 'registro' : 'contrato'}</h2>
-  <p class="dica" style="margin-top:0">O saldo de cada item baixa pela NF-e autorizada: entra sozinha a nota da venda gerada pelo orçamento de um empenho. Nota do sistema feita fora do empenho: use <b>🔗 Vincular NF-e</b>. Nota emitida fora do sistema: use <b>+ NF já emitida</b> e diga quanto saiu de cada item. Nota cancelada deixa de contar.</p>
-  <div class="acoes topo"><button class="btn pri" id="nfMais" ${itens.length ? '' : 'disabled'}>+ NF já emitida</button><button class="btn" id="nfVinc">🔗 Vincular NF-e</button></div>
+  <p class="dica" style="margin-top:0">O saldo de cada item baixa pela NF-e autorizada: entra sozinha a nota da venda gerada pelo orçamento de um empenho. Nota do sistema feita fora do empenho: use <b>🔗 Vincular NF-e</b>. Nota emitida fora do sistema: use o <b>+</b> e escolha o XML ou o PDF da nota. Nota cancelada deixa de contar.</p>
+  <div class="acoes topo"><button class="btn pri" id="nfMais" title="Incluir NF já emitida" aria-label="Incluir NF já emitida" style="min-width:48px;font-size:1.2em;padding:6px 14px" ${itens.length ? '' : 'disabled'}>+</button><button class="btn" id="nfVinc">🔗 Vincular NF-e</button></div>
   <div class="tabela"><table><thead><tr><th>Nota</th><th class="esconde-cel">Itens</th><th class="num">Valor</th><th>Como entrou</th></tr></thead><tbody>
     ${nfs.map((n) => `<tr><td><b>${nomeNF(n)}</b><br><small style="color:var(--muted)">${n.origem === 'avulsa' ? dataBR(n.emitida_em) : n.emitida_em ? new Date(n.emitida_em).toLocaleDateString('pt-BR') : ''}</small></td><td class="esconde-cel"><small>${(n.itens || []).map((x) => `${qtd(x.qtd)} ${esc(String(x.descricao || '').slice(0, 28))}`).join('; ')}</small></td><td class="num">${brl(n.valor)}</td>
       <td>${n.origem === 'avulsa' ? `lançada à mão (fora do sistema)${n.empenho_id ? ` · empenho ${esc(emps.find((e) => e.id === n.empenho_id)?.numero || '')}` : ''}${n.criado_por ? `<br><small style="color:var(--muted)">por ${esc(n.criado_por)}</small>` : ''} <button class="ic lic-tira" data-delav="${n.avulsa}" title="Tirar a nota do contrato">✕</button>` : n.origem === 'empenho' ? `pelo empenho ${esc(emps.find((e) => e.id === n.empenho_id)?.numero || '')}` : `vinculada à mão <button class="ic lic-tira" data-desv="${n.vinculo}" title="Tirar a nota do contrato">✕</button>`}</td></tr>`).join('') || '<tr><td colspan="4" class="vazio">Nenhuma NF-e ainda.</td></tr>'}
@@ -7395,80 +7395,138 @@ async function vincularNfContrato(ct, emps) {
   await ok(sb.from('contrato_nfe').insert(r.sel.map((n) => ({ contrato_id: ct.id, nfe_id: n.id, empenho_id: r.emp, vinculado_por: S.perfil.full_name }))));
   aviso(r.sel.length === 1 ? 'Nota vinculada.' : r.sel.length + ' notas vinculadas.'); return true;
 }
-// "+ NF já emitida" (17/12): nota de fora do sistema. Quantidade de cada item na unidade do contrato; o XML da nota (opcional) preenche sozinho.
+// "+ NF já emitida" (17/12): nota de fora do sistema. Quantidade de cada item na unidade do contrato.
+// O XML ou o PDF (DANFE) da nota preenche tudo; se TODAS as travas passam, a baixa é feita sozinha (pedido do dono: "ler a NF e dar baixa automaticamente, sem erros").
 function ctLerXmlNfe(texto) {
-  const x = new DOMParser().parseFromString(texto, 'text/xml'), t = (p, k) => p?.getElementsByTagNameNS('*', k)[0]?.textContent || '';
+  const x = new DOMParser().parseFromString(texto, 'text/xml'), t = (p, k) => p?.getElementsByTagNameNS('*', k)[0]?.textContent?.trim() || '';
   const ide = x.getElementsByTagNameNS('*', 'ide')[0], inf = x.getElementsByTagNameNS('*', 'infNFe')[0];
   if (!ide || !inf) return null;
+  const tot = x.getElementsByTagNameNS('*', 'ICMSTot')[0], prot = x.getElementsByTagNameNS('*', 'infProt')[0];
   return {
-    numero: t(ide, 'nNF'), serie: Number(t(ide, 'serie')) || 1, data: (t(ide, 'dhEmi') || t(ide, 'dEmi')).slice(0, 10),
-    chave: (inf.getAttribute('Id') || '').replace(/^NFe/, '') || t(x, 'chNFe'), valor: Number(t(x.getElementsByTagNameNS('*', 'ICMSTot')[0], 'vNF')) || 0,
-    dest: soDig(t(x.getElementsByTagNameNS('*', 'dest')[0], 'CNPJ')), cancelada: /cancel/i.test(t(x, 'xMotivo')) && !/autorizado/i.test(t(x, 'xMotivo')),
-    itens: [...x.getElementsByTagNameNS('*', 'det')].map((d) => { const pr = d.getElementsByTagNameNS('*', 'prod')[0]; return { desc: t(pr, 'xProd'), un: t(pr, 'uCom'), qtd: Number(t(pr, 'qCom')) || 0, preco: Number(t(pr, 'vUnCom')) || 0, total: Number(t(pr, 'vProd')) || 0 }; }),
+    origem: 'xml', numero: t(ide, 'nNF'), serie: Number(t(ide, 'serie')) || 1, data: (t(ide, 'dhEmi') || t(ide, 'dEmi')).slice(0, 10),
+    chave: soDig(inf.getAttribute('Id')) || soDig(t(x, 'chNFe')), valor: Number(t(tot, 'vNF')) || 0, vProd: Number(t(tot, 'vProd')) || 0,
+    emit: soDig(t(x.getElementsByTagNameNS('*', 'emit')[0], 'CNPJ')), dest: soDig(t(x.getElementsByTagNameNS('*', 'dest')[0], 'CNPJ')),
+    ambiente: t(ide, 'tpAmb'), autorizada: prot ? ['100', '150'].includes(t(prot, 'cStat')) : null,
+    itens: [...x.getElementsByTagNameNS('*', 'det')].map((d) => { const pr = d.getElementsByTagNameNS('*', 'prod')[0], q = Number(t(pr, 'qCom')) || 0, tt = Number(t(pr, 'vProd')) || 0; return { desc: t(pr, 'xProd'), un: t(pr, 'uCom'), qtd: q, preco: Number(t(pr, 'vUnCom')) || (q ? tt / q : 0), total: tt }; }),
   };
 }
-// Casa o item da nota com o item do contrato: preço igual (ou preço ÷ fator) e palavras da descrição.
+async function ctLerNfArquivo(arq) {
+  if (/\.xml$/i.test(arq.name) || /xml/.test(arq.type)) return ctLerXmlNfe(await lerTextoXml(arq));
+  const d = await lerPdfDanfe(arq); if (!d?.texto) return { semTexto: true };
+  const n = d.nota || {};
+  return { origem: 'pdf', numero: n.number || '', serie: Number(n.series) || 1, data: n.issue_date || '', chave: n.access_key || '', valor: n.total || 0, vProd: n.totalProd || 0, emit: soDig(n.supplier_cnpj), destNoTexto: d.digitos || '',
+    autorizada: null, itens: (d.itens || []).map((i) => ({ desc: i.description, un: i.unit, qtd: i.quantity, preco: i.quantity ? i.vProd / i.quantity : i.vUnit, vu: i.vUnit, total: i.vProd })) };
+}
+// Casa cada item da nota com o item do contrato. Preço igual (ou preço × unidades do produto) é a prova; a descrição só desempata.
 function ctCasarItemNf(p, itens) {
   const pal = (s) => new Set(ctSemAcento(String(s || '').toLowerCase()).split(/[^a-z0-9]+/).filter((w) => w.length > 2));
-  const a = pal(p.desc); let melhor = null, nota = 0;
+  const a = pal(p.desc), cands = [];
   for (const i of itens) {
     const f = Number(i.fator) || 1, pc = Number(i.preco), b = pal(i.descricao);
     const comum = [...a].filter((w) => b.has(w)).length / Math.max(1, Math.min(a.size, b.size));
-    const precoIgual = Math.abs(p.preco - pc) < 0.011 ? 1 : Math.abs(p.preco * f - pc) < 0.011 ? f : 0;
-    const n = (precoIgual ? 2 : 0) + comum;
-    if (n > nota && (precoIgual || comum >= 0.5)) { nota = n; melhor = { i, qtd: precoIgual ? p.qtd / precoIgual : p.qtd / f }; }
+    const div = Math.abs(p.preco - pc) < 0.006 ? 1 : f !== 1 && Math.abs(p.preco * f - pc) < 0.011 ? f : 0;
+    if (div || comum >= 0.5) cands.push({ i, comum, porPreco: !!div, qtd: p.qtd / (div || 1) });
   }
-  return melhor;
+  cands.sort((x, y) => y.porPreco - x.porPreco || y.comum - x.comum);
+  const m = cands[0]; if (!m) return null;
+  const empate = cands.length > 1 && cands[1].porPreco === m.porPreco && Math.abs(cands[1].comum - m.comum) < 0.15;
+  return { ...m, certo: m.porPreco && !empate && Number.isInteger(Math.round(m.qtd * 1000) / 1000) };
+}
+// Travas: devolve as quantidades por item do contrato, os problemas (cada um impede a baixa automática) e os itens em dúvida.
+function ctConferirNf(n, ct, itens, saldo) {
+  const prob = [], duv = new Set(), q = {}, fora = [], HGV = '69959700000104', cnpjCt = soDig(ct.orgao_cnpj || '');
+  if (n.chave && !chaveValida(n.chave)) prob.push('a chave de acesso não confere (dígito errado)');
+  if (!n.chave) prob.push('não achei a chave de acesso');
+  const dc = dadosDaChave(n.chave);
+  if (dc && soDig(dc.supplier_cnpj) !== HGV) prob.push('a nota não é da HIGIVARO (CNPJ do emitente na chave)');
+  if (dc && n.numero && (String(Number(n.numero)) !== dc.number || String(n.serie) !== dc.series)) prob.push('número ou série diferente do que está na chave');
+  if (dc && !n.numero) { n.numero = dc.number; n.serie = Number(dc.series); }
+  if (n.ambiente === '2') prob.push('é nota de homologação (teste), não vale');
+  if (n.autorizada === false) prob.push('a nota não está autorizada (cancelada ou rejeitada)');
+  if (cnpjCt && n.dest && n.dest !== cnpjCt) prob.push('a nota é para outro CNPJ, não para o órgão do contrato');
+  if (cnpjCt && n.origem === 'pdf' && n.destNoTexto && !n.destNoTexto.includes(cnpjCt)) prob.push('não achei o CNPJ do órgão no DANFE');
+  if (!n.data) prob.push('não achei a data de emissão');
+  if (!n.itens.length) prob.push('não achei os itens da nota');
+  for (const p of n.itens) {
+    if (!(p.qtd > 0) || Math.abs(p.qtd * (p.vu ?? p.preco) - p.total) > Math.max(0.02, p.vu != null ? p.qtd * 0.0051 : p.total * 0.0005)) { // no DANFE o preço unitário pode vir arredondado em 2 casas
+       prob.push(`item "${p.desc.slice(0, 40)}": quantidade × preço não fecha com o total`); }
+    const m = ctCasarItemNf(p, itens);
+    if (!m) { fora.push(p.desc); continue; }
+    q[m.i.id] = (q[m.i.id] || 0) + m.qtd; if (!m.certo) duv.add(m.i.id);
+  }
+  if (fora.length) prob.push(`fora do contrato ou não reconhecido: ${fora.slice(0, 4).join('; ')}${fora.length > 4 ? '…' : ''}`);
+  if (duv.size) prob.push(`${duv.size} ${duv.size === 1 ? 'item casado' : 'itens casados'} só pela descrição (preço diferente do contrato): confira`);
+  const soma = Math.round(n.itens.reduce((s2, p) => s2 + p.total, 0) * 100) / 100, ref = n.vProd || n.valor;
+  if (ref && Math.abs(soma - ref) > 0.02) prob.push(`a soma dos itens lidos (${brl(soma)}) não bate com o total dos produtos da nota (${brl(ref)}): pode ter faltado item`);
+  for (const i of itens) if (q[i.id] && q[i.id] > saldo(i) + 1e-9) prob.push(`item ${i.item || i.descricao}: saíram ${q[i.id]}, mas o saldo é ${saldo(i)}`);
+  return { q, prob, duv, soma };
 }
 async function nfAvulsaContrato(ct, itens, fat, emps) {
   const qtd = (n) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 }), saldo = (i) => Number(i.quantidade) - (fat[i.id] || 0);
-  let xmlLido = null;
-  const r = await dialogo(`<h2 style="margin-top:0">+ NF já emitida</h2><p class="dica" style="margin-top:0">Para nota emitida fora do sistema. Diga quanto saiu de cada item, na unidade do contrato: o saldo baixa na hora. Se a nota foi emitida pelo sistema, use <b>🔗 Vincular NF-e</b> (senão conta duas vezes).</p>
-    <label>XML da nota (opcional: preenche tudo sozinho)</label><input id="naXml" type="file" accept=".xml,text/xml"><p class="dica" id="naXmlInfo" style="margin:6px 0 0"></p>
+  let lido = null, conf = null;
+  const gravar = async (r) => {
+    const { data: ja } = await sb.from('nfe').select('id').eq('modelo', '55').eq('status', 'autorizada').eq('ambiente', '1').eq('numero', Number(r.numero)).eq('serie', r.serie).limit(1);
+    if (ja?.length && !(await confirmar(`A NF-e ${r.numero} já está no sistema.\nSe for a mesma nota, cancele e use 🔗 Vincular NF-e (senão o saldo baixa duas vezes).`, 'Lançar mesmo assim'))) return null;
+    const { error } = await sb.from('contrato_nf_avulsa').insert({ contrato_id: ct.id, ...r, criado_por: S.perfil.full_name });
+    if (error) { if (error.code === '23505') aviso(`A NF ${r.numero} série ${r.serie} já foi lançada neste contrato.`, true); else falhou(error); return null; }
+    return true;
+  };
+  let autoFeito = null;
+  const r = await dialogo(`<h2 style="margin-top:0">+ Incluir NF já emitida</h2><p class="dica" style="margin-top:0">Escolha o <b>XML</b> ou o <b>PDF (DANFE)</b> da nota: se tudo conferir (chave, CNPJ, cada item pelo preço do contrato, soma igual à nota e saldo), a baixa é feita sozinha. Se algo não fechar, mostro o que é para você conferir. Nota emitida pelo sistema: use <b>🔗 Vincular NF-e</b>.</p>
+    <label class="btn azul" style="margin:0">📄 Ler a nota (XML ou PDF)<input id="naArq" type="file" accept=".xml,.pdf,text/xml,application/pdf" hidden></label><div id="naInfo" style="margin-top:8px"></div>
     <div class="linha"><div><label>Número *</label><input id="naNum" inputmode="numeric"></div><div style="flex:0 1 90px"><label>Série</label><input id="naSerie" inputmode="numeric" value="1"></div><div><label>Data de emissão *</label><input id="naData" type="date" value="${hoje()}"></div></div>
-    <label>Chave de acesso (opcional)</label><input id="naChave" inputmode="numeric" maxlength="54" placeholder="44 números">
+    <label>Chave de acesso</label><input id="naChave" inputmode="numeric" maxlength="54" placeholder="44 números">
     ${emps.some((e) => e.situacao !== 'cancelado') ? `<label>Empenho (opcional)</label><select id="naEmp"><option value="">—</option>${emps.filter((e) => e.situacao !== 'cancelado').map((e) => `<option value="${e.id}">${esc(e.numero || 's/ nº')} de ${dataBR(e.data)}</option>`).join('')}</select>` : ''}
     <div class="tabela" style="max-height:42vh;overflow:auto;margin-top:10px"><table><thead><tr><th>Item</th><th class="num">Saldo</th><th class="num">Saiu na nota</th></tr></thead><tbody>
       ${itens.map((i) => `<tr><td>${i.item ? `<b>${esc(i.item)}</b> · ` : ''}${esc(String(i.descricao).slice(0, 70))}<br><small style="color:var(--muted)">${brl(i.preco)}${i.unidade ? ' / ' + esc(i.unidade) : ''}</small></td><td class="num">${qtd(saldo(i))}</td><td class="num"><input data-na="${i.id}" inputmode="decimal" style="width:90px;text-align:right" placeholder="0"><br><small data-nas="${i.id}"></small></td></tr>`).join('')}
     </tbody></table></div>
     <p id="naTotal" style="margin:10px 0 0"></p>
-    <label>Observação</label><input id="naObs" maxlength="300">`, 'Lançar a nota', () => {
+    <label>Observação</label><input id="naObs" maxlength="300">
+    <label id="naConfL" style="display:none;margin-top:10px"><input type="checkbox" id="naConf"> Conferi com a nota os pontos em vermelho</label>`, 'Lançar a nota', () => {
     const v = { numero: soDig($('#naNum').value), serie: parseInt($('#naSerie').value, 10) || 1, emitida_em: $('#naData').value, chave: soDig($('#naChave').value) || null, empenho_id: Number($('#naEmp')?.value) || null, observacao: $('#naObs').value.trim() || null };
     const lin = itens.map((i) => ({ i, q: num($(`[data-na="${i.id}"]`).value) })).filter((x) => x.q);
     if (!v.numero) { aviso('Informe o número da nota.', true); return undefined; }
     if (!v.emitida_em) { aviso('Informe a data de emissão.', true); return undefined; }
-    if (v.chave && v.chave.length !== 44) { aviso('A chave de acesso tem 44 números.', true); return undefined; }
+    if (v.chave && (v.chave.length !== 44 || !chaveValida(v.chave))) { aviso('A chave de acesso não confere: são 44 números e o último é o dígito de controle.', true); return undefined; }
     if (!lin.length) { aviso('Diga quanto saiu de pelo menos um item.', true); return undefined; }
-    const neg = lin.find((x) => x.q < 0); if (neg) { aviso('Quantidade não pode ser negativa.', true); return undefined; }
+    if (lin.some((x) => x.q < 0)) { aviso('Quantidade não pode ser negativa.', true); return undefined; }
     const passa = lin.find((x) => x.q > saldo(x.i) + 1e-9); if (passa) { aviso(`Item ${passa.i.item || passa.i.descricao}: saíram ${qtd(passa.q)}, mas o saldo é ${qtd(saldo(passa.i))}. Confira a quantidade (ou o item do contrato).`, true); return undefined; }
-    if (xmlLido?.cancelada) { aviso('Este XML é de nota cancelada: ela não conta no saldo.', true); return undefined; }
-    return { ...v, valor: Math.round(lin.reduce((s, x) => s + x.q * Number(x.i.preco), 0) * 100) / 100, itens: lin.map((x) => ({ item: x.i.id, qtd: x.q })) };
-  }, (f) => {
+    if (lido?.autorizada === false || lido?.ambiente === '2') { aviso('Esta nota não vale (cancelada, rejeitada ou de teste): ela não conta no saldo.', true); return undefined; }
+    if (conf?.prob.length && !$('#naConf').checked) { aviso('Confira os pontos em vermelho com a nota e marque "Conferi".', true); return undefined; }
+    return { ...v, valor: Math.round(lin.reduce((s2, x) => s2 + x.q * Number(x.i.preco), 0) * 100) / 100, itens: lin.map((x) => ({ item: x.i.id, qtd: x.q })) };
+  }, () => {
+    const f = $('.fundo-dialogo:last-child');
     const conta = () => {
       let tot = 0;
-      for (const i of itens) { const q = num($(`[data-na="${i.id}"]`, f).value), s = $(`[data-nas="${i.id}"]`, f); tot += q * Number(i.preco); s.innerHTML = q ? (q > saldo(i) + 1e-9 ? '<span style="color:var(--red)">⚠️ passa do saldo</span>' : `fica ${qtd(saldo(i) - q)}`) : ''; }
-      const dif = xmlLido?.valor && Math.abs(xmlLido.valor - tot) > 0.05;
-      $('#naTotal', f).innerHTML = `Valor dos itens pelo preço do contrato: <b>${brl(tot)}</b>${xmlLido?.valor ? ` · valor da nota ${brl(xmlLido.valor)}${dif ? ' <span style="color:var(--red)">⚠️ diferente: confira se faltou item ou se o preço da nota é outro</span>' : ' ✅'}` : ''}`;
+      for (const i of itens) { const q = num($(`[data-na="${i.id}"]`, f).value), s2 = $(`[data-nas="${i.id}"]`, f); tot += q * Number(i.preco); s2.innerHTML = q ? (q > saldo(i) + 1e-9 ? '<span style="color:var(--red)">⚠️ passa do saldo</span>' : `fica ${qtd(saldo(i) - q)}`) : ''; }
+      $('#naTotal', f).innerHTML = `Valor dos itens pelo preço do contrato: <b>${brl(tot)}</b>${lido?.valor ? ` · valor da nota ${brl(lido.valor)}` : ''}`;
     };
     $$('[data-na]', f).forEach((e) => (e.oninput = conta)); conta();
-    $('#naXml', f).onchange = async () => {
-      const arq = $('#naXml', f).files[0]; if (!arq) return;
-      const n = ctLerXmlNfe(await arq.text());
-      if (!n) { $('#naXmlInfo', f).innerHTML = '<span style="color:var(--red)">⚠️ Não é o XML de uma NF-e.</span>'; return; }
-      xmlLido = n; $('#naNum', f).value = n.numero; $('#naSerie', f).value = n.serie; if (n.data) $('#naData', f).value = n.data; $('#naChave', f).value = n.chave;
-      const fora = [], usados = {};
-      for (const p of n.itens) { const m = ctCasarItemNf(p, itens); if (m) usados[m.i.id] = (usados[m.i.id] || 0) + m.qtd; else fora.push(p.desc); }
-      for (const i of itens) $(`[data-na="${i.id}"]`, f).value = usados[i.id] ? String(Math.round(usados[i.id] * 1000) / 1000).replace('.', ',') : '';
-      const ok1 = n.itens.length - fora.length, cnpjCt = soDig(ct.orgao_cnpj || '');
-      $('#naXmlInfo', f).innerHTML = `${n.cancelada ? '<span style="color:var(--red)">⚠️ Nota cancelada: não conta.</span><br>' : ''}${cnpjCt && n.dest && n.dest !== cnpjCt ? '<span style="color:var(--red)">⚠️ A nota é para outro CNPJ, não para o órgão do contrato.</span><br>' : ''}${ok1} de ${n.itens.length} ${n.itens.length === 1 ? 'item casado' : 'itens casados'} com o contrato pelo preço e pela descrição: confira as quantidades.${fora.length ? `<br><span style="color:var(--red)">⚠️ Fora do contrato ou não reconhecido: ${esc(fora.slice(0, 4).join('; '))}${fora.length > 4 ? '…' : ''}</span>` : ''}`;
+    $('#naArq', f).onchange = async () => {
+      const arq = $('#naArq', f).files[0]; if (!arq) return;
+      $('#naInfo', f).innerHTML = '<p class="dica" style="margin:0">Lendo a nota…</p>';
+      let n; try { n = await ctLerNfArquivo(arq); } catch (e) { n = null; }
+      if (!n || n.semTexto) { lido = conf = null; $('#naInfo', f).innerHTML = `<p class="dica" style="margin:0;color:var(--red)">⚠️ ${n?.semTexto ? 'Este PDF é imagem (escaneado): use o XML ou o PDF original da nota.' : 'Não consegui ler: não parece XML nem DANFE de NF-e.'}</p>`; return; }
+      lido = n; conf = ctConferirNf(n, ct, itens, saldo);
+      $('#naNum', f).value = n.numero; $('#naSerie', f).value = n.serie; if (n.data) $('#naData', f).value = n.data; $('#naChave', f).value = n.chave;
+      for (const i of itens) { const e = $(`[data-na="${i.id}"]`, f); e.value = conf.q[i.id] ? String(Math.round(conf.q[i.id] * 1000) / 1000).replace('.', ',') : ''; e.closest('tr').classList.toggle('lc-duvida', conf.duv.has(i.id)); }
       conta();
+      if (!conf.prob.length) {
+        // Tudo conferido: lança sozinho.
+        const v = $('#dOk', f); v.disabled = true;
+        $('#naInfo', f).innerHTML = `<p class="dica" style="margin:0">✅ Tudo conferido (${n.itens.length} ${n.itens.length === 1 ? 'item' : 'itens'}, soma ${brl(conf.soma)}): dando baixa…</p>`;
+        const lin = itens.filter((i) => conf.q[i.id]).map((i) => ({ item: i.id, qtd: Math.round(conf.q[i.id] * 1000) / 1000 }));
+        const ok1 = await gravar({ numero: soDig(n.numero), serie: n.serie, emitida_em: n.data, chave: n.chave, empenho_id: Number($('#naEmp', f)?.value) || null, observacao: `lida do ${n.origem.toUpperCase()}`, valor: Math.round(lin.reduce((s2, x) => s2 + x.qtd * Number(itens.find((i) => i.id === x.item).preco), 0) * 100) / 100, itens: lin });
+        if (ok1) { autoFeito = { n, lin }; f._fechar(); return; }
+        v.disabled = false; $('#naInfo', f).innerHTML = '<p class="dica" style="margin:0;color:var(--red)">⚠️ Não lancei: veja o aviso.</p>'; return;
+      }
+      $('#naConfL', f).style.display = '';
+      $('#naInfo', f).innerHTML = `<div class="dica" style="margin:0;color:var(--red)"><b>Não dei baixa sozinho:</b><br>${conf.prob.map((x) => '⚠️ ' + esc(x)).join('<br>')}<br><span style="color:inherit">Confira com a nota, corrija o que precisar e marque "Conferi".</span></div>`;
     };
   });
+  if (autoFeito) { aviso(`NF ${autoFeito.n.numero} lida e lançada: baixou ${autoFeito.lin.length} ${autoFeito.lin.length === 1 ? 'item' : 'itens'} do saldo.`); return true; }
   if (!r) return null;
-  const { data: ja } = await sb.from('nfe').select('id').eq('modelo', '55').eq('status', 'autorizada').eq('numero', Number(r.numero)).eq('serie', r.serie).limit(1);
-  if (ja?.length && !(await confirmar(`A NF-e ${r.numero} já está no sistema.\nSe for a mesma nota, cancele e use 🔗 Vincular NF-e (senão o saldo baixa duas vezes).`, 'Lançar mesmo assim'))) return null;
-  const { error } = await sb.from('contrato_nf_avulsa').insert({ contrato_id: ct.id, ...r, numero: r.numero, criado_por: S.perfil.full_name });
-  if (error) { if (error.code === '23505') aviso(`A NF ${r.numero} série ${r.serie} já foi lançada neste contrato.`, true); else falhou(error); return null; }
+  if (!(await gravar(r))) return null;
   aviso('Nota lançada: o saldo dos itens foi baixado.'); return true;
 }
 async function dialogoItemContrato(ctId, it, empenhado = 0) {
