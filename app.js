@@ -6856,13 +6856,30 @@ async function emailProsp(e, depois) {
     ${p.pode ? '' : `<p class="dica" style="margin:0 0 10px;color:var(--red)">${esc(p.motivo || 'Não dá para enviar.')}</p>`}
     <div class="pr-mail"><b>${esc(p.assunto)}</b><div>${esc(p.texto)}</div></div>
     <p class="dica" style="margin:8px 0 0">Vai pelo Gmail da HIGIVARO, com a <a href="materiais/Apresentacao-HIGIVARO.pdf" target="_blank" rel="noopener">apresentação em PDF</a> anexada, e as respostas chegam lá. Depois do envio a empresa fica como <b>Contatado</b>, com retorno em 7 dias. Hoje: ${p.enviados_hoje} de ${p.limite} e-mails.</p>`;
-  const r = await dialogo(corpo, p.pode ? '✉️ Enviar agora' : 'Fechar', () => true, () => { if (!p.pode) $('.fundo-dialogo:last-child #dCancela')?.remove(); });
-  if (!r || !p.pode) return;
-  aviso('Enviando…');
-  const { data: x, error: e2 } = await sb.functions.invoke('prospeccao-email', { body: { acao: 'enviar', cnpj: e.cnpj } });
-  if (e2 || !x?.ok) throw new Error(x?.motivo || e2?.message || 'O e-mail não foi enviado.');
-  aviso(x.aviso || `E-mail enviado para ${x.para}. Retorno marcado para ${dataBR(x.proximo)}.`);
-  depois();
+  let enviado = null;
+  let fundo, enviando = false;
+  const enviar = async () => {
+    if (enviando) return; enviando = true; const bOk = $('#dOk', fundo);
+    {
+      fundo.onclick = null; bOk.disabled = true; bOk.textContent = 'Enviando…'; const bC = $('#dCancela', fundo); if (bC) bC.disabled = true;
+      const { data: x, error: e2 } = await sb.functions.invoke('prospeccao-email', { body: { acao: 'enviar', cnpj: e.cnpj } });
+      const dlg = $('.dialogo', fundo);
+      if (e2 || !x?.ok) {
+        dlg.innerHTML = `<h2 style="margin-top:0">❌ O e-mail não foi enviado</h2><p>${esc(x?.motivo || e2?.message || 'Tente de novo.')}</p><div class="acoes"><button class="btn pri" id="dFim">OK</button></div>`;
+      } else {
+        enviado = x;
+        dlg.innerHTML = `<h2 style="margin-top:0">✅ E-mail enviado</h2><p><b>${esc(p.nome)}</b><br><small>Para: ${esc(x.para)}</small></p>
+          <p>Foi com a apresentação em PDF anexada. A empresa ficou como <b>Contatado</b> e o retorno está marcado para <b>${dataBR(x.proximo)}</b>.</p>${x.aviso ? `<p class="dica">${esc(x.aviso)}</p>` : ''}
+          <div class="acoes"><button class="btn pri" id="dFim">OK</button></div>`;
+      }
+      $('#dFim', dlg).onclick = () => fundo._fechar();
+    }
+  };
+  // ler() devolve undefined para a janela continuar aberta durante o envio e mostrar a confirmação até o OK.
+  await dialogo(corpo, p.pode ? '✉️ Enviar agora' : 'Fechar', () => { if (!p.pode) return true; enviar(); return undefined; }, () => {
+    fundo = $('.fundo-dialogo:last-child'); if (!p.pode) $('#dCancela', fundo)?.remove();
+  });
+  if (enviado) depois();
 }
 async function removerProsp(e, depois) {
   const r = await dialogo(`<h2 style="margin-top:0">Remover da lista</h2><p><b>${esc(e.fantasia || e.razao || '')}</b><br><small>${esc(e.cidade)}-${esc(e.uf)}</small></p>
