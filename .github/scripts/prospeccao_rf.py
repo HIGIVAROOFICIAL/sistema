@@ -141,8 +141,9 @@ RAMOS = [
 RAMOS.sort(key=lambda x: -len(x[0]))
 
 
-# MEI com estas CNAEs não entra (decisão do dono, 17/12): 0161-0/03 = serviço de preparação de terreno, cultivo e colheita.
-EXCLUIR_MEI = {'0161003'}
+# MEI com estas CNAEs não entra (decisões do dono, 17/12): 0161-0/03 = serviço de preparação de terreno, cultivo e colheita;
+# 8599-6/04 = treinamento em desenvolvimento profissional e gerencial.
+EXCLUIR_MEI = {'0161003', '8599604'}
 
 
 def interessa(cnae):
