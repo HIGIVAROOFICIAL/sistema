@@ -6820,10 +6820,10 @@ async function telaProspeccao(sub) {
       ${e.fantasia && e.razao && e.razao !== e.fantasia ? `<small style="color:var(--muted)">${esc(e.razao)}</small>` : ''}
       <small>${esc(e.ramo || '')}${e.cnae_desc ? ' · ' + esc(e.cnae_desc) : ''}</small></div><span class="selo ${cls}">${rot}${e.tentativas ? ' · ' + e.tentativas + 'ª tentativa' : ''}</span></div>
       <small>📍 ${esc(e.cidade)}-${esc(e.uf)} · ${e.km} km${end ? ' · ' + esc(end) : ''}${e.ativa ? '' : ' · <b>não aparece mais ativa na Receita</b>'}</small>
-      <small style="color:var(--muted)">CNPJ ${formatarDoc(e.cnpj)}${e.mei ? ' · MEI' : PORTE_PROSP[e.porte] ? ' · ' + PORTE_PROSP[e.porte] : ''}${e.abertura ? ' · aberta em ' + dataBR(e.abertura) : ''}${e.etapa === 'novo' && meses >= 1 ? ' · na fila há ' + meses + (meses === 1 ? ' mês' : ' meses') : ''}</small>
+      <small style="color:var(--muted)">${[e.mei ? 'MEI' : PORTE_PROSP[e.porte], e.abertura && 'aberta em ' + dataBR(e.abertura), e.etapa === 'novo' && meses >= 1 && 'na fila há ' + meses + (meses === 1 ? ' mês' : ' meses')].filter(Boolean).join(' · ')}</small>
       ${e.proximo_contato && !['cliente', 'perdido', 'nao_contatar'].includes(e.etapa) ? `<small${atras ? ' style="color:var(--vermelho, #c0392b);font-weight:600"' : ''}>📅 ${e.etapa === 'sem_resposta' ? 'Volta para a fila em' : 'Retornar em'} ${dataBR(e.proximo_contato)}${atras ? ' (atrasado)' : ''}</small>` : ''}
       ${e.obs ? `<small>📝 ${esc(e.obs)}${e.responsavel ? ' — ' + esc(e.responsavel) : ''}</small>` : ''}
-      <div class="acoes pr-acoes">${fones.map((f) => `<a class="btn" href="tel:${soDig(f)}">📞 ${esc(f)}</a>${zapProsp(f) ? `<a class="btn" target="_blank" rel="noopener" href="${zapProsp(f)}">WhatsApp</a>` : ''}`).join('')}${e.email ? `<a class="btn" href="mailto:${esc(e.email)}">✉️ E-mail</a>` : ''}
+      <div class="acoes pr-acoes">${fones.map((f) => `<a class="btn" href="tel:${soDig(f)}">📞 ${esc(f)}</a>${zapProsp(f) ? `<a class="btn" target="_blank" rel="noopener" href="${zapProsp(f)}">WhatsApp</a>` : ''}`).join('')}${e.email ? `<button class="btn" data-mail="${k}">✉️ E-mail</button>` : ''}
         ${e.etapa === 'removida' ? `<button class="btn pri" data-volta="${k}">↩️ Voltar para a fila</button>` : `<button class="btn pri" data-reg="${k}">📝 Registrar contato</button>${e.client_id ? '' : pode('orcamentos') ? `<button class="btn" data-cli="${k}">➕ Cadastrar e orçar</button>` : ''}`}<button class="btn" data-hist="${k}">Histórico</button>${e.etapa === 'removida' ? '' : `<button class="btn perigo" data-rem="${k}">🗑️ Remover da lista</button>`}</div></div>`;
   };
   const desenhar = (total) => {
@@ -6832,6 +6832,7 @@ async function telaProspeccao(sub) {
     $$('[data-reg]').forEach((b) => (b.onclick = () => registrarProsp(lista[b.dataset.reg], () => { carregarResumo(); buscar(true); }).catch(falhou)));
     $$('[data-cli]').forEach((b) => (b.onclick = () => clienteDaProsp(lista[b.dataset.cli]).catch(falhou)));
     $$('[data-hist]').forEach((b) => (b.onclick = () => historicoProsp(lista[b.dataset.hist]).catch(falhou)));
+    $$('[data-mail]').forEach((b) => (b.onclick = () => emailProsp(lista[b.dataset.mail], () => { carregarResumo(); buscar(true); }).catch(falhou)));
     $$('[data-rem]').forEach((b) => (b.onclick = () => removerProsp(lista[b.dataset.rem], () => { carregarResumo(); buscar(true); }).catch(falhou)));
     $$('[data-volta]').forEach((b) => (b.onclick = async () => { try { await ok(sb.rpc('prospeccao_registrar', { p_cnpj: lista[b.dataset.volta].cnpj, p_resultado: 'novo', p_nota: null, p_proximo: null })); aviso('A empresa voltou para a fila.'); buscar(true); } catch (e) { falhou(e); } }));
   };
@@ -6844,6 +6845,24 @@ async function telaProspeccao(sub) {
   ['#prEtapa', '#prCid', '#prRamo', '#prNova', '#prFone'].forEach((s) => ($(s).onchange = () => buscar()));
   $('#prKm').onchange = () => { carregarResumo(); buscar(); };
   await carregarResumo(); buscar();
+}
+// E-mail de apresentação e parceria: o texto e o envio ficam na função prospeccao-email (Gmail da HIGIVARO).
+async function emailProsp(e, depois) {
+  aviso('Preparando o e-mail…');
+  const { data: p, error } = await sb.functions.invoke('prospeccao-email', { body: { acao: 'previa', cnpj: e.cnpj } });
+  if (error || !p?.ok) throw new Error(p?.motivo || error?.message || 'Não consegui preparar o e-mail.');
+  const corpo = `<h2 style="margin-top:0">Enviar e-mail de apresentação?</h2>
+    <p style="margin-top:0"><b>${esc(p.nome)}</b><br><small>Para: ${esc(p.para || '—')}</small></p>
+    ${p.pode ? '' : `<p class="dica" style="margin:0 0 10px;color:var(--red)">${esc(p.motivo || 'Não dá para enviar.')}</p>`}
+    <div class="pr-mail"><b>${esc(p.assunto)}</b><div>${esc(p.texto)}</div></div>
+    <p class="dica" style="margin:8px 0 0">Vai pelo Gmail da HIGIVARO, com a <a href="materiais/Apresentacao-HIGIVARO.pdf" target="_blank" rel="noopener">apresentação em PDF</a> anexada, e as respostas chegam lá. Depois do envio a empresa fica como <b>Contatado</b>, com retorno em 7 dias. Hoje: ${p.enviados_hoje} de ${p.limite} e-mails.</p>`;
+  const r = await dialogo(corpo, p.pode ? '✉️ Enviar agora' : 'Fechar', () => true, () => { if (!p.pode) $('.fundo-dialogo:last-child #dCancela')?.remove(); });
+  if (!r || !p.pode) return;
+  aviso('Enviando…');
+  const { data: x, error: e2 } = await sb.functions.invoke('prospeccao-email', { body: { acao: 'enviar', cnpj: e.cnpj } });
+  if (e2 || !x?.ok) throw new Error(x?.motivo || e2?.message || 'O e-mail não foi enviado.');
+  aviso(x.aviso || `E-mail enviado para ${x.para}. Retorno marcado para ${dataBR(x.proximo)}.`);
+  depois();
 }
 async function removerProsp(e, depois) {
   const r = await dialogo(`<h2 style="margin-top:0">Remover da lista</h2><p><b>${esc(e.fantasia || e.razao || '')}</b><br><small>${esc(e.cidade)}-${esc(e.uf)}</small></p>
@@ -6880,7 +6899,7 @@ async function clienteDaProsp(e) {
 }
 async function historicoProsp(e) {
   const hs = await ok(sb.from('prospeccao_historico').select('*').eq('cnpj', e.cnpj).order('feito_em', { ascending: false }).limit(50));
-  const rot = Object.fromEntries(RESULTADOS_PROSP.map(([v, t]) => [v, t]));
+  const rot = { ...Object.fromEntries(RESULTADOS_PROSP.map(([v, t]) => [v, t])), email: '✉️ E-mail de apresentação' };
   await dialogo(`<h2 style="margin-top:0">Histórico</h2><p><b>${esc(e.fantasia || e.razao || '')}</b></p>${hs.length ? `<div class="tabela"><table><tbody>${hs.map((h) => `<tr><td style="white-space:nowrap"><small>${new Date(h.feito_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</small></td><td>${esc(rot[h.resultado] || h.resultado)}${h.nota ? `<br><small>${esc(h.nota)}</small>` : ''}<br><small style="color:var(--muted)">${esc(h.feito_por || '')}${h.proximo ? ' · retorno ' + dataBR(h.proximo) : ''}</small></td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Nenhum contato registrado ainda.</p>'}`, 'Fechar', null, () => { const b = $('.fundo-dialogo:last-child #dCancela'); if (b) b.remove(); });
 }
 const SIT_RECOMPRA = { sumido: ['👋 Sumido', 'vencido'], atencao: ['⏳ Passou do dia', 'devolvida'], em_dia: ['✅ Em dia', 'recebido'], novo: ['🆕 Comprou 1 vez', 'aberto'] };

@@ -294,6 +294,7 @@ html.escuro .ed-res{border-top:1px solid var(--line)}
 html.escuro .ed-res mark{background:#4b451b}
 html.escuro .aviso-inline{background:#4b401b;border:1px solid #6f5f34}
 html.escuro .ed-ia{border:1px solid var(--line)}
+html.escuro .pr-mail{border:1px solid var(--line, #29476b);background:var(--bg, #092649)}
 html.escuro .chk{color:var(--ink)}
 html.escuro [style*="background:#fdecea"]{background:#4b201b !important}
 html.escuro [style*="background:#fff8e6"]{background:#4b3e1b !important}

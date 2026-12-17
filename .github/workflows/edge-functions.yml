@@ -46,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${SUPABASE_ACCESS_TOKEN}" ]; then echo "::error::Falta o segredo SUPABASE_ACCESS_TOKEN."; exit 1; fi
-          PERMITIDAS="boas-vindas frete envio cnd-ba chat-licitacoes avisos credito edital"
+          PERMITIDAS="boas-vindas frete envio cnd-ba chat-licitacoes avisos credito edital prospeccao-email"
           # Chamadas pelo pg_cron sem login (a própria função confere o login nas ações da tela): sempre sem verify_jwt.
           SEM_JWT="chat-licitacoes avisos credito"
           if [ -n "${ESCOLHIDA:-}" ]; then

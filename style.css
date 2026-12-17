@@ -521,6 +521,7 @@ input.salvo{border-color:#6cc531!important;background:#f2fbec}
 .ed-datas td:first-child{white-space:nowrap;font-weight:600;width:1%}
 
 /* Prospecção (script 78) */
+.pr-mail{border:1px solid var(--line, #dfe7f0);border-radius:10px;padding:10px 12px;max-height:46vh;overflow:auto;font-size:.9rem;background:var(--bg, #f6f9fc)}.pr-mail div{white-space:pre-wrap;margin-top:6px}
 .pr-cartoes{margin-bottom:12px}@media(max-width:640px){.pr-filtros input:not([type]){flex-basis:100%}.pr-cartoes{grid-template-columns:1fr 1fr}.pr-cartoes .kpi strong{font-size:1.3rem}}.kpi.clica{cursor:pointer}
 .pr-filtros{flex-wrap:wrap;align-items:center}.pr-filtros select,.pr-filtros input:not([type]){flex:1 1 180px}
 .chk{display:flex;gap:8px;align-items:center;color:var(--ink);margin:0;font-size:14px}.chk input{width:auto;margin:0}
