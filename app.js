@@ -6791,7 +6791,7 @@ async function telaProspeccao(sub) {
   <div class="linha pr-filtros"><select id="prEtapa"><option value="fila">Na fila (ainda não contatadas)</option><option value="retorno">Retornar hoje e atrasados</option><option value="contatado">Contatadas</option><option value="interessado">Interessadas</option><option value="orcamento">Com orçamento</option><option value="cliente">Viraram cliente</option><option value="sem_resposta">Sem resposta (voltam em 90 dias)</option><option value="perdido">Sem interesse</option><option value="nao_contatar">Não contatar</option><option value="todas">Todas</option></select>
   <select id="prKm"><option value="50">Até 50 km</option><option value="100">Até 100 km</option><option value="200">Até 200 km</option><option value="300">Até 300 km</option><option value="">Todo o raio (400 km)</option></select>
   <select id="prCid"><option value="">Todas as cidades</option></select><select id="prRamo"><option value="">Todos os ramos</option></select>
-  <select id="prPorte"><option value="">Todos os portes</option><option value="semmei">Sem MEI (ME, EPP e maiores)</option><option value="MEI">Só MEI</option><option value="ME">Microempresa (ME)</option><option value="EPP">Pequeno porte (EPP)</option><option value="DEMAIS">Médias e grandes</option></select></div>
+  <select id="prPorte"><option value="">Todos os portes</option><option value="MEI">Só MEI</option><option value="ME">Microempresa (ME)</option><option value="EPP">Pequeno porte (EPP)</option><option value="DEMAIS">Médias e grandes</option></select></div>
   <div class="linha pr-filtros"><input id="prBusca" placeholder="Buscar por nome, CNPJ ou bairro"><label class="chk"><input type="checkbox" id="prNova"> Só empresas novas</label><label class="chk"><input type="checkbox" id="prFone" checked> Só com telefone</label></div>
   <div id="prLista"></div>`;
   if (rem) { ['#prEtapa', '#prCid', '#prRamo'].forEach((s) => ($(s).hidden = true)); $('#prNova').closest('label').hidden = true; $('#prFone').checked = false; $('#prKm').value = '';
@@ -6824,7 +6824,7 @@ async function telaProspeccao(sub) {
     if (cid) q = q.eq('cidade', cid).eq('uf', uf);
     if ($('#prRamo').value) q = q.eq('ramo', $('#prRamo').value);
     const porte = $('#prPorte').value;
-    if (porte === 'semmei') q = q.eq('mei', false); else if (porte === 'MEI') q = q.eq('mei', true); else if (porte) q = q.eq('porte', porte).eq('mei', false);
+    if (porte === 'MEI') q = q.eq('mei', true); else if (porte) q = q.eq('porte', porte).eq('mei', false);
     if ($('#prNova').checked) q = q.eq('nova', true);
     if ($('#prFone').checked) q = q.not('fone1', 'is', null);
     const t = $('#prBusca').value.replace(/[,()%*\\]/g, ' ').trim();
