@@ -1,0 +1,6 @@
+Dicionário do leitor de contrato (corrige palavras lidas errado em documento escaneado).
+pt-br-palavras.txt.gz: palavras do português do Brasil, uma por linha, das mais usadas para as menos usadas.
+Feito em 17/12/2026 a partir de:
+- Dicionário pt_BR do LibreOffice (projeto VERO), licença LGPL-3.0 ou MPL-2.0: https://github.com/LibreOffice/dictionaries/tree/master/pt_BR
+- Lista de frequência pt_br do projeto FrequencyWords (hermitdave), licença CC-BY-SA-4.0: https://github.com/hermitdave/FrequencyWords
+Ficaram as formas do dicionário que aparecem nos textos da lista de frequência, mais as palavras-base do dicionário.

@@ -7550,7 +7550,7 @@ function ctAgrupar(its, p, alt, linhas) {
 // Documento escaneado (imagem): lê pela imagem (OCR) aqui no navegador, com o tesseract.js. O arquivo não sai do aparelho.
 // Cada palavra lida vira um pedaço com posição, e daí segue o mesmo caminho do PDF com texto.
 const CT_OCR_MAX = 15;
-async function ctLinhasOcr(bytes) {
+async function ctLinhasOcr(bytes, so) {
   await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   await carregarScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
@@ -7558,8 +7558,9 @@ async function ctLinhasOcr(bytes) {
   const w = await Tesseract.createWorker('por', 1, { workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js', corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1', langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/por/4.0.0_best_int' });
   try {
     await w.setParameters({ preserve_interword_spaces: '1' });
-    for (let p = 1; p <= n; p++) {
-      const m = `Lendo a imagem do documento: página ${p} de ${n}…`; cargaIni(m);
+    const pags = so ? [...new Set(so)].filter((p) => p >= 1 && p <= pdf.numPages).slice(0, CT_OCR_MAX) : Array.from({ length: n }, (_, k) => k + 1);
+    for (const [k, p] of pags.entries()) {
+      const m = so ? `Segunda leitura, pela imagem: página ${k + 1} de ${pags.length}…` : `Lendo a imagem do documento: página ${p} de ${n}…`; cargaIni(m);
       try {
         const pg = await pdf.getPage(p), v1 = pg.getViewport({ scale: 1 }), zoom = Math.min(3, 2400 / Math.max(v1.width, v1.height) * 1.25), vp = pg.getViewport({ scale: zoom });
         const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
@@ -7766,7 +7767,7 @@ function ctAnalisar(doc) {
     if (!marca) { const m = desc.match(/\bmarca\s*:?\s*([^/;|]+?)(?:\s*\/|\s*;|\s*\||\s+fabricante|\s+proced|$)/i); if (m) marca = m[1].trim(); }
     // Documento escaneado: o OCR troca I por 1 e O por 0 nas marcas em maiúsculas ("DAB1" = DABI).
     if (r.sujo || doc.ocr) marca = marca.replace(/\b[A-Z][A-Z01]*[01][A-Z01]*\b/g, (w) => (/[A-Z]{2}/.test(w) ? w.replace(/1/g, 'I').replace(/0/g, 'O') : w));
-    return { item: r.item && r.lote ? `${r.item} (lote ${r.lote})` : r.item, descricao: desc.slice(0, 1000), unidade: un.toUpperCase().slice(0, 30), marca: marca.slice(0, 80), quantidade: r.q, preco: r.u, total: r.t, prova: r.prova, dono: r.dono, k: r.k, sujo: !!(r.sujo || doc.ocr) };
+    return { item: r.item && r.lote ? `${r.item} (lote ${r.lote})` : r.item, descricao: desc.slice(0, 1000), unidade: un.toUpperCase().slice(0, 30), marca: marca.slice(0, 80), quantidade: r.q, preco: r.u, total: r.t, prova: r.prova, dono: r.dono, k: r.k, sujo: !!(r.sujo || doc.ocr), zona: [r.l, ...r.extra.map((e) => e.l)].filter((l) => l.y > -1e5).map((l) => ({ pg: l.pg, y: l.y, h: l.h })) };
   });
   // De quem são os itens: da HIGIVARO, quando a ata tem vários fornecedores.
   const donos = [...new Set(itens.map((i) => i.dono))];
@@ -7838,6 +7839,96 @@ function ctCabecalhoContrato(L, orgaoCnpj) {
 // só libera quando tudo fecha (ou, no que não dá para provar, depois do "conferi" do usuário).
 const brl4 = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const ctVirg = (v) => (v == null ? '' : String(v).replace('.', ','));
+// ===== Leitura sem erros de documento escaneado =====
+// Dicionário de português (pt-BR do LibreOffice, filtrado pelas palavras que aparecem em textos reais) baixado uma vez.
+let CT_DIC = null;
+async function ctDicionario() {
+  if (CT_DIC) return CT_DIC;
+  const r = await fetch('dic/pt-br-palavras.txt.gz'); if (!r.ok) throw new Error('dicionário');
+  const txt = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text();
+  const rank = new Map(), porTam = new Map(); let i = 0;
+  for (const w of txt.split('\n')) { if (!w || w === '#') { i = Math.max(i, 2e5); continue; } if (rank.has(w)) continue; rank.set(w, i++); const b = ctSemAcento(w), k = b.length + ':' + b[0]; if (!porTam.has(k)) porTam.set(k, []); porTam.get(k).push([w, b]); }
+  return (CT_DIC = { rank, porTam });
+}
+const ctSemAcento = (w) => w.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+// Trocas que o OCR costuma fazer (custam menos que uma troca qualquer).
+const CT_PARES = new Set(['ce', 'ec', 'il', 'li', '1l', 'l1', '1i', 'i1', '0o', 'o0', 'nu', 'un', 'ao', 'oa', 'hb', 'bh', 'vy', 'yv', 'ft', 'tf', 'rt', 'tr', 'sa', 'as', 'gq', 'qg', 'ij', 'ji', '5s', 's5', '8b', 'b8', '6b', 'b6']);
+function ctCusto(a, b, lim) {
+  const n = a.length, m = b.length; if (Math.abs(n - m) > lim) return 99;
+  let ant = Array.from({ length: m + 1 }, (_, j) => j), cur = new Array(m + 1);
+  for (let i = 1; i <= n; i++) {
+    const ca = a[i - 1], lixo = ca === '?'; cur[0] = i * (lixo ? 0.3 : 1); let min = cur[0];
+    for (let j = 1; j <= m; j++) { const cb = b[j - 1], sub = ca === cb ? 0 : lixo ? 0.3 : CT_PARES.has(ca + cb) ? 0.5 : 1;
+      cur[j] = Math.min(ant[j - 1] + sub, ant[j] + (lixo ? 0.3 : 1), cur[j - 1] + 1); if (cur[j] < min) min = cur[j]; }
+    if (min > lim) return 99; [ant, cur] = [cur, ant];
+  }
+  return ant[m];
+}
+// Variantes de troca de várias letras (rn↔m, ri↔n, cl↔d, li↔h, ii↔u).
+function ctVariantes(w) {
+  const out = new Set([w]); for (const [x, y] of [['rn', 'm'], ['m', 'rn'], ['ri', 'n'], ['n', 'ri'], ['cl', 'd'], ['d', 'cl'], ['li', 'h'], ['h', 'li'], ['ii', 'u'], ['u', 'ii'], ['in', 'm'], ['m', 'in']]) { let i = w.indexOf(x); while (i >= 0) { out.add(w.slice(0, i) + y + w.slice(i + x.length)); i = w.indexOf(x, i + 1); } }
+  return [...out];
+}
+// Uma palavra: conhecida fica; desconhecida procura a forma certa no dicionário. Devolve null quando não dá para ter certeza.
+const ctConhece = (w, dic, extra) => dic.rank.has(w) || extra.has(w) || (w.length > 4 && /s$/.test(w) && (dic.rank.has(w.slice(0, -1)) || (/es$/.test(w) && dic.rank.has(w.slice(0, -2))) || (/ões$/.test(w) && dic.rank.has(w.slice(0, -3) + 'ão'))));
+function ctCorrigePalavra(tok, dic, extra) {
+  const lw = tok.toLowerCase(); if (ctConhece(lw, dic, extra)) return { s: tok };
+  // Duas palavras grudadas ("comjato" = com jato).
+  for (let i = 2; i <= lw.length - 2; i++) { const x = lw.slice(0, i), y = lw.slice(i); if ((x.length >= 3 || ['com', 'de', 'em', 'ou', 'da', 'do', 'para', 'sem'].includes(x)) && ctConhece(x, dic, extra) && ctConhece(y, dic, extra) && y.length >= 3) return { s: tok.slice(0, i) + ' ' + tok.slice(i), mudou: true, custo: 0.5 }; }
+  // Plural: procura o singular e devolve com o "s".
+  if (lw.length > 5 && /s$/.test(lw)) { const c = ctCorrigePalavra(tok.slice(0, -1), dic, extra); if (c && c.mudou) return { ...c, s: c.s + (tok.slice(-1)) }; }
+  const lim = lw.length <= 5 ? 1 : lw.length <= 8 ? 1.5 : 2, base = ctSemAcento(lw).replace(/[^a-z0-9-]/g, '?');
+  const cand = new Map();
+  for (const [vi, v] of ctVariantes(base).entries()) {
+    const pen = vi ? 0.4 : 0, iniciais = new Set([v[0], { c: 'e', e: 'c', l: 'i', i: 'l', 1: 'l', 0: 'o', o: 'a', a: 'o', s: '5', 5: 's' }[v[0]]].filter(Boolean));
+    for (let L = v.length - 2; L <= v.length + 2; L++) for (const ini of iniciais) for (const [w, b] of dic.porTam.get(L + ':' + ini) || []) {
+      if (ini === '?') continue; const c = ctCusto(v, b, lim - pen) + pen; if (c <= lim) { const k = c + (ctSemAcento(w) === b && w !== b ? 0 : 0) + Math.min(dic.rank.get(w), 4e5) / 4e6; if (!cand.has(w) || cand.get(w) > k) cand.set(w, k); }
+    }
+  }
+  const ord = [...cand.entries()].sort((x, y) => x[1] - y[1]);
+  if (!ord.length) return null;
+  const [w, c] = ord[0]; if (ord[1] && ord[1][1] - c < 0.45 && ctSemAcento(ord[1][0]) !== ctSemAcento(w)) return null;
+  const custo = Math.floor(c * 100) / 100;
+  const s = tok === tok.toUpperCase() && /[A-Z]/.test(tok) ? w.toUpperCase() : /^[A-ZÀ-Ý]/.test(tok) ? w[0].toUpperCase() + w.slice(1) : w;
+  return { s, mudou: true, custo };
+}
+// Corrige a descrição de cada item: palavra conhecida fica; desconhecida vem da segunda leitura (se lá estiver certa) ou do dicionário.
+function ctCorrigeTexto(txt, dic, extra, outra) {
+  let mud = 0; const duv = [], troca = [];
+  const r = txt.replace(/[A-Za-zÀ-ÿ0-9_°'?|]+/g, (tok) => {
+    if (tok.length < 3 || !/[A-Za-zÀ-ÿ]{2}/.test(tok) || /^\d/.test(tok) || (/^[A-Z0-9]+$/.test(tok) && tok.length <= 6) || /^[a-z][A-Z]/.test(tok) || /^[A-Za-z]+\d+$/.test(tok)) return tok;
+    const lw = tok.toLowerCase(); if (ctConhece(lw, dic, extra)) return tok;
+    const cap = (w) => (/^[A-ZÀ-Ý]/.test(tok) ? w[0].toUpperCase() + w.slice(1) : w);
+    // A outra leitura (OCR da imagem), na mesma altura, com a palavra quase igual e existente no dicionário.
+    const base = ctSemAcento(lw).replace(/[^a-z0-9-]/g, '?');
+    const ob = outra && outra.map((o) => [o, ctCusto(base, ctSemAcento(o.toLowerCase()), Math.max(1, lw.length * 0.3))]).filter(([o, c]) => c < 99 && o.toLowerCase() !== lw && ctConhece(o.toLowerCase(), dic, extra)).sort((x, y) => x[1] - y[1])[0];
+    if (ob) { mud++; return cap(ob[0].toLowerCase() === ob[0] ? ob[0] : ob[0].toLowerCase()); }
+    const c = ctCorrigePalavra(tok, dic, extra); if (!c) { duv.push(tok); return tok; }
+    if (c.mudou) { mud++; if (c.custo > 0.6 || lw.length <= 5) troca.push(`${tok} → ${c.s}`); }
+    return c.s;
+  });
+  return { s: r, mud, duv, troca };
+}
+async function ctLeituraLimpa(a, bytes, ehPdf) {
+  const sujos = a.itens.filter((x) => x.sujo); if (!sujos.length) return;
+  const dic = await ctDicionario();
+  // Palavras que o próprio documento repete igual (o erro do OCR não se repete) valem como certas.
+  const cont = new Map(); for (const t of [...a.itens.map((x) => x.descricao), a.cab.objeto || '']) for (const w of t.toLowerCase().match(/[a-zà-ÿ]{4,}/g) || []) cont.set(w, (cont.get(w) || 0) + 1);
+  const extra = new Set([...cont].filter(([, n]) => n >= 2).map(([w]) => w));
+  // Vocabulário do cadastro de produtos da HIGIVARO (gofrado, interfolhado, tensoativo…), que o dicionário geral não tem.
+  try { if (!CT_DIC.prod) { const ps = await ok(sb.from('products').select('description,brand').limit(5000)); CT_DIC.prod = new Set(ps.flatMap((x) => (String(x.description || '') + ' ' + String(x.brand || '')).toLowerCase().match(/[a-zà-ÿ]{4,}/g) || [])); } CT_DIC.prod.forEach((w) => extra.add(w)); } catch {}
+  // Segunda leitura: OCR das páginas da tabela (quando a primeira foi o texto do scanner).
+  let seg = null;
+  if (ehPdf && !a.ocr) { const pgs = [...new Set(sujos.flatMap((x) => (x.zona || []).map((z) => z.pg)))]; if (pgs.length && pgs.length <= 5) seg = await ctLinhasOcr(bytes, pgs).catch(() => null); }
+  let mud = 0;
+  for (const x of sujos) {
+    let outra = null;
+    if (seg && x.zona?.length) { const h = Math.max(...x.zona.map((z) => z.h || 8)); outra = seg.linhas.filter((l) => x.zona.some((z) => z.pg === l.pg && Math.abs(z.y - l.y) <= h * 0.8)).flatMap((l) => l.cells.flatMap((c) => c.s.split(/\s+/))).map((w) => w.replace(/^[^A-Za-zÀ-ÿ]+|[^A-Za-zÀ-ÿ]+$/g, '')).filter((w) => w.length >= 3); }
+    const r = ctCorrigeTexto(x.descricao, dic, extra, outra); x.descricao = r.s; x.duvTexto = [...r.duv, ...r.troca]; mud += r.mud;
+  }
+  if (a.cab.objeto) { const r = ctCorrigeTexto(a.cab.objeto, dic, extra, null); a.cab.objeto = r.s; mud += r.mud; }
+  a.limpeza = { mud, segunda: !!seg };
+}
 // Contrato publicado no PNCP (Lei 14.133): acha o contrato pelo CNPJ do órgão, fornecedor, número e valor, e traz os itens
 // da compra como o órgão digitou. Só troca a descrição do item quando o número e a quantidade batem.
 async function ctPncpCompra(a) {
@@ -7876,6 +7967,7 @@ async function lerContratoArquivo() {
       if (b && (b.itens.length || b.aviso === 'outros')) { a = b; a.ocr = true; a.ocrParcial = o.ocrParcial; }
       else if (d.escaneado) return { escaneado: true };
     }
+    await ctLeituraLimpa(a, bytes, ehPdf).catch(() => {});
     const cnpj = soDig(a.cab.orgao_cnpj || '');
     const [l1, l2] = await Promise.all([
       ok(sb.from('licitacoes').select('id,orgao,orgao_cnpj,numero,objeto,municipio,uf,chave,link_pncp,status').in('status', ['interesse', 'participando']).order('encerramento_proposta', { ascending: false, nullsFirst: false }).limit(300)),
@@ -7887,10 +7979,12 @@ async function lerContratoArquivo() {
   });
   if (r.escaneado) return aviso('Este PDF é uma imagem (documento escaneado) e não deu para ler a tabela de itens pela imagem (foto torta, apagada ou muito pequena). Crie pelo + Novo contrato ou ata e inclua os itens à mão.', true);
   if (!r.a.itens.length && r.a.aviso !== 'outros') return aviso('Não achei a tabela de itens neste arquivo. Crie pelo + Novo contrato ou ata e inclua os itens à mão (ou use ⬇ Buscar itens no PNCP).', true);
+  Object.defineProperty(r.a, '_bytes', { value: bytes, enumerable: false });
   return dialogoLeituraContrato(arq.name, r.a, r.lics, r.sugs);
 }
 async function dialogoLeituraContrato(nome, a, lics, sugs) {
-  const c = a.cab, it = a.itens.map((x, i) => ({ ...x, i, fora: false, prod: '' })), pos = new Map(a.itens.map((x, i) => [x, i]));
+  const c = a.cab, it = a.itens.map((x, i) => ({ ...x, i, fora: false, prod: '', autoDesc: x.descricao, duvTexto: [...(x.duvTexto || [])] })), pos = new Map(a.itens.map((x, i) => [x, i]));
+  let ia = null;
   const duv = (k) => (c.duvida.has(k) ? ' lc-duvida' : '');
   const cnpj = soDig(c.orgao_cnpj || ''), pregDig = soDig(c.pregao || '');
   const licSug = lics.filter((l) => cnpj && soDig(l.orgao_cnpj) === cnpj).sort((x, y) => (pregDig && soDig(y.numero).includes(pregDig) ? 1 : 0) - (pregDig && soDig(x.numero).includes(pregDig) ? 1 : 0))[0];
@@ -7920,14 +8014,86 @@ async function dialogoLeituraContrato(nome, a, lics, sugs) {
     return { cab: lerCab(), itens: it.filter((x) => !x.fora) };
   }, () => {
     const f = $('.fundo-dialogo:last-child'); $('.dialogo', f).style.maxWidth = '1180px';
+    ligar(f); ligarCab(f);
+    conferir(); buscarPncp(); buscarOficial(f); buscarIA(f);
+  });
+  function ligar(f) {
     $$('[data-f]', f).forEach((e) => (e.oninput = e.onchange = () => conferir()));
     $$('[data-fora]', f).forEach((b) => (b.onclick = () => { const x = it[Number(b.dataset.fora)]; x.fora = !x.fora; b.closest('tr').classList.toggle('lc-fora', x.fora); b.textContent = x.fora ? '↩' : '✕'; b.title = x.fora ? 'Voltar com o item' : 'Tirar este item'; conferir(); }));
+  }
+  function ligarCab(f) {
     ['#lcOrg', '#lcIni', '#lcFim'].forEach((s) => ($(s, f).oninput = $(s, f).onchange = () => conferir()));
     $('#lcConf', f).onchange = () => conferir();
     $('#lcLic', f).onchange = () => buscarPncp();
     $('#lcChecks', f).onclick = (e) => { const b = e.target.closest('[data-ign]'); if (b) { ignorados.add(Number(b.dataset.ign)); conferir(); } };
-    conferir(); buscarPncp(); buscarOficial(f);
-  });
+  }
+  // Segunda leitura pela IA (Gemini), só em documento escaneado: o "agente" cruza item a item com a leitura do scanner.
+  // Números: valem os do documento provados pela conta; se a IA ler diferente, o item fica para conferir.
+  // Descrição e marca: fica a da IA quando é a mesma escrita (só sem os erros do scanner); se for outra coisa, fica em amarelo.
+  async function buscarIA(fd) {
+    if (!a._bytes || !(a.ocr || a.itens.some((x) => x.sujo))) return;
+    ia = 'lendo'; conferir();
+    let g = null, motivo = '';
+    try {
+      const body = a._bytes.length <= 10 * 1024 * 1024 ? { acao: 'contrato', pdf: { nome, base64: await edBase64(a._bytes) } } : null;
+      if (!body) motivo = 'arquivo grande demais para a IA';
+      else { const { data: x, error } = await sb.functions.invoke('edital', { body }); if (error) motivo = 'a IA não respondeu'; else if (!x?.ok) motivo = x?.motivo === 'sem_chave' ? 'sem_chave' : x?.texto || x?.motivo || 'a IA não respondeu'; else g = x.contrato; }
+    } catch (e) { motivo = e.message || 'a IA não respondeu'; }
+    if (!document.body.contains(fd)) return;
+    if (!g || !Array.isArray(g.itens)) { ia = motivo === 'sem_chave' ? null : { erro: motivo || 'resposta vazia' }; return conferir(); }
+    const dic = CT_DIC, nrm = (t) => ctSemAcento(String(t || '').toLowerCase()).replace(/[^a-z0-9]+/g, ' ').trim();
+    const parecido = (x, y) => { const A = nrm(x).split(' ').filter((w) => w.length >= 3), B = nrm(y).split(' ').filter((w) => w.length >= 3); if (!A.length || !B.length) return 0; let k = 0; for (const w of A) if (B.some((v) => ctCusto(w, v, Math.max(1, w.length * 0.4)) < 99)) k++; return k / Math.max(A.length, B.length); };
+    const num0 = (v) => Number(v) || 0, nIt = (v) => String(v || '').match(/\d+/)?.[0] || '';
+    const usados = new Set(); let conf = 0, desc = 0, novos = 0;
+    for (const x of it) {
+      let gi = g.itens.findIndex((y, k) => !usados.has(k) && nIt(y.item) === nIt(x.item) && Math.abs(num0(y.quantidade) - x.quantidade) < 1e-6 && Math.abs(num0(y.preco_unitario) - x.preco) < 0.006);
+      if (gi < 0) gi = g.itens.findIndex((y, k) => !usados.has(k) && Math.abs(num0(y.quantidade) - x.quantidade) < 1e-6 && Math.abs(num0(y.preco_unitario) - x.preco) < 0.006);
+      if (gi < 0) {
+        const k = g.itens.findIndex((y, k) => !usados.has(k) && nIt(y.item) === nIt(x.item)); if (k < 0) continue; usados.add(k);
+        const y = g.itens[k], yt = num0(y.total), yOk = num0(y.quantidade) > 0 && num0(y.preco_unitario) > 0 && (!yt || Math.abs(ctR2(num0(y.quantidade) * num0(y.preco_unitario)) - yt) <= 0.011);
+        // O scanner leu errado (a conta dele não fecha) e a IA leu números que fecham: ficam os da IA, para conferir.
+        if (a.itens[x.i]?.prova !== true && yOk) {
+          Object.assign(x, { quantidade: num0(y.quantidade), preco: num0(y.preco_unitario), total: yt || null, prova: yt ? true : null, descricao: String(y.descricao || x.descricao).replace(/\s+/g, ' ').trim().slice(0, 1000), marca: String(y.marca || x.marca || '').trim().slice(0, 80), unidade: String(y.unidade || x.unidade || '').toUpperCase().slice(0, 30), fonte: 'ia', duvTexto: ['o scanner leu errado; números e texto da IA: confira no documento'] });
+          x.autoDesc = x.descricao; Object.assign(a.itens[x.i], { marca: x.marca, prova: x.prova });
+          const row = $(`tr[data-r="${x.i}"]`, fd); if (row) { row.outerHTML = tr(x); ligar(fd); } conf++;
+        } else { x.iaDifere = `${ctVirg(num0(y.quantidade))} × ${brl4(num0(y.preco_unitario))}`; x.iaY = yOk ? y : null; }
+        continue;
+      }
+      usados.add(gi); const y = g.itens[gi]; x.iaOk = true; conf++;
+      const linha = $(`tr[data-r="${x.i}"]`, fd); if (!linha) continue;
+      const td = $('[data-f="descricao"]', linha), gd = String(y.descricao || '').replace(/\s+/g, ' ').trim();
+      if (gd && x.fonte !== 'pncp' && td.value.trim() === x.autoDesc && nrm(gd) === nrm(x.autoDesc) && gd !== x.autoDesc) { td.value = gd.slice(0, 1000); x.autoDesc = td.value; x.duvTexto = []; }
+      else if (gd && x.fonte !== 'pncp' && td.value.trim() === x.autoDesc && nrm(gd) !== nrm(x.autoDesc)) {
+        if (parecido(x.autoDesc, gd) >= 0.45) { td.value = gd.slice(0, 1000); x.autoDesc = td.value; x.duvTexto = []; x.fonte = 'ia'; desc++; }
+        else x.duvTexto = [...x.duvTexto, `a IA leu “${gd.slice(0, 90)}”`];
+      } else if (gd && nrm(gd) === nrm(x.autoDesc)) x.duvTexto = [];
+      const tm = $('[data-f="marca"]', linha), gm = String(y.marca || '').trim();
+      if (gm && tm.value.trim() === (a.itens[x.i]?.marca || '') && nrm(gm) !== nrm(tm.value)) { if (!tm.value.trim() || nrm(tm.value).startsWith(nrm(gm)) || ctCusto(nrm(tm.value), nrm(gm), Math.max(1, gm.length * 0.4)) < 99) tm.value = gm.slice(0, 80); else x.duvTexto = [...x.duvTexto, `marca: a IA leu “${gm.slice(0, 40)}”`]; }
+      const tu = $('[data-f="unidade"]', linha); if (tu && (!tu.value.trim() || !CT_UN.test(tu.value.trim().split(' ')[0])) && y.unidade && CT_UN.test(String(y.unidade).trim().split(' ')[0])) tu.value = String(y.unidade).toUpperCase().slice(0, 30);
+    }
+    // Itens que só a IA leu (o scanner perdeu): entram se a conta do item fecha, marcados para conferir; a soma do documento confirma.
+    const tb = $('.lc-tab tbody', fd);
+    g.itens.forEach((y, k) => {
+      if (usados.has(k) || !(num0(y.quantidade) > 0 && num0(y.preco_unitario) > 0) || (y.fornecedor_cnpj && soDig(y.fornecedor_cnpj) !== HGV_CNPJ && a.temHgv)) return;
+      const t = num0(y.total) || null; if (t && Math.abs(ctR2(num0(y.quantidade) * num0(y.preco_unitario)) - t) > 0.011) return;
+      const x = { item: String(y.item || '').trim() || null, descricao: String(y.descricao || '').replace(/\s+/g, ' ').trim().slice(0, 1000), unidade: String(y.unidade || '').toUpperCase().slice(0, 30), marca: String(y.marca || '').trim().slice(0, 80), quantidade: num0(y.quantidade), preco: num0(y.preco_unitario), total: t, prova: t ? true : null, i: it.length, fora: false, prod: '', duvTexto: ['item lido só pela IA: confira no documento'], fonte: 'ia' };
+      x.autoDesc = x.descricao; it.push(x); a.itens.push({ ...x }); tb.insertAdjacentHTML('beforeend', tr(x)); novos++;
+    });
+    if (novos) { const nItem = (r) => Number($('[data-f="item"]', r)?.value.match(/\d+/)?.[0] ?? 1e9); [...tb.children].sort((p, q) => nItem(p) - nItem(q)).forEach((r) => tb.appendChild(r)); ligar(fd); }
+    // Desempate: as duas leituras "fecham a conta" mas discordam (ex.: o OCR perdeu a vírgula no preço e no total).
+    // Fica a versão com que a soma dos itens bate com o valor total escrito no documento.
+    const vivos = it.filter((x) => !x.fora), tot = (x, y) => (y ? num0(y.total) || ctR2(num0(y.quantidade) * num0(y.preco_unitario)) : x.total ?? ctR2(x.quantidade * x.preco));
+    const bate = (v) => a.totaisTodos.some((t) => Math.abs(t - v) <= 0.05), dif = vivos.filter((x) => x.iaY);
+    if (dif.length && !bate(ctR2(vivos.reduce((s, x) => s + tot(x), 0))) && bate(ctR2(vivos.reduce((s, x) => s + tot(x, x.iaY), 0)))) {
+      for (const x of dif) { const y = x.iaY; Object.assign(x, { quantidade: num0(y.quantidade), preco: num0(y.preco_unitario), total: num0(y.total) || null, prova: num0(y.total) ? true : null, descricao: String(y.descricao || x.descricao).replace(/\s+/g, ' ').trim().slice(0, 1000), marca: String(y.marca || x.marca || '').trim().slice(0, 80), unidade: String(y.unidade || x.unidade || '').toUpperCase().slice(0, 30), fonte: 'ia', iaDifere: null, iaY: null, duvTexto: ['a soma do documento confirma os números da IA (o scanner leu errado): confira no documento'] });
+        x.autoDesc = x.descricao; const row = $(`tr[data-r="${x.i}"]`, fd); if (row) row.outerHTML = tr(x); conf++; }
+      ligar(fd);
+    }
+    const eo = $('#lcObj', fd), go = String(g.objeto || '').replace(/\s+/g, ' ').trim();
+    if (eo && go.length > 15 && eo.value.trim() === (c.objeto || '') && parecido(c.objeto || '', go) >= 0.45) { eo.value = go.slice(0, 1000); eo.classList.remove('lc-duvida'); }
+    for (const [id, v] of [['#lcNum', g.numero], ['#lcIni', /^\d{4}-\d{2}-\d{2}$/.test(g.vigencia_inicio || '') && g.vigencia_inicio], ['#lcFim', /^\d{4}-\d{2}-\d{2}$/.test(g.vigencia_fim || '') && g.vigencia_fim]]) { const e = $(id, fd); if (e && !e.value.trim() && v) { e.value = String(v).slice(0, 40); e.classList.add('lc-duvida'); } }
+    ia = { conf, desc, novos, total: g.itens.length }; conferir();
+  }
   // Texto oficial no PNCP, por trás e com limite de tempo: a tela já abre com o que foi lido; se achar, troca só o que o usuário não mexeu.
   async function buscarOficial(fd) {
     if (!a.itens.length || !soDig(c.orgao_cnpj || '')) return;
@@ -7936,7 +8102,7 @@ async function dialogoLeituraContrato(nome, a, lics, sugs) {
     if (!document.body.contains(fd)) return;
     let n = 0;
     if (pn) {
-      for (const x of it) { const o = ctPncpDoItem(a.itens[x.i], pn), t = $(`tr[data-r="${x.i}"] [data-f="descricao"]`, fd); if (!o || !t || t.value.trim() !== a.itens[x.i].descricao) continue; t.value = o.descricao; const u = $(`tr[data-r="${x.i}"] [data-f="unidade"]`, fd); if (u && !u.value.trim()) u.value = o.unidade; n++; }
+      for (const x of it) { const o = ctPncpDoItem(a.itens[x.i], pn), t = $(`tr[data-r="${x.i}"] [data-f="descricao"]`, fd); if (!o || !t || t.value.trim() !== x.autoDesc) continue; t.value = o.descricao; x.autoDesc = o.descricao; x.duvTexto = []; x.fonte = 'pncp'; const u = $(`tr[data-r="${x.i}"] [data-f="unidade"]`, fd); if (u && !u.value.trim()) u.value = o.unidade; n++; }
       const ob = String(pn.contrato?.objetoContrato || '').replace(/\s+/g, ' ').trim(), eo = $('#lcObj', fd);
       if (ob.length > 15 && eo && eo.value.trim() === (c.objeto || '')) { eo.value = ob.charAt(0).toUpperCase() + ob.slice(1); eo.classList.remove('lc-duvida'); }
     }
@@ -7962,6 +8128,15 @@ async function dialogoLeituraContrato(nome, a, lics, sugs) {
     it.forEach((x) => { const t = $(`tr[data-r="${x.i}"]`, f); for (const e of $$('[data-f]', t)) { const k = e.dataset.f; x[k] = k === 'quantidade' || k === 'preco' ? num(e.value) : e.value.trim(); } });
     const vivos = it.filter((x) => !x.fora), nomeIt = (x) => 'Item ' + (x.item || '(sem nº)');
     if (!vivos.length) st.erro.push('Nenhum item para lançar.');
+    for (const x of it) {
+      const ta = $(`tr[data-r="${x.i}"] [data-f="descricao"]`, f); if (!ta) continue;
+      const dv = !x.fora && x.duvTexto?.length && ta.value.trim() === x.autoDesc; ta.classList.toggle('lc-duvida', !!dv);
+      if (dv) st.conf.push(`${esc(nomeIt(x))}: confira a descrição (${esc(x.duvTexto.slice(0, 4).join(' · '))}).`);
+      if (!x.fora && x.iaDifere) st.conf.push(`${esc(nomeIt(x))}: a IA leu ${esc(x.iaDifere)}; confira quantidade e preço no documento.`);
+    }
+    if (ia === 'lendo') st.aviso.push('Segunda leitura pela IA (Gemini) em andamento: pode levar até 2 minutos. Pode ir conferindo.');
+    else if (ia?.erro) st.aviso.push('A segunda leitura pela IA não deu certo agora (' + esc(ia.erro) + '): confira os nomes com o documento.');
+    else if (ia) st.ok.push(`Segunda leitura pela IA: ${ia.conf} ${ia.conf === 1 ? 'item com os mesmos números' : 'itens com os mesmos números'}${ia.desc ? `, descrição corrigida em ${ia.desc}` : ''}${ia.novos ? `, ${ia.novos} ${ia.novos === 1 ? 'item' : 'itens'} que o scanner perdeu` : ''}.`);
     let provados = 0;
     for (const x of it) {
       const cel = $(`[data-st="${x.i}"]`, f), linha = cel.closest('tr'); let s = '', ruim = false;
