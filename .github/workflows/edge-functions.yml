@@ -14,7 +14,7 @@ on:
         description: 'Qual função publicar'
         required: true
         type: choice
-        options: [boas-vindas, frete, envio, cnd-ba, chat-licitacoes, avisos, credito, edital]
+        options: [boas-vindas, frete, envio, cnd-ba, chat-licitacoes, avisos, credito, edital, prospeccao-email]
 
 concurrency:
   group: edge-functions
