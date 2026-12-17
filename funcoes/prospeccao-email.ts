@@ -36,7 +36,7 @@ export function nomeBonito(fantasia?: string | null, razao?: string | null) {
 }
 
 export function montarEmail(nome: string) {
-  const assunto = `Proposta de parceria para ${nome}`;
+  const assunto = `Proposta de parceria HIGIVARO para ${nome}`;
   const itens = [
     "preço de atacado a partir de 6 unidades do mesmo item;",
     "atendimento direto, com orçamento rápido pelo WhatsApp;",
