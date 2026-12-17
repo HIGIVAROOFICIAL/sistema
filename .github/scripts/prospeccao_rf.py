@@ -147,11 +147,6 @@ def interessa(cnae):
     return pri in (1, 2) or nome == 'Transporte'
 
 
-LIMPAR = ("delete from public.prospeccao_empresas p where p.etapa = 'novo' and p.client_id is null "
-          "and not (p.prioridade in (1, 2) or p.ramo = 'Transporte') "
-          "and not exists (select 1 from public.prospeccao_historico h where h.cnpj = p.cnpj)")
-
-
 def ramo(cnae):
     for pre, nome, pri in RAMOS:
         if cnae.startswith(pre):
@@ -305,7 +300,6 @@ def main():
     info = json.dumps({'raio_km': RAIO, 'cidades': len(cidades), 'lidas': len(regs), 'novas_rodada': novas})
     r = sql(f"select public.prospeccao_concluir({literal(mes)}, array[{','.join(literal(x) for x in cidades)}]::text[], {literal(info)}::jsonb) r")[0]['r']
     r = json.loads(r) if isinstance(r, str) else r
-    sql(LIMPAR)
     print(f'Gravadas: {total} · novas na fila: {novas} · saíram (não estão mais ativas): {r["baixadas"]} · tempo: {int(time.time() - t0)} s')
 
 
