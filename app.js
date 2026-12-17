@@ -6878,8 +6878,9 @@ async function emailProsp(e, depois) {
   const corpo = `<h2 style="margin-top:0">Enviar e-mail de apresentação?</h2>
     <p style="margin-top:0"><b>${esc(p.nome)}</b><br><small>Para: ${esc(p.para || '—')}</small></p>
     ${p.pode ? '' : `<p class="dica" style="margin:0 0 10px;color:var(--red)">${esc(p.motivo || 'Não dá para enviar.')}</p>`}
+    ${p.pode && p.aviso ? `<p class="dica" style="margin:0 0 10px">⚠️ ${esc(p.aviso)}</p>` : ''}
     <div class="pr-mail"><b>${esc(p.assunto)}</b><div>${esc(p.texto)}</div></div>
-    <p class="dica" style="margin:8px 0 0">Vai pelo Gmail da HIGIVARO, com a <a href="materiais/Apresentacao-HIGIVARO.pdf" target="_blank" rel="noopener">apresentação em PDF</a> anexada, e as respostas chegam lá. Depois do envio a empresa fica como <b>Contatado</b>, com retorno em 7 dias. Hoje: ${p.enviados_hoje} de ${p.limite} e-mails.</p>`;
+    <p class="dica" style="margin:8px 0 0">Vai pelo Gmail da HIGIVARO, com a <a href="materiais/Apresentacao-HIGIVARO.pdf" target="_blank" rel="noopener">apresentação em PDF</a> anexada, e as respostas chegam lá. Depois do envio a empresa fica como <b>Contatado</b>, com retorno em 7 dias. Hoje já foram ${p.enviados_hoje} e-mail(s).</p>`;
   let enviado = null;
   let fundo, enviando = false;
   const enviar = async () => {

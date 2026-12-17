@@ -2,7 +2,7 @@
 // manda sozinho o e-mail de apresentação e parceria comercial, sem o usuário abrir o e-mail nem escrever nada.
 // Envio pelo Gmail da HIGIVARO (segredos GMAIL_USER e GMAIL_APP_PASSWORD, os mesmos da boas-vindas); as respostas
 // chegam na caixa da empresa. Regras no banco (script 79): 1 por empresa a cada 90 dias, 30 por dia, nunca para
-// "Não contatar"/"Removida". Recebe { acao: 'previa' | 'enviar', cnpj }. O e-mail vai para o endereço do cadastro
+// "Não contatar"/"Removida" (desde o 83, passar de 30 no dia só avisa). Recebe { acao: 'previa' | 'enviar', cnpj }. O e-mail vai para o endereço do cadastro
 // (nunca um vindo do pedido) e o texto é sempre este (aprovado pelo dono).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
@@ -94,7 +94,7 @@ Deno.serve(async (req) => {
     if (error) return resp({ ok: false, motivo: error.message });
     const nome = nomeBonito(c.fantasia, c.razao);
     const email = montarEmail(nome);
-    if (b.acao === "previa") return resp({ ok: true, pode: c.ok, motivo: c.motivo, para: c.email, nome, assunto: email.assunto, texto: email.texto, enviados_hoje: c.enviados_hoje, limite: c.limite });
+    if (b.acao === "previa") return resp({ ok: true, pode: c.ok, motivo: c.motivo, aviso: c.aviso, para: c.email, nome, assunto: email.assunto, texto: email.texto, enviados_hoje: c.enviados_hoje, limite: c.limite });
     if (b.acao !== "enviar") return resp({ ok: false, motivo: "ação inválida" });
     if (!c.ok) return resp({ ok: false, motivo: c.motivo });
     const user = Deno.env.get("GMAIL_USER"), pass = Deno.env.get("GMAIL_APP_PASSWORD");
