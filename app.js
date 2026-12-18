@@ -6024,11 +6024,17 @@ const dhNfse = () => new Date(Date.now() - 3 * 3600e3 - 60e3).toISOString().slic
 const ambNfse = (cfg) => (cfg.nfse_ambiente === '2' ? '2' : '1');
 
 // novo = leiaute da reforma tributária (finNFSe e indDest), que o ambiente de teste já exige; a produção usa o 1.01 atual.
+// Endereço do tomador na DPS: só vai completo (município IBGE de 7 números, CEP de 8, rua, número e bairro), senão fica de fora como antes.
+function endTomaDPS(e) {
+  e = e || {}; const cm = soDig(e.cMun), cep = soDig(e.cep);
+  if (cm.length !== 7 || cep.length !== 8 || !e.lgr || !e.bairro) return '';
+  return `<end><endNac><cMun>${cm}</cMun><CEP>${cep}</CEP></endNac><xLgr>${txtNfse(e.lgr, 255)}</xLgr><nro>${txtNfse(e.nro || 'S/N', 60)}</nro>${e.cpl ? `<xCpl>${txtNfse(e.cpl, 156)}</xCpl>` : ''}<xBairro>${txtNfse(e.bairro, 60)}</xBairro></end>`;
+}
 function montarDPS({ cfg, d, ndps, amb, novo }) {
   const cMun = soDig(cfg.cMun) || '2903201', serie = String(Number(cfg.nfse_serie) || 1).padStart(5, '0');
   const id = `DPS${cMun}269959700000104${serie}${String(ndps).padStart(15, '0')}`;
   const doc = soDig(d.doc), dh = dhNfse(), compet = d.competencia && d.competencia <= dh.slice(0, 10) ? d.competencia : dh.slice(0, 10);
-  const toma = doc ? `<toma><${doc.length === 14 ? 'CNPJ' : 'CPF'}>${doc}</${doc.length === 14 ? 'CNPJ' : 'CPF'}><xNome>${txtNfse(d.nome, 300)}</xNome>${soDig(d.fone).length >= 6 ? `<fone>${soDig(d.fone).slice(0, 20)}</fone>` : ''}${/^\S+@\S+\.\S+$/.test(d.email || '') ? `<email>${txtNfse(d.email, 80)}</email>` : ''}</toma>` : '';
+  const toma = doc ? `<toma><${doc.length === 14 ? 'CNPJ' : 'CPF'}>${doc}</${doc.length === 14 ? 'CNPJ' : 'CPF'}><xNome>${txtNfse(d.nome, 300)}</xNome>${endTomaDPS(d.end)}${soDig(d.fone).length >= 6 ? `<fone>${soDig(d.fone).slice(0, 20)}</fone>` : ''}${/^\S+@\S+\.\S+$/.test(d.email || '') ? `<email>${txtNfse(d.email, 80)}</email>` : ''}</toma>` : '';
   const xml = `<?xml version="1.0" encoding="UTF-8"?><DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infDPS Id="${id}"><tpAmb>${amb}</tpAmb><dhEmi>${dh}</dhEmi><verAplic>HIGIVARO-1.1</verAplic><serie>${serie}</serie><nDPS>${ndps}</nDPS><dCompet>${compet}</dCompet><tpEmit>1</tpEmit>${novo ? '<finNFSe>0</finNFSe>' : ''}<cLocEmi>${cMun}</cLocEmi>`
     + `<prest><CNPJ>69959700000104</CNPJ><regTrib><opSimpNac>2</opSimpNac><regEspTrib>0</regEspTrib></regTrib></prest>${toma}${novo ? '<indDest>0</indDest>' : ''}`
     + `<serv><locPrest><cLocPrestacao>${cMun}</cLocPrestacao></locPrest><cServ><cTribNac>${soDig(d.ctrib)}</cTribNac><xDescServ>${txtNfse(d.descricao, 2000)}</xDescServ></cServ></serv>`
@@ -6104,12 +6110,19 @@ async function emitirNFSe(rascunho, depois) {
     const emp = await ok(sb.from('company_settings').select('*').eq('id', 1).single()), cfg = emp.nfe_config || {};
     if (!cfg.razao || !cfg.cMun) return aviso('Preencha e salve os dados fiscais em Admin › NF-e antes de emitir.', true);
     const amb = ambNfse(cfg), r0 = rascunho?.dados || {};
-    const d0 = { doc: r0.doc || '', nome: r0.nome || '', email: r0.email || '', fone: r0.fone || '', ctrib: r0.ctrib || cfg.nfse_ctrib || '170202', descricao: r0.descricao ?? (cfg.nfse_desc || ''), valor: r0.valor || '', competencia: r0.competencia || hoje() };
+    const d0 = { doc: r0.doc || '', nome: r0.nome || '', email: r0.email || '', fone: r0.fone || '', end: r0.end || {}, ctrib: r0.ctrib || cfg.nfse_ctrib || '170202', descricao: r0.descricao ?? (cfg.nfse_desc || ''), valor: r0.valor || '', competencia: r0.competencia || hoje() };
     let rascId = rascunho?.id || null, mudou = false;
     const ler = (silencioso) => {
-      const d = { doc: soDig($('#sDoc').value), nome: $('#sNome').value.trim().toUpperCase(), email: $('#sEmail').value.trim(), fone: soDig($('#sFone').value), ctrib: soDig($('#sCod').value === 'outro' ? $('#sCodOutro').value : $('#sCod').value), descricao: $('#sDesc').value.trim(), valor: num($('#sValor').value), competencia: $('#sComp').value };
+      const d = { doc: soDig($('#sDoc').value), nome: $('#sNome').value.trim().toUpperCase(), email: $('#sEmail').value.trim(), fone: soDig($('#sFone').value), ctrib: soDig($('#sCod').value === 'outro' ? $('#sCodOutro').value : $('#sCod').value), descricao: $('#sDesc').value.trim(), valor: num($('#sValor').value), competencia: $('#sComp').value,
+        end: { cep: soDig($('#sCep').value), lgr: $('#sRua').value.trim(), nro: $('#sNro').value.trim(), cpl: $('#sCpl').value.trim(), bairro: $('#sBairro').value.trim(), municipio: $('#sMun').value.trim(), uf: $('#sUf').value.trim().toUpperCase(), cMun: soDig($('#sMun').dataset.cmun) } };
       const falta = [];
       if (d.doc && ![11, 14].includes(d.doc.length)) falta.push('CPF (11) ou CNPJ (14 números)');
+      // Endereço do tomador é opcional, mas se começou a preencher tem que fechar (a nota só leva o endereço completo).
+      if (d.doc && (d.end.lgr || d.end.cep)) {
+        if (d.end.cep.length !== 8) falta.push('CEP do tomador (8 números)');
+        if (!d.end.lgr || !d.end.bairro) falta.push('rua e bairro do tomador');
+        if (d.end.cMun.length !== 7) falta.push('município e UF do tomador (confira o nome da cidade e a UF)');
+      }
       if (d.doc && !d.nome) falta.push('nome do tomador');
       if (d.ctrib.length !== 6) falta.push('código do serviço (6 números)');
       if (d.descricao.length < 3) falta.push('descrição do serviço');
@@ -6130,6 +6143,13 @@ async function emitirNFSe(rascunho, depois) {
         <div style="flex:3 1 260px"><label>Nome / Razão social</label><input id="sNome" value="${esc(d0.nome)}"></div></div>
       <div class="linha"><div style="flex:2 1 200px"><label>E-mail <small>(opcional)</small></label><input id="sEmail" type="email" value="${esc(d0.email)}"></div>
         <div style="flex:1 1 140px"><label>Telefone <small>(opcional)</small></label><input id="sFone" inputmode="tel" value="${esc(d0.fone)}"></div></div>
+      <div class="linha"><div style="flex:0 1 130px"><label>CEP</label><input id="sCep" inputmode="numeric" value="${esc(d0.end.cep || '')}"></div>
+        <div style="flex:3 1 220px"><label>Rua / logradouro</label><input id="sRua" value="${esc(d0.end.lgr || '')}"></div>
+        <div style="flex:0 1 90px"><label>Número</label><input id="sNro" value="${esc(d0.end.nro || '')}"></div></div>
+      <div class="linha"><div style="flex:1 1 140px"><label>Complemento</label><input id="sCpl" value="${esc(d0.end.cpl || '')}"></div>
+        <div style="flex:1 1 160px"><label>Bairro</label><input id="sBairro" value="${esc(d0.end.bairro || '')}"></div>
+        <div style="flex:1 1 160px"><label>Município</label><input id="sMun" value="${esc(d0.end.municipio || '')}" data-cmun="${esc(d0.end.cMun || '')}"></div>
+        <div style="flex:0 1 70px"><label>UF</label><input id="sUf" maxlength="2" value="${esc(d0.end.uf || '')}"></div></div>
       <p id="sDocInfo" class="dica" hidden></p>
       <h3 style="margin:12px 0 4px">Serviço</h3>
       <label>Código do serviço (lista nacional) *</label>
@@ -6147,12 +6167,38 @@ async function emitirNFSe(rascunho, depois) {
         $('#sCod').onchange = () => { $('#sCodOutro').hidden = $('#sCod').value !== 'outro'; if (!$('#sCodOutro').hidden) $('#sCodOutro').focus(); };
         const buscar = async () => {
           const doc = soDig($('#sDoc').value), info = $('#sDocInfo');
-          if (doc.length !== 14 || $('#sNome').value.trim()) return;
-          info.hidden = false; info.textContent = 'Buscando o CNPJ na Receita…';
-          try { const r = await fetch('https://brasilapi.com.br/api/cnpj/v1/' + doc); if (!r.ok) throw new Error(); const j = await r.json(); $('#sNome').value = j.razao_social || ''; if (!$('#sEmail').value && j.email) $('#sEmail').value = String(j.email).toLowerCase(); info.textContent = '✅ Nome preenchido pelo cadastro do CNPJ na Receita. Confira.'; }
-          catch { info.textContent = 'Não encontrei o CNPJ automaticamente: preencha o nome.'; }
+          // Número errado é avisado na hora (o dígito de controle não fecha): antes aparecia só "não encontrei".
+          if (doc.length === 14 && !cnpjValido(doc)) { info.hidden = false; info.textContent = '⚠️ CNPJ inválido: os dois últimos números não conferem. Confira com o cartão CNPJ do cliente.'; return; }
+          if (doc.length === 11 && typeof cpfValido === 'function' && !cpfValido(doc)) { info.hidden = false; info.textContent = '⚠️ CPF inválido: confira os números.'; return; }
+          if (doc.length && doc.length !== 11 && doc.length !== 14) { info.hidden = false; info.textContent = `⚠️ ${doc.length} números: CPF tem 11 e CNPJ tem 14.`; return; }
+          if (![11, 14].includes(doc.length) || doc === buscar.ultimo) return;
+          buscar.ultimo = doc; info.hidden = false; info.textContent = 'Buscando os dados do tomador…';
+          // 1º o cadastro de clientes do sistema; o que faltar (e todo CNPJ novo) vem da Receita: buscarCnpj tenta a BrasilAPI e a reserva (cnpj.ws), que costuma ter o e-mail.
+          const poe = (id, v) => { if (v && !$(id).value.trim()) $(id).value = v; };
+          const cli = await clientePorDoc(doc).catch(() => null), fontes = [];
+          if (cli) { poe('#sNome', String(cli.name || '').toUpperCase()); poe('#sEmail', cli.email ? String(cli.email).toLowerCase() : ''); poe('#sFone', cli.phone || ''); fontes.push('pelo cadastro do cliente'); }
+          let j = null;
+          if (doc.length === 14 && (!$('#sNome').value.trim() || !$('#sEmail').value.trim() || !$('#sFone').value.trim())) {
+            j = await buscarCnpj(doc);
+            if (j) { poe('#sNome', j.nome); poe('#sEmail', j.email); poe('#sFone', j.fone); fontes.push('pela Receita'); }
+          }
+          if (doc.length === 14 && !$('#sRua').value.trim()) {
+            const e = (await dadosDoCnpj(doc, true).catch(() => null))?.dados;
+            if (e?.logradouro) {
+              poe('#sCep', e.cep ? e.cep.replace(/(\d{5})(\d{3})/, '$1-$2') : ''); poe('#sRua', e.logradouro); poe('#sNro', e.numero); poe('#sCpl', e.complemento); poe('#sBairro', e.bairro); poe('#sMun', e.municipio); poe('#sUf', e.uf);
+              if (e.cMun && !$('#sMun').dataset.cmun) $('#sMun').dataset.cmun = e.cMun;
+              if (!fontes.includes('pela Receita')) fontes.push('pela Receita');
+            }
+          }
+          if (!fontes.length) { buscar.ultimo = ''; info.textContent = doc.length === 14 ? 'Não consegui consultar a Receita agora (o serviço não respondeu): preencha os dados ou tente de novo em instantes.' : 'CPF sem cadastro no sistema: preencha o nome.'; return; }
+          const falta = [!$('#sEmail').value.trim() && 'e-mail', !$('#sFone').value.trim() && 'telefone', !$('#sRua').value.trim() && 'endereço'].filter(Boolean);
+          info.textContent = `✅ Preenchido ${fontes.join(' e ')}${j?.situacao && !/ativa|encontrado/.test(j.situacao) ? ` (⚠️ situação na Receita: ${j.situacao})` : ''}. Confira.${falta.length ? ` Não há ${falta.join(' nem ')} registrado: preencha se tiver.` : ''}`;
         };
         $('#sDoc').onchange = buscar; $('#sDoc').onblur = buscar;
+        // CEP digitado: rua, bairro, município e UF (e o código IBGE, que a nota exige) vêm sozinhos.
+        autoCep($('#sCep'), { rua: $('#sRua'), bairro: $('#sBairro'), cidade: $('#sMun'), uf: $('#sUf'), numero: $('#sNro') }, async (j) => { $('#sMun').dataset.cmun = (j.city && j.state && await codigoMunicipio(j.city, j.state)) || ''; });
+        $('#sMun').oninput = $('#sUf').oninput = () => { $('#sMun').dataset.cmun = ''; };
+        $('#sMun').onchange = $('#sUf').onchange = async () => { const m = $('#sMun').value.trim(), u = $('#sUf').value.trim().toUpperCase(); $('#sMun').dataset.cmun = m && u.length === 2 ? await codigoMunicipio(m, u) : ''; };
         $('#sPrever').onclick = async (ev) => {
           const dd = ler(); if (!dd) return; const b = ev.target; b.disabled = true;
           try { const ndps = await proximoDPS(cfg, amb), m = await salvarRascunho(dd, ndps); await danfsePDF(m.xml, cfg); aviso('Espelho gerado (não foi enviado). Ele fica em Notas fiscais › Espelhos.'); }
@@ -6327,8 +6373,11 @@ async function danfsePDF(xml, cfg = {}, opc = {}) {
   const endereco = (p) => { const e = um(p, 'end') || um(p, 'enderNac'); if (!e) return '-'; return [t(e, 'xLgr'), t(e, 'nro'), t(e, 'xCpl'), t(e, 'xBairro')].filter(Boolean).join(', ') || '-'; };
   const munP = (p, nomeMun) => { const e = um(p, 'end') || um(p, 'enderNac'); const cm = t(e, 'cMun'); return cm ? `${nomeMun || (cm === '2903201' ? 'Barreiras' : cm)} / ${t(e, 'UF') || 'BA'}` : '-'; };
   const ibgeCep = (p) => { const e = um(p, 'end') || um(p, 'enderNac'); const cm = t(e, 'cMun'), cep = t(e, 'CEP'); return cm || cep ? `${cm || '-'} / ${cep ? cep.replace(/(\d{2})(\d{3})(\d{3})/, '$1.$2-$3') : '-'}` : '-'; };
+  // Nome da cidade do tomador pelo código IBGE (a nota só guarda o código).
+  let munToma = ''; const cmT = t(um(toma, 'end'), 'cMun');
+  if (cmT && cmT !== '2903201') { try { const m = await (await fetch('https://servicodados.ibge.gov.br/api/v1/localidades/municipios/' + cmT)).json(); if (m?.nome) munToma = `${m.nome} / ${m.microrregiao?.mesorregiao?.UF?.sigla || m['regiao-imediata']?.['regiao-intermediaria']?.UF?.sigla || ''}`; } catch { /* fica o código */ } }
   const pessoa = (titulo, p, extra) => {
-    cel(0, y, titulo, null, { bloco: 1, cinza: 1, h: 6.2 }); cel(1, y, 'CNPJ / CPF / NIF', fDoc(p)); cel(2, y, 'Indicador Municipal (Inscrição)', t(p, 'IM') || '-'); cel(3, y, 'Telefone', t(p, 'fone') || '-'); y += 6.2;
+    cel(0, y, titulo, null, { bloco: 1, cinza: 1, h: 6.2 }); cel(1, y, 'CNPJ / CPF / NIF', fDoc(p)); cel(2, y, 'Indicador Municipal (Inscrição)', t(p, 'IM') || '-'); cel(3, y, 'Telefone', t(p, 'fone').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') || '-'); y += 6.2;
     cel(0, y, 'Nome / Nome Empresarial', corta(t(p, 'xNome'), 80), { span: 2 }); cel(2, y, 'Município / Sigla UF', extra?.mun || munP(p)); cel(3, y, 'Código IBGE / CEP', extra?.ibge || ibgeCep(p)); y += 6.2;
     cel(0, y, 'Endereço', corta(extra?.end || endereco(p), 90), { span: 2 }); cel(2, y, 'E-mail', (t(p, 'email') || '-').toLowerCase(), { span: 2 }); y += 6.2;
   };
@@ -6340,7 +6389,7 @@ async function danfsePDF(xml, cfg = {}, opc = {}) {
   cel(0, y, 'Endereço', corta(pEmit ? endereco(pEmit) : [cfg.logradouro, cfg.numero, cfg.complemento, cfg.bairro].filter(Boolean).join(', '), 90), { span: 2 }); cel(2, y, 'E-mail', (t(pEmit, 'email') || t(prest, 'email') || '-').toLowerCase(), { span: 2 }); y += 6.2;
   cel(0, y, 'Simples Nacional na Data de Competência', SN[t(prest, 'opSimpNac')] || '-', { span: 2 }); cel(2, y, 'Regime de Apuração Tributária pelo SN', REG[t(prest, 'regApTribSN')] || '-', { span: 2 }); y += 6.2;
   hLinha(y);
-  if (toma) pessoa('TOMADOR / ADQUIRENTE', toma); else { cel(0, y, 'TOMADOR/ADQUIRENTE DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e', null, { bloco: 1, span: 4, cinza: 1, h: 5 }); y += 5; }
+  if (toma) pessoa('TOMADOR / ADQUIRENTE', toma, munToma ? { mun: munToma } : undefined); else { cel(0, y, 'TOMADOR/ADQUIRENTE DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e', null, { bloco: 1, span: 4, cinza: 1, h: 5 }); y += 5; }
   hLinha(y);
   cel(0, y, 'O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO', null, { bloco: 1, span: 4, cinza: 1, h: 5 }); y += 5; hLinha(y);
   if (interm) pessoa('INTERMEDIÁRIO DA OPERAÇÃO', interm); else { cel(0, y, 'INTERMEDIÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e', null, { bloco: 1, span: 4, cinza: 1, h: 5 }); y += 5; }
@@ -6407,7 +6456,7 @@ async function codigoMunicipio(nome, uf) {
   } catch { return ''; }
 }
 // Endereço e IE pelo CNPJ: BrasilAPI (Receita) e, se falhar, cnpj.ws; IE da Bahia confirmada na SEFAZ-BA pelo programa do PC.
-async function dadosDoCnpj(doc) {
+async function dadosDoCnpj(doc, semIE = false) {
   let dados = null, fonte = '';
   try {
     const r = await fetch('https://brasilapi.com.br/api/cnpj/v1/' + doc);
@@ -6421,7 +6470,7 @@ async function dadosDoCnpj(doc) {
     } catch { /* sem dados */ }
   }
   if (!dados) return null;
-  if (dados.uf === 'BA') {
+  if (dados.uf === 'BA' && !semIE) {
     try { const c = await assinadorNFe('/cadastro', { cnpj: doc, uf: 'BA' }); const cad = (c.cadastros || []).find((x) => x.situacao === '1'); if (cad?.IE) { Object.assign(dados, { ie: cad.IE, ind: '1', final: false }); fonte += ' + IE na SEFAZ-BA'; } } catch { /* sem IE */ }
   }
   return { dados, fonte };
