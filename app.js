@@ -6311,60 +6311,60 @@ let qrLib, logoNfse;
 const carregarQR = () => qrLib || (qrLib = new Promise((ok, erro) => { if (window.qrcode) return ok(); const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'; s.onload = ok; s.onerror = () => { qrLib = null; erro(new Error('não carregou o QR code')); }; document.head.appendChild(s); }));
 const carregarLogoNfse = () => logoNfse || (logoNfse = fetch('logo-nfse.png').then((r) => r.blob()).then((b) => new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); })).catch(() => (logoNfse = null)));
 
-// DANFSe v2.1 — Nota Técnica SE/CGNFS-e nº 008, versão 1.03.01 (15/12/2026), Anexo I (Modelo de DANFSe Padrão).
-// Medidas da tabela 2.4.5 (cm → mm): corpo com 204 de largura a 3 da borda; colunas em 3 / 54,1 / 105,1 / 156,2; campos de 6,3 (6,7 na identificação e nos totais).
-// Rótulos de bloco 7 pt negrito maiúsculo; rótulos de campo 6 pt negrito; conteúdo 7 pt; cabeçalho 9 pt; cinza 5% no cabeçalho, nos títulos e em "Emitente" e "Valor líquido + IBS/CBS".
-// Só imprime o que está no XML (campo vazio = "-"). Supressões permitidas (2.3): destinatário = tomador, blocos sem dados e linhas da Nota 6 vazias.
-// Espelho (DPS ainda não enviada): mesmo modelo, com a marcação de que a nota NÃO foi enviada ao Sistema Nacional.
+// DANFSe igual ao do Emissor Nacional da NFS-e (gov.br), conferido com uma nota oficial emitida em 18/12/2026 ("DANFSe v2.0").
+// Medidas em mm tiradas da nota oficial: borda 2,2–207,8 × 2,1–294,6; colunas de texto em 4,7 / 57,0 / 109,2 / 161,5;
+// títulos de bloco 7 pt negrito com fundo cinza (3,7–49,7); rótulos 6 pt negrito; conteúdo 7 pt; cabeçalho 9 pt; canhoto no rodapé.
+// Nota autorizada imprime só o que está no XML. Espelho (DPS ainda não enviada): mesmo desenho, marcado em vermelho como não enviado.
 async function danfsePDF(xml, cfg = {}, opc = {}) {
   const doc = new DOMParser().parseFromString(xml, 'text/xml');
   const um = (pai, k) => (pai === null ? doc : pai)?.getElementsByTagNameNS('*', k)[0], t = (pai, k) => um(pai, k)?.textContent?.trim() || '';
   const filho = (pai, k) => (pai ? [...pai.children].find((c) => c.localName === k) : undefined);
   const inf = um(null, 'infNFSe'), dps = um(null, 'infDPS'), prest = um(dps, 'prest'), toma = um(dps, 'toma'), dest = um(dps, 'dest'), interm = um(dps, 'interm'), emit = filho(inf, 'emit'), espelho = !inf;
   const valNF = filho(inf, 'valores'), ibsNF = filho(inf, 'IBSCBS'), ibsDps = filho(dps, 'IBSCBS'), valDps = filho(dps, 'valores'), serv = filho(dps, 'serv');
-  const tpAmb = t(dps, 'tpAmb'), teste = tpAmb === '2', compet = t(dps, 'dCompet');
-  const chave = inf ? (inf.getAttribute('Id') || '').replace(/^NFS/, '') : '';
+  const tpAmb = t(dps, 'tpAmb'), chave = inf ? (inf.getAttribute('Id') || '').replace(/^NFS/, '') : '';
   const [jsPDF, logo] = [window.jspdf.jsPDF, await carregarLogoNfse()];
   const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
-  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7); // as quebras de linha são medidas em 7 pt
-  const X0 = 3, W = 204, COL = [3, 54.1, 105.1, 156.2], CW = 50.9, VERM = [220, 0, 0], CINZA = 242, H = 6.3, HI = 6.7;
-  const pt = (p) => p * 0.3528;
+  const TX = [4.7, 57.0, 109.2, 161.5], CW = 44.5, COR = [33, 37, 41], VERM = [220, 0, 0], CINZA = 242, LW = 0.26;
+  const base = (yMin, pt) => yMin + pt * 0.905 * 0.3528; // topo do texto → linha de base
   const dh = (s) => (s ? new Date(s).toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).replace(',', '') : '-');
   const num = (x) => (x !== '' && x != null && !isNaN(Number(x)) ? Number(x).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '');
   const vv = (x) => (num(x) ? 'R$ ' + num(x) : '-'), pc = (x) => (num(x) ? num(x) + '%' : '-');
   const fDoc = (p) => { const c = t(p, 'CNPJ') || t(p, 'CPF') || t(p, 'NIF'); return c ? (/^\d+$/.test(c) ? formatarDoc(c) : c) : '-'; };
-  const corta = (s, n) => { s = String(s ?? '').trim(); return !s ? '-' : s.length > n ? s.slice(0, n - 3) + '...' : s; };
-  const cep = (c) => (c ? c.replace(/^(\d{2})(\d{3})(\d{3})$/, '$1.$2-$3') : '');
+  const cep = (c) => (c ? String(c).replace(/^(\d{5})(\d{3})$/, '$1-$2') : '');
   const fone = (f) => (f ? f.replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '-');
-  const hLinha = (y) => { pdf.setDrawColor(0); pdf.setLineWidth(pt(0.5)); pdf.line(X0, y, X0 + W, y); };
-  // Campo: rótulo em cima (6 pt; 7 pt maiúsculo na identificação/totais) e conteúdo embaixo (7 pt).
-  const cel = (i, y, rot, val, o = {}) => {
-    const x = COL[i], w = (o.span || 1) * CW + ((o.span || 1) - 1) * 0.2, h = o.h || H;
-    if (o.cinza) { pdf.setFillColor(CINZA); pdf.rect(x, y, w, h, 'F'); }
-    if (rot) { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(o.grande ? 7 : 6); pdf.setTextColor(0); pdf.text(rot, x + 1, y + (o.grande ? 2.8 : 2.4)); }
-    if (val != null) { pdf.setFont('helvetica', o.b ? 'bold' : 'normal'); pdf.setFontSize(7); pdf.setTextColor(...(o.cor || [0, 0, 0])); pdf.text(pdf.splitTextToSize(String(val === '' ? '-' : val), w - 2).slice(0, o.max || 1), x + 1, y + (o.grande ? 5.6 : 5.2)); pdf.setTextColor(0); }
+  // Quebra como o navegador: nos espaços e depois de hífen.
+  const quebra = (txt, w) => {
+    const linhas = [];
+    for (const par of String(txt).split('\n')) {
+      const pedacos = par.match(/[^\s-]+-?|-|\s+/g) || [''];
+      let l = '';
+      for (const p of pedacos) {
+        if (/^\s+$/.test(p)) { if (l) l += ' '; continue; }
+        if (l && pdf.getTextWidth(l + p) > w) { linhas.push(l.trimEnd()); l = p; } else l += p;
+      }
+      linhas.push(l.trimEnd());
+    }
+    return linhas;
   };
-  const titulo = (y, txt, h = H) => { pdf.setFillColor(CINZA); pdf.rect(COL[0], y, CW, h, 'F'); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7); pdf.setTextColor(0); pdf.text(txt, COL[0] + 1, y + 2.8); };
-  // Bloco suprimido (Notas 2, 3 e 4): só a frase, altura mínima 0,32 cm (uso 4,4 mm).
-  const frase = (y, txt) => { pdf.setFillColor(CINZA); pdf.rect(X0, y, W, 4.4, 'F'); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7); pdf.text(txt, X0 + 1, y + 3.1); return 4.4; };
+  const fonte = (pt, negrito) => { pdf.setFont('helvetica', negrito ? 'bold' : 'normal'); pdf.setFontSize(pt); };
+  const escreve = (txt, x, yMin, pt, o = {}) => { fonte(pt, o.b); pdf.setTextColor(...(o.cor || COR)); pdf.text(txt, x, base(yMin, pt), o.al ? { align: o.al } : undefined); pdf.setTextColor(...COR); };
+  const hLinha = (y) => { pdf.setDrawColor(0); pdf.setLineWidth(LW); pdf.line(2.2, y, 207.8, y); };
 
-  // ---- Descrições das opções do leiaute ----
+  // ---- Descrições (como o Emissor Nacional escreve) ----
   const SN = { 1: 'Não Optante', 2: 'Optante - Microempreendedor Individual (MEI)', 3: 'Optante - Microempresa ou Empresa de Pequeno Porte (ME/EPP)' };
   const REGSN = { 1: 'Regime de apuração dos tributos federais e municipal pelo Simples Nacional', 2: 'Regime de apuração dos tributos federais pelo SN e o ISSQN pela NFS-e conforme respectiva legislação municipal do tributo', 3: 'Regime de apuração dos tributos federais e municipal pela NFS-e conforme respectivas legislações federal e municipal de cada tributo' };
-  const REGIBS = { 1: 'IBS e CBS apurados pelo SN', 2: 'IBS e CBS apurados fora do SN' };
   const EMIT = { 1: 'Prestador', 2: 'Tomador', 3: 'Intermediário' };
-  const SIT = { 100: 'NFS-e Gerada', 101: 'NFS-e de Substituição Gerada', 102: 'NFS-e de Decisão Judicial ou Administrativa', 103: 'NFS-e Avulsa' };
+  const SIT = { 100: 'NFS-e Gerada', 101: 'NFS-e de Substituição Gerada', 102: 'NFS-e de Decisão Judicial', 103: 'NFS-e Avulsa' };
   const FIN = { 0: 'NFS-e regular', 1: 'NFS-e de crédito', 2: 'NFS-e de débito' };
-  const ISS = { 1: 'Operação Tributável', 2: 'Imunidade', 3: 'Exportação de Serviço', 4: 'Não Incidência' };
+  const ISS = { 1: 'Operação tributável', 2: 'Imunidade', 3: 'Exportação de serviço', 4: 'Não Incidência' };
   const RET = { 1: 'Não Retido', 2: 'Retido pelo Tomador', 3: 'Retido pelo Intermediário' };
   const REGESP = { 0: 'Nenhum', 1: 'Ato Cooperado (Cooperativa)', 2: 'Estimativa', 3: 'Microempresa Municipal', 4: 'Notário ou Registrador', 5: 'Profissional Autônomo', 6: 'Sociedade de Profissionais', 9: 'Outros' };
-  const IMUN = { 0: 'Imunidade (tipo não informado na nota de origem)', 1: 'Patrimônio, renda ou serviços, uns dos outros (CF88, Art 150, VI, a)', 2: 'Templos de qualquer culto (CF88, Art 150, VI, b)', 3: 'Patrimônio, renda ou serviços dos partidos políticos... (CF88, Art 150, VI, c)', 4: 'Livros, jornais, periódicos e o papel destinado a sua impressão (CF88, Art 150, VI, d)', 5: 'Fonogramas e videofonogramas musicais produzidos no Brasil... (CF88, Art 150, VI, e)' };
-  const SUSP = { 1: 'Exigibilidade Suspensa por Decisão Judicial', 2: 'Exigibilidade Suspensa por Processo Administrativo' };
+  const IMUN = { 0: 'Imunidade (tipo não informado na nota de origem)', 1: 'Patrimônio, renda ou serviços, uns dos outros', 2: 'Templos de qualquer culto', 3: 'Patrimônio, renda ou serviços dos partidos políticos e outros', 4: 'Livros, jornais, periódicos e o papel destinado a sua impressão', 5: 'Fonogramas e videofonogramas musicais produzidos no Brasil' };
+  const SUSP = { 1: 'Decisão Judicial', 2: 'Processo Administrativo' };
   const BM = { 1: 'Isenção', 2: 'Redução da BC em percentual', 3: 'Redução da BC em valor', 4: 'Alíquota diferenciada' };
   const PISCOF = { 0: 'PIS/COFINS/CSLL Não Retidos', 1: 'PIS/COFINS Retido', 2: 'PIS/COFINS Não Retido', 3: 'PIS/COFINS/CSLL Retidos', 4: 'PIS/COFINS Retidos, CSLL Não Retido', 5: 'PIS Retido, COFINS/CSLL Não Retido', 6: 'COFINS Retido, PIS/CSLL Não Retido', 7: 'PIS Não Retido, COFINS/CSLL Retidos', 8: 'PIS/COFINS Não Retidos, CSLL Retido', 9: 'COFINS Não Retido, PIS/CSLL Retidos' };
-  const ATVSN = { 7: 'Prestação de serviços, cessão de direitos, de uso ou de espaço com incidência do ISS, tributados exclusivamente pelo Anexo III', 8: 'Prestação de serviços contábeis autorizados a pagar o ISS em valor fixo em guia do Município - Anexo III', 9: 'Prestação de serviços - Sujeitos ao Fator "R" - Anexo III ou V', 10: 'Prestação de serviços de transporte municipal rodoviário, metroviário, ferroviário e aquaviário de passageiros relacionados no subitem 16.01 da lista anexa à LC 116/2003 - Anexo III', 11: 'Locação de bens móveis e operações com serviços, bens imateriais e direitos, inclusive com bens imóveis, sem incidência de ISS - Anexo III', 12: 'Prestação de serviços da área da construção civil relacionados nos subitens 7.02 e 7.05 da lista anexa à LC 116/2003 - Anexo III', 13: 'Prestação de serviços da área da construção civil relacionados nos subitens 7.02 e 7.05 da lista anexa à LC 116/2003 - Anexo IV', 14: 'Prestação de serviços - Anexo IV', 90: 'Operações não tributadas', 99: 'Operações não tributadas' }; // NT 009 v1.02
 
-  // ---- Nomes de município pelo código IBGE (a nota guarda só o código; a NT manda usar a descrição do código) ----
+  // ---- Municípios pelo código IBGE ----
   const nomesMun = {};
   const nomeMun = async (cm) => {
     if (!cm) return '';
@@ -6373,177 +6373,161 @@ async function danfsePDF(xml, cfg = {}, opc = {}) {
     return nomesMun[cm];
   };
   const endDe = (p) => um(p, 'end') || um(p, 'enderNac');
+  const eN = filho(emit, 'enderNac');
+  const munPrest = espelho ? `${cfg.municipio || 'Barreiras'} / ${cfg.uf || 'BA'}` : (await nomeMun(t(eN, 'cMun'))) || `${t(inf, 'xLocEmi')} / ${t(eN, 'UF')}`;
+  const ufPrest = munPrest.split(' / ')[1] || 'BA';
   const mun = {};
   for (const [k, p] of [['toma', toma], ['dest', dest], ['interm', interm]]) { const e = endDe(p); if (e) mun[k] = t(e, 'xCidade') ? `${t(e, 'xCidade')} / ${t(e, 'cPais')}` : await nomeMun(t(e, 'cMun')); }
-  const munEmiNome = espelho ? `${cfg.municipio || 'Barreiras'} / ${cfg.uf || 'BA'}` : `${t(inf, 'xLocEmi')} / ${t(filho(emit, 'enderNac'), 'UF')}`;
-  const endTxt = (p) => { const e = endDe(p); return e ? corta([t(e, 'xLgr'), t(e, 'nro'), t(e, 'xCpl'), t(e, 'xBairro')].filter(Boolean).join(', '), 80) : '-'; };
+  const endTxt = (p) => { const e = endDe(p); return e ? [t(e, 'xLgr'), t(e, 'nro'), t(e, 'xCpl'), t(e, 'xBairro')].filter(Boolean).join(', ') || '-' : '-'; };
   const ibgeCep = (p) => { const e = endDe(p); if (!e) return '-'; const cm = t(e, 'cMun'), c = t(e, 'CEP') || t(e, 'cEndPost'); return cm || c ? `${cm || '-'} / ${cep(c) || '-'}` : '-'; };
-
-  // ---- Monta os blocos (cada um com a altura) para caber numa página só ----
-  const blocos = []; const bl = (h, draw) => blocos.push({ h, draw });
-  // Cabeçalho
-  bl(11.6, (y) => {
-    pdf.setFillColor(CINZA); pdf.rect(X0, y, W, 11.6, 'F');
-    if (logo) pdf.addImage(logo, 'PNG', 4.9, y + 1.4, 40, 8.1);
-    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.text('DANFSe v2.1', 105, y + 4.2, { align: 'center' }); pdf.text('Documento Auxiliar da NFS-e', 105, y + 7.6, { align: 'center' });
-    if (teste || espelho) { pdf.setTextColor(...VERM); pdf.text(espelho ? 'ESPELHO - NFS-e NÃO ENVIADA - SEM VALOR FISCAL' : 'NFS-e SEM VALIDADE JURÍDICA', 105, y + 10.9, { align: 'center' }); pdf.setTextColor(0); }
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.text(`Município: ${munEmiNome}`, COL[3] + 1, y + 3.6);
-    pdf.setFontSize(6); pdf.text(`Ambiente Gerador: ${espelho ? '-' : { 1: 'Prefeitura', 2: 'Sistema Nacional da NFS-e' }[t(inf, 'ambGer')] || '-'}`, COL[3] + 1, y + 6.8);
-    pdf.text(`Tipo de Ambiente: ${tpAmb === '1' ? 'Produção' : 'Homologação'}`, COL[3] + 1, y + 9.4);
-  });
-  // Dados da NFS-e + QR Code
-  bl(7.7 + HI * 3, (y) => {
-    const y0 = y;
-    cel(0, y, 'CHAVE DE ACESSO DA NFS-e', espelho ? 'NÃO ENVIADA AO SISTEMA NACIONAL' : chave, { grande: 1, span: 3, b: espelho, cor: espelho ? VERM : undefined, h: 7.7 }); y += 7.7;
-    cel(0, y, 'NÚMERO DA NFS-e', espelho ? '-' : t(inf, 'nNFSe'), { grande: 1, h: HI }); cel(1, y, 'COMPETÊNCIA DA NFS-e', dataBR(compet) || '-', { grande: 1, h: HI }); cel(2, y, 'DATA E HORA DA EMISSÃO DA NFS-e', espelho ? '-' : dh(t(inf, 'dhProc')), { grande: 1, h: HI }); y += HI;
-    cel(0, y, 'NÚMERO DA DPS', t(dps, 'nDPS'), { grande: 1, h: HI }); cel(1, y, 'SÉRIE DA DPS', String(Number(t(dps, 'serie')) || t(dps, 'serie')), { grande: 1, h: HI }); cel(2, y, 'DATA E HORA DA EMISSÃO DA DPS', dh(t(dps, 'dhEmi')), { grande: 1, h: HI }); y += HI;
-    cel(0, y, 'EMITENTE DA NFS-e', EMIT[t(dps, 'tpEmit')] || '-', { grande: 1, cinza: 1, h: HI });
-    cel(1, y, 'SITUAÇÃO DA NFS-e', espelho ? 'NÃO ENVIADA (ESPELHO)' : corta(SIT[t(inf, 'cStat')] || t(inf, 'cStat'), 37), { grande: 1, h: HI, cor: espelho ? VERM : undefined, b: espelho });
-    cel(2, y, 'FINALIDADE', corta(FIN[t(dps, 'finNFSe') || '0'] || t(dps, 'finNFSe'), 37), { grande: 1, h: HI });
-    // QR Code: X 17,48 cm / Y 1,67 cm, 1,52 cm; texto em 3 linhas a partir de X 15,80 / Y 3,36.
-    if (espelho) {
-      pdf.setDrawColor(...VERM); pdf.setLineWidth(0.4); pdf.rect(COL[3] + 4, y0 + 2, CW - 8, 20); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8.5); pdf.setTextColor(...VERM);
-      pdf.text(['NFS-e NÃO ENVIADA', 'AO SISTEMA NACIONAL', 'SEM VALOR FISCAL'], COL[3] + CW / 2, y0 + 9, { align: 'center' }); pdf.setTextColor(0); pdf.setDrawColor(0);
-    } else {
-      return (async () => {
-        try {
-          await carregarQR(); const q = window.qrcode(0, 'M'); q.addData('https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=' + chave); q.make();
-          const n = q.getModuleCount(), s = 15.2 / n; pdf.setFillColor(0); for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) pdf.rect(174.8 + c * s, 16.7 + r * s, s, s, 'F');
-        } catch { /* sem QR, fica a chave */ }
-        pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6); pdf.text(['A autenticidade desta NFS-e pode ser verificada', 'pela leitura deste código QR ou pela consulta da', 'chave de acesso no portal nacional da NFS-e'], 158, 33.6 + 1.8);
-      })();
-    }
-  });
-  // Prestador / fornecedor (no espelho, dos dados fiscais da empresa)
-  bl(H * 4, (y) => {
-    const eN = filho(emit, 'enderNac');
-    titulo(y, 'PRESTADOR / FORNECEDOR'); cel(1, y, 'CNPJ / CPF / NIF', fDoc(prest)); cel(2, y, 'Indicador Municipal (Inscrição)', t(prest, 'IM') || '-'); cel(3, y, 'Telefone', fone(espelho ? soDig(cfg.fone) : t(emit, 'fone') || t(prest, 'fone'))); y += H;
-    cel(0, y, 'Nome / Nome Empresarial', corta(espelho ? cfg.razao : t(emit, 'xNome') || t(prest, 'xNome'), 77), { span: 2 }); cel(2, y, 'Município / Sigla UF', munEmiNome);
-    cel(3, y, 'Código IBGE / CEP', espelho ? `${cfg.cMun || '-'} / ${cep(soDig(cfg.cep)) || '-'}` : `${t(eN, 'cMun') || '-'} / ${cep(t(eN, 'CEP')) || '-'}`); y += H;
-    cel(0, y, 'Endereço', espelho ? corta([cfg.logradouro, cfg.numero, cfg.complemento, cfg.bairro].filter(Boolean).join(', '), 77) : endTxt(emit), { span: 2 }); cel(2, y, 'E-mail', (espelho ? '-' : t(emit, 'email') || t(prest, 'email') || '-').toLowerCase(), { span: 2 }); y += H;
-    cel(0, y, 'Simples Nacional na Data de Competência', corta(SN[t(prest, 'opSimpNac')], 37)); cel(1, y, 'Regime de Apuração Tributária pelo SN', corta(REGSN[t(prest, 'regApTribSN')], 77), { span: 2 });
-    cel(3, y, 'Reg. Apur. Tributária pelo SN para IBS/CBS', corta(REGIBS[t(prest, 'regApIBSCBSSN') || t(prest, 'regApTribSNIBSCBS')], 37));
-  });
-  // Tomador / destinatário / intermediário
-  const pessoa = (tit, p, k, comIM = true) => bl(H * 3, (y) => {
-    titulo(y, tit); cel(1, y, 'CNPJ / CPF / NIF', fDoc(p)); if (comIM) cel(2, y, 'Indicador Municipal (Inscrição)', t(p, 'IM') || '-'); cel(3, y, 'Telefone', fone(t(p, 'fone'))); y += H;
-    cel(0, y, 'Nome / Nome Empresarial', corta(t(p, 'xNome'), 77), { span: 2 }); cel(2, y, 'Município / Sigla UF', mun[k] || '-'); cel(3, y, 'Código IBGE / CEP', ibgeCep(p)); y += H;
-    cel(0, y, 'Endereço', endTxt(p), { span: 2 }); cel(2, y, 'E-mail', (t(p, 'email') || '-').toLowerCase(), { span: 2 });
-  });
-  if (toma) pessoa('TOMADOR / ADQUIRENTE', toma, 'toma'); else bl(4.4, (y) => frase(y, 'TOMADOR/ADQUIRENTE DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e'));
-  if (dest) pessoa('DESTINATÁRIO DA OPERAÇÃO', dest, 'dest', false);
-  else bl(4.4, (y) => frase(y, toma && t(ibsDps, 'indDest') !== '1' ? 'O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO' : 'DESTINATÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e'));
-  if (interm) pessoa('INTERMEDIÁRIO DA OPERAÇÃO', interm, 'interm'); else bl(4.4, (y) => frase(y, 'INTERMEDIÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e'));
-  // Serviço prestado (a descrição do serviço cresce com o espaço que sobra)
-  const cServ = filho(serv, 'cServ'), locP = filho(serv, 'locPrest'), ctn = t(cServ, 'cTribNac'), ctm = t(cServ, 'cTribMun');
-  const descCod = t(inf, 'xTribMun') || t(inf, 'xTribNac') || ((CODIGOS_SERVICO.find((c) => c[0] === ctn) || [])[1] || '').replace(/^\d{2}\.\d{2}\.\d{2} · /, '');
-  const atvSN = t(cServ, 'cAtvSN'), locPrest = t(inf, 'xLocPrestacao') ? `${t(inf, 'xLocPrestacao')} / ${t(filho(emit, 'enderNac'), 'UF') || 'BA'} / BR` : t(locP, 'cPaisPrestacao') ? `- / - / ${t(locP, 'cPaisPrestacao')}` : t(locP, 'cLocPrestacao') ? `${(await nomeMun(t(locP, 'cLocPrestacao')))} / BR` : '-';
-  let hDesc = 0; const descr = pdf.splitTextToSize(t(cServ, 'xDescServ') || '-', W - 2);
-  bl(H + 3.8 + (atvSN ? H : 0), (y) => {
-    titulo(y, 'SERVIÇO PRESTADO'); cel(1, y, 'Código de Tributação Nacional / Municipal', `${ctn.replace(/(\d{2})(\d{2})(\d{2})/, '$1.$2.$3') || '-'}${ctm ? ' / ' + ctm : ''}`); cel(2, y, 'Código da NBS', t(cServ, 'cNBS') || '-'); cel(3, y, 'Local da Prestação / Sigla UF / País', locPrest); y += H;
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7); pdf.text(corta(descCod, 167), X0 + 1, y + 2.7); y += 3.8;
-    if (atvSN) cel(0, y, 'Código da Atividade do Simples Nacional', corta(ATVSN[Number(atvSN)] || atvSN, 167), { span: 4 });
-  });
-  const descIdx = blocos.length; bl(0, (y) => { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(6); pdf.text('Descrição do Serviço', X0 + 1, y + 2.4); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7); pdf.text(descr.slice(0, Math.max(1, Math.floor((hDesc - 3.4) / 3))), X0 + 1, y + 5.2); });
-  // Tributação municipal (ISSQN)
-  const tribMun = um(valDps, 'tribMun'), exig = um(tribMun, 'exigSusp'), bmDps = um(tribMun, 'BM');
-  if (t(tribMun, 'tribISSQN') === '4' && false) bl(4.4, (y) => frase(y, 'TRIBUTAÇÃO MUNICIPAL (ISSQN) - OPERAÇÃO NÃO SUJEITA AO ISSQN'));
-  else {
-    // Total de Ajustes (Deduções/Reduções) do ISSQN, fórmula corrigida na versão 1.03.01: DPS valores/vAjusteBC/BCISSQN + NFS-e valores/vCalcAjusteBCISSQN.
-    const ajBC = filho(valDps, 'vAjusteBC'), ajPartes = [...(ajBC ? [...ajBC.children].filter((c) => /ISSQN/i.test(c.localName)).map((c) => c.textContent.trim()) : []), t(valNF, 'vCalcAjusteBCISSQN')].filter((v) => v !== '');
-    const ajIss = ajPartes.length ? ajPartes.reduce((a, v) => a + (Number(v) || 0), 0) : '';
-    const linhaBM = t(valNF, 'tpBM') || t(valNF, 'vCalcBM') || t(bmDps, 'vRedBCBM') || ajIss !== '' || t(filho(valDps, 'vDescCondIncond'), 'vDescIncond');
-    const regEsp = t(prest, 'regEspTrib');
-    bl(H * (3 + (linhaBM ? 1 : 0)), (y) => {
-      titulo(y, 'TRIBUTAÇÃO MUNICIPAL (ISSQN)'); cel(1, y, 'Tipo de Tributação do ISSQN', ISS[t(tribMun, 'tribISSQN')] || '-'); cel(2, y, 'Município / Sigla UF / País de Incidência do ISSQN', t(inf, 'xLocIncid') ? `${t(inf, 'xLocIncid')} / ${t(filho(emit, 'enderNac'), 'UF') || 'BA'} / BR` : espelho ? `${cfg.municipio || 'Barreiras'} / BA / BR` : '-', { span: 2 }); y += H;
-      cel(0, y, 'Regime Especial de Tributação do ISSQN', REGESP[regEsp] || '-'); cel(1, y, 'Tipo de Imunidade do ISSQN', corta(IMUN[t(tribMun, 'tpImunidade')], 37)); cel(2, y, 'Suspensão da Exigibilidade do ISSQN', corta(SUSP[t(exig, 'tpSusp')], 37)); cel(3, y, 'Número Processo Suspensão', t(exig, 'nProcesso') || '-'); y += H;
-      if (linhaBM) { cel(0, y, 'Benefício Municipal', BM[t(valNF, 'tpBM')] || '-'); cel(1, y, 'Cálculo do BM', vv(t(valNF, 'vCalcBM') || t(bmDps, 'vRedBCBM'))); cel(2, y, 'Total de Ajustes (Deduções/Reduções)', vv(ajIss)); cel(3, y, 'Desconto Incondicionado', vv(t(filho(valDps, 'vDescCondIncond'), 'vDescIncond'))); y += H; }
-      cel(0, y, 'BC ISSQN', vv(t(valNF, 'vBC'))); cel(1, y, 'Alíquota Aplicada', pc(t(valNF, 'pAliqAplic'))); cel(2, y, 'Retenção do ISSQN', RET[t(tribMun, 'tpRetISSQN')] || '-'); cel(3, y, 'ISSQN Apurado', vv(t(valNF, 'vISSQN')));
-    });
-  }
-  // Tributação federal (exceto CBS); a linha do PIS/COFINS sai para competência até o fim de 2026 (Nota 7)
-  const tribFed = um(valDps, 'tribFed'), pc2 = um(tribFed, 'piscofins'), tpRPC = t(pc2, 'tpRetPisCofins'), pisRet = tpRPC === '1', vPisX = t(pc2, 'vPis') || t(pc2, 'vPIS'), vCofX = t(pc2, 'vCofins') || t(pc2, 'vCOFINS');
-  const linhaPis = !compet || compet <= '2026-12-31';
-  bl(H * (linhaPis ? 2 : 1), (y) => {
-    titulo(y, 'TRIBUTAÇÃO FEDERAL (EXCETO CBS)'); cel(1, y, 'IRRF', vv(t(tribFed, 'vRetIRRF'))); cel(2, y, 'Contribuição Previdenciária - Retida', vv(t(tribFed, 'vRetCP')));
-    cel(3, y, 'Contribuições Sociais - Retidas', pisRet ? vv((Number(t(tribFed, 'vRetCSLL')) || 0) + (Number(vPisX) || 0) + (Number(vCofX) || 0)) : vv(t(tribFed, 'vRetCSLL'))); y += H;
-    if (linhaPis) { cel(0, y, 'PIS - Débito Apuração Própria', pisRet ? vv(0) : vv(vPisX)); cel(1, y, 'COFINS - Débito Apuração Própria', pisRet ? vv(0) : vv(vCofX)); cel(2, y, 'Descrição Contrib. Sociais - Retidas', corta(PISCOF[tpRPC], 35), { span: 2 }); }
-  });
-  // Tributação IBS / CBS
-  const vIbs = filho(ibsNF, 'valores'), tot = filho(ibsNF, 'totCIBS'), gIBS = filho(tot, 'gIBS'), gCBS = filho(tot, 'gCBS'), gSN = filho(tot, 'gTribSN');
-  const uf = filho(vIbs, 'uf'), mn = filho(vIbs, 'mun'), fed = filho(vIbs, 'fed'), gTrib = um(ibsDps, 'gIBSCBS');
-  // Ajustes da Base de Cálculo (IBS/CBS): vDescIncond + vCalcAjusteBCIBSCBS + vISSQN + vPIS + vCOFINS + vAjusteBC/vAjusteBCIBSCBSComExt, mostrado sem sinal.
-  const ajustes = [t(filho(valDps, 'vDescCondIncond'), 'vDescIncond'), t(vIbs, 'vCalcAjusteBCIBSCBS'), t(valNF, 'vISSQN'), vPisX, vCofX, t(filho(valDps, 'vAjusteBC'), 'vAjusteBCIBSCBSComExt')].map((v) => Number(v) || 0).reduce((a, b) => a + b, 0);
+  const cLocP = t(filho(serv, 'locPrest'), 'cLocPrestacao'), locPrest = t(inf, 'xLocPrestacao') ? `${t(inf, 'xLocPrestacao')} / ${ufPrest} / BR` : cLocP ? `${await nomeMun(cLocP)} / BR` : '-';
+  const locInc = t(inf, 'xLocIncid') ? `${t(inf, 'xLocIncid')} / ${ufPrest} / BR` : espelho ? `${cfg.municipio || 'Barreiras'} / ${cfg.uf || 'BA'} / BR` : '-';
   const munIncIbs = t(ibsNF, 'cLocalidadeIncid') ? await nomeMun(t(ibsNF, 'cLocalidadeIncid')) : t(ibsNF, 'xLocalidadeIncid');
-  bl(H * 4, (y) => {
-    titulo(y, 'TRIBUTAÇÃO IBS / CBS'); cel(1, y, 'CST / cClassTrib', t(gTrib, 'CST') || t(gTrib, 'cClassTrib') ? `${t(gTrib, 'CST') || '-'} / ${t(gTrib, 'cClassTrib') || '-'}` : '-');
-    cel(2, y, 'Indicador de Operação / Código IBGE Incidência / Município Incidência / Sigla UF', ibsNF || ibsDps ? [t(ibsDps, 'cIndOp') || '-', t(ibsNF, 'cLocalidadeIncid') || '-', munIncIbs || '-'].join(' / ') : '-', { span: 2 }); y += H;
-    cel(0, y, 'Ajustes da Base de Cálculo', ibsNF ? vv(Math.abs(ajustes)) : '-'); cel(1, y, 'Base de Cálculo Após Ajustes', vv(t(vIbs, 'vBC')));
-    cel(2, y, 'Red. Alíquota IBS / Red. Alíquota CBS', ibsNF ? `${pc(t(uf, 'pRedAliqUF'))} / ${pc(t(mn, 'pRedAliqMun'))} / ${pc(t(fed, 'pRedAliqCBS'))}` : '-'); cel(3, y, 'Alíquota - IBS UF / IBS Mun', ibsNF ? `${pc(t(uf, 'pIBSUF'))} / ${pc(t(mn, 'pIBSMun'))}` : '-'); y += H;
-    cel(0, y, 'Alíq. Efetiva Municipal - IBS', pc(t(mn, 'pAliqEfetMun'))); cel(1, y, 'Valor Apurado Municipal - IBS', vv(t(filho(gIBS, 'gIBSMunTot'), 'vIBSMun'))); cel(2, y, 'Alíq. Efetiva Estadual - IBS', pc(t(uf, 'pAliqEfetUF'))); cel(3, y, 'Valor Apurado Estadual - IBS', vv(t(filho(gIBS, 'gIBSUFTot'), 'vIBSUF'))); y += H;
-    cel(0, y, 'Valor Total Apurado - IBS', vv(t(gIBS, 'vIBSTot'))); cel(1, y, 'Alíquota - CBS', pc(t(fed, 'pCBS'))); cel(2, y, 'Alíquota Efetiva - CBS', pc(t(fed, 'pAliqEfetCBS'))); cel(3, y, 'Valor Total Apurado - CBS', vv(t(gCBS, 'vCBS')));
-  });
-  // Simples Nacional (só para optante; Nota 5). A 2ª linha some quando não tem dado nenhum (Nota 6).
-  if (t(prest, 'opSimpNac') && t(prest, 'opSimpNac') !== '1') {
-    const linhaSN = ['pIBSSN', 'vIBSSN', 'pCBSSN', 'vCBSSN'].some((k) => t(gSN, k));
-    bl(H * (linhaSN ? 2 : 1), (y) => {
-      titulo(y, 'SIMPLES NACIONAL'); cel(1, y, 'Receita Bruta no Simples Nacional', vv(t(vIbs, 'vReceitaBrutaSN'))); y += H;
-      if (linhaSN) { cel(0, y, 'Alíq. Total do IBS no Simples Nacional', pc(t(gSN, 'pIBSSN'))); cel(1, y, 'Valor Apurado do IBS no Simples Nacional', vv(t(gSN, 'vIBSSN'))); cel(2, y, 'Alíq. da CBS no Simples Nacional', pc(t(gSN, 'pCBSSN'))); cel(3, y, 'Valor Apurado da CBS no Simples Nacional', vv(t(gSN, 'vCBSSN'))); }
-    });
+
+  pdf.setTextColor(...COR);
+  // ---- Cabeçalho (2,1–15,8) ----
+  pdf.setFillColor(CINZA); pdf.rect(3.7, 2.9, 202.6, 12.5, 'F');
+  if (logo) pdf.addImage(logo, 'PNG', 7, 3.6, 57.4, 11.6);
+  escreve('DANFSe v2.0', 105, 5.6, 9, { b: 1, al: 'center' }); escreve('Documento Auxiliar da NFS-e', 105, 10.3, 9, { b: 1, al: 'center' });
+  if (espelho || tpAmb === '2') escreve(espelho ? 'ESPELHO - SEM VALOR FISCAL' : 'NFS-e SEM VALIDADE JURÍDICA', 125, 16.0, 8, { b: 1, al: 'center', cor: VERM });
+  escreve(`Município: ${espelho ? `${cfg.municipio || 'Barreiras'} - ${cfg.uf || 'BA'}` : `${t(inf, 'xLocEmi')} - ${t(eN, 'UF') || ufPrest}`}`, 159.9, 4.3, 9, { b: 1 });
+  escreve(`Ambiente Gerador: ${espelho ? '-' : t(inf, 'ambGer') || '-'}`, 159.9, 8.6, 7); escreve(`Tipo de Ambiente: ${tpAmb || '-'}`, 159.9, 12.3, 7);
+  hLinha(15.8);
+
+  // ---- Campo: rótulo + conteúdo. Devolve a altura extra das quebras. ----
+  const cel = (i, y, rot, val, o = {}) => {
+    const w = (o.span || 1) * CW + ((o.span || 1) - 1) * 7.7, rp = o.grande ? 7 : 6;
+    fonte(rp, true); const rl = quebra(rot, w); pdf.setTextColor(...COR);
+    rl.forEach((l, k) => pdf.text(l, TX[i], base(y + k * (o.grande ? 2.6 : 2.4), rp)));
+    const yv = y + (o.grande ? 2.9 : 2.7) + (rl.length - 1) * (o.grande ? 2.6 : 2.4);
+    if (val == null) return 0;
+    fonte(7, o.b); const vl = quebra(val === '' ? '-' : val, w).slice(0, o.max || 3);
+    pdf.setTextColor(...(o.cor || COR)); vl.forEach((l, k) => pdf.text(l, TX[i], base(yv + k * 3.7, 7))); pdf.setTextColor(...COR);
+    return (rl.length - 1) * (o.grande ? 2.6 : 2.4) + (vl.length - 1) * 3.7;
+  };
+  const titulo = (yLinha, txt) => { fonte(7, true); const l = quebra(txt, 44); pdf.setFillColor(CINZA); pdf.rect(3.7, yLinha + 0.1, 46, Math.max(7.1, l.length * 3.6 + 0.4), 'F'); pdf.setTextColor(...COR); l.forEach((s, k) => pdf.text(s, TX[0], base(yLinha + 0.5 + k * 3.6, 7))); return Math.max(8.1, l.length * 3.6 + 1.3); };
+  // Linhas de um bloco: a 1ª tem o título cinza; cada linha mede 7,1 mm mais as quebras; o bloco fecha 6,2 mm depois da última.
+  const bloco = (yLinha, tit, linhas) => {
+    let y = yLinha + 0.2; const h1 = tit ? titulo(yLinha, tit) : 7.1;
+    linhas.forEach((cels, k) => { let extra = 0; for (const c of cels) extra = Math.max(extra, cel(...[c[0], y, ...c.slice(1)])); y += k === linhas.length - 1 ? 6.2 + extra : (k === 0 ? h1 : 7.1) + extra; });
+    hLinha(y - 0.1); return y - 0.1;
+  };
+  const faixa = (y, txt) => { escreve(txt, 105, y + 0.2, 7, { b: 1, al: 'center' }); hLinha(y + 3.4); return y + 3.4; };
+
+  // ---- Dados da NFS-e ----
+  let y = 15.8;
+  {
+    const y0 = y + 0.1; cel(0, y0, 'CHAVE DE ACESSO DA NFS-E', espelho ? 'NÃO ENVIADA AO SISTEMA NACIONAL' : chave, { grande: 1, span: 3, b: espelho, cor: espelho ? VERM : undefined });
+    let yy = y0 + 7.7, ex = 0;
+    ex = Math.max(cel(0, yy, 'NÚMERO DA NFS-E', espelho ? '-' : t(inf, 'nNFSe'), { grande: 1 }), cel(1, yy, 'COMPETÊNCIA DA NFS-E', dataBR(t(dps, 'dCompet')) || '-', { grande: 1 }), cel(2, yy, 'DATA E HORA DA EMISSÃO DA NFS-E', espelho ? '-' : dh(t(inf, 'dhProc')), { grande: 1 }));
+    yy += 7.6 + ex;
+    ex = Math.max(cel(0, yy, 'NÚMERO DA DPS', t(dps, 'nDPS'), { grande: 1 }), cel(1, yy, 'SÉRIE DA DPS', t(dps, 'serie'), { grande: 1 }), cel(2, yy, 'DATA E HORA DA EMISSÃO DA DPS', dh(t(dps, 'dhEmi')), { grande: 1 }));
+    yy += 7.6 + ex;
+    pdf.setFillColor(CINZA); pdf.rect(3.7, yy - 0.2, 46, 7.1, 'F');
+    cel(0, yy, 'EMITENTE DA NFS-E', EMIT[t(dps, 'tpEmit')] || '-', { grande: 1 });
+    cel(1, yy, 'SITUAÇÃO DA NFS-E', espelho ? 'NÃO ENVIADA (ESPELHO)' : SIT[t(inf, 'cStat')] || t(inf, 'cStat') || '-', { grande: 1, cor: espelho ? VERM : undefined, b: espelho });
+    cel(2, yy, 'FINALIDADE', FIN[t(dps, 'finNFSe') || '0'] || '-', { grande: 1 });
+    y = yy + 7.0; hLinha(y);
+    if (espelho) {
+      pdf.setDrawColor(...VERM); pdf.setLineWidth(0.4); pdf.rect(163, 19, 40, 22); fonte(8, true); pdf.setTextColor(...VERM);
+      pdf.text(['NFS-e NÃO ENVIADA', 'AO SISTEMA NACIONAL', 'SEM VALOR FISCAL'], 183, 27, { align: 'center' }); pdf.setTextColor(...COR); pdf.setDrawColor(0);
+    } else {
+      try {
+        await carregarQR(); const q = window.qrcode(0, 'M'); q.addData('https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=' + chave); q.make();
+        const n = q.getModuleCount(), s = 16 / n; pdf.setFillColor(0); for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) pdf.rect(175.6 + c * s, 18.6 + r * s, s, s, 'F');
+      } catch { /* sem QR, fica a chave */ }
+      ['A autenticidade desta NFS-e pode ser', 'verificada pela leitura deste código QR ou pela', 'consulta da chave de acesso no portal', 'nacional da NFS-e.'].forEach((l, k) => escreve(l, TX[3], 37.0 + k * 2.85, 6));
+    }
   }
-  // Valor total
+  // ---- Prestador ----
+  y = bloco(y, 'PRESTADOR / FORNECEDOR', [
+    [[1, 'CNPJ / CPF / NIF', fDoc(prest)], [2, 'Indicador Municipal (Inscrição)', t(prest, 'IM') || '-'], [3, 'Telefone', fone(espelho ? soDig(cfg.fone) : t(emit, 'fone') || t(prest, 'fone'))]],
+    [[0, 'Nome / Nome Empresarial', espelho ? cfg.razao || '-' : t(emit, 'xNome') || t(prest, 'xNome') || '-', { span: 2 }], [2, 'Município / Sigla UF', munPrest], [3, 'Código IBGE / CEP', espelho ? `${cfg.cMun || '-'} / ${cep(soDig(cfg.cep)) || '-'}` : `${t(eN, 'cMun') || '-'} / ${cep(t(eN, 'CEP')) || '-'}`]],
+    [[0, 'Endereço', espelho ? [cfg.logradouro, cfg.numero, cfg.complemento, cfg.bairro].filter(Boolean).join(', ') || '-' : endTxt(emit), { span: 2 }], [2, 'E-mail', espelho ? cfg.email || '-' : t(emit, 'email') || t(prest, 'email') || '-', { span: 2 }]],
+    [[0, 'Simples Nacional na Data de Competência', SN[t(prest, 'opSimpNac')] || '-'], [1, 'Regime de Apuração Tributária pelo SN', REGSN[t(prest, 'regApTribSN')] || '-', { span: 3 }]],
+  ]);
+  // ---- Tomador / destinatário / intermediário ----
+  const pessoa = (tit, p, k, comIM = true) => bloco(y, tit, [
+    [[1, 'CNPJ / CPF / NIF', fDoc(p)], ...(comIM ? [[2, 'Indicador Municipal (Inscrição)', t(p, 'IM') || '-']] : []), [3, 'Telefone', fone(t(p, 'fone'))]],
+    [[0, 'Nome / Nome Empresarial', t(p, 'xNome') || '-', { span: 2 }], [2, 'Município / Sigla UF', mun[k] || '-'], [3, 'Código IBGE / CEP', ibgeCep(p)]],
+    [[0, 'Endereço', endTxt(p), { span: 2 }], [2, 'E-mail', t(p, 'email') || '-', { span: 2 }]],
+  ]);
+  y = toma ? pessoa('TOMADOR DO SERVIÇO', toma, 'toma') : faixa(y, 'TOMADOR/ADQUIRENTE NÃO IDENTIFICADO NA NFS-e');
+  y = dest ? pessoa('DESTINATÁRIO DA OPERAÇÃO', dest, 'dest', false) : faixa(y, toma ? 'O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO' : 'DESTINATÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e');
+  y = interm ? pessoa('INTERMEDIÁRIO DA OPERAÇÃO', interm, 'interm') : faixa(y, 'INTERMEDIÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e');
+  // ---- Serviço prestado ----
+  {
+    const cServ = filho(serv, 'cServ'), ctn = t(cServ, 'cTribNac'), ctm = t(cServ, 'cTribMun');
+    const descCod = t(inf, 'xTribMun') || t(inf, 'xTribNac') || ((CODIGOS_SERVICO.find((c) => c[0] === ctn) || [])[1] || '').replace(/^\d{2}\.\d{2}\.\d{2} · /, '');
+    const y0 = y + 0.2; titulo(y, 'SERVIÇO PRESTADO');
+    cel(1, y0, 'Código de Tributação Nacional / Municipal', `${ctn.replace(/(\d{2})(\d{2})(\d{2})/, '$1.$2.$3') || '-'} / ${ctm || '-'}`); cel(2, y0, 'Código da NBS', t(cServ, 'cNBS') || '-'); cel(3, y0, 'Local da Prestação / Sigla UF / País', locPrest);
+    let yy = y0 + 8.4; fonte(7, false);
+    const dc = quebra(descCod || '-', 201).slice(0, 2); dc.forEach((l, k) => pdf.text(l, TX[0], base(yy + k * 3.7, 7))); yy += 3.5 + (dc.length - 1) * 3.7;
+    escreve('Descrição do Serviço', TX[0], yy, 6, { b: 1 }); yy += 2.5; fonte(7, false);
+    const ds = quebra(t(cServ, 'xDescServ') || '-', 201).slice(0, 14); ds.forEach((l, k) => pdf.text(l, TX[0], base(yy + k * 3.7, 7)));
+    y = yy + (ds.length - 1) * 3.7 + 3.5; hLinha(y);
+  }
+  // ---- ISSQN ----
+  const tribMun = um(valDps, 'tribMun'), exig = um(tribMun, 'exigSusp'), bmDps = um(tribMun, 'BM'), descInc = t(filho(valDps, 'vDescCondIncond'), 'vDescIncond');
+  y = bloco(y, 'TRIBUTAÇÃO MUNICIPAL (ISSQN)', [
+    [[1, 'Tipo de Tributação do ISSQN', ISS[t(tribMun, 'tribISSQN')] || '-'], [2, 'Município / Sigla UF / País de Incidência do ISSQN', locInc, { span: 2 }]],
+    [[0, 'Regime Especial de Tributação do ISSQN', REGESP[t(prest, 'regEspTrib')] || '-'], [1, 'Tipo de Imunidade do ISSQN', IMUN[t(tribMun, 'tpImunidade')] || '-'], [2, 'Suspensão da Exigibilidade do ISSQN', exig ? SUSP[t(exig, 'tpSusp')] || 'Sim' : 'Não'], [3, 'Número Processo Suspensão', t(exig, 'nProcesso') || '-']],
+    [[0, 'Benefício Municipal', BM[t(valNF, 'tpBM')] || '-'], [1, 'Cálculo do BM', vv(t(valNF, 'vCalcBM') || t(bmDps, 'vRedBCBM'))], [2, 'Total Deduções/Reduções', 'R$ ' + num(Number(t(valNF, 'vCalcDR')) || 0)], [3, 'Desconto Incondicionado', vv(descInc)]],
+    [[0, 'BC ISSQN', vv(t(valNF, 'vBC') || (espelho ? t(um(valDps, 'vServPrest'), 'vServ') : ''))], [1, 'Alíquota Aplicada', pc(t(valNF, 'pAliqAplic'))], [2, 'Retenção do ISSQN', RET[t(tribMun, 'tpRetISSQN')] || '-'], [3, 'ISSQN Apurado', vv(t(valNF, 'vISSQN'))]],
+  ]);
+  // ---- Federal ----
+  const tribFed = um(valDps, 'tribFed'), pc2 = um(tribFed, 'piscofins'), tpRPC = t(pc2, 'tpRetPisCofins'), pisRet = tpRPC === '1' || tpRPC === '3' || tpRPC === '4';
+  const vPisX = t(pc2, 'vPis') || t(pc2, 'vPIS'), vCofX = t(pc2, 'vCofins') || t(pc2, 'vCOFINS');
+  y = bloco(y, 'TRIBUTAÇÃO FEDERAL (EXCETO CBS)', [
+    [[1, 'IRRF', vv(t(tribFed, 'vRetIRRF'))], [2, 'Contribuição Previdenciária - Retido', vv(t(tribFed, 'vRetCP'))], [3, 'Contribuições Sociais - Retidas', pisRet ? vv((Number(t(tribFed, 'vRetCSLL')) || 0) + (Number(vPisX) || 0) + (Number(vCofX) || 0)) : vv(t(tribFed, 'vRetCSLL'))]],
+    [[0, 'PIS - Débito Apuração Própria', pisRet ? '-' : vv(vPisX)], [1, 'COFINS - Débito Apuração Própria', pisRet ? '-' : vv(vCofX)], [2, 'Descrição Contrib. Sociais - Retidas', PISCOF[tpRPC] || '-', { span: 2 }]],
+  ]);
+  // ---- IBS / CBS ----
+  const vIbs = filho(ibsNF, 'valores'), tot = filho(ibsNF, 'totCIBS'), gIBS = filho(tot, 'gIBS'), gCBS = filho(tot, 'gCBS');
+  const uf = filho(vIbs, 'uf'), mn = filho(vIbs, 'mun'), fed = filho(vIbs, 'fed'), gTrib = um(ibsDps, 'gIBSCBS');
+  const excl = [descInc, t(vIbs, 'vCalcAjusteBCIBSCBS'), t(valNF, 'vISSQN'), vPisX, vCofX, t(filho(valDps, 'vAjusteBC'), 'vAjusteBCIBSCBSComExt')].map((v) => Number(v) || 0).reduce((a, b) => a + b, 0);
+  y = bloco(y, 'TRIBUTAÇÃO IBS / CBS', [
+    [[1, 'CST / cClassTrib', t(gTrib, 'CST') || t(gTrib, 'cClassTrib') ? `${t(gTrib, 'CST') || '-'} / ${t(gTrib, 'cClassTrib') || '-'}` : '-'], [2, 'Indicador de Operação / Código IBGE Incidência / Município Incidência / Sigla UF', ibsNF || ibsDps ? [t(ibsDps, 'cIndOp') || '-', t(ibsNF, 'cLocalidadeIncid') || '-', munIncIbs || '-'].join(' / ') : '-', { span: 2 }]],
+    [[0, 'Exclusões e Reduções da Base de Cálculo', ibsNF ? vv(Math.abs(excl)) : '-'], [1, 'Base de Cálculo Após Exclusões e Reduções', vv(t(vIbs, 'vBC'))], [2, 'Red. Alíquota IBS / Red. Alíquota CBS', ibsNF || espelho ? `${num(t(uf, 'pRedAliqUF')) ? pc(t(uf, 'pRedAliqUF')) : '-'} / ${num(t(mn, 'pRedAliqMun')) ? pc(t(mn, 'pRedAliqMun')) : '-'} / ${num(t(fed, 'pRedAliqCBS')) ? pc(t(fed, 'pRedAliqCBS')) : '-'}` : '-'], [3, 'Alíquota - IBS UF / IBS Mun', ibsNF ? `${pc(t(uf, 'pIBSUF'))} / ${pc(t(mn, 'pIBSMun'))}` : '-']],
+    [[0, 'Alíq. Efetiva Municipal - IBS', pc(t(mn, 'pAliqEfetMun'))], [1, 'Valor Apurado Municipal - IBS', vv(t(filho(gIBS, 'gIBSMunTot'), 'vIBSMun'))], [2, 'Alíq. Efetiva Estadual - IBS', pc(t(uf, 'pAliqEfetUF'))], [3, 'Valor Apurado Estadual - IBS', vv(t(filho(gIBS, 'gIBSUFTot'), 'vIBSUF'))]],
+    [[0, 'Valor Total Apurado - IBS', vv(t(gIBS, 'vIBSTot'))], [1, 'Alíquota - CBS', pc(t(fed, 'pCBS'))], [2, 'Alíquota Efetiva - CBS', pc(t(fed, 'pAliqEfetCBS'))], [3, 'Valor Total Apurado - CBS', vv(t(gCBS, 'vCBS'))]],
+  ]);
+  // ---- Valor total ----
   const vServ = t(um(valDps, 'vServPrest'), 'vServ'), vLiq = t(valNF, 'vLiq') || (espelho ? vServ : ''), totIbsCbs = (Number(t(gIBS, 'vIBSTot')) || 0) + (Number(t(gCBS, 'vCBS')) || 0);
-  bl(HI * 2, (y) => {
-    titulo(y, 'VALOR TOTAL DA NFS-e', HI); cel(1, y, 'VALOR DA OPERAÇÃO / SERVIÇO', vv(vServ), { grande: 1, h: HI }); cel(2, y, 'Desconto Incondicionado', vv(t(filho(valDps, 'vDescCondIncond'), 'vDescIncond')), { h: HI }); cel(3, y, 'Desconto Condicionado', vv(t(filho(valDps, 'vDescCondIncond'), 'vDescCond')), { h: HI }); y += HI;
-    cel(0, y, 'Total das Retenções (ISSQN / Federais)', vv(t(valNF, 'vTotalRet')), { h: HI }); cel(1, y, 'VALOR LÍQUIDO DA NFS-e', vv(vLiq), { grande: 1, h: HI }); cel(2, y, 'Total do IBS/CBS', ibsNF ? vv(totIbsCbs) : '-', { h: HI });
-    cel(3, y, 'VALOR LÍQUIDO DA NFS-e + IBS/CBS', vv(ibsDps ? t(tot, 'vTotNF') : vLiq), { grande: 1, cinza: 1, h: HI });
-  });
-  // Informações complementares: na ordem da NT, separadas por "|", e a linha fixa dos Totais Aproximados dos Tributos (Nota 12).
-  const infoC = filho(serv, 'infoCompl'), subst = filho(dps, 'subst'), obra = filho(serv, 'obra'), evt = filho(serv, 'atvEvento'), totTrib = um(valDps, 'totTrib');
-  const partes = [];
-  if (t(infoC, 'xInfComp')) partes.push('Inf. Cont.: ' + t(infoC, 'xInfComp'));
-  if (t(subst, 'chSubstda')) partes.push('NFS-e Subst.: ' + t(subst, 'chSubstda'));
-  if (t(infoC, 'docRef')) partes.push('Doc. Ref.: ' + t(infoC, 'docRef'));
-  if (obra) { [['cObra', 'Cód. Obra'], ['cCIB', 'CIB'], ['CEP', 'CEP'], ['cEndPost', 'CEP Ext.']].forEach(([k, r]) => t(obra, k) && partes.push(`Inf. Obra - ${r}: ${t(obra, k)}`)); if (t(obra, 'inscImobFisc')) partes.push('Insc. Imob.: ' + t(obra, 'inscImobFisc')); }
-  if (t(evt, 'idAtvEvt')) partes.push('Cod. Evt.: ' + t(evt, 'idAtvEvt'));
-  if (t(infoC, 'idDocTec')) partes.push('Doc. Tec.: ' + t(infoC, 'idDocTec'));
-  if (t(infoC, 'xPed')) partes.push('Núm. Ped.: ' + t(infoC, 'xPed'));
-  if (t(inf, 'xOutInf')) partes.push('Inf. A. T. Mun.: ' + t(inf, 'xOutInf'));
-  const vT = filho(totTrib, 'vTotTrib'), pT = filho(totTrib, 'pTotTrib'), pSN = t(totTrib, 'pTotTribSN');
-  const linhaTot = pSN ? `Alíquota no Simples Nacional: ${num(pSN)}%`
-    : `Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: Federais: ${vT ? vv(t(vT, 'vTotTribFed')) : pT ? pc(t(pT, 'pTotTribFed')) : '-'}; Estaduais: ${vT ? vv(t(vT, 'vTotTribEst')) : pT ? pc(t(pT, 'pTotTribEst')) : '-'}; Municipais: ${vT ? vv(t(vT, 'vTotTribMun')) : pT ? pc(t(pT, 'pTotTribMun')) : '-'}`;
-  const txtInfo = corta(partes.join(' | '), 1997);
-  const AVISO_ESP = 'ESPELHO PARA CONFERÊNCIA: esta NFS-e ainda NÃO foi enviada ao Sistema Nacional da NFS-e e não tem valor fiscal. O número e a chave de acesso são definidos no envio.';
-  pdf.setFont('helvetica', 'bold'); const linhasEsp = espelho ? pdf.splitTextToSize(AVISO_ESP, W - 2) : []; pdf.setFont('helvetica', 'normal');
-  const linhasInfo = [...linhasEsp, ...(partes.length ? pdf.splitTextToSize(txtInfo, W - 2) : []), ...pdf.splitTextToSize(linhaTot, W - 2)];
-  const hInfo = 4.2 + linhasInfo.length * 3 + 2;
-  const infoIdx = blocos.length;
-  bl(hInfo, (y) => {
-    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7); pdf.text('INFORMAÇÕES COMPLEMENTARES', X0 + 1, y + 2.9);
-    let yy = y + 6.4; const nEsp = linhasEsp.length;
-    linhasInfo.forEach((l, i) => { const esp = i < nEsp; pdf.setFont('helvetica', esp ? 'bold' : 'normal'); pdf.setFontSize(7); pdf.setTextColor(...(esp ? VERM : [0, 0, 0])); pdf.text(l, X0 + 1, yy); yy += 3; }); pdf.setTextColor(0);
-  });
-  // Canhoto (rodapé; opcional, mantido como no modelo)
-  const hCanh = HI;
-  // Altura: a descrição do serviço ocupa o que o texto pede (mínimo do modelo, 6,4 mm); o que sobra vai para as Informações Complementares (2.3).
-  const fixo = blocos.reduce((s, b) => s + b.h, 0) + hCanh;
-  hDesc = Math.min(Math.max(6.4, 4 + descr.length * 3), Math.max(6.4, 291 - fixo));
-  blocos[descIdx].h = hDesc; blocos[infoIdx].h = Math.max(hInfo, 291 - hCanh - (fixo - hInfo - hCanh) - hDesc);
-  const cab = Math.max(1, Math.floor((hDesc - 3.4) / 3));
-  if (descr.length > cab) { descr.length = cab; descr[cab - 1] = descr[cab - 1].replace(/.{0,3}$/, '...'); }
-  // ---- Desenha ----
-  let y = 3; const esperas = [];
-  for (const b of blocos) { const r = b.draw(y); if (r?.then) esperas.push(r); y += b.h; if (y < 290) hLinha(y); }
-  await Promise.all(esperas);
-  const yC = 294 - hCanh; hLinha(yC);
-  cel(0, yC, 'DATA CIENTIFICAÇÃO', null, { grande: 1, h: hCanh }); cel(1, yC, 'IDENTIFICAÇÃO E ASSINATURA', null, { grande: 1, h: hCanh });
-  cel(2, yC, 'Nº NFS-e / CHAVE NFS-e', espelho ? '- / -' : `${t(inf, 'nNFSe')} / ${chave}`, { grande: 1, span: 2, h: hCanh });
-  pdf.setLineWidth(pt(0.5)); pdf.line(COL[1], yC, COL[1], yC + hCanh); pdf.line(COL[2], yC, COL[2], yC + hCanh);
-  // Borda da página (1 pt)
-  pdf.setLineWidth(pt(1)); pdf.setDrawColor(0); pdf.rect(X0, 3, W, 291);
-  // Marca d'água (2.5): diagonal, ≥ 50 pt, cinza K35
+  {
+    const y0 = y + 0.2; titulo(y, 'VALOR TOTAL DA NFS-E');
+    cel(1, y0, 'VALOR DA OPERAÇÃO / SERVIÇO', vv(vServ), { grande: 1 }); cel(2, y0, 'Desconto Incondicionado', vv(descInc)); cel(3, y0, 'Desconto Condicionado', vv(t(filho(valDps, 'vDescCondIncond'), 'vDescCond')));
+    const y1 = y0 + 8.2; pdf.setFillColor(CINZA); pdf.rect(160.1, y1 - 0.3, 46.2, 7.1, 'F');
+    cel(0, y1, 'Total das Retenções (ISSQN / Federais)', vv(t(valNF, 'vTotalRet') || (espelho ? '' : '0'))); cel(1, y1, 'VALOR LÍQUIDO DA NFS-e', vv(vLiq));
+    cel(2, y1, 'Total do IBS/CBS', ibsNF ? vv(totIbsCbs) : '-'); cel(3, y1, 'VALOR LÍQUIDO DA NFS-e + IBS/CBS', vv(t(tot, 'vTotNF') || vLiq));
+    y = y1 + 7.1; hLinha(y);
+  }
+  // ---- Informações complementares ----
+  {
+    const infoC = filho(serv, 'infoCompl'), subst = filho(dps, 'subst'), totTrib = um(valDps, 'totTrib');
+    const partes = [];
+    if (t(infoC, 'xInfComp')) partes.push('Inf. Cont.: ' + t(infoC, 'xInfComp'));
+    if (t(subst, 'chSubstda')) partes.push('NFS-e Subst.: ' + t(subst, 'chSubstda'));
+    if (t(infoC, 'docRef')) partes.push('Doc. Ref.: ' + t(infoC, 'docRef'));
+    if (t(infoC, 'xPed')) partes.push('Núm. Ped.: ' + t(infoC, 'xPed'));
+    if (t(inf, 'xOutInf')) partes.push(t(inf, 'xOutInf'));
+    const vT = filho(totTrib, 'vTotTrib'), pT = filho(totTrib, 'pTotTrib'), pSN = t(totTrib, 'pTotTribSN');
+    const v3 = (kv, kp) => (vT ? vv(t(vT, kv)) : pT ? pc(t(pT, kp)) : '-');
+    partes.push(pSN ? `Alíquota no Simples Nacional: ${num(pSN)}%` : `Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: Federais: ${v3('vTotTribFed', 'pTotTribFed')}; Estaduais: ${v3('vTotTribEst', 'pTotTribEst')}; Municipais: ${v3('vTotTribMun', 'pTotTribMun')};`);
+    escreve('INFORMAÇÕES COMPLEMENTARES', TX[0], y + 0.5, 7, { b: 1 });
+    let yy = y + 8.3; const limite = 283;
+    if (espelho) { fonte(7, true); pdf.setTextColor(...VERM); for (const l of quebra('ESPELHO PARA CONFERÊNCIA: esta NFS-e ainda NÃO foi enviada ao Sistema Nacional da NFS-e e não tem valor fiscal. O número e a chave de acesso são definidos no envio.', 201)) { pdf.text(l, TX[0], base(yy, 7)); yy += 3.7; } pdf.setTextColor(...COR); }
+    fonte(7, false); for (const l of quebra(partes.join(' | '), 201)) { if (yy + 2.6 > limite) break; pdf.text(l, TX[0], base(yy, 7)); yy += 3.7; }
+  }
+  // ---- Canhoto ----
+  pdf.setDrawColor(0); pdf.setLineWidth(0.4); pdf.rect(2.8, 284.1, 204.4, 6.9); pdf.line(53.8, 284.1, 53.8, 291.0); pdf.line(105.2, 284.1, 105.2, 291.0);
+  escreve('DATA CIENTIFICAÇÃO', 6.1, 284.3, 7, { b: 1 }); escreve('IDENTIFICAÇÃO E ASSINATURA', TX[1], 284.3, 7, { b: 1 }); escreve('Nº NFS-E / CHAVE NFS-E', 108.5, 284.3, 7, { b: 1 });
+  escreve(espelho ? '- / -' : `${t(inf, 'nNFSe')} / ${chave}`, 108.5, 287.4, 7);
+  // ---- Borda da página ----
+  pdf.setLineWidth(LW); pdf.setDrawColor(0); pdf.rect(2.2, 2.1, 205.6, 292.5);
+  // ---- Marca d'água ----
   const marca = opc.cancelada ? 'CANCELADA' : opc.substituida ? 'SUBSTITUÍDA' : '';
-  if (marca) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(80); pdf.setTextColor(166); pdf.text(marca, 105, 175, { align: 'center', angle: 35 }); pdf.setTextColor(0); }
+  if (marca) { fonte(80, false); pdf.setTextColor(166); pdf.text(marca, 105, 175, { align: 'center', angle: 35 }); pdf.setTextColor(0); }
   pdf.save(`${espelho ? 'ESPELHO-NFSe-DPS' + t(dps, 'nDPS') : 'NFSe-' + t(inf, 'nNFSe')}.pdf`);
 }
 
