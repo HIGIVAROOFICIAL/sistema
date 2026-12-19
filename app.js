@@ -113,6 +113,8 @@ const ROTAS = [
   [/^#\/licitacoes\/contrato\/(\d+)$/, telaContrato],
   [/^#\/admin\/(empresa|usuarios|precos|nfe)$/, (m) => telaAdmin(m)],
   [/^#\/pedido-offline$/, telaPedidoOffline],
+  [/^#\/instagram$/, () => telaInstagram()],
+  [/^#\/instagram\/([\w-]+)$/, telaPostInstagram],
 ];
 async function rotear() {
   const h = location.hash || '#/';
@@ -261,6 +263,7 @@ const ICONES = {
   despesas: '<path d="M4 3h16v18l-3-2-3 2-2-2-2 2-3-2-3 2z"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   nota: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8 13h2v4H8zM12 13h1M15 13h1M12 17h4"/>',
   calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M12 14v3l2 1"/>',
+  insta: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".6"/>',
   foto: '<path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/>',
   financeiro: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
   admin: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
@@ -294,7 +297,7 @@ function montarMenu(h) {
   if (ehAdmin() || pode('emitir_nfe')) itens.push(['#/notas', 'Notas fiscais', 'nota']);
   if (pode('licitacoes')) itens.push(['#/licitacoes', 'Licitações', 'licitacao']);
   if (pode('documentacao')) itens.push(['#/documentacao', 'Documentação', 'pasta']);
-  if (ehAdmin()) itens.push(['#/admin', 'Admin', 'admin']);
+  if (ehAdmin()) itens.push(['#/instagram', 'Instagram', 'insta'], ['#/admin', 'Admin', 'admin']);
   for (let k = itens.length - 1; k > 0; k--) { const area = itens[k][0].slice(2); if (AREAS.some(([a]) => a === area) && !pode(area)) itens.splice(k, 1); }
   const ativo = (href) => h === href || (href !== '#/' && h.startsWith(href + '/')) || (href === '#/orcamentos' && /^#\/orcamento\/(?!novo)/.test(h)) || (href === '#/vendas' && h.startsWith('#/venda/')) || (href === '#/notas' && h.startsWith('#/nota/')) || (href === '#/financeiro' && h.startsWith('#/financeiro')) || (href === '#/clientes' && h.startsWith('#/clientes'));
   $('#menu').innerHTML = itens.map(([href, t, ic]) => `<a href="${href}" class="${ativo(href) ? 'ativo' : ''}">${icone(ic)}<span>${t}</span></a>`).join('') + `<button id="sair" class="sair">${icone('sair')}<span>Sair</span></button>`;
@@ -9212,6 +9215,103 @@ async function offEnviar(silencioso = false) {
 window.addEventListener('online', () => { if (!S.user) { if (location.hash === '#/pedido-offline' && offDados()) location.reload(); return; } offEnviar(true).then(() => { if (location.hash === '#/pedido-offline') telaPedidoOffline(); }); });
 window.addEventListener('offline', () => { if (location.hash === '#/pedido-offline') telaPedidoOffline(); });
 // Tela "Pedido sem internet": funciona com e sem conexão (só com os dados guardados no aparelho).
+// ---------- Instagram: publicar com o ok do administrador (script 86, função "instagram", pedido do dono 17 e 19/12/2026) ----------
+// O Marketing cria o post; o GitHub manda as artes e a legenda; o celular avisa "📣 Post pronto para aprovar"; aqui o administrador
+// vê tudo e toca em Confirmar e publicar (sobe pela API oficial) ou Não publicar. Nada sobe sem esse toque.
+const IG_FORMATO = { post: 'Post único', carrossel: 'Carrossel', stories: 'Stories', reels: 'Reels' };
+const IG_STATUS = { enviando: ['Recebendo', 'aguardando'], pendente: ['Aguardando o seu ok', 'aguardando'], publicando: ['Publicando…', 'aberto'], publicado: ['Publicado', 'vendido'], recusado: ['Não publicado', 'vencido'], manual: ['Postado pelo app', 'finalizado'], erro: ['Deu erro', 'vencido'], expirado: ['Expirou', ''] };
+const igSelo = (st) => { const [t, c] = IG_STATUS[st] || [st, '']; return `<span class="selo ${c}">${t}</span>`; };
+const igTema = (p) => String(p.pasta || '').replace(/^.*? - .*? - /, '');
+const igQuando = (p) => { const d = new Date(p.criado_em); return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Bahia' }) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Bahia' }); };
+const igChamar = async (body) => { const { data, error } = await sb.functions.invoke('instagram' + REGIAO_BR, { body }); if (error) { let m = error.message; try { m = (await error.context.json()).motivo || m; } catch { /* sem corpo */ } throw new Error(m); } return data; };
+async function telaInstagram() {
+  if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
+  const lista = await ok(sb.from('instagram_posts').select('id,pasta,formato,legenda,midias,capa,status,link,criado_em,arquivos_apagados').order('criado_em', { ascending: false }).limit(40));
+  const pend = lista.filter((p) => ['pendente', 'publicando', 'erro'].includes(p.status));
+  const outros = lista.filter((p) => !pend.includes(p));
+  const miniatura = (p) => { const u = !p.arquivos_apagados && (p.capa || (p.midias || []).find((m) => m.tipo === 'imagem')?.url); return u ? `<img src="${esc(u)}" alt="" loading="lazy">` : `<div class="ig-sem">${icone('insta')}</div>`; };
+  const cartao = (p) => `<a class="ig-item card" href="#/instagram/${p.id}">${miniatura(p)}<div><div class="ig-item-tit">${esc(IG_FORMATO[p.formato])} · ${esc(igTema(p))}</div><div class="ig-item-sub">${igSelo(p.status)} <span>${igQuando(p)}</span>${p.formato === 'carrossel' || p.formato === 'stories' ? ` <span>· ${(p.midias || []).length} ${p.formato === 'stories' ? 'telas' : 'imagens'}</span>` : ''}</div></div></a>`;
+  app.innerHTML = `<h1>Instagram <span class="subtitulo">@higivaro_</span></h1>
+    <div class="card"><div class="ig-ligacao"><span id="igLig">Os posts do Marketing chegam aqui para você aprovar. Nada é publicado sem o seu toque em <b>Confirmar e publicar</b>.</span><button class="btn" id="igTeste">🔌 Conferir ligação com o Instagram</button></div></div>
+    <h2>Esperando o seu ok</h2>${pend.length ? pend.map(cartao).join('') : '<p class="vazio">Nenhum post esperando aprovação.</p>'}
+    <h2>Últimos</h2>${outros.length ? outros.map(cartao).join('') : '<p class="vazio">Nenhum post ainda.</p>'}`;
+  $('#igTeste').onclick = async (e) => {
+    const b = e.currentTarget; b.disabled = true; b.textContent = 'Conferindo…';
+    try {
+      const r = await igChamar({ acao: 'teste' });
+      if (r.ok) $('#igLig').innerHTML = `✅ Ligado à conta <b>@${esc(r.usuario)}</b>${r.posts != null ? ` (${r.posts} publicações)` : ''}.${r.expira_em ? ` A chave se renova sozinha (vale até ${dataBR(String(r.expira_em).slice(0, 10))}).` : ''}`;
+      else $('#igLig').innerHTML = r.motivo === 'sem_chave' ? '⚠️ Falta ligar o Instagram: cadastre a chave <b>IG_TOKEN</b> nos segredos do Supabase (Edge Functions › Secrets), com o passo a passo da T.I.' : `⚠️ ${esc(r.motivo)}`;
+    } catch (er) { $('#igLig').textContent = '⚠️ ' + er.message; }
+    b.disabled = false; b.textContent = '🔌 Conferir ligação com o Instagram';
+  };
+}
+async function telaPostInstagram(id) {
+  if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
+  const p = await ok(sb.from('instagram_posts').select('*').eq('id', id).maybeSingle());
+  if (!p) { app.innerHTML = barraVoltar('Instagram', '#/instagram') + '<p class="vazio">Post não encontrado.</p>'; return; }
+  const midias = p.midias || [], fig = midias.filter((m) => m.figurinha);
+  const muitas = p.formato === 'carrossel' && midias.length > 10;
+  const aberto = ['pendente', 'erro', 'expirado'].includes(p.status) && !p.arquivos_apagados;
+  const classe = p.formato === 'stories' ? 'ig-story' : 'ig-feed';
+  let previa;
+  if (p.arquivos_apagados) previa = '<p class="vazio">Os arquivos deste post já foram apagados (7 dias depois).</p>';
+  else if (p.formato === 'reels') previa = `<div class="ig-midias"><video class="ig-story" src="${esc(midias.find((m) => m.tipo === 'video')?.url || '')}" ${p.capa ? `poster="${esc(p.capa)}"` : ''} controls playsinline preload="metadata"></video></div>`;
+  else previa = `<div class="ig-midias">${midias.map((m, i) => `<figure class="${classe}"><img src="${esc(m.url)}" alt="Imagem ${i + 1}" loading="lazy">${m.figurinha ? `<figcaption>🏷️ ${esc(m.obs || 'tem figurinha')}</figcaption>` : ''}</figure>`).join('')}</div>`;
+  const legenda = p.formato === 'stories' ? '' : `<h2>Legenda</h2><div class="card ig-legenda">${esc(p.legenda || '(sem legenda)')}</div>`;
+  const avisos = [];
+  if (muitas) avisos.push(`Este carrossel tem ${midias.length} imagens e o Instagram aceita 10 pela publicação automática. Publique pelo app ou toque em Não publicar.`);
+  if (fig.length && aberto) avisos.push(`Este Stories tem figurinha (enquete, link…) em ${fig.length === 1 ? 'uma tela' : fig.length + ' telas'}, e a figurinha não sobe pela publicação automática. Poste pelo app (segure a imagem para salvar no celular) ou publique sem as figurinhas.`);
+  if (p.status === 'erro' && p.erro) avisos.push('Última tentativa: ' + p.erro);
+  if (p.status === 'recusado' && p.motivo) avisos.push('Motivo: ' + p.motivo);
+  if (p.status === 'expirado') avisos.push('Ficou 3 dias sem resposta e saiu da fila. Ainda dá para publicar.');
+  let botoes = '';
+  if (aberto && !muitas) botoes = fig.length ? `<button class="btn" id="igManual">📱 Vou postar pelo app</button><button class="btn pri" id="igSemFig">✅ Publicar sem as figurinhas</button>` : `<button class="btn pri ig-grande" id="igPublicar">✅ Confirmar e publicar</button>`;
+  else if (aberto) botoes = `<button class="btn" id="igManual">📱 Vou postar pelo app</button>`;
+  if (aberto) botoes += `<button class="btn perigo ig-grande" id="igRecusar">❌ Não publicar</button>`;
+  app.innerHTML = `${barraVoltar(`Instagram <span class="subtitulo">› ${esc(IG_FORMATO[p.formato])}</span>`, '#/instagram')}
+    <div class="card"><div class="ig-item-tit">${esc(igTema(p))}</div><div class="ig-item-sub">${igSelo(p.status)} <span>recebido em ${igQuando(p)}</span>${p.link ? ` · <a href="${esc(p.link)}" target="_blank" rel="noopener">Ver no Instagram ↗</a>` : ''}</div></div>
+    ${avisos.map((t) => `<p class="dica">${esc(t)}</p>`).join('')}
+    ${previa}${legenda}
+    <div class="acoes ig-acoes" id="igAcoes">${botoes}</div><div id="igMsg"></div>`;
+  const msg = (t) => { $('#igMsg').innerHTML = t; };
+  const acompanhar = async () => {
+    $('#igAcoes').innerHTML = '';
+    msg('<p class="carregando">Publicando no Instagram… (Reels pode levar alguns minutos)</p>');
+    for (let i = 0; i < 60; i++) {
+      const r = await igChamar({ acao: 'andamento', id: p.id }).catch(() => null);
+      if (r && r.status !== 'publicando') break;
+      await new Promise((ok) => setTimeout(ok, 5000));
+    }
+    telaPostInstagram(id);
+  };
+  const publicar = async (semFigurinha) => {
+    if (!(await confirmar(`Publicar agora no @higivaro_?\n${IG_FORMATO[p.formato]}: ${igTema(p)}`, '✅ Sim, publicar'))) return;
+    $('#igAcoes').innerHTML = ''; msg('<p class="carregando">Publicando no Instagram…</p>');
+    try {
+      const r = await igChamar({ acao: 'publicar', id: p.id, semFigurinha: !!semFigurinha });
+      if (r.status === 'publicando') return acompanhar();
+      if (!r.ok && r.motivo) aviso(r.motivo, true);
+      else if (r.status === 'publicado') aviso('✅ Publicado no Instagram.');
+      else if (r.erro) aviso(r.erro, true);
+    } catch (e) { aviso(e.message, true); }
+    telaPostInstagram(id);
+  };
+  if (p.status === 'publicando') return acompanhar();
+  $('#igPublicar')?.addEventListener('click', () => publicar(false));
+  $('#igSemFig')?.addEventListener('click', () => publicar(true));
+  $('#igManual')?.addEventListener('click', async () => {
+    if (!(await confirmar('Marcar como postado pelo app?\nO sistema não publica nada; só registra que você postou pelo Instagram.', '📱 Sim, vou postar pelo app'))) return;
+    try { const r = await igChamar({ acao: 'manual', id: p.id }); if (!r.ok) aviso(r.motivo, true); } catch (e) { aviso(e.message, true); }
+    telaPostInstagram(id);
+  });
+  $('#igRecusar')?.addEventListener('click', async () => {
+    const motivo = await dialogo('<h2 style="margin-top:0">Não publicar este post</h2><label>Motivo (opcional)<input id="igMotivo" placeholder="Ex.: trocar a foto, legenda grande"></label>', '❌ Não publicar', () => $('#igMotivo').value.trim(), () => $('#igMotivo').focus());
+    if (motivo === null) return;
+    try { const r = await igChamar({ acao: 'recusar', id: p.id, motivo }); if (!r.ok) aviso(r.motivo, true); } catch (e) { aviso(e.message, true); }
+    telaPostInstagram(id);
+  });
+}
+
 async function telaPedidoOffline() {
   const d = offDados(), on = navigator.onLine, fila = offFila();
   if (!d) { app.innerHTML = `<div class="card"><h2 style="margin-top:0">📴 Pedido sem internet</h2><p class="vazio">${on ? 'Guardando os produtos e clientes neste aparelho…' : 'Este aparelho ainda não guardou os produtos e clientes. Abra o sistema uma vez com internet.'}</p></div>`; if (on) { await offAtualizar(true); return telaPedidoOffline(); } return; }

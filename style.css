@@ -546,3 +546,19 @@ input.salvo{border-color:#6cc531!important;background:#f2fbec}
 @media(max-width:720px){.lc-tab-wrap{max-height:none;overflow:visible;border:0}.lc-tab,.lc-tab tbody{display:block}.lc-tab thead{display:none}.lc-tab tr{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px 8px;padding:10px 4px;border-bottom:1px solid var(--line)}
 .lc-tab td{display:block;padding:0!important;text-align:left!important;border:0!important}.lc-tab td::before{content:attr(data-l);display:block;font-size:11.5px;color:var(--muted);margin-bottom:2px}.lc-tab td.lc-d,.lc-tab td.lc-p{grid-column:1/-1}
 .lc-tab textarea{min-width:0}.lc-tab input,.lc-tab select{width:100%!important;max-width:none!important}}
+/* Instagram (script 86): fila de aprovação e prévia do post */
+.ig-ligacao{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.ig-item{display:flex;gap:12px;align-items:center;color:inherit;text-decoration:none;padding:10px}
+.ig-item>img,.ig-sem{width:64px;height:80px;object-fit:cover;border-radius:8px;flex:none;background:#eef3f9}
+.ig-sem{display:flex;align-items:center;justify-content:center;color:var(--muted)}.ig-sem svg{width:28px;height:28px}
+.ig-item-tit{font-weight:700}
+.ig-item-sub{display:flex;gap:6px;flex-wrap:wrap;align-items:center;color:var(--muted);font-size:13px;margin-top:4px}
+.ig-midias{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px;margin-bottom:14px}
+.ig-midias figure{margin:0;flex:none;scroll-snap-align:start;position:relative}
+.ig-midias img,.ig-midias video{display:block;border-radius:10px;border:1px solid var(--line);background:#000}
+.ig-feed img{width:min(80vw,360px);aspect-ratio:4/5;object-fit:cover}
+.ig-story img,video.ig-story{width:min(60vw,260px);aspect-ratio:9/16;object-fit:cover}
+.ig-midias figcaption{position:absolute;left:6px;right:6px;bottom:6px;background:rgba(0,0,0,.72);color:#fff;font-size:12px;border-radius:8px;padding:4px 6px}
+.ig-legenda{white-space:pre-wrap;font-size:14.5px;line-height:1.45}
+.ig-acoes{display:flex;gap:10px;flex-wrap:wrap}
+.ig-acoes .ig-grande{flex:1 1 200px;padding:16px;font-size:17px}
