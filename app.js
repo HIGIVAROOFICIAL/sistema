@@ -70,6 +70,8 @@ const ROTAS = [
   [/^#\/clientes\/(novo|lista)$/, (modo) => telaClientes(modo)],
   [/^#\/clientes\/credito$/, telaCreditoClientes],
   [/^#\/clientes\/prospeccao(\/removidas)?$/, telaProspeccao],
+  [/^#\/clientes\/sac$/, telaSac],
+  [/^#\/clientes\/mapa$/, telaMapa],
   [/^#\/orcamento\/([\w-]+)\/editar$/, (id) => telaEditorOrcamento(id)],
   [/^#\/orcamento\/([\w-]+)$/, telaOrcamento],
   [/^#\/orcamentos$/, () => telaSecao('orcamentos')],
@@ -82,7 +84,8 @@ const ROTAS = [
   [/^#\/venda\/([\w-]+)$/, telaVenda],
   [/^#\/financeiro$/, () => telaSecao('financeiro')],
   [/^#\/financeiro\/resumo$/, telaFinanceiro],
-  [/^#\/financeiro\/lucro$/, telaLucro],
+  [/^#\/financeiro\/lucro$/, () => telaLucro()],
+  [/^#\/financeiro\/segmentos$/, () => telaLucro('segmento')],
   [/^#\/financeiro\/contabil$/, telaContabil],
   [/^#\/financeiro\/receber$/, telaAReceber],
   [/^#\/financeiro\/quitadas$/, telaQuitadas],
@@ -244,6 +247,8 @@ const barraVoltar = (titulo, base) => `<div class="topo-secao"><button class="bt
 
 // Barra de botões grandes com ícone (estilo sistema de balcão): um clique para cada área.
 const ICONES = {
+  mapa: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>',
+  sac: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 9a3 3 0 0 1 0 6M18 6a7 7 0 0 1 0 12"/>',
   historico: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
   lixeira: '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/><path d="M9 7V4h6v3"/>',
   celular: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
@@ -284,9 +289,9 @@ const icone = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 const SECOES = {
   orcamentos: ['Orçamentos', [['#/orcamento/novo', 'novo', 'Novo orçamento'], ['#/orcamentos/abertos', 'orcamentos', 'Orçamentos em aberto'], ['#/orcamentos/todos', 'lista', 'Todos os orçamentos'], ['#/orcamentos/recorrentes', 'calendario', 'Pedidos recorrentes'], ['#/pedido-offline', 'nota', 'Pedido sem internet']]],
   vendas: ['Vendas', [['#/vendas/lista', 'vendas', 'Vendas do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/vendas/recompra', 'clientes', 'Clientes sumidos'], ['#/vendas/devolvidas', 'devolucao', 'Devoluções']]],
-  clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados'], ['#/clientes/prospeccao', 'grafico', 'Prospecção (novos clientes)'], ['#/clientes/prospeccao/removidas', 'cancelada', 'Removidas da prospecção'], ['#/clientes/credito', 'alerta', 'Crédito dos clientes', 1]]],
+  clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados'], ['#/clientes/prospeccao', 'grafico', 'Prospecção (novos clientes)'], ['#/clientes/prospeccao/removidas', 'cancelada', 'Removidas da prospecção'], ['#/clientes/mapa', 'mapa', 'Mapa e visitas'], ['#/clientes/sac', 'sac', 'Reclamações (SAC)'], ['#/clientes/credito', 'alerta', 'Crédito dos clientes', 1]]],
   produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/contagem', 'lista', 'Contagem de estoque'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/saude', 'alerta', 'Saúde do cadastro', 'ep'], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
-  financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/lucro', 'grafico', 'Lucro real', 1], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/caixa', 'grafico', 'Fluxo de caixa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/contabil', 'pasta', 'Contador e impostos (MEI)', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
+  financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/lucro', 'grafico', 'Lucro real', 1], ['#/financeiro/segmentos', 'grafico', 'Vendas por segmento', 1], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/caixa', 'grafico', 'Fluxo de caixa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/contabil', 'pasta', 'Contador e impostos (MEI)', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
   admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1], ['#/admin/historico', 'historico', 'Histórico de alterações', 1], ['#/admin/lixeira', 'lixeira', 'Lixeira', 1], ['#/admin/aparelhos', 'celular', 'Aparelhos conectados', 1]]],
   logistica: ['Logística', [['#/logistica/painel', 'grafico', 'Painel de entregas'], ['#/logistica/entregas', 'caminhao', 'Entregas'], ['#/logistica/separacao', 'lista', 'Separação do dia'], ['#/logistica/saidas', 'calendario', 'Saídas do carro'], ['#/admin/frete', 'preco', 'Frete e entregas (parâmetros)', 1]]],
   licitacoes: ['Licitações', [['#/licitacoes/abertas', 'licitacao', 'Oportunidades em aberto'], ['#/licitacoes/acompanhando', 'quitada', 'Interesse e participando'], ['#/licitacoes/chat', 'chat', 'Monitoramento de chat'], ['#/licitacoes/contratos', 'pasta', 'Contratos e empenhos'], ['#/licitacoes/config', 'admin', 'Configurar busca', 1]]],
@@ -1042,34 +1047,40 @@ async function telaValidade() {
 // Receita = valor dos itens já com desconto (sem frete). Custo = custo dos lotes que saíram na venda; a parte sem lote usa o
 // custo do cadastro (marcada como estimada). Bonificação entra só com o custo. Vendas devolvidas ou canceladas não entram.
 const pctBR = (v) => (isFinite(v) ? (v * 100).toFixed(1).replace('.', ',') + '%' : '—');
-async function telaLucro() {
+async function telaLucro(porIni) {
   if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
-  const mesAtual = hoje().slice(0, 7);
-  app.innerHTML = `${abasFinanceiro('lucro')}
-  <div class="linha"><div style="flex:0 1 200px"><label>Mês</label><input id="mes" type="month" value="${mesAtual}"></div>
-    <div style="flex:0 1 220px"><label>Ver por</label><select id="por" data-nao-suja><option value="venda">Venda</option><option value="cliente">Cliente</option><option value="vendedor">Vendedor</option><option value="produto">Produto</option></select></div>
+  const mesAtual = hoje().slice(0, 7), seg0 = porIni === 'segmento';
+  app.innerHTML = `${seg0 ? secao('financeiro', '#/financeiro/segmentos') : abasFinanceiro('lucro')}
+  <div class="linha"><div style="flex:0 1 210px"><label>Período</label><select id="per" data-nao-suja><option value="mes">Mês escolhido</option><option value="3" ${seg0 ? 'selected' : ''}>Últimos 3 meses</option><option value="6">Últimos 6 meses</option><option value="12">Últimos 12 meses</option></select></div>
+    <div style="flex:0 1 200px" id="mesBox" ${seg0 ? 'hidden' : ''}><label>Mês</label><input id="mes" type="month" value="${mesAtual}"></div>
+    <div style="flex:0 1 220px"><label>Ver por</label><select id="por" data-nao-suja><option value="venda">Venda</option><option value="cliente">Cliente</option><option value="segmento" ${seg0 ? 'selected' : ''}>Segmento do cliente</option><option value="vendedor">Vendedor</option><option value="produto">Produto</option></select></div>
     <div><label>Buscar</label><input id="busca" placeholder="Cliente, produto, vendedor ou nº"></div></div>
   <p class="dica" style="margin-top:6px">Lucro bruto da mercadoria: valor vendido (com desconto, sem frete) menos o custo <b>dos lotes que saíram</b> em cada venda. Quando não há lote, usa o custo do cadastro (marcado com <b>≈</b>). Bonificação entra só com o custo. Frete, comissão e despesas não estão descontados aqui.</p>
   <div id="kpis" class="grade" style="margin-top:10px"></div>
   <div class="acoes"><button class="btn azul" id="pdf">📄 Relatório (PDF)</button></div>
   <div id="lucro" style="margin-top:8px"></div>`;
-  let L = [], mesCarregado = '', comissao = {};
+  let L = [], mesCarregado = '', rotuloPer = '', comissao = {}, segCli = null;
   const carregar = async () => {
-    const m = $('#mes').value || mesAtual, [a, b] = mesRange(m);
-    const [its, ps] = await Promise.all([ok(sb.rpc('lucro_itens', { p_ini: a, p_fim: b })), ok(sb.from('profiles').select('full_name,comissao_pct'))]);
+    const per = $('#per').value; $('#mesBox').hidden = per !== 'mes';
+    let a, b, m = $('#mes').value || mesAtual;
+    if (per === 'mes') { [a, b] = mesRange(m); rotuloPer = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); }
+    else { const d = new Date(hoje().slice(0, 7) + '-01T12:00:00'); d.setMonth(d.getMonth() - (Number(per) - 1)); a = d.toISOString().slice(0, 10); b = hoje(); m = a.slice(0, 7) + '_' + b.slice(0, 7); rotuloPer = `${dataBR(a)} a ${dataBR(b)}`; }
+    const [its, ps, cs] = await Promise.all([ok(sb.rpc('lucro_itens', { p_ini: a, p_fim: b })), ok(sb.from('profiles').select('full_name,comissao_pct')), segCli ? null : ok(sb.from('clients').select('code,segmento').limit(10000)).catch(() => [])]);
     L = its || []; mesCarregado = m; comissao = Object.fromEntries((ps || []).map((p) => [p.full_name, Number(p.comissao_pct) || 0]));
+    if (cs) segCli = Object.fromEntries(cs.map((c) => [String(c.code), c.segmento]));
     desenhar();
   };
+  const segDe = (i) => (i.cliente_codigo && segCli?.[String(i.cliente_codigo)]) || 'Sem segmento';
   const agrupar = (por) => {
     const g = {};
     L.forEach((i) => {
-      const k = por === 'venda' ? i.sale_id : por === 'cliente' ? (i.cliente_codigo || i.cliente || '—') : por === 'vendedor' ? (i.vendedor || '—') : (i.product_id || i.codigo || i.descricao);
-      const x = (g[k] = g[k] || { k, numero: i.numero, data: i.data, sale_id: i.sale_id, cliente: i.cliente, codigo: por === 'produto' ? i.codigo : i.cliente_codigo, vendedor: i.vendedor, descricao: i.descricao, marca: i.marca, unidade: i.unidade, bonif: i.bonificacao, receita: 0, custo: 0, qtd: 0, est: false, sem: false, vendas: new Set() });
-      x.receita += Number(i.receita) || 0; x.custo += Number(i.custo) || 0; x.qtd += Number(i.qtd) || 0; x.est = x.est || i.estimado; x.sem = x.sem || i.sem_custo; x.vendas.add(i.sale_id);
+      const k = por === 'venda' ? i.sale_id : por === 'cliente' ? (i.cliente_codigo || i.cliente || '—') : por === 'segmento' ? segDe(i) : por === 'vendedor' ? (i.vendedor || '—') : (i.product_id || i.codigo || i.descricao);
+      const x = (g[k] = g[k] || { k, numero: i.numero, data: i.data, sale_id: i.sale_id, cliente: i.cliente, codigo: por === 'produto' ? i.codigo : i.cliente_codigo, vendedor: i.vendedor, descricao: i.descricao, marca: i.marca, unidade: i.unidade, bonif: i.bonificacao, receita: 0, custo: 0, qtd: 0, est: false, sem: false, vendas: new Set(), clis: new Set() });
+      x.receita += Number(i.receita) || 0; x.custo += Number(i.custo) || 0; x.qtd += Number(i.qtd) || 0; x.est = x.est || i.estimado; x.sem = x.sem || i.sem_custo; x.vendas.add(i.sale_id); x.clis.add(i.cliente_codigo || i.cliente);
     });
-    return Object.values(g).map((x) => ({ ...x, lucro: x.receita - x.custo, margem: x.receita ? (x.receita - x.custo) / x.receita : NaN, n: x.vendas.size }));
+    return Object.values(g).map((x) => ({ ...x, lucro: x.receita - x.custo, margem: x.receita ? (x.receita - x.custo) / x.receita : NaN, n: x.vendas.size, nc: x.clis.size }));
   };
-  const nome = (x, por) => (por === 'venda' ? `Venda #${x.numero}${x.bonif ? ' 🎁' : ''}` : por === 'cliente' ? x.cliente || '—' : por === 'vendedor' ? x.vendedor : x.descricao);
+  const nome = (x, por) => (por === 'venda' ? `Venda #${x.numero}${x.bonif ? ' 🎁' : ''}` : por === 'cliente' ? x.cliente || '—' : por === 'segmento' ? x.k : por === 'vendedor' ? x.vendedor : x.descricao);
   const filtrar = (G, por) => {
     const ps = semAcento(limpaBusca($('#busca').value)).split(/\s+/).filter(Boolean);
     return ps.length ? G.filter((x) => ps.every((w) => semAcento(`${x.numero || ''} ${x.cliente || ''} ${x.vendedor || ''} ${x.descricao || ''} ${x.codigo || ''} ${nome(x, por)}`).includes(w))) : G;
@@ -1086,23 +1097,27 @@ async function telaLucro() {
     let G = filtrar(agrupar(por), por);
     G.sort(por === 'venda' ? (a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : Number(b.numero) - Number(a.numero)) : (a, b) => b.lucro - a.lucro);
     const avisoCusto = nSem || nEst ? `<p class="dica">${nSem ? `⚠️ <b>${nSem}</b> item(ns) sem custo nenhum (lucro desses itens está superestimado: cadastre o custo do produto). ` : ''}${nEst ? `≈ ${nEst} item(ns) com custo do cadastro (venda sem lote registrado).` : ''}</p>` : '';
-    const cab = por === 'venda' ? '<th>Venda</th><th>Cliente</th><th class="esconde-cel">Vendedor</th>' : por === 'cliente' ? '<th>Cliente</th><th class="num">Vendas</th>' : por === 'vendedor' ? '<th>Vendedor</th><th class="num">Vendas</th>' : '<th>Produto</th><th class="num">Qtd</th>';
+    const totRec = G.reduce((s, x) => s + Math.max(x.receita, 0), 0) || 1, semSeg = por === 'segmento' ? G.find((x) => x.k === 'Sem segmento') : null;
+    const cab = por === 'venda' ? '<th>Venda</th><th>Cliente</th><th class="esconde-cel">Vendedor</th>' : por === 'cliente' ? '<th>Cliente</th><th class="num">Vendas</th>' : por === 'segmento' ? '<th>Segmento</th><th class="num">Clientes · vendas</th>' : por === 'vendedor' ? '<th>Vendedor</th><th class="num">Vendas</th>' : '<th>Produto</th><th class="num">Qtd</th>';
     const col1 = (x) => por === 'venda' ? `<td><b>#${esc(x.numero)}</b>${x.bonif ? ' <span class="selo">🎁 bonificação</span>' : ''}<br><small style="color:var(--muted)">${dataBR(x.data)}</small></td><td>${esc(x.cliente || '')}</td><td class="esconde-cel">${esc(x.vendedor || '')}</td>`
+      : por === 'segmento' ? `<td><b>${esc(x.k)}</b><div class="seg-barra" title="${pctBR(x.receita / totRec)} do vendido"><i style="width:${Math.max(0, (x.receita / totRec) * 100).toFixed(1)}%"></i></div><small style="color:var(--muted)">${pctBR(x.receita / totRec)} do vendido · ticket médio ${brl(x.n ? x.receita / x.n : 0)}</small></td><td class="num">${x.nc} · ${x.n}</td>`
       : por === 'produto' ? `<td>${esc(x.descricao)}<br><small style="color:var(--muted)">${esc(x.codigo || '')}${x.marca ? ' · ' + esc(x.marca) : ''}</small></td><td class="num">${fq(x.qtd)} <small>${esc(x.unidade || '')}</small></td>`
       : `<td><b>${esc(nome(x, por))}</b>${por === 'vendedor' && comissao[x.vendedor] ? `<br><small style="color:var(--muted)">comissão ${String(comissao[x.vendedor]).replace('.', ',')}% ≈ ${brl(x.receita * comissao[x.vendedor] / 100)} · fica ${brl(x.lucro - x.receita * comissao[x.vendedor] / 100)}</small>` : ''}</td><td class="num">${x.n}</td>`;
-    $('#lucro').innerHTML = `${avisoCusto}<div class="tabela"><table><thead><tr>${cab}<th class="num">Vendido</th><th class="num esconde-cel">Custo</th><th class="num">Lucro</th><th class="num">Margem</th></tr></thead><tbody>
+    const dicaSeg = semSeg ? `<p class="dica">${brl(semSeg.receita)} vendido para clientes <b>sem segmento</b>. <button type="button" class="btn mini txt" id="segCompleta">🔎 Completar pela Receita</button> <small>(ou escolha o segmento na ficha do cliente)</small></p>` : '';
+    $('#lucro').innerHTML = `${avisoCusto}${dicaSeg}<div class="tabela"><table><thead><tr>${cab}<th class="num">Vendido</th><th class="num esconde-cel">Custo</th><th class="num">Lucro</th><th class="num">Margem</th></tr></thead><tbody>
       ${G.map((x) => `<tr${por === 'venda' ? ` class="clica" data-venda="${x.sale_id}"` : ''}>${col1(x)}<td class="num">${brl(x.receita)}</td><td class="num esconde-cel">${x.sem ? '⚠️ ' : x.est ? '≈ ' : ''}${brl(x.custo)}</td>
-        <td class="num"><b style="color:${corMargem(x)}">${brl(x.lucro)}</b></td><td class="num" style="color:${corMargem(x)}">${pctBR(x.margem)}</td></tr>`).join('') || `<tr><td colspan="7" class="vazio">Nenhuma venda confirmada neste mês.</td></tr>`}</tbody></table></div>`;
+        <td class="num"><b style="color:${corMargem(x)}">${brl(x.lucro)}</b></td><td class="num" style="color:${corMargem(x)}">${pctBR(x.margem)}</td></tr>`).join('') || `<tr><td colspan="7" class="vazio">Nenhuma venda confirmada neste período.</td></tr>`}</tbody></table></div>`;
     $$('#lucro [data-venda]').forEach((tr) => (tr.onclick = () => { location.hash = '#/venda/' + tr.dataset.venda; }));
+    if ($('#segCompleta')) $('#segCompleta').onclick = async (ev) => { const b = ev.target; b.disabled = true; try { const r = await completarSegmentos((t) => (b.textContent = t)); aviso(`${r.achou} de ${r.total} cliente(s) com CNPJ classificados pela Receita.`); segCli = null; await carregar(); } catch (e) { falhou(e); b.disabled = false; } };
   };
-  $('#mes').onchange = () => carregar().catch(falhou); $('#por').onchange = desenhar; let tb; $('#busca').oninput = () => { clearTimeout(tb); tb = setTimeout(desenhar, 200); };
+  $('#mes').onchange = () => carregar().catch(falhou); $('#per').onchange = () => carregar().catch(falhou); $('#por').onchange = desenhar; let tb; $('#busca').oninput = () => { clearTimeout(tb); tb = setTimeout(desenhar, 200); };
   $('#pdf').onclick = () => {
     const por = $('#por').value, G = filtrar(agrupar(por), por).sort((a, b) => b.lucro - a.lucro);
     const vend = L.filter((i) => !i.bonificacao), rec = vend.reduce((s, i) => s + Number(i.receita), 0), cus = vend.reduce((s, i) => s + Number(i.custo), 0);
-    const nomeMes = new Date(Number(mesCarregado.slice(0, 4)), Number(mesCarregado.slice(5, 7)) - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-    pdfTabela('LUCRO REAL', `${nomeMes} · por ${$('#por').selectedOptions[0].text.toLowerCase()}`, [['Vendido', brl(rec)], ['Custo', brl(cus)], ['Lucro bruto', brl(rec - cus)], ['Margem', pctBR(rec ? (rec - cus) / rec : NaN)]],
-      [por === 'venda' ? 'Venda' : $('#por').selectedOptions[0].text, por === 'venda' ? 'Cliente' : por === 'produto' ? 'Qtd' : 'Vendas', 'Vendido', 'Custo', 'Lucro', 'Margem'],
-      G.map((x) => [por === 'venda' ? `#${x.numero} ${dataBR(x.data)}${x.bonif ? ' (bonif.)' : ''}` : nome(x, por), por === 'venda' ? x.cliente || '' : por === 'produto' ? fq(x.qtd) : String(x.n), brl(x.receita), (x.sem ? '! ' : x.est ? '~ ' : '') + brl(x.custo), brl(x.lucro), pctBR(x.margem)]),
+    const nomeMes = rotuloPer;
+    pdfTabela(por === 'segmento' ? 'VENDAS POR SEGMENTO' : 'LUCRO REAL', `${nomeMes} · por ${$('#por').selectedOptions[0].text.toLowerCase()}`, [['Vendido', brl(rec)], ['Custo', brl(cus)], ['Lucro bruto', brl(rec - cus)], ['Margem', pctBR(rec ? (rec - cus) / rec : NaN)]],
+      [por === 'venda' ? 'Venda' : $('#por').selectedOptions[0].text, por === 'venda' ? 'Cliente' : por === 'produto' ? 'Qtd' : por === 'segmento' ? 'Clientes · vendas' : 'Vendas', 'Vendido', 'Custo', 'Lucro', 'Margem'],
+      G.map((x) => [por === 'venda' ? `#${x.numero} ${dataBR(x.data)}${x.bonif ? ' (bonif.)' : ''}` : nome(x, por), por === 'venda' ? x.cliente || '' : por === 'produto' ? fq(x.qtd) : por === 'segmento' ? `${x.nc} · ${x.n}` : String(x.n), brl(x.receita), (x.sem ? '! ' : x.est ? '~ ' : '') + brl(x.custo), brl(x.lucro), pctBR(x.margem)]),
       { 2: { halign: 'right', cellWidth: 24 }, 3: { halign: 'right', cellWidth: 24 }, 4: { halign: 'right', cellWidth: 24, fontStyle: 'bold' }, 5: { halign: 'right', cellWidth: 18 } }, 'Lucro-' + mesCarregado).catch(falhou);
   };
   carregar().catch(falhou);
@@ -1586,7 +1601,7 @@ async function pdfTabela(titulo, subtitulo, quadros, cab, corpo, colunas, arquiv
   const c = S.empresa || {}; const { jsPDF } = window.jspdf; const pdf = new jsPDF({ unit: 'mm', format: 'a4' }); const logo = await carregarLogo();
   const M = 12, L = 186, NAVY = [3, 35, 68], TINTA = [13, 42, 74], CINZA = [96, 114, 138], LINHA = [223, 231, 240], FUNDO = [244, 247, 251];
   const agora = new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).slice(0, 17).replace(',', ' às');
-  cabecalhoPdf(pdf, c, logo, titulo, subtitulo, 'Gerado em ' + agora);
+  cabecalhoPdf(pdf, c, logo, titulo, subtitulo, (opcoes.linha ? opcoes.linha + ' · ' : '') + 'Gerado em ' + agora);
   let y = 48; const w = (L - 3 * (quadros.length - 1)) / quadros.length;
   quadros.forEach(([r, v], k) => { const x = M + k * (w + 3); pdf.setFillColor(...FUNDO); pdf.setDrawColor(...LINHA); pdf.roundedRect(x, y, w, 17, 2, 2, 'FD'); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(6.5); pdf.setTextColor(...CINZA); pdf.text(r.toUpperCase(), x + 4, y + 6); pdf.setFontSize(12); pdf.setTextColor(...TINTA); pdf.text(v, x + 4, y + 13); });
   pdf.autoTable({ startY: y + 22, margin: { left: M, right: M, top: 20, bottom: 22 }, head: [cab], body: corpo, theme: 'plain',
@@ -2007,14 +2022,14 @@ async function buscarCnpj(c) {
     if (!r || !r.ok) { // reserva: cnpj.ws (quando a BrasilAPI falha ou ainda não tem o CNPJ)
       const w = await fetch('https://publica.cnpj.ws/cnpj/' + c).catch(() => null); if (!w || !w.ok) return null;
       const d = await w.json(), e = d.estabelecimento || {};
-      return { porte: porteCnpj(d.simples?.mei === 'Sim', d.porte?.id), natureza_cod: String(d.natureza_juridica?.id || '').replace(/\D/g, ''), natureza: d.natureza_juridica?.descricao || '', nome: d.razao_social || e.nome_fantasia || '', email: e.email ? String(e.email).toLowerCase() : '', fone: e.telefone1 ? String((e.ddd1 || '') + e.telefone1).replace(/\D/g, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '', situacao: String(e.situacao_cadastral || 'encontrado').toLowerCase(), abertura: e.data_inicio_atividade || '', endereco: [e.tipo_logradouro && e.logradouro ? e.tipo_logradouro + ' ' + e.logradouro : e.logradouro, e.numero, e.bairro, e.cidade?.nome && e.cidade.nome + '-' + (e.estado?.sigla || '')].filter(Boolean).join(', ') };
+      return { cnae: String(e.atividade_principal?.id || '').replace(/\D/g, ''), porte: porteCnpj(d.simples?.mei === 'Sim', d.porte?.id), natureza_cod: String(d.natureza_juridica?.id || '').replace(/\D/g, ''), natureza: d.natureza_juridica?.descricao || '', nome: d.razao_social || e.nome_fantasia || '', email: e.email ? String(e.email).toLowerCase() : '', fone: e.telefone1 ? String((e.ddd1 || '') + e.telefone1).replace(/\D/g, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '', situacao: String(e.situacao_cadastral || 'encontrado').toLowerCase(), abertura: e.data_inicio_atividade || '', endereco: [e.tipo_logradouro && e.logradouro ? e.tipo_logradouro + ' ' + e.logradouro : e.logradouro, e.numero, e.bairro, e.cidade?.nome && e.cidade.nome + '-' + (e.estado?.sigla || '')].filter(Boolean).join(', ') };
     }
     const d = await r.json();
     let email = d.email, fone = d.ddd_telefone_1;
     if (!email || !fone) {
       try { const e = (await (await fetch('https://publica.cnpj.ws/cnpj/' + c)).json()).estabelecimento || {}; email = email || e.email; fone = fone || (e.telefone1 ? (e.ddd1 || '') + e.telefone1 : ''); } catch { /* segue */ }
     }
-    return { porte: porteCnpj(d.opcao_pelo_mei === true, d.codigo_porte), natureza_cod: String(d.codigo_natureza_juridica || ''), natureza: d.natureza_juridica || '', nome: d.razao_social || d.nome_fantasia || '', email: email ? String(email).toLowerCase() : '', fone: fone ? String(fone).replace(/\D/g, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '', situacao: (d.descricao_situacao_cadastral || 'encontrado').toLowerCase(), abertura: d.data_inicio_atividade || '', endereco: [d.logradouro, d.numero, d.bairro, d.municipio && d.municipio + '-' + d.uf].filter(Boolean).join(', ') };
+    return { cnae: String(d.cnae_fiscal || ''), porte: porteCnpj(d.opcao_pelo_mei === true, d.codigo_porte), natureza_cod: String(d.codigo_natureza_juridica || ''), natureza: d.natureza_juridica || '', nome: d.razao_social || d.nome_fantasia || '', email: email ? String(email).toLowerCase() : '', fone: fone ? String(fone).replace(/\D/g, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '', situacao: (d.descricao_situacao_cadastral || 'encontrado').toLowerCase(), abertura: d.data_inicio_atividade || '', endereco: [d.logradouro, d.numero, d.bairro, d.municipio && d.municipio + '-' + d.uf].filter(Boolean).join(', ') };
   } catch { return null; }
 }
 // Cria o cliente (o banco gera o código) ou atualiza o cadastro existente. Se o CPF/CNPJ já existir, reaproveita.
@@ -2571,21 +2586,25 @@ function formCliente(c, depois, aoCancelar) {
     <div class="linha"><div><label>CPF ou CNPJ <small id="docst"></small></label><input name="doc" id="cdoc" value="${esc(c.doc)}" inputmode="numeric"></div><div style="flex:2 1 260px"><label>Nome / Razão social</label><input name="name" id="cnome" required value="${esc(c.name)}"></div></div>
     <div class="linha"><div><label>Telefone / WhatsApp</label><input name="phone" id="cfone" value="${esc(c.phone)}" inputmode="tel"></div><div><label>E-mail</label><input name="email" id="cemail" type="email" value="${esc(c.email)}"></div></div>
     <div id="credNovo"></div>
-    <label>Endereço</label><input name="address" id="cend" value="${esc(c.address)}">
+    <div class="linha"><div style="flex:3 1 300px"><label>Endereço</label><input name="address" id="cend" value="${esc(c.address)}"></div><div style="flex:1 1 220px"><label>Segmento</label><select name="segmento" id="cseg">${opcoesSegmento(c.segmento)}</select></div></div>
     <label>Observações</label><textarea name="notes">${esc(c.notes)}</textarea>
-    <div class="acoes"><button class="btn pri">Salvar</button>${c.id ? `<a class="btn" href="#/orcamento/novo?cliente=${c.code}">Novo orçamento para este cliente</a>` : ''}${c.id && pode('orcamentos') ? '<button type="button" class="btn" id="linkPed">🔗 Link de pedido</button>' : ''}${c.id ? '<button type="button" class="btn" id="popLimp">🎁 Sugestões de limpeza</button>' : ''}<button type="button" class="btn" id="cancela">Cancelar</button>${c.id && ehAdmin() ? botaoHistorico('histCli') + '<button type="button" class="btn perigo" id="apaga">Excluir</button>' : ''}</div></form></div>${c.id ? '<div class="card"><h2 style="margin-top:0">💳 Crédito (venda a prazo)</h2><div id="credCli"></div></div><div id="anexosCli"></div>' : ''}`;
+    <div class="acoes"><button class="btn pri">Salvar</button>${c.id ? `<a class="btn" href="#/orcamento/novo?cliente=${c.code}">Novo orçamento para este cliente</a>` : ''}${c.id && pode('orcamentos') ? '<button type="button" class="btn" id="linkPed">🔗 Link de pedido</button>' : ''}${c.id ? '<button type="button" class="btn" id="popLimp">🎁 Sugestões de limpeza</button>' : ''}${c.id && pode('vendas') ? '<button type="button" class="btn" id="extCli">📄 Extrato</button>' : ''}${c.id && c.segmento === 'Órgãos públicos' ? '<button type="button" class="btn" id="orgCli">🏛️ Ficha do órgão</button>' : ''}${c.id ? '<button type="button" class="btn" id="sacCli">📣 Reclamação</button>' : ''}<button type="button" class="btn" id="cancela">Cancelar</button>${c.id && ehAdmin() ? botaoHistorico('histCli') + '<button type="button" class="btn perigo" id="apaga">Excluir</button>' : ''}</div></form></div>${c.id ? '<div class="card"><h2 style="margin-top:0">💳 Crédito (venda a prazo)</h2><div id="credCli"></div></div><div id="sacCliBox"></div><div id="anexosCli"></div>' : ''}`;
   $('#form').scrollIntoView({ behavior: 'smooth' });
   if (c.id) quadroCredito(c);
   if (c.id && pode('clientes')) quadroAnexos('cliente', c.id, $('#anexosCli'));
   if ($('#histCli')) $('#histCli').onclick = () => dialogoHistorico('clients', c.id, [c.code, c.name].filter(Boolean).join(' · ')).catch(falhou);
   if ($('#linkPed')) $('#linkPed').onclick = () => dialogoLinkPedido(c).catch(falhou);
   if ($('#popLimp')) $('#popLimp').onclick = () => dialogoPop(c).catch(falhou);
+  if ($('#extCli')) $('#extCli').onclick = () => dialogoExtrato(c).catch(falhou);
+  if ($('#orgCli')) $('#orgCli').onclick = () => dialogoOrgao(c).catch(falhou);
+  if ($('#sacCli')) $('#sacCli').onclick = () => dialogoReclamacao(null, { client_id: c.id, cliente: c.name, cliente_fone: c.phone || '' }).then((id) => id && quadroReclamacoesCliente(c, $('#sacCliBox'))).catch(falhou);
+  if (c.id) quadroReclamacoesCliente(c, $('#sacCliBox')).catch(() => {});
   $('#cancela').onclick = () => (aoCancelar ? aoCancelar() : ($('#form').innerHTML = ''));
   $('#cdoc').oninput = async () => {
     const d = soDig($('#cdoc').value); if (d.length !== 11 && d.length !== 14) return;
     $('#cdoc').value = formatarDoc(d);
     const ja = await clientePorDoc(d); if (ja && ja.id !== c.id) { $('#docst').textContent = '· já cadastrado: código ' + ja.code; return; }
-    if (d.length === 14 && !c.id) { $('#docst').textContent = '· buscando…'; const r = await buscarCnpj(d); if (!r) { $('#docst').textContent = '· não encontrado'; return; } $('#cnome').value = r.nome.toUpperCase(); if (r.fone) $('#cfone').value = r.fone; if (r.email) $('#cemail').value = r.email; if (r.endereco) $('#cend').value = r.endereco; $('#docst').textContent = '· ' + r.situacao; }
+    if (d.length === 14 && !c.id) { $('#docst').textContent = '· buscando…'; const r = await buscarCnpj(d); if (!r) { $('#docst').textContent = '· não encontrado'; return; } $('#cnome').value = r.nome.toUpperCase(); if (r.fone) $('#cfone').value = r.fone; if (r.email) $('#cemail').value = r.email; if (r.endereco) $('#cend').value = r.endereco; if (!$('#cseg').value) { const sg = segmentoPelaReceita(r); if (sg) $('#cseg').value = sg; } $('#docst').textContent = '· ' + r.situacao; }
     if (!c.id) analiseNovoCliente(d);
   };
   if ($('#apaga')) $('#apaga').onclick = async () => { if (!await confirmar('Excluir o cliente ' + c.code + '? Os orçamentos dele continuam.\nDá para restaurar em até 30 dias pela Lixeira (Admin), com os documentos dele.')) return; try { await ok(sb.from('clients').delete().eq('id', c.id)); $('#form').innerHTML = ''; depois(); } catch (e) { falhou(e); } };
@@ -2675,6 +2694,7 @@ async function telaEditorOrcamento(id, codCliente) {
     <div id="credPag"></div>
     <input id="bp" placeholder="Palavras-chave do produto (ex.: detergente 5l) • do mais barato ao mais caro"><div id="sug"></div>
     <div class="tabela" style="margin-top:12px"><table><thead><tr><th>Produto</th><th>Qtd</th><th>Preço un.</th><th class="num">Total</th><th class="num" title="Só no sistema, não sai no PDF">🔒 Custo</th><th></th></tr></thead><tbody id="carrinho"></tbody></table></div>
+    <div id="tambemLeva"></div>
     <div class="linha" style="margin-top:12px"><div><label>Desconto (%)</label><input id="desc" inputmode="decimal" value="${String(q.discount_percent || 0).replace('.', ',')}"></div><div class="total" id="tot"></div></div></div>
   <div class="card"><h2 style="margin-top:0">🚚 Frete</h2>
     <div class="linha"><div style="flex:0 1 180px"><label>CEP de entrega</label><input id="cepEnt" inputmode="numeric" placeholder="00000-000" value="${esc(q.delivery_cep || '')}"></div><div style="flex:0 0 auto;align-self:flex-end"><button type="button" class="btn azul" id="calcFrete">Calcular frete</button></div></div>
@@ -2712,7 +2732,9 @@ async function telaEditorOrcamento(id, codCliente) {
     S.credValor = liq; clearTimeout(S.credT); S.credT = setTimeout(() => S.credOrc && S.credOrc(), 700); // análise de crédito acompanha o total
     $('#tot').innerHTML = `<small style="font-weight:400;color:var(--muted)">${itens.length} itens · bruto ${brl(bruto)}${pct ? ' · desconto ' + pct + '%' : ''}</small><br>Total ${brl(liq)}
       <br><small class="custo-interno-linha" title="Só no sistema, não sai no PDF">🔒 Custo ${brl(custo)} · lucro <b style="color:${liq - custo >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(liq - custo)}</b>${liq ? ' (' + (((liq - custo) / liq) * 100).toFixed(1).replace('.', ',') + '%)' : ''}</small>`;
+    tambemLeva();
   };
+  let tambemLeva = () => {};
   $('#desc').oninput = desenhar;
   let freteEsc = q.freight_carrier ? { nome: q.freight_carrier, valor: Number(q.freight_value) || 0, dias: q.freight_days } : null;
   $('#calcFrete').onclick = async (ev) => {
@@ -2743,17 +2765,30 @@ async function telaEditorOrcamento(id, codCliente) {
       const termo = $('#bp').value; if (termo.trim().length < 2) return ($('#sug').innerHTML = '');
       const ps = await buscarProdutos(termo, 25, false, true), atac = false;
       $('#sug').innerHTML = ps.length ? `<div class="sugestoes">${ps.map((p) => `<div data-id="${p.id}"><b>${esc(p.description)}</b><br><small>${esc(p.code)} · ${esc(p.brand || '')} · estoque ${p.stock} · varejo <b>${brl(p.price)}</b>${Number(p.price_wholesale) > 0 ? ` · atacado <b>${brl(p.price_wholesale)}</b> (${ATACADO_MIN}+ un.)` : ''} · ${caixaHtml(p)}</small></div>`).join('')}</div>` : '<p class="vazio">Nada encontrado.</p>';
-      $$('#sug [data-id]').forEach((d) => (d.onclick = () => {
-        const p = ps.find((x) => x.id === d.dataset.id);
-        const ja = itens.find((i) => i.product_id === p.id);
-        if (ja) { ja.quantity += 1; if (!ja._manual) ja.unit_price = precoAutomatico(ja); } else { const novo = { product_id: p.id, code: p.code, description: p.description, brand: p.brand, unit: p.unit, quantity: 1, _varejo: Number(p.price), _atacado: Number(p.price_wholesale) || 0, _custo: Number(p.cost) || 0, _lotes: [], _cx: p, unit_price: Number(p.price) }; itens.push(novo); lotesDosProdutos([p.id]).then((lm) => { novo._lotes = lm[p.id] || []; if (!novo._manual) novo.unit_price = precoAutomatico(novo); desenhar(); }).catch(() => {}); }
-        $('#bp').value = ''; $('#sug').innerHTML = ''; desenhar();
-        // A tela acompanha o item adicionado: rola até ele, destaca a linha e deixa a quantidade pronta para digitar.
-        const k = itens.indexOf(ja || itens[itens.length - 1]), q = $(`#carrinho input[data-n="${k}"][data-c="quantity"]`);
-        if (q) { const tr = q.closest('tr'); tr.classList.add('item-novo'); setTimeout(() => tr.classList.remove('item-novo'), 1800); tr.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => { q.focus(); q.select(); }, 350); }
-      }));
+      $$('#sug [data-id]').forEach((d) => (d.onclick = () => addProduto(ps.find((x) => x.id === d.dataset.id))));
     }, 250);
   };
+  // Põe o produto no orçamento (busca ou "quem leva isso também leva").
+  const addProduto = (p) => {
+    const ja = itens.find((i) => i.product_id === p.id);
+    if (ja) { ja.quantity += 1; if (!ja._manual) ja.unit_price = precoAutomatico(ja); } else { const novo = { product_id: p.id, code: p.code, description: p.description, brand: p.brand, unit: p.unit, quantity: 1, _varejo: Number(p.price), _atacado: Number(p.price_wholesale) || 0, _custo: Number(p.cost) || 0, _lotes: [], _cx: p, unit_price: Number(p.price) }; itens.push(novo); lotesDosProdutos([p.id]).then((lm) => { novo._lotes = lm[p.id] || []; if (!novo._manual) novo.unit_price = precoAutomatico(novo); desenhar(); }).catch(() => {}); }
+    $('#bp').value = ''; $('#sug').innerHTML = ''; desenhar();
+    // A tela acompanha o item adicionado: rola até ele, destaca a linha e deixa a quantidade pronta para digitar.
+    const k = itens.indexOf(ja || itens[itens.length - 1]), q = $(`#carrinho input[data-n="${k}"][data-c="quantity"]`);
+    if (q) { const tr = q.closest('tr'); tr.classList.add('item-novo'); setTimeout(() => tr.classList.remove('item-novo'), 1800); tr.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => { q.focus(); q.select(); }, 350); }
+  };
+  // "Quem leva isso também leva" (script 88): o que mais saiu junto com estes produtos nas vendas do último ano.
+  let tlT, tlChave = null;
+  tambemLeva = () => { clearTimeout(tlT); tlT = setTimeout(async () => {
+    const box = $('#tambemLeva'); if (!box) return;
+    const ids = [...new Set(itens.map((i) => i.product_id).filter(Boolean))], chave = ids.slice().sort().join(',');
+    if (chave === tlChave) return; tlChave = chave;
+    if (!ids.length) { box.innerHTML = ''; return; }
+    let ps = []; try { ps = await ok(sb.rpc('tambem_levam', { p_produtos: ids, p_limite: 6 })); } catch { ps = []; }
+    if (tlChave !== chave) return;
+    box.innerHTML = ps.length ? `<div class="tl-box"><b>🛒 Quem leva isso também leva</b> <small style="color:var(--muted)">(o que mais saiu junto nas vendas do último ano)</small><div class="tl-lista">${ps.map((p, k) => `<button type="button" class="tl-item" data-tl="${k}" title="Saiu junto em ${p.vezes} de ${p.base} vendas"><span>＋ ${esc(p.description)}</span><small>${esc(p.brand || '')}${p.brand ? ' · ' : ''}${brl(p.price)} · junto em ${p.vezes} vendas${Number(p.stock) > 0 ? '' : ' · <b style="color:var(--red)">sem estoque</b>'}</small></button>`).join('')}</div></div>` : '';
+    $$('#tambemLeva [data-tl]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { const p = await ok(sb.from('products').select('*').eq('id', ps[b.dataset.tl].product_id).single()); addProduto(p); } catch (e) { falhou(e); b.disabled = false; } }));
+  }, 600); };
   // Cliente: pelo código, pela busca (nome, código, CPF/CNPJ, telefone) ou pelo CNPJ (cadastro ou Receita).
   let clienteId = q.client_id || null;
   // Crédito (pedido do dono, 05/12/2026): assim que o cliente é escolhido ou o CPF/CNPJ é digitado, consulta Receita, Justiça
@@ -3584,7 +3619,7 @@ async function telaVendas(modo) {
 async function telaVenda(id) {
   const [v, itens] = await Promise.all([ok(sb.from('sales').select('*').eq('id', id).single()), ok(sb.from('sale_items').select('*').eq('sale_id', id).order('description'))]);
   app.innerHTML = `${barraVoltar('Venda nº ' + esc(v.number) + ' ' + statusSelo(v.status), '#/vendas')}
-  <div class="acoes topo"><button class="btn azul" id="pdf">PDF da venda</button><button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button><button class="btn" id="clonarVenda" title="Cria um orçamento novo com os mesmos itens, para outro cliente">📋 Clonar para outro cliente</button>${v.status === 'confirmada' && pode('emitir_nfe') ? '<button class="btn azul" id="emitirNfe">🧾 Emitir NF-e</button><button class="btn azul" id="enviarME">📦 Enviar pelo Melhor Envio</button>' : ''}${v.status === 'confirmada' ? '<button class="btn perigo" id="devolver">Registrar devolução</button>' : ''}${botaoHistorico('histVenda')}</div>
+  <div class="acoes topo"><button class="btn azul" id="pdf">PDF da venda</button><button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button><button class="btn" id="clonarVenda" title="Cria um orçamento novo com os mesmos itens, para outro cliente">📋 Clonar para outro cliente</button>${v.status === 'confirmada' && pode('emitir_nfe') ? '<button class="btn azul" id="emitirNfe">🧾 Emitir NF-e</button><button class="btn azul" id="enviarME">📦 Enviar pelo Melhor Envio</button>' : ''}${v.status === 'confirmada' ? '<button class="btn perigo" id="devolver">Registrar devolução</button>' : ''}<button class="btn" id="sacVenda">📣 Reclamação</button>${botaoHistorico('histVenda')}</div>
   <div id="nfesVenda"></div><div id="enviosVenda"></div>
   <div class="card">${v.client_code ? `<span class="selo">cliente ${v.client_code}</span> ` : ""}${v.freight_type ? `<span class="selo" title="${esc(FRETES[v.freight_type] || '')}">frete ${v.freight_type}</span> ` : ''}<b>${esc(v.client_name)}</b> ${v.client_doc ? '· ' + esc(v.client_doc) : ''}<br>${esc(v.client_phone || '')} ${esc(v.client_email || '')}<br><small style="color:var(--muted)">${dataBR(v.date)} ${esc(v.time)} · por ${esc(v.employee_name || '')} · orçamento nº <a href="#/orcamento/${v.quote_id}">${esc(v.quote_number)}</a></small>
   ${v.status === 'devolvida' ? `<p style="color:#9a6700">Devolvida em ${dataBR(v.returned_date)} por ${esc(v.returned_by_name || '')}${v.return_reason ? `<br>Motivo: <b>${esc(v.return_reason)}</b>` : ''}<br>💸 ${v.received_at ? `Recebimento de <b>${brl(v.total)}</b> (recebido em ${dataBR(v.received_at)}) <b>devolvido ao cliente</b> automaticamente.` : 'A venda não tinha sido recebida: o valor saiu do "a receber" automaticamente.'}</p>` : ''}</div>
@@ -3597,6 +3632,7 @@ async function telaVenda(id) {
   $('#pdf').onclick = () => pdfDocumento('PEDIDO DE VENDA', v, itens).catch(falhou);
   if (pode('vendas')) quadroAnexos('venda', v.id, $('#anexosVenda'));
   if ($('#histVenda')) $('#histVenda').onclick = () => dialogoHistorico('sales', v.id, 'Venda nº ' + v.number).catch(falhou);
+  $('#sacVenda').onclick = async () => { try { const c = v.client_code != null ? await ok(sb.from('clients').select('id').eq('code', v.client_code).maybeSingle()).catch(() => null) : null; await dialogoReclamacao(null, { client_id: c?.id || null, cliente: v.client_name || '', cliente_fone: v.client_phone || '', sale_id: v.id, venda_numero: String(v.number) }); } catch (e) { falhou(e); } };
   custosDosItens(itens, v.id).then((pm) => { if ($('#custoInterno')) $('#custoInterno').innerHTML = quadroCustoInterno(itens, v.discount_percent, pm); }).catch(() => {});
   if ($('#clonarVenda')) $('#clonarVenda').onclick = () => { S.clonar = { itens: itens.map((i) => ({ product_id: i.product_id, code: i.code, description: i.description, brand: i.brand, unit: i.unit, quantity: Number(i.quantity), unit_price: Number(i.unit_price) })), origem: v.number, desconto: v.discount_percent, frete: v.freight_type, pagto: v.payment_method, obs: v.observations }; location.hash = '#/orcamento/novo'; };
   enviosDaVenda(v, itens);
@@ -5832,7 +5868,7 @@ async function telaNFeEmitidas() {
   <div class="tabela" style="margin-top:12px"><table><thead><tr><th>Emitida em</th><th>NF-e</th><th>Cliente</th><th class="num">Valor</th><th>Situação</th><th class="esconde-cel">Emitida por</th></tr></thead><tbody id="lista"></tbody></table></div>`;
   let ns = [];
   const carregar = async () => {
-    let q = sb.from('nfe').select('id,sale_id,ambiente,serie,numero,chave,status,cstat,motivo,protocolo,valor,cliente,cliente_doc,emitida_por,emitida_em,dispositivo,cancelada_por,cancelada_em,motivo_cancelamento,protocolo_cancelamento').eq('modelo', '55').order('emitida_em', { ascending: false }).limit(1000);
+    let q = sb.from('nfe').select('id,sale_id,ambiente,serie,numero,chave,status,cstat,motivo,protocolo,valor,cliente,cliente_doc,emitida_por,emitida_em,dispositivo,cancelada_por,cancelada_em,motivo_cancelamento,protocolo_cancelamento,email_cliente_para,email_cliente_em,email_cliente_erro').eq('modelo', '55').order('emitida_em', { ascending: false }).limit(1000);
     const m = $('#mes').value; if (m) { const [a, b] = mesRange(m); q = q.gte('emitida_em', a + 'T00:00:00-03:00').lte('emitida_em', b + 'T23:59:59-03:00'); }
     if ($('#sit').value) q = q.eq('status', $('#sit').value);
     const t = limpaBusca($('#busca').value); if (t) q = q.or(`cliente.ilike.%${t}%,chave.ilike.%${t}%` + (/^[0-9]{1,9}$/.test(t) ? `,numero.eq.${t}` : ''));
@@ -5853,8 +5889,9 @@ async function detalheNFe(n, depois) {
     <table style="font-size:14px">${linha('Cliente', (n.cliente || '') + (n.cliente_doc ? ' · ' + n.cliente_doc : ''))}${linha('Valor', brl(n.valor))}${linha('Série', String(n.serie ?? ''))}${linha('Chave', n.chave)}${linha('Protocolo', n.protocolo)}${linha('SEFAZ', (n.cstat || '') + ' ' + (n.motivo || ''))}
     ${linha('Emitida por', n.emitida_por)}${linha('Emitida em', new Date(n.emitida_em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' }))}${linha('Aparelho', n.dispositivo)}
     ${n.status === 'cancelada' ? linha('Cancelada por', n.cancelada_por) + linha('Cancelada em', new Date(n.cancelada_em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })) + linha('Motivo', n.motivo_cancelamento) + linha('Protocolo do cancelamento', n.protocolo_cancelamento) : ''}</table>
+    ${n.status === 'autorizada' ? `<p class="dica" id="nfMailSt" style="margin:6px 0">${linhaEmailNF(n) || (n.ambiente === '1' ? 'Ainda não foi por e-mail ao cliente.' : 'Nota de teste: não vai para o cliente.')}</p>` : ''}
     ${n.status === 'rascunho' ? '<p class="dica">📝 <b>Rascunho</b>: ainda não foi enviado à SEFAZ. Veja o espelho, conclua para enviar ou exclua.</p>' : ''}
-    <div class="acoes">${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn pri" id="dConcluir">✅ Concluir e enviar à SEFAZ</button>' : ''}${n.status !== 'rejeitada' ? `<button type="button" class="btn azul" id="dDanfe">${n.status === 'rascunho' ? '👁 Espelho (PDF)' : '📄 DANFE (PDF)'}</button>` : ''}${n.status === 'cancelada' ? '<button type="button" class="btn azul" id="dCancPdf">📄 Comprovante do cancelamento (PDF)</button>' : ''}${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn perigo" id="dExcluirR">🗑 Excluir rascunho</button>' : ''}<button type="button" class="btn" id="dXml">⬇️ Baixar XML</button>${pode('emitir_nfe') && n.status !== 'rascunho' ? '<button type="button" class="btn" id="dClonar" title="Abre uma NF-e avulsa com os mesmos itens e cliente, para ajustar e emitir">📋 Clonar e emitir de novo</button>' : ''}${n.chave && n.status !== 'rejeitada' ? '<button type="button" class="btn" id="dConsultar">🔎 Consultar na SEFAZ</button>' : ''}${n.sale_id ? `<a class="btn" href="#/venda/${n.sale_id}">Ver a venda</a>` : ''}${podeCancelar ? '<button type="button" class="btn" id="dCce" title="Corrige dados que não mudam valores, impostos, destinatário nem datas">✍️ Carta de correção</button>' : ''}${podeCancelar ? '<button type="button" class="btn perigo" id="dCancelar">Cancelar NF-e</button>' : ''}</div>
+    <div class="acoes">${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn pri" id="dConcluir">✅ Concluir e enviar à SEFAZ</button>' : ''}${n.status !== 'rejeitada' ? `<button type="button" class="btn azul" id="dDanfe">${n.status === 'rascunho' ? '👁 Espelho (PDF)' : '📄 DANFE (PDF)'}</button>` : ''}${n.status === 'cancelada' ? '<button type="button" class="btn azul" id="dCancPdf">📄 Comprovante do cancelamento (PDF)</button>' : ''}${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn perigo" id="dExcluirR">🗑 Excluir rascunho</button>' : ''}<button type="button" class="btn" id="dXml">⬇️ Baixar XML</button>${botaoEmailNF(n)}${pode('emitir_nfe') && n.status !== 'rascunho' ? '<button type="button" class="btn" id="dClonar" title="Abre uma NF-e avulsa com os mesmos itens e cliente, para ajustar e emitir">📋 Clonar e emitir de novo</button>' : ''}${n.chave && n.status !== 'rejeitada' ? '<button type="button" class="btn" id="dConsultar">🔎 Consultar na SEFAZ</button>' : ''}${n.sale_id ? `<a class="btn" href="#/venda/${n.sale_id}">Ver a venda</a>` : ''}${podeCancelar ? '<button type="button" class="btn" id="dCce" title="Corrige dados que não mudam valores, impostos, destinatário nem datas">✍️ Carta de correção</button>' : ''}${podeCancelar ? '<button type="button" class="btn perigo" id="dCancelar">Cancelar NF-e</button>' : ''}</div>
     <div id="dCces"></div>
     <p id="dSefaz" class="dica" hidden></p>
     ${podeCancelar && horas > 24 ? '<p class="dica">Esta nota foi emitida há mais de 24 horas: a SEFAZ-BA pode recusar o cancelamento comum. Se recusar, fale com o contador.</p>' : ''}`,
@@ -5862,6 +5899,7 @@ async function detalheNFe(n, depois) {
       $('.fundo-dialogo:last-child .dialogo').classList.add('largo'); $('.fundo-dialogo:last-child #dCancela').remove(); // só "Fechar" (evita confundir com "Cancelar NF-e")
       if ($('#dDanfe')) $('#dDanfe').onclick = async () => { try { const x = await ok(sb.from('nfe').select('xml').eq('id', n.id).single()); await danfePDF(x.xml, { cancelada: n.status === 'cancelada' }); } catch (e) { falhou(e); } };
       if ($('#dCancPdf')) $('#dCancPdf').onclick = () => cancelamentoPDF(n).catch(falhou);
+      ligarEmailNF(n, $('.fundo-dialogo:last-child'));
       if ($('#dConcluir')) $('#dConcluir').onclick = async () => { try { const x = await ok(sb.from('nfe').select('dados').eq('id', n.id).single()); if (!x.dados?.v) return aviso('Rascunho sem os dados da nota.', true); $('.fundo-dialogo:last-child').remove(); emitirNFe(x.dados.v, depois, x.dados.itens, { id: n.id, dados: x.dados }); } catch (e) { falhou(e); } };
       if ($('#dExcluirR')) $('#dExcluirR').onclick = async () => { if (!await confirmar('Excluir este rascunho de NF-e? (Ele nunca foi enviado à SEFAZ.)')) return; try { await ok(sb.rpc('nfe_rascunho_excluir', { p_id: n.id })); $('.fundo-dialogo:last-child').remove(); aviso('Rascunho excluído.'); depois && depois(); } catch (e) { falhou(e); } };
       // Consulta a situação oficial da nota na SEFAZ-BA (pelo programa do PC) e mostra o link do portal nacional.
@@ -6073,7 +6111,7 @@ async function telaNFSe() {
   <div class="kpis" id="kpis"></div>
   <div class="tabela"><table><thead><tr><th>Emitida em</th><th>Nº</th><th>Tomador</th><th class="num">Valor</th><th>Situação</th><th class="esconde-cel">Por</th></tr></thead><tbody id="lista"></tbody></table></div>`;
   const carregar = async () => {
-    let q = sb.from('nfe').select('id,ambiente,serie,numero,ndps,chave,status,cstat,motivo,protocolo,valor,cliente,cliente_doc,emitida_por,emitida_em,dispositivo,cancelada_por,cancelada_em,motivo_cancelamento').eq('modelo', 'nfse').order('emitida_em', { ascending: false }).limit(300);
+    let q = sb.from('nfe').select('id,ambiente,serie,numero,ndps,chave,status,cstat,motivo,protocolo,valor,cliente,cliente_doc,emitida_por,emitida_em,dispositivo,cancelada_por,cancelada_em,motivo_cancelamento,email_cliente_para,email_cliente_em,email_cliente_erro').eq('modelo', 'nfse').order('emitida_em', { ascending: false }).limit(300);
     const mes = $('#mes').value; if (mes) { const [a, m] = mes.split('-').map(Number); q = q.gte('emitida_em', `${mes}-01T03:00:00Z`).lt('emitida_em', `${m === 12 ? a + 1 : a}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}-01T03:00:00Z`); }
     if ($('#sit').value) q = q.eq('status', $('#sit').value);
     const t = limpaBusca($('#busca').value); if (t) q = q.or(`cliente.ilike.%${t}%,cliente_doc.ilike.%${soDig(t) || t}%` + (/^\d{1,9}$/.test(t) ? `,numero.eq.${t}` : ''));
@@ -6238,10 +6276,13 @@ async function emitirNFSe(rascunho, depois) {
     const nx = autorizada && r.nfseXml ? new DOMParser().parseFromString(r.nfseXml, 'text/xml') : null;
     const numero = nx ? Number(nx.getElementsByTagNameNS('*', 'nNFSe')[0]?.textContent) || null : null;
     const reg = { modelo: 'nfse', ndps, rascunho_id: rascId || '', ambiente: amb, serie: Number(cfg.nfse_serie) || 1, numero, chave: autorizada ? r.chaveAcesso : null, status: autorizada ? 'autorizada' : 'rejeitada', cstat: autorizada ? '100' : (r.erros || [])[0]?.Codigo || String(r.http || ''), motivo: autorizada ? 'NFS-e gerada no Sistema Nacional' : errosNfse(r), protocolo: autorizada ? (nx?.getElementsByTagNameNS('*', 'nDFSe')[0]?.textContent || null) : null, valor: d.valor, cliente: d.nome || 'TOMADOR NÃO IDENTIFICADO', cliente_doc: d.doc, sale_id: '', dispositivo: dispositivo(), xml: autorizada ? (r.nfseXml || r.xmlAssinado) : (r.xmlAssinado || m.xml) };
-    try { await ok(sb.rpc('registrar_nfe', { p: reg })); } catch (e) { if (autorizada) await dialogo(`<h2 style="margin-top:0">⚠️ NFS-e emitida, mas não registrada</h2><p>O Sistema Nacional gerou a NFS-e nº ${numero ?? ''} (chave ${esc(r.chaveAcesso)}), mas o sistema não conseguiu gravar o registro (${esc(e.message)}). Baixe o XML agora e me avise.</p>`, 'Baixar XML', () => baixarArquivo(`NFSe${r.chaveAcesso}.xml`, r.nfseXml || '')); }
+    let nidS = null;
+    try { nidS = await ok(sb.rpc('registrar_nfe', { p: reg })); } catch (e) { if (autorizada) await dialogo(`<h2 style="margin-top:0">⚠️ NFS-e emitida, mas não registrada</h2><p>O Sistema Nacional gerou a NFS-e nº ${numero ?? ''} (chave ${esc(r.chaveAcesso)}), mas o sistema não conseguiu gravar o registro (${esc(e.message)}). Baixe o XML agora e me avise.</p>`, 'Baixar XML', () => baixarArquivo(`NFSe${r.chaveAcesso}.xml`, r.nfseXml || '')); }
     if (autorizada) {
       aviso('NFS-e emitida e registrada.');
-      const acao = await dialogo(`<h2 style="margin-top:0">✅ NFS-e nº ${numero ?? ''} emitida</h2><p>${esc(d.nome || 'Tomador não identificado')} · <b>${brl(d.valor)}</b><br><small>Chave ${esc(r.chaveAcesso)}</small></p><p style="color:var(--muted)">O administrador recebeu o e-mail de aviso.</p>`, '📄 DANFSe (PDF)', () => 'pdf');
+      let txtMail = '';
+      if (String(amb) === '1' && nidS) { aviso('Mandando a NFS-e para o e-mail do tomador…'); txtMail = textoEmailNF(await nfEmailCliente(nidS).catch((e) => ({ ok: false, motivo: e.message }))); }
+      const acao = await dialogo(`<h2 style="margin-top:0">✅ NFS-e nº ${numero ?? ''} emitida</h2><p>${esc(d.nome || 'Tomador não identificado')} · <b>${brl(d.valor)}</b><br><small>Chave ${esc(r.chaveAcesso)}</small></p>${txtMail ? `<p class="dica">${txtMail}</p>` : ''}<p style="color:var(--muted)">O administrador recebeu o e-mail de aviso.</p>`, '📄 DANFSe (PDF)', () => 'pdf');
       if (acao === 'pdf') pdfNFSe({ chave: r.chaveAcesso, ambiente: amb, status: 'autorizada', numero, ndps, xml: r.nfseXml }, cfg).catch(falhou);
     } else {
       await dialogo(`<h2 style="margin-top:0">❌ O Sistema Nacional recusou a NFS-e</h2><p><b>${esc(reg.motivo)}</b></p><p class="dica">Corrija o que a mensagem indica e conclua de novo.${rascId ? ' O rascunho continua salvo na lista de NFS-e.' : ' A tentativa ficou registrada na lista de NFS-e.'}</p>`, 'Entendi');
@@ -6258,10 +6299,12 @@ async function detalheNFSe(n, depois) {
     <table style="font-size:14px">${linha('Tomador', (n.cliente || '') + (n.cliente_doc ? ' · ' + formatarDoc(n.cliente_doc) : ''))}${linha('Valor', brl(n.valor))}${linha('Nº da DPS', String(n.ndps ?? ''))}${linha('Chave de acesso', n.chave)}${linha('Situação', (n.cstat ? n.cstat + ' · ' : '') + (n.motivo || ''))}
     ${linha('Emitida por', n.emitida_por)}${linha('Emitida em', quando(n.emitida_em))}${linha('Aparelho', n.dispositivo)}
     ${n.status === 'cancelada' ? linha('Cancelada por', n.cancelada_por) + linha('Cancelada em', quando(n.cancelada_em)) + linha('Motivo', n.motivo_cancelamento) : ''}</table>
+    ${n.status === 'autorizada' ? `<p class="dica" id="nfMailSt" style="margin:6px 0">${linhaEmailNF(n) || (n.ambiente === '1' ? 'Ainda não foi por e-mail ao tomador.' : 'Nota de teste: não vai para o tomador.')}</p>` : ''}
     ${n.status === 'rascunho' ? '<p class="dica">📝 <b>Rascunho</b>: ainda não foi enviado ao Sistema Nacional. Veja o espelho, conclua para emitir ou exclua.</p>' : ''}
-    <div class="acoes">${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn pri" id="sConcluir">✅ Concluir e emitir</button>' : ''}${n.status !== 'rejeitada' ? `<button type="button" class="btn azul" id="sPdf">${n.status === 'rascunho' ? '👁 Espelho (PDF)' : '📄 DANFSe (PDF)'}</button>` : ''}${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn perigo" id="sExcluir">🗑 Excluir rascunho</button>' : ''}<button type="button" class="btn" id="sXml">⬇️ Baixar XML</button>${pode('emitir_nfe') && n.status !== 'rascunho' ? '<button type="button" class="btn" id="sClonar" title="Abre uma NFS-e nova com o mesmo tomador e serviço, para ajustar e emitir">📋 Clonar e emitir de novo</button>' : ''}${n.chave ? '<button type="button" class="btn" id="sConsultar">🔎 Consultar no Sistema Nacional</button>' : ''}${podeCancelar ? '<button type="button" class="btn perigo" id="sCancelar">Cancelar NFS-e</button>' : ''}</div>
+    <div class="acoes">${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn pri" id="sConcluir">✅ Concluir e emitir</button>' : ''}${n.status !== 'rejeitada' ? `<button type="button" class="btn azul" id="sPdf">${n.status === 'rascunho' ? '👁 Espelho (PDF)' : '📄 DANFSe (PDF)'}</button>` : ''}${n.status === 'rascunho' && pode('emitir_nfe') ? '<button type="button" class="btn perigo" id="sExcluir">🗑 Excluir rascunho</button>' : ''}<button type="button" class="btn" id="sXml">⬇️ Baixar XML</button>${botaoEmailNF(n)}${pode('emitir_nfe') && n.status !== 'rascunho' ? '<button type="button" class="btn" id="sClonar" title="Abre uma NFS-e nova com o mesmo tomador e serviço, para ajustar e emitir">📋 Clonar e emitir de novo</button>' : ''}${n.chave ? '<button type="button" class="btn" id="sConsultar">🔎 Consultar no Sistema Nacional</button>' : ''}${podeCancelar ? '<button type="button" class="btn perigo" id="sCancelar">Cancelar NFS-e</button>' : ''}</div>
     <p id="sRes" class="dica" hidden></p>`, 'Fechar', null, () => {
     $('.fundo-dialogo:last-child .dialogo').classList.add('largo'); $('.fundo-dialogo:last-child #dCancela').remove();
+    ligarEmailNF(n, $('.fundo-dialogo:last-child'));
     const fechaEsta = () => $('.fundo-dialogo:last-child').remove();
     const lerNota = async (campos) => ok(sb.from('nfe').select(campos).eq('id', n.id).single());
     const cfgAtual = async () => (await ok(sb.from('company_settings').select('nfe_config').eq('id', 1).single())).nfe_config || {};
@@ -6543,6 +6586,7 @@ async function danfsePDF(xml, cfg = {}, opc = {}) {
   // ---- Marca d'água ----
   const marca = opc.cancelada ? 'CANCELADA' : opc.substituida ? 'SUBSTITUÍDA' : '';
   if (marca) { fonte(80, false); pdf.setTextColor(166); pdf.text(marca, 105, 175, { align: 'center', angle: 35 }); pdf.setTextColor(0); }
+  if (opc.base64) return pdf.output('datauristring').split(',')[1]; // para o e-mail ao cliente (função nf-email)
   pdf.save(`${espelho ? 'ESPELHO-NFSe-DPS' + t(dps, 'nDPS') : 'NFSe-' + t(inf, 'nNFSe')}.pdf`);
 }
 
@@ -6766,7 +6810,9 @@ async function emitirNFe(v, depois, itensAvulsos, rascunho) {
     try { await vincular(nid); } catch (e) { aviso('A NF-e foi registrada, mas não consegui ligar todas as vendas a ela: ' + e.message, true); }
     if (autorizada) {
       aviso('NF-e autorizada e registrada.');
-      const acao = await dialogo(`<h2 style="margin-top:0">✅ NF-e nº ${numero} autorizada</h2><p>Protocolo ${esc(r.protocolo || '')}<br>${esc(dest.nome)} · <b>${brl(m.vNF)}</b></p><p style="color:var(--muted)">O administrador recebeu o e-mail de aviso.</p>`, '📄 DANFE (PDF)', () => 'danfe');
+      let txtMail = ''; // NF por e-mail ao cliente (script 88): DANFE + XML para o e-mail do cadastro
+      if (String(amb) === '1' && nid) { aviso('Mandando a NF-e para o e-mail do cliente…'); txtMail = textoEmailNF(await nfEmailCliente(nid).catch((e) => ({ ok: false, motivo: e.message }))); }
+      const acao = await dialogo(`<h2 style="margin-top:0">✅ NF-e nº ${numero} autorizada</h2><p>Protocolo ${esc(r.protocolo || '')}<br>${esc(dest.nome)} · <b>${brl(m.vNF)}</b></p>${txtMail ? `<p class="dica">${txtMail}</p>` : ''}<p style="color:var(--muted)">O administrador recebeu o e-mail de aviso.</p>`, '📄 DANFE (PDF)', () => 'danfe');
       if (acao === 'danfe') danfePDF(r.xmlAutorizado).catch(falhou);
     } else {
       await dialogo(`<h2 style="margin-top:0">❌ A SEFAZ recusou a NF-e</h2><p><b>${esc(reg.cstat)} – ${esc(reg.motivo)}</b></p><p class="dica">Corrija o que a mensagem indica (produto, cliente ou dados fiscais) e conclua de novo.${rascId ? ' O rascunho continua salvo em Notas fiscais › NF-e emitidas.' : ' A tentativa ficou registrada em Notas fiscais › NF-e emitidas.'}</p>`, 'Entendi');
@@ -6963,6 +7009,7 @@ async function danfePDF(xml, opc = {}) {
   // Nota cancelada: marca "CANCELADA" em todas as folhas, para o DANFE não circular como nota válida.
   if (opc.cancelada) for (let pg = 1; pg <= nFolhas; pg++) { pdf.setPage(pg); if (pdf.GState) pdf.setGState(new pdf.GState({ opacity: 0.4 })); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(60); pdf.setTextColor(220, 30, 30); pdf.text('CANCELADA', 105, 175, { align: 'center', angle: 30 }); pdf.setFontSize(12); pdf.text('NF-e cancelada na SEFAZ - sem valor fiscal', 105, 190, { align: 'center', angle: 30 }); pdf.setTextColor(0); if (pdf.GState) pdf.setGState(new pdf.GState({ opacity: 1 })); }
   pdf.setPage(nFolhas);
+  if (opc.base64) return pdf.output('datauristring').split(',')[1]; // para o e-mail ao cliente (função nf-email)
   pdf.save(`${espelho ? 'ESPELHO-NFe' : 'DANFE'}-${t(ide, 'nNF')}-${chave.slice(-6)}.pdf`);
 }
 // E-mail de boas-vindas (função "boas-vindas" no Supabase, envia pelo Gmail da HIGIVARO). Nunca trava o cadastro se falhar.
@@ -9232,9 +9279,9 @@ window.addEventListener('offline', () => { if (location.hash === '#/pedido-offli
 // vê tudo e toca em Confirmar e publicar (sobe pela API oficial) ou Não publicar. Nada sobe sem esse toque.
 // ---------- Lote 1 (20/12/2026, script 87): histórico de alterações, lixeira, aparelhos conectados e anexos ----------
 const HIST_TAB = { products: 'Produto', clients: 'Cliente', sales: 'Venda', quotes: 'Orçamento', expenses: 'Despesa', lotes: 'Lote', profiles: 'Usuário',
-  company_settings: 'Configurações', contratos: 'Contrato', contrato_itens: 'Item de contrato', empenhos: 'Empenho', pedidos_recorrentes: 'Pedido recorrente', anexos: 'Anexo' };
+  company_settings: 'Configurações', contratos: 'Contrato', contrato_itens: 'Item de contrato', empenhos: 'Empenho', pedidos_recorrentes: 'Pedido recorrente', anexos: 'Anexo', reclamacoes: 'Reclamação' };
 const HIST_ACAO = { criou: 'criou', alterou: 'alterou', excluiu: 'excluiu', restaurou: 'restaurou da lixeira' };
-const HIST_CAMPO = { price: 'Preço de varejo', price_wholesale: 'Preço de atacado', cost: 'Custo', stock: 'Estoque', min_stock: 'Estoque mínimo', description: 'Descrição',
+const HIST_CAMPO = { segmento: 'Segmento', solucao: 'Solução', prazo: 'Prazo', tipo: 'Tipo', descricao: 'O que aconteceu', resolvido_em: 'Resolvida em', resolvido_por_nome: 'Resolvida por', cliente: 'Cliente', produto: 'Produto', venda_numero: 'Venda nº', price: 'Preço de varejo', price_wholesale: 'Preço de atacado', cost: 'Custo', stock: 'Estoque', min_stock: 'Estoque mínimo', description: 'Descrição',
   name: 'Nome', full_name: 'Nome', doc: 'CPF/CNPJ', phone: 'Telefone', email: 'E-mail', address: 'Endereço', notes: 'Observações', observations: 'Informação adicional',
   status: 'Situação', payment_status: 'Pagamento', payment_method: 'Forma de pagamento', due_date: 'Vencimento', received_at: 'Recebido em', received_by: 'Recebido por',
   total: 'Total', subtotal: 'Subtotal', discount_percent: 'Desconto (%)', amount: 'Valor', value: 'Valor', saldo: 'Saldo', preco: 'Preço', preco_atacado: 'Preço de atacado',
@@ -9305,7 +9352,7 @@ async function telaHistorico() {
 }
 
 // ---------- Lixeira ----------
-const LIX_ICONE = { products: '📦', clients: '👤', quotes: '📝', expenses: '🧾', contratos: '📑', contrato_itens: '📑', empenhos: '📑', pedidos_recorrentes: '🔁', anexos: '📎' };
+const LIX_ICONE = { products: '📦', clients: '👤', quotes: '📝', expenses: '🧾', contratos: '📑', contrato_itens: '📑', empenhos: '📑', pedidos_recorrentes: '🔁', anexos: '📎', reclamacoes: '📣' };
 const LIX_FILHO = { quote_items: ['item', 'itens'], lotes: ['lote', 'lotes'], contrato_itens: ['item', 'itens'], empenhos: ['empenho', 'empenhos'], empenho_itens: null, anexos: ['anexo', 'anexos'],
   credito_clientes: null, credito_alertas: null, pedido_links: null, pedidos_recorrentes: ['pedido recorrente', 'pedidos recorrentes'], produto_documentos: ['documento', 'documentos'] };
 function lixResumo(l) {
@@ -9316,7 +9363,7 @@ function lixResumo(l) {
 async function apagarArquivosAnexo(arqs) { if (arqs && arqs.length) { const { error } = await sb.storage.from('anexos').remove(arqs); if (error) console.warn(error); } }
 async function telaLixeira() {
   if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
-  app.innerHTML = `${secao('admin', '#/admin/lixeira')}<p class="dica">O que for excluído (produto, cliente, orçamento, despesa, contrato, empenho, pedido recorrente, anexo) fica aqui por 30 dias, com tudo o que saiu junto. Depois some sozinho.</p><div id="lxLista"><p class="vazio">Carregando…</p></div>`;
+  app.innerHTML = `${secao('admin', '#/admin/lixeira')}<p class="dica">O que for excluído (produto, cliente, orçamento, despesa, contrato, empenho, pedido recorrente, anexo, reclamação) fica aqui por 30 dias, com tudo o que saiu junto. Depois some sozinho.</p><div id="lxLista"><p class="vazio">Carregando…</p></div>`;
   let ls;
   try { ls = await ok(sb.from('lixeira').select('*').order('apagado_em', { ascending: false }).limit(300)); } catch (e) { $('#lxLista').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; return; }
   // Os que têm arquivo de anexo e passaram dos 30 dias saem por aqui (o arquivo também precisa ser apagado).
@@ -9462,6 +9509,435 @@ async function quadroAnexos(tipo, donoId, box) {
     desenhar();
   };
   desenhar();
+}
+
+// ===================== Lote 2 das melhorias (20/12/2026, script 88) =====================
+// ---------- Segmento do cliente (item 179): pela CNAE da Receita, a mesma regra da prospecção ----------
+const SEGMENTOS = ['Órgãos públicos', 'Escolas e creches', 'Clínicas e saúde', 'Restaurantes e lanchonetes', 'Hotéis e pousadas', 'Mercados e padarias',
+  'Condomínios', 'Empresas de limpeza', 'Salões e estética', 'Academias e esportes', 'Veterinárias e pet', 'Lavanderias', 'Lava-jatos e oficinas',
+  'Igrejas e associações', 'Assistência social', 'Escritórios', 'Agro e fazendas', 'Indústria de alimentos', 'Indústria', 'Construção', 'Transporte',
+  'Turismo', 'Lazer e eventos', 'Comércio', 'Atacado', 'Distribuidor de embalagens', 'Distribuidor de limpeza (concorrente)', 'Serviços', 'Pessoa física', 'Outros'];
+const RAMOS_CNAE = [['5611', 'Restaurantes e lanchonetes'], ['5612', 'Restaurantes e lanchonetes'], ['5620', 'Restaurantes e lanchonetes'], ['551', 'Hotéis e pousadas'], ['559', 'Hotéis e pousadas'],
+  ['85', 'Escolas e creches'], ['86', 'Clínicas e saúde'], ['87', 'Clínicas e saúde'], ['75', 'Veterinárias e pet'], ['9602', 'Salões e estética'], ['9313', 'Academias e esportes'], ['931', 'Academias e esportes'],
+  ['812', 'Empresas de limpeza'], ['8111', 'Empresas de limpeza'], ['8112', 'Condomínios'], ['9601', 'Lavanderias'], ['4711', 'Mercados e padarias'], ['4712', 'Mercados e padarias'], ['4721', 'Mercados e padarias'],
+  ['4722', 'Mercados e padarias'], ['4723', 'Mercados e padarias'], ['4724', 'Mercados e padarias'], ['4729', 'Mercados e padarias'], ['1091', 'Mercados e padarias'], ['4520005', 'Lava-jatos e oficinas'],
+  ['452', 'Lava-jatos e oficinas'], ['45', 'Lava-jatos e oficinas'], ['84', 'Órgãos públicos'], ['9491', 'Igrejas e associações'], ['94', 'Igrejas e associações'], ['9609', 'Serviços'], ['4789004', 'Veterinárias e pet'],
+  ['4649408', 'Distribuidor de limpeza (concorrente)'], ['4686902', 'Distribuidor de embalagens'], ['4772', 'Comércio'], ['47', 'Comércio'], ['46', 'Atacado'],
+  ['69', 'Escritórios'], ['70', 'Escritórios'], ['71', 'Escritórios'], ['72', 'Escritórios'], ['73', 'Escritórios'], ['74', 'Escritórios'], ['64', 'Escritórios'], ['65', 'Escritórios'], ['66', 'Escritórios'], ['68', 'Escritórios'],
+  ['01', 'Agro e fazendas'], ['02', 'Agro e fazendas'], ['03', 'Agro e fazendas'], ['10', 'Indústria de alimentos'], ['11', 'Indústria de alimentos'], ['41', 'Construção'], ['42', 'Construção'], ['43', 'Construção'],
+  ['49', 'Transporte'], ['50', 'Transporte'], ['51', 'Transporte'], ['52', 'Transporte'], ['53', 'Transporte'], ['77', 'Serviços'], ['78', 'Serviços'], ['79', 'Turismo'], ['80', 'Serviços'], ['82', 'Serviços'],
+  ['90', 'Lazer e eventos'], ['91', 'Lazer e eventos'], ['92', 'Lazer e eventos'], ['93', 'Lazer e eventos'], ['95', 'Serviços'], ['96', 'Serviços'], ['88', 'Assistência social'], ['97', 'Serviços']].sort((a, b) => b[0].length - a[0].length);
+function ramoCnae(cnae) {
+  const c = soDig(cnae); if (!c) return '';
+  for (const [p, r] of RAMOS_CNAE) if (c.startsWith(p)) return r;
+  const d = Number(c.slice(0, 2)); return d >= 5 && d <= 33 ? 'Indústria' : 'Outros';
+}
+const segmentoPelaReceita = (r) => (!r ? '' : String(r.natureza_cod || '').startsWith('1') ? 'Órgãos públicos' : ramoCnae(r.cnae));
+const opcoesSegmento = (v) => `<option value="">— automático pelo CPF/CNPJ —</option>${[...SEGMENTOS, ...(v && !SEGMENTOS.includes(v) ? [v] : [])].map((s) => `<option ${s === v ? 'selected' : ''}>${esc(s)}</option>`).join('')}`;
+// Completa pela Receita (BrasilAPI) o segmento dos clientes com CNPJ que ainda estão sem (um por vez, sem pressa).
+async function completarSegmentos(st) {
+  const cs = (await ok(sb.from('clients').select('id,doc').is('segmento', null).limit(3000))).filter((c) => soDig(c.doc).length === 14);
+  let n = 0, achou = 0;
+  for (const c of cs) {
+    st(`🔎 Consultando a Receita: ${++n} de ${cs.length}…`);
+    const r = await buscarCnpj(soDig(c.doc)), s = segmentoPelaReceita(r);
+    if (s) { try { await ok(sb.from('clients').update({ segmento: s }).eq('id', c.id)); achou++; } catch { /* segue */ } }
+    await new Promise((fim) => setTimeout(fim, 600));
+  }
+  return { total: cs.length, achou };
+}
+
+// ---------- Extrato do cliente em PDF (item 104) ----------
+const PER_EXTRATO = { '12m': 'Últimos 12 meses', ano: 'Este ano', passado: 'Ano passado', tudo: 'Todas as compras', aberto: 'Só o que está em aberto' };
+function periodoExtrato(p) {
+  const h = hoje(), a = Number(h.slice(0, 4));
+  if (p === '12m') { const d = new Date(h + 'T12:00:00'); d.setFullYear(d.getFullYear() - 1); return [d.toISOString().slice(0, 10), h]; }
+  if (p === 'ano') return [a + '-01-01', h];
+  if (p === 'passado') return [(a - 1) + '-01-01', (a - 1) + '-12-31'];
+  return [null, null];
+}
+async function vendasDoCliente(c, ini, fim) {
+  // A venda guarda o código e o CPF/CNPJ do cliente (não o id do cadastro).
+  const f = [`client_code.eq.${Number(c.code) || 0}`]; if (soDig(c.doc).length >= 11) f.push(`client_doc.eq.${c.doc}`, `client_doc.eq.${soDig(c.doc)}`);
+  let q = sb.from('sales').select('id,number,date,total,payment_method,payment_status,due_date,received_at,status,bonificacao,returned_date').or(f.join(',')).order('date', { ascending: false }).limit(2000);
+  if (ini) q = q.gte('date', ini); if (fim) q = q.lte('date', fim);
+  return (await ok(q)).filter((v) => !v.status || v.status === 'confirmada');
+}
+const situacaoExtrato = (v) => v.payment_status === 'devolvido' ? ['Devolvida', 'devolvida'] : v.bonificacao ? ['Bonificação', ''] : v.payment_status === 'recebido' ? [`Pago${v.received_at ? ' em ' + dataBR(String(v.received_at).slice(0, 10)) : ''}`, 'recebido']
+  : v.due_date && diasAtraso(v.due_date) > 0 ? [textoPrazo(v.due_date), 'vencido'] : [`A vencer${v.due_date ? ' ' + dataBR(String(v.due_date).slice(0, 10)) : ''}`, 'aberto'];
+function resumoExtrato(vs) {
+  const conta = vs.filter((v) => v.payment_status !== 'devolvido' && !v.bonificacao), soma = (l) => l.reduce((s, v) => s + Number(v.total || 0), 0);
+  const ab = conta.filter((v) => v.payment_status !== 'recebido');
+  return { comprado: soma(conta), pago: soma(conta.filter((v) => v.payment_status === 'recebido')), aberto: soma(ab), vencido: soma(ab.filter((v) => v.due_date && diasAtraso(v.due_date) > 0)), n: conta.length };
+}
+async function dialogoExtrato(c) {
+  const corpo = async () => {
+    const p = $('#exPer').value, [ini, fim] = periodoExtrato(p);
+    let vs = await vendasDoCliente(c, ini, fim); if (p === 'aberto') vs = vs.filter((v) => v.payment_status === 'aberto' && !v.bonificacao);
+    const nfs = vs.length ? await ok(sb.from('nfe').select('sale_id,numero').in('sale_id', vs.map((v) => v.id)).eq('status', 'autorizada')).catch(() => []) : [];
+    const nf = Object.fromEntries(nfs.map((n) => [n.sale_id, n.numero])), r = resumoExtrato(vs);
+    return { vs, nf, r, p };
+  };
+  let dados = null;
+  const desenhar = async () => {
+    const box = $('.fundo-dialogo:last-child #exCorpo'); box.innerHTML = '<p class="vazio">Carregando…</p>';
+    try { dados = await corpo(); } catch (e) { box.innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; return; }
+    const { vs, nf, r } = dados;
+    box.innerHTML = `<div class="kpis2" style="margin:8px 0"><div class="kpi"><small>Comprado</small><strong>${brl(r.comprado)}</strong></div><div class="kpi"><small>Pago</small><strong style="color:var(--green-d)">${brl(r.pago)}</strong></div>
+      <div class="kpi"><small>Em aberto</small><strong>${brl(r.aberto)}</strong></div><div class="kpi"><small>Vencido</small><strong style="color:${r.vencido ? 'var(--red)' : 'inherit'}">${brl(r.vencido)}</strong></div></div>
+      <div class="tabela"><table><thead><tr><th>Venda</th><th class="esconde-cel">NF</th><th class="num">Valor</th><th>Situação</th></tr></thead><tbody>
+      ${vs.map((v) => { const [t, cl] = situacaoExtrato(v); return `<tr><td>nº ${esc(v.number)}<br><small style="color:var(--muted)">${dataBR(v.date)} · ${esc(v.payment_method || '')}</small></td><td class="esconde-cel">${nf[v.id] ? 'nº ' + esc(nf[v.id]) : '—'}</td><td class="num">${brl(v.total)}</td><td><span class="selo ${cl}">${esc(t)}</span></td></tr>`; }).join('') || '<tr><td colspan="4" class="vazio">Nenhuma compra neste período.</td></tr>'}</tbody></table></div>`;
+  };
+  await dialogo(`<h2 style="margin-top:0">📄 Extrato do cliente</h2><p style="color:var(--muted);margin-top:0">${esc(c.code)} · ${esc(c.name)}</p>
+    <div class="linha"><div style="flex:0 1 260px"><label>Período</label><select id="exPer">${Object.entries(PER_EXTRATO).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+    <div style="flex:0 0 auto;align-self:flex-end"><button type="button" class="btn azul" id="exPdf">📄 Baixar PDF</button></div></div><div id="exCorpo"></div>`, 'Fechar', null, () => {
+    const j = $('.fundo-dialogo:last-child'); $('.dialogo', j).classList.add('largo'); $('#dCancela', j)?.remove();
+    $('#exPer', j).onchange = () => desenhar().catch(falhou);
+    $('#exPdf', j).onclick = () => { if (dados) pdfExtrato(c, dados).catch(falhou); };
+    desenhar().catch(falhou);
+  });
+}
+function pdfExtrato(c, { vs, nf, r, p }) {
+  const [ini, fim] = periodoExtrato(p);
+  const per = ini ? `${dataBR(ini)} a ${dataBR(fim)}` : PER_EXTRATO[p];
+  return pdfTabela('EXTRATO DO CLIENTE', String(c.name || '').slice(0, 38), [['Comprado', brl(r.comprado)], ['Pago', brl(r.pago)], ['Em aberto', brl(r.aberto)], ['Vencido', brl(r.vencido)]],
+    ['Data', 'Venda', 'NF', 'Pagamento', 'Vencimento', 'Valor', 'Situação'],
+    vs.map((v) => [dataBR(v.date), 'nº ' + v.number, nf[v.id] ? 'nº ' + nf[v.id] : '—', v.payment_method || '—', v.due_date ? dataBR(String(v.due_date).slice(0, 10)) : '—', brl(v.total), situacaoExtrato(v)[0]]),
+    { 0: { cellWidth: 20 }, 1: { cellWidth: 18 }, 2: { cellWidth: 16 }, 4: { cellWidth: 22 }, 5: { halign: 'right', cellWidth: 24, fontStyle: 'bold' }, 6: { cellWidth: 36 } },
+    `Extrato-${c.code}`, { linha: 'Período: ' + per });
+}
+
+// ---------- Reclamações / SAC (item 21) ----------
+const SAC_TIPOS = { produto: 'Produto (defeito, vazamento, qualidade)', entrega: 'Entrega (atraso, avaria)', pedido: 'Pedido errado ou faltando item', atendimento: 'Atendimento', cobranca: 'Cobrança ou nota fiscal', outro: 'Outro' };
+const SAC_ST = { aberta: 'Aberta', andamento: 'Em andamento', resolvida: 'Resolvida' };
+const sacAtrasada = (x) => x.status !== 'resolvida' && x.prazo && diasAtraso(x.prazo) > 0;
+const seloSac = (x) => x.status === 'resolvida' ? '<span class="selo recebido">resolvida</span>' : sacAtrasada(x) ? `<span class="selo vencido">atrasada · ${textoPrazo(x.prazo).toLowerCase()}</span>` : `<span class="selo ${x.status === 'andamento' ? 'aguardando' : 'aberto'}">${SAC_ST[x.status].toLowerCase()}${x.prazo ? ' · prazo ' + dataBR(x.prazo) : ''}</span>`;
+// Nova reclamação ou edição. pre = { client_id, cliente, cliente_fone, sale_id, venda_numero }.
+async function dialogoReclamacao(x, pre = {}) {
+  x = x || { tipo: 'produto', status: 'aberta', ...pre };
+  const prazoPadrao = (() => { const d = new Date(hoje() + 'T12:00:00'); d.setDate(d.getDate() + 3); return d.toISOString().slice(0, 10); })();
+  const r = await dialogo(`<h2 style="margin-top:0">${x.id ? '📣 Reclamação nº ' + x.id : '📣 Nova reclamação'}</h2>
+    ${x.id ? `<p style="color:var(--muted);margin-top:0">Aberta por ${esc(x.criado_por_nome || '—')} em ${new Date(x.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).slice(0, 17)}${x.resolvido_em ? ` · resolvida por ${esc(x.resolvido_por_nome || '—')} em ${new Date(x.resolvido_em).toLocaleDateString('pt-BR')}` : ''}</p>` : ''}
+    <div class="linha"><div style="flex:2 1 240px;position:relative"><label>Cliente *</label><input id="rcCli" value="${esc(x.cliente || '')}" placeholder="Nome, código ou CPF/CNPJ" autocomplete="off"><div id="rcSug"></div></div>
+      <div><label>Telefone</label><input id="rcFone" value="${esc(x.cliente_fone || '')}" inputmode="tel"></div></div>
+    <div class="linha"><div><label>Tipo</label><select id="rcTipo">${Object.entries(SAC_TIPOS).map(([k, v]) => `<option value="${k}" ${x.tipo === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div style="flex:0 1 140px"><label>Venda nº</label><input id="rcVenda" value="${esc(x.venda_numero || '')}" inputmode="numeric" placeholder="opcional"></div>
+      <div><label>Produto</label><input id="rcProd" value="${esc(x.produto || '')}" placeholder="opcional"></div></div>
+    <label>O que aconteceu *</label><textarea id="rcDesc" placeholder="Ex.: 2 galões de detergente chegaram vazando">${esc(x.descricao || '')}</textarea>
+    <div class="linha"><div style="flex:0 1 200px"><label>Situação</label><select id="rcSt">${Object.entries(SAC_ST).map(([k, v]) => `<option value="${k}" ${x.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div style="flex:0 1 180px"><label>Prazo para resolver</label><input id="rcPrazo" type="date" value="${esc(x.prazo || prazoPadrao)}"></div></div>
+    <label>Solução / o que foi feito</label><textarea id="rcSol" placeholder="Ex.: troca dos 2 galões na entrega de sexta">${esc(x.solucao || '')}</textarea>`,
+  x.id ? 'Salvar' : 'Registrar', () => {
+    const j = $('.fundo-dialogo:last-child'), v = (id) => $(id, j).value.trim();
+    if (v('#rcCli').length < 3) { aviso('Informe o cliente.', true); return undefined; }
+    if (v('#rcDesc').length < 5) { aviso('Conte o que aconteceu.', true); return undefined; }
+    if (v('#rcSt') === 'resolvida' && !v('#rcSol')) { aviso('Para marcar como resolvida, escreva a solução.', true); return undefined; }
+    return { cliente: v('#rcCli').toUpperCase(), cliente_fone: v('#rcFone') || null, tipo: v('#rcTipo'), venda_numero: soDig(v('#rcVenda')) || null, produto: v('#rcProd') || null,
+      descricao: v('#rcDesc'), status: v('#rcSt'), prazo: v('#rcPrazo') || null, solucao: v('#rcSol') || null, client_id: j._cli !== undefined ? j._cli : x.client_id || null };
+  }, () => {
+    const j = $('.fundo-dialogo:last-child'); $('.dialogo', j).classList.add('largo');
+    let tb; $('#rcCli', j).oninput = () => { clearTimeout(tb); j._cli = null; tb = setTimeout(async () => {
+      const t = $('#rcCli', j).value; if (t.trim().length < 2) return ($('#rcSug', j).innerHTML = '');
+      const cs = await buscarClientes(t, 8).catch(() => []);
+      $('#rcSug', j).innerHTML = cs.length ? `<div class="sugestoes">${cs.map((c) => `<div data-id="${c.id}"><b>${esc(c.code)} · ${esc(c.name)}</b><br><small>${esc(c.doc || '')} · ${esc(c.phone || '')}</small></div>`).join('')}</div>` : '';
+      $$('#rcSug [data-id]', j).forEach((d) => (d.onclick = () => { const c = cs.find((y) => y.id === d.dataset.id); j._cli = c.id; $('#rcCli', j).value = c.name; if (c.phone && !$('#rcFone', j).value) $('#rcFone', j).value = c.phone; $('#rcSug', j).innerHTML = ''; }));
+    }, 300); };
+  });
+  if (!r) return null;
+  // Venda pelo número (liga a reclamação à venda, se existir).
+  if (r.venda_numero && r.venda_numero !== String(x.venda_numero || '')) { const v = await ok(sb.from('sales').select('id,client_code').eq('number', Number(r.venda_numero)).maybeSingle()).catch(() => null); r.sale_id = v?.id || null;
+    if (!r.client_id && v?.client_code) { const c = await ok(sb.from('clients').select('id').eq('code', v.client_code).maybeSingle()).catch(() => null); r.client_id = c?.id || null; } }
+  else if (!r.venda_numero) r.sale_id = null;
+  if (x.sale_id && r.venda_numero === String(x.venda_numero || '')) r.sale_id = x.sale_id;
+  const salvo = x.id ? await ok(sb.from('reclamacoes').update(r).eq('id', x.id).select('id').single()) : await ok(sb.from('reclamacoes').insert(r).select('id').single());
+  aviso(x.id ? 'Reclamação salva.' : `Reclamação nº ${salvo.id} registrada.`);
+  return salvo.id;
+}
+async function telaSac() {
+  app.innerHTML = `${secao('clientes', '#/clientes/sac')}
+  <div class="linha"><div style="flex:0 1 220px"><label>Mostrar</label><select id="scFil"><option value="pend">Abertas e em andamento</option><option value="atr">Só as atrasadas</option><option value="res">Resolvidas</option><option value="">Todas</option></select></div>
+    <div><label>Buscar</label><input id="scBusca" placeholder="Cliente, produto, nº da venda ou texto"></div>
+    <div style="flex:0 0 auto;align-self:flex-end"><button class="btn pri" id="scNova">➕ Nova reclamação</button></div></div>
+  <div id="scKpis" style="margin-top:10px"></div><div id="scLista" style="margin-top:8px"><p class="vazio">Carregando…</p></div>`;
+  let L = [];
+  const desenhar = () => {
+    const f = $('#scFil').value, ps = semAcento(limpaBusca($('#scBusca').value)).split(/\s+/).filter(Boolean);
+    const pend = L.filter((x) => x.status !== 'resolvida'), atr = pend.filter(sacAtrasada), res = L.filter((x) => x.status === 'resolvida');
+    const dias = res.filter((x) => x.resolvido_em).map((x) => (new Date(x.resolvido_em) - new Date(x.criado_em)) / 864e5);
+    $('#scKpis').innerHTML = `<div class="kpis2"><div class="kpi"><small>Abertas</small><strong>${pend.length}</strong></div><div class="kpi"><small>Atrasadas</small><strong style="color:${atr.length ? 'var(--red)' : 'inherit'}">${atr.length}</strong></div>
+      <div class="kpi"><small>Resolvidas (90 dias)</small><strong>${res.filter((x) => new Date(x.resolvido_em) > Date.now() - 90 * 864e5).length}</strong></div><div class="kpi"><small>Tempo médio para resolver</small><strong>${dias.length ? (dias.reduce((s, d) => s + d, 0) / dias.length).toFixed(1).replace('.', ',') + ' dias' : '—'}</strong></div></div>`;
+    let V = f === 'pend' ? pend : f === 'atr' ? atr : f === 'res' ? res : L;
+    if (ps.length) V = V.filter((x) => ps.every((w) => semAcento(`${x.id} ${x.cliente} ${x.produto || ''} ${x.venda_numero || ''} ${x.descricao} ${x.solucao || ''}`).includes(w)));
+    $('#scLista').innerHTML = V.map((x) => `<div class="card sac-item clica" data-id="${x.id}"><div class="sac-topo"><b>nº ${x.id} · ${esc(x.cliente)}</b>${seloSac(x)}</div>
+      <div class="sac-desc">${esc(SAC_TIPOS[x.tipo] || x.tipo)}${x.produto ? ' · ' + esc(x.produto) : ''}${x.venda_numero ? ' · venda nº ' + esc(x.venda_numero) : ''}</div><div>${esc(x.descricao)}</div>
+      ${x.solucao ? `<div class="sac-sol">✅ ${esc(x.solucao)}</div>` : ''}<small style="color:var(--muted)">${new Date(x.criado_em).toLocaleDateString('pt-BR')} · ${esc(x.criado_por_nome || '')}${x.cliente_fone ? ' · ' + esc(x.cliente_fone) : ''}</small></div>`).join('')
+      || `<p class="vazio card">${L.length ? 'Nenhuma reclamação neste filtro.' : 'Nenhuma reclamação registrada. Quando um cliente reclamar, registre aqui (ou pelo botão 📣 na ficha do cliente ou na venda) para acompanhar até resolver.'}</p>`;
+    $$('#scLista [data-id]').forEach((d) => (d.onclick = () => dialogoReclamacao(L.find((x) => String(x.id) === d.dataset.id)).then((id) => id && carregar()).catch(falhou)));
+  };
+  const carregar = async () => { L = await ok(sb.from('reclamacoes').select('*').order('criado_em', { ascending: false }).limit(1000)); desenhar(); };
+  $('#scFil').onchange = desenhar; let tb; $('#scBusca').oninput = () => { clearTimeout(tb); tb = setTimeout(desenhar, 200); };
+  $('#scNova').onclick = () => dialogoReclamacao(null).then((id) => id && carregar()).catch(falhou);
+  await carregar();
+}
+// Quadro na ficha do cliente: reclamações dele (só aparece se houver).
+async function quadroReclamacoesCliente(c, box) {
+  if (!box) return;
+  const ls = await ok(sb.from('reclamacoes').select('*').eq('client_id', c.id).order('criado_em', { ascending: false }).limit(50)).catch(() => []);
+  if (!ls.length) { box.innerHTML = ''; return; }
+  const pend = ls.filter((x) => x.status !== 'resolvida').length;
+  box.innerHTML = `<div class="card"><h2 style="margin-top:0">📣 Reclamações <small style="color:var(--muted);font-weight:400">${ls.length} no total${pend ? ` · <b style="color:var(--red)">${pend} em aberto</b>` : ''}</small></h2>
+    ${ls.slice(0, 5).map((x) => `<div class="sac-linha clica" data-id="${x.id}"><span>nº ${x.id} · ${new Date(x.criado_em).toLocaleDateString('pt-BR')} · ${esc(String(x.descricao).slice(0, 70))}</span>${seloSac(x)}</div>`).join('')}
+    ${ls.length > 5 ? '<p style="margin:6px 0 0"><a href="#/clientes/sac">Ver todas em Clientes › Reclamações</a></p>' : ''}</div>`;
+  $$('[data-id]', box).forEach((d) => (d.onclick = () => dialogoReclamacao(ls.find((x) => String(x.id) === d.dataset.id)).then((id) => id && quadroReclamacoesCliente(c, box)).catch(falhou)));
+}
+
+// ---------- Ficha do órgão público (item 181) ----------
+async function dialogoOrgao(c) {
+  const dig = soDig(c.doc), tenta = (p) => p.catch(() => null);
+  const ini12 = (() => { const d = new Date(hoje() + 'T12:00:00'); d.setFullYear(d.getFullYear() - 1); return d.toISOString().slice(0, 10); })();
+  const [cts, sd, lics, vs, nfs, anx] = await Promise.all([
+    tenta(ok(sb.from('contratos').select('id,tipo,numero,objeto,inicio,fim,situacao,orgao_cnpj,contrato_itens(id,quantidade,preco),empenhos(id,numero,prazo,situacao,data)').limit(1000))),
+    tenta(ok(sb.rpc('contrato_saldos', { p_contrato: null }))),
+    tenta(ok(sb.from('licitacoes').select('id,numero,objeto,status,modalidade,encerramento_proposta,orgao_cnpj').or(`orgao_cnpj.eq.${dig},orgao_cnpj.eq.${formatarDoc(dig)}`).order('encerramento_proposta', { ascending: false, nullsFirst: false }).limit(100))),
+    tenta(vendasDoCliente(c, null, null)),
+    tenta(ok(sb.from('nfe').select('numero,valor,emitida_em,status,modelo').or(`cliente_doc.eq.${dig},cliente_doc.eq.${formatarDoc(dig)}`).eq('status', 'autorizada').order('emitida_em', { ascending: false }).limit(8))),
+    tenta(ok(sb.from('anexos').select('id,validade').eq('cliente_id', c.id)))]);
+  const meus = (cts || []).filter((x) => soDig(x.orgao_cnpj) === dig);
+  const fat = Object.fromEntries((sd?.itens || []).map((x) => [x.id, Number(x.faturado) || 0]));
+  const saldo = meus.filter((x) => x.situacao === 'vigente').reduce((s, x) => s + (x.contrato_itens || []).reduce((t, i) => t + Number(i.quantidade || 0) * Number(i.preco || 0) - (fat[i.id] || 0), 0), 0);
+  const emp = meus.flatMap((x) => (x.empenhos || []).filter((e) => e.situacao === 'aberto').map((e) => ({ ...e, ct: x })));
+  const empAtr = emp.filter((e) => e.prazo && diasAtraso(e.prazo) > 0);
+  const V = vs || [], r12 = resumoExtrato(V.filter((v) => v.date >= ini12)), rAb = resumoExtrato(V.filter((v) => v.payment_status === 'aberto'));
+  const pagos = V.filter((v) => v.payment_status === 'recebido' && v.received_at && v.date >= ini12).map((v) => (new Date(String(v.received_at).slice(0, 10)) - new Date(v.date)) / 864e5);
+  const prazoMedio = pagos.length ? Math.round(pagos.reduce((s, d) => s + d, 0) / pagos.length) : null;
+  const anxVenc = (anx || []).filter((a) => a.validade && diasAtraso(a.validade) > 0).length;
+  const kpi = (r, v, cor) => `<div class="kpi"><small>${r}</small><strong${cor ? ` style="color:${cor}"` : ''}>${v}</strong></div>`;
+  const sec = (t, h) => `<h3 style="margin:16px 0 6px">${t}</h3>${h}`;
+  await dialogo(`<h2 style="margin-top:0">🏛️ Ficha do órgão</h2><p style="color:var(--muted);margin-top:0">${esc(c.code)} · ${esc(c.name)}${dig ? ' · ' + esc(formatarDoc(dig)) : ''}</p>
+    <div class="kpis2">${kpi('Contratos e atas vigentes', meus.filter((x) => x.situacao === 'vigente').length)}${kpi('Saldo a faturar', brl(saldo))}${kpi('Empenhos a entregar', emp.length + (empAtr.length ? ` <small style="color:var(--red)">(${empAtr.length} atrasado${empAtr.length > 1 ? 's' : ''})</small>` : ''))}
+      ${kpi('Comprou em 12 meses', brl(r12.comprado))}${kpi('A receber', brl(rAb.aberto), rAb.vencido ? 'var(--red)' : '')}${kpi('Prazo médio de pagamento', prazoMedio == null ? '—' : prazoMedio + ' dias')}</div>
+    ${rAb.vencido ? `<p class="dica" style="color:var(--red)">⚠️ ${brl(rAb.vencido)} vencido sem pagamento.</p>` : ''}
+    ${cts === null ? '' : sec('📑 Contratos e atas', meus.length ? `<div class="org-lista">${meus.map((x) => { const tot = (x.contrato_itens || []).reduce((t, i) => t + Number(i.quantidade || 0) * Number(i.preco || 0), 0), f = (x.contrato_itens || []).reduce((t, i) => t + (fat[i.id] || 0), 0);
+      return `<a class="org-linha" href="#/licitacoes/contrato/${x.id}"><span><b>${x.tipo === 'ata' ? 'Ata' : 'Contrato'} ${esc(x.numero || 's/ nº')}</b> · ${esc(String(x.objeto || '').slice(0, 90))}<br><small>${x.fim ? 'vigência até ' + dataBR(x.fim) : 'sem data de fim'} · faturado ${brl(f)} de ${brl(tot)}</small></span><span class="selo ${x.situacao === 'vigente' ? 'recebido' : ''}">${esc(x.situacao)}</span></a>`; }).join('')}</div>` : '<p class="vazio">Nenhum contrato ou ata com o CNPJ deste órgão.</p>')}
+    ${emp.length ? sec('📦 Empenhos a entregar', `<div class="org-lista">${emp.map((e) => `<a class="org-linha" href="#/licitacoes/contrato/${e.ct.id}"><span>Empenho ${esc(e.numero || 's/ nº')} · ${e.ct.tipo === 'ata' ? 'ata' : 'contrato'} ${esc(e.ct.numero || '')}</span><span class="selo ${e.prazo && diasAtraso(e.prazo) > 0 ? 'vencido' : 'aberto'}">${e.prazo ? esc(textoPrazo(e.prazo).toLowerCase()) : 'sem prazo'}</span></a>`).join('')}</div>`) : ''}
+    ${lics === null ? '' : sec('🔎 Licitações deste órgão', lics.length ? `<div class="org-lista">${lics.slice(0, 6).map((l) => `<div class="org-linha"><span>${esc(l.modalidade || '')} ${esc(l.numero || '')} · ${esc(String(l.objeto || '').slice(0, 70))}<br><small>${l.encerramento_proposta ? 'proposta até ' + dataBR(String(l.encerramento_proposta).slice(0, 10)) : ''}</small></span><span class="selo">${esc(l.status)}</span></div>`).join('')}</div>${lics.length > 6 ? `<small style="color:var(--muted)">e mais ${lics.length - 6}</small>` : ''}` : '<p class="vazio">Nenhuma licitação deste órgão no radar.</p>')}
+    ${vs === null ? '' : sec('💰 A receber', V.filter((v) => v.payment_status === 'aberto' && !v.bonificacao).length ? `<div class="org-lista">${V.filter((v) => v.payment_status === 'aberto' && !v.bonificacao).map((v) => `<a class="org-linha" href="#/venda/${v.id}"><span>Venda nº ${esc(v.number)} · ${dataBR(v.date)} · <b>${brl(v.total)}</b></span>${seloPagamento({ ...v, status: 'confirmada' })}</a>`).join('')}</div>` : '<p class="vazio">Nada em aberto.</p>')}
+    ${nfs && nfs.length ? sec('🧾 Últimas notas', `<div class="org-lista">${nfs.map((n) => `<div class="org-linha"><span>${n.modelo === 'nfse' ? 'NFS-e' : 'NF-e'} nº ${esc(n.numero ?? '')} · ${new Date(n.emitida_em).toLocaleDateString('pt-BR')}</span><b>${brl(n.valor)}</b></div>`).join('')}</div>`) : ''}
+    ${anx ? `<p class="dica" style="margin-top:14px">📎 ${anx.length} documento(s) na ficha do cliente${anxVenc ? ` · <b style="color:var(--red)">${anxVenc} vencido(s)</b>` : ''}.</p>` : ''}`, 'Fechar', null, () => {
+    const j = $('.fundo-dialogo:last-child'); $('.dialogo', j).classList.add('largo'); $('#dCancela', j)?.remove();
+    $$('a', j).forEach((a) => a.addEventListener('click', () => j.remove()));
+  });
+}
+
+// ---------- NF por e-mail ao cliente (item 61, função nf-email) ----------
+// O DANFE/DANFSe é gerado aqui (igual ao do botão) e vai junto com o XML do banco para o e-mail do cadastro do cliente.
+async function nfEmailCliente(nid, reenviar = false) {
+  const n = await ok(sb.from('nfe').select('id,modelo,xml,status,ambiente').eq('id', nid).single());
+  if (n.ambiente !== '1') return { ok: false, motivo: 'nota de teste (homologação) não vai para o cliente' };
+  if (n.status !== 'autorizada') return { ok: false, motivo: 'só nota autorizada vai para o cliente' };
+  let pdf = '';
+  try { pdf = n.modelo === 'nfse' ? await danfsePDF(n.xml, (await ok(sb.from('company_settings').select('nfe_config').eq('id', 1).single())).nfe_config || {}, { base64: true }) : await danfePDF(n.xml, { base64: true }); } catch { /* vai só o XML */ }
+  const { data, error } = await sb.functions.invoke('nf-email', { body: { id: nid, pdf, reenviar } });
+  if (error) return { ok: false, motivo: error.message || String(error) };
+  return data || { ok: false, motivo: 'sem resposta' };
+}
+const textoEmailNF = (r) => !r ? '' : r.ok ? (r.ja ? '' : `✉️ DANFE e XML enviados ao cliente (${esc(r.para)}).`) : `⚠️ A nota não foi por e-mail ao cliente: ${esc(r.motivo || 'erro')}${r.sem_email ? '. Cadastre o e-mail dele e use ✉️ Enviar ao cliente, na nota.' : '.'}`;
+const linhaEmailNF = (n) => n.email_cliente_em ? `✉️ ${esc(n.email_cliente_para || '')} em ${new Date(n.email_cliente_em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).slice(0, 17)}` : n.email_cliente_erro ? `⚠️ não enviado: ${esc(n.email_cliente_erro)}` : '';
+// Liga o botão ✉️ (detalhe da NF-e ou da NFS-e).
+function ligarEmailNF(n, j) {
+  const b = $('#nfMail', j); if (!b) return;
+  b.onclick = async () => {
+    if (!await confirmar(`Enviar o DANFE e o XML desta nota para o e-mail do cliente?\nVai para o e-mail que está no cadastro dele.`, '✉️ Enviar')) return;
+    b.disabled = true; b.textContent = 'Enviando…';
+    const r = await nfEmailCliente(n.id, true).catch((e) => ({ ok: false, motivo: e.message }));
+    b.disabled = false; b.textContent = '✉️ Enviar ao cliente';
+    if (r.ok) aviso(`Enviado para ${r.para}.`); else aviso('Não enviado: ' + (r.motivo || 'erro'), true);
+    const st = $('#nfMailSt', j); if (st) st.innerHTML = textoEmailNF(r);
+  };
+}
+const botaoEmailNF = (n) => n.status === 'autorizada' && n.ambiente === '1' && pode('emitir_nfe') ? '<button type="button" class="btn" id="nfMail">✉️ Enviar ao cliente</button>' : '';
+
+// ---------- Mapa de clientes e leads + Planejar visitas (item 17) ----------
+let leafletLib;
+const carregarLeaflet = () => leafletLib || (leafletLib = new Promise((fim, erro) => {
+  if (window.L) return fim(window.L);
+  const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.appendChild(css);
+  const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+  s.onload = () => fim(window.L); s.onerror = () => { leafletLib = null; erro(new Error('não consegui abrir o mapa (sem internet?)')); }; document.head.appendChild(s);
+}));
+const BARREIRAS = [-12.1439, -44.9968];
+// Endereço → posição pelo OpenStreetMap (Nominatim): no máximo 1 consulta por segundo, como pede o serviço.
+let geoUltima = 0;
+async function nominatim(q) {
+  const espera = 1100 - (Date.now() - geoUltima); if (espera > 0) await new Promise((fim) => setTimeout(fim, espera));
+  geoUltima = Date.now();
+  const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&accept-language=pt-BR&q=' + encodeURIComponent(q));
+  if (!r.ok) throw new Error('OpenStreetMap respondeu ' + r.status);
+  const j = await r.json(); return j[0] ? { lat: Number(j[0].lat), lng: Number(j[0].lon) } : null;
+}
+// Tenta do mais completo ao mais geral: endereço inteiro, sem o número, bairro + cidade, só a cidade.
+async function acharPosicao(end) {
+  const partes = String(end || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+  if (!partes.length) return null;
+  const temCidade = /-\s*[A-Z]{2}$|\b(BA|GO|TO|PI|MG|DF)\b|barreiras|lu[ií]s eduardo|formosa do rio preto|s[aã]o desid[eé]rio|riach[aã]o das neves|angical|catol[aâ]ndia|cotegipe|baianopolis|correntina/i.test(partes[partes.length - 1]);
+  if (!temCidade) partes.push('Barreiras - BA');
+  const cid = partes[partes.length - 1].replace(/\s*-\s*([A-Z]{2})$/, ', $1');
+  const semNum = partes.filter((p) => !/^(n[º°o]?\.?\s*)?\d+[a-z]?$|^s\/?n$/i.test(p));
+  const tentativas = [[partes.slice(0, -1).concat(cid).join(', '), 'rua'], [semNum.slice(0, -1).concat(cid).join(', '), 'rua'], [partes.length >= 3 ? partes[partes.length - 2] + ', ' + cid : '', 'bairro'], [cid, 'cidade']];
+  const feitas = new Set();
+  for (const [q, precisao] of tentativas) {
+    if (!q || feitas.has(q)) continue; feitas.add(q);
+    const p = await nominatim(q + ', Brasil'); if (p) return { ...p, precisao };
+  }
+  return null;
+}
+const distKm = (a, b) => { const R = 6371, r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r; const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+// Melhor ordem das paradas: vizinho mais próximo a partir da base e depois 2-opt (troca trechos enquanto encurta).
+function ordenarRota(base, paradas, voltar) {
+  const resta = paradas.slice(), rota = []; let atual = base;
+  while (resta.length) { let k = 0; resta.forEach((p, i) => { if (distKm(atual, p.pos) < distKm(atual, resta[k].pos)) k = i; }); atual = resta[k].pos; rota.push(resta.splice(k, 1)[0]); }
+  const total = (r) => r.reduce((s, p, i) => s + distKm(i ? r[i - 1].pos : base, p.pos), 0) + (voltar && r.length ? distKm(r[r.length - 1].pos, base) : 0);
+  let melhorou = true, voltas = 0;
+  while (melhorou && voltas++ < 50) {
+    melhorou = false;
+    for (let i = 0; i < rota.length - 1; i++) for (let k = i + 1; k < rota.length; k++) {
+      const nova = rota.slice(0, i).concat(rota.slice(i, k + 1).reverse(), rota.slice(k + 1));
+      if (total(nova) < total(rota) - 0.01) { rota.splice(0, rota.length, ...nova); melhorou = true; }
+    }
+  }
+  return { rota, km: total(rota) };
+}
+const MAPA_COR = { ativo: '#2e8b45', parado: '#d9822b', orgao: '#7c4dcc', lead: '#2f86de', nunca: '#8a96a8' };
+const MAPA_ROT = { ativo: 'Cliente ativo (comprou em 90 dias)', parado: 'Cliente parado (sem comprar há mais de 90 dias)', nunca: 'Cliente que ainda não comprou', orgao: 'Órgão público', lead: 'Lead da prospecção' };
+async function telaMapa() {
+  app.innerHTML = `${secao('clientes', '#/clientes/mapa')}
+  <div class="linha mapa-filtros"><div style="flex:0 1 230px"><label>Segmento</label><select id="mpSeg"><option value="">Todos</option>${SEGMENTOS.map((s) => `<option>${esc(s)}</option>`).join('')}<option value="__sem">Sem segmento</option></select></div>
+    <div style="flex:0 1 230px"><label>Leads da prospecção</label><select id="mpLead"><option value="">Não mostrar</option></select></div>
+    <div style="flex:0 0 auto;align-self:flex-end"><button class="btn azul" id="mpRota">🧭 Planejar visitas</button></div></div>
+  <div class="mapa-legenda" id="mpLeg">${Object.entries(MAPA_ROT).map(([k, r]) => `<label><input type="checkbox" data-cat="${k}" checked><i style="background:${MAPA_COR[k]}"></i>${r}</label>`).join('')}</div>
+  <p class="dica" id="mpSt" style="margin:6px 0">Carregando…</p>
+  <div class="mapa-area"><div id="mapa"></div><div id="mpPainel" class="card mapa-painel" hidden></div></div>`;
+  let L;
+  try { L = await carregarLeaflet(); } catch (e) { $('#mpSt').textContent = '⚠️ ' + e.message; return; }
+  const mapa = L.map('mapa', { zoomControl: true }).setView(BARREIRAS, 13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa);
+  const camada = L.layerGroup().addTo(mapa);
+  const tel = (f) => soDig(f).length >= 10 ? `<a href="tel:${soDig(f)}">${esc(f)}</a>` : esc(f || '');
+  // Dados: clientes, última compra, posições guardadas e a base (HIGIVARO).
+  const ini = (() => { const d = new Date(hoje() + 'T12:00:00'); d.setFullYear(d.getFullYear() - 2); return d.toISOString().slice(0, 10); })();
+  const [cs, vs, geo, cid] = await Promise.all([ok(sb.from('clients').select('id,code,name,doc,phone,address,segmento').order('name').limit(10000)),
+    ok(sb.from('sales').select('client_code,date,total,status').gte('date', ini).eq('status', 'confirmada').limit(50000)).catch(() => []),
+    ok(sb.from('geo_pontos').select('*').limit(20000)),
+    ok(sb.rpc('prospeccao_resumo', { p_km: null })).catch(() => null)]);
+  const idPorCod = Object.fromEntries(cs.map((c) => [String(c.code), c.id])), ult = {}, tot = {};
+  vs.forEach((v) => { const id = idPorCod[String(v.client_code)]; if (!id) return; if (!ult[id] || v.date > ult[id]) ult[id] = v.date; tot[id] = (tot[id] || 0) + Number(v.total || 0); });
+  const G = Object.fromEntries(geo.map((g) => [g.tipo + ':' + g.ref, g]));
+  ((cid && cid.cidades) || []).forEach((x) => $('#mpLead').insertAdjacentHTML('beforeend', `<option value="${esc(x.cidade)}|${esc(x.uf)}">${esc(x.cidade)} - ${esc(x.uf)} (${x.n} na fila)</option>`));
+  let base = BARREIRAS;
+  const gb = G['empresa:higivaro'], endEmp = S.empresa?.address || '';
+  if (gb && gb.lat != null && gb.endereco === endEmp) base = [gb.lat, gb.lng];
+  else if (endEmp) acharPosicao(endEmp).then(async (p) => { if (!p) return; base = [p.lat, p.lng]; await sb.from('geo_pontos').upsert({ tipo: 'empresa', ref: 'higivaro', lat: p.lat, lng: p.lng, endereco: endEmp, precisao: p.precisao, atualizado_em: new Date().toISOString() }); desenhar(); }).catch(() => {});
+  const categoria = (c) => c.segmento === 'Órgãos públicos' ? 'orgao' : !ult[c.id] ? 'nunca' : diasAtraso(ult[c.id]) <= 90 ? 'ativo' : 'parado';
+  let leads = [], rota = [], modoRota = false, mover = null;
+  const pontos = () => {
+    const seg = $('#mpSeg').value, cats = new Set($$('#mpLeg [data-cat]').filter((x) => x.checked).map((x) => x.dataset.cat));
+    const P = cs.filter((c) => !seg || (seg === '__sem' ? !c.segmento : c.segmento === seg)).map((c) => ({ tipo: 'cliente', ref: c.id, c, cat: categoria(c), g: G['cliente:' + c.id] }));
+    leads.forEach((l) => { if (!seg || l.ramo === seg) P.push({ tipo: 'lead', ref: l.cnpj, l, cat: 'lead', g: G['lead:' + l.cnpj] }); });
+    return P.filter((p) => cats.has(p.cat));
+  };
+  const endDe = (p) => p.tipo === 'cliente' ? p.c.address || '' : [p.l.logradouro, p.l.numero, p.l.bairro, p.l.cidade && p.l.cidade + ' - ' + p.l.uf].filter(Boolean).join(', ');
+  const nomeDe = (p) => p.tipo === 'cliente' ? p.c.name : p.l.fantasia || p.l.razao;
+  const posDe = (p) => p.g && p.g.lat != null ? (p.g.precisao === 'cidade' || p.g.precisao === 'bairro' ? [p.g.lat + (((String(p.ref).charCodeAt(2) || 0) % 9) - 4) * 0.0007, p.g.lng + (((String(p.ref).charCodeAt(5) || 0) % 9) - 4) * 0.0007] : [p.g.lat, p.g.lng]) : null;
+  const naRota = (p) => rota.some((r) => r.tipo === p.tipo && r.ref === p.ref);
+  const popup = (p) => {
+    const ex = p.tipo === 'cliente' ? `${esc(p.c.segmento || 'sem segmento')}<br>${ult[p.c.id] ? `Última compra ${dataBR(ult[p.c.id])} · ${brl(tot[p.c.id])} em 2 anos` : 'Ainda não comprou'}` : `${esc(p.l.ramo || '')} · lead (${esc(p.l.etapa)})`;
+    return `<div class="mp-pop"><b>${esc(nomeDe(p))}</b><br><small>${ex}</small><br><small>${esc(endDe(p) || 'sem endereço')}</small>${(p.tipo === 'cliente' ? p.c.phone : p.l.fone1) ? '<br>📞 ' + tel(p.tipo === 'cliente' ? p.c.phone : p.l.fone1) : ''}
+      ${p.g && p.g.precisao && p.g.precisao !== 'rua' && p.g.precisao !== 'manual' ? `<br><small style="color:#b26a00">posição aproximada (${esc(p.g.precisao)})</small>` : ''}
+      <div class="mp-acoes"><button type="button" class="btn mini txt" data-mp="rota">${naRota(p) ? '✕ Tirar da rota' : '➕ Na rota'}</button><button type="button" class="btn mini txt" data-mp="mover">📍 Corrigir posição</button>${p.tipo === 'cliente' ? `<button type="button" class="btn mini txt" data-mp="abrir">Abrir ficha</button>` : ''}</div></div>`;
+  };
+  const desenhar = () => {
+    camada.clearLayers();
+    L.marker(base, { icon: L.divIcon({ className: 'mp-base', html: '🏠', iconSize: [26, 26] }), title: 'HIGIVARO' }).addTo(camada).bindPopup('<b>HIGIVARO</b><br><small>ponto de saída das visitas</small>');
+    const P = pontos(); let noMapa = 0, semEnd = 0, falta = 0;
+    P.forEach((p) => {
+      const pos = posDe(p);
+      if (!pos) { if (!endDe(p)) semEnd++; else if (!p.g || p.g.endereco !== endDe(p)) falta++; return; }
+      noMapa++;
+      const m = L.circleMarker(pos, { radius: naRota(p) ? 10 : 7, color: '#fff', weight: 2, fillColor: MAPA_COR[p.cat], fillOpacity: 0.95 }).addTo(camada);
+      m.bindPopup(() => popup(p));
+      m.on('popupopen', (e) => {
+        const el = e.popup.getElement();
+        $$('[data-mp]', el).forEach((b) => (b.onclick = () => {
+          if (b.dataset.mp === 'rota') { if (naRota(p)) rota = rota.filter((r) => !(r.tipo === p.tipo && r.ref === p.ref)); else rota.push({ tipo: p.tipo, ref: p.ref, nome: nomeDe(p), end: endDe(p), fone: p.tipo === 'cliente' ? p.c.phone : p.l.fone1, extra: p.tipo === 'cliente' ? (ult[p.c.id] ? 'última compra ' + dataBR(ult[p.c.id]) : 'ainda não comprou') : 'lead · ' + (p.l.ramo || ''), pos }); mapa.closePopup(); modoRota = true; desenhar(); painelRota(); }
+          if (b.dataset.mp === 'mover') { mover = p; mapa.closePopup(); $('#mpSt').innerHTML = `📍 Toque no mapa onde fica <b>${esc(nomeDe(p))}</b>. <a href="javascript:void 0" id="mpMovX">cancelar</a>`; $('#mpMovX').onclick = () => { mover = null; status(); }; }
+          if (b.dataset.mp === 'abrir') { location.hash = '#/clientes/lista'; setTimeout(() => { const i = $('#busca'); if (i) { i.value = String(p.c.code); i.oninput && i.oninput(); } }, 300); }
+        }));
+      });
+    });
+    if (rota.length > 1 || modoRota) { const o = ordenarRota(base, rota, $('#rtVolta') ? $('#rtVolta').checked : true); L.polyline([base, ...o.rota.map((r) => r.pos), ...(($('#rtVolta')?.checked ?? true) ? [base] : [])], { color: '#032344', weight: 3, opacity: 0.6, dashArray: '6 6' }).addTo(camada); }
+    status = () => { $('#mpSt').innerHTML = `📍 <b>${noMapa}</b> no mapa${semEnd ? ` · ${semEnd} sem endereço` : ''}${falta ? ` · <b>${falta}</b> ainda sem posição <button type="button" class="btn mini txt" id="mpAchar">🔎 Achar no mapa</button>` : ''}${procurando ? ' · ' + procurando : ''}`; if ($('#mpAchar')) $('#mpAchar').onclick = acharFaltantes; };
+    status();
+  };
+  let status = () => {}, procurando = '', parar = false;
+  // Procura a posição de quem ainda não tem (1 por segundo); cada achado já aparece no mapa e fica guardado.
+  const acharFaltantes = async () => {
+    const lista = pontos().filter((p) => !posDe(p) && endDe(p) && (!p.g || p.g.endereco !== endDe(p)) && !(p.g && p.g.manual));
+    let n = 0;
+    for (const p of lista) {
+      if (parar || !$('#mapa')) return;
+      procurando = `procurando ${++n} de ${lista.length}…`; status();
+      let pos = null; try { pos = await acharPosicao(endDe(p)); } catch (e) { procurando = '⚠️ ' + e.message; status(); return; }
+      const reg = { tipo: p.tipo, ref: String(p.ref), lat: pos ? pos.lat : null, lng: pos ? pos.lng : null, endereco: endDe(p), precisao: pos ? pos.precisao : null, manual: false, atualizado_em: new Date().toISOString() };
+      try { await ok(sb.from('geo_pontos').upsert(reg)); } catch { /* segue */ }
+      G[p.tipo + ':' + p.ref] = reg; if (pos) desenhar();
+    }
+    procurando = ''; desenhar();
+  };
+  mapa.on('click', async (e) => {
+    if (!mover) return;
+    const p = mover; mover = null;
+    const reg = { tipo: p.tipo, ref: String(p.ref), lat: e.latlng.lat, lng: e.latlng.lng, endereco: endDe(p), precisao: 'manual', manual: true, atualizado_em: new Date().toISOString() };
+    try { await ok(sb.from('geo_pontos').upsert(reg)); G[p.tipo + ':' + p.ref] = reg; rota.forEach((r) => { if (r.tipo === p.tipo && r.ref === p.ref) r.pos = [reg.lat, reg.lng]; }); aviso('Posição guardada.'); } catch (er) { falhou(er); }
+    desenhar(); painelRota();
+  });
+  window.addEventListener('hashchange', () => { parar = true; }, { once: true });
+  // Painel da rota: ordem sugerida, km, Google Maps e roteiro em PDF.
+  const painelRota = () => {
+    const box = $('#mpPainel'); if (!modoRota) { box.hidden = true; return; }
+    box.hidden = false;
+    const voltar = $('#rtVolta') ? $('#rtVolta').checked : true, o = ordenarRota(base, rota, voltar);
+    const km = o.km * 1.3, horas = km / 35 + o.rota.length * 20 / 60;
+    box.innerHTML = `<div class="mp-topo"><b>🧭 Visitas (${o.rota.length})</b><button type="button" class="btn mini" id="rtFecha">✕</button></div>
+      ${o.rota.length ? `<ol class="mp-rota">${o.rota.map((r, i) => `<li><span><b>${i + 1}. ${esc(r.nome)}</b><br><small>${esc(r.extra || '')}${i ? ` · ${(distKm(o.rota[i - 1].pos, r.pos) * 1.3).toFixed(1).replace('.', ',')} km` : ` · ${(distKm(base, r.pos) * 1.3).toFixed(1).replace('.', ',')} km da base`}</small></span><button type="button" class="btn mini" data-tira="${i}" title="Tirar">✕</button></li>`).join('')}</ol>
+      <p class="dica" style="margin:6px 0">≈ <b>${km.toFixed(0)} km</b> · ≈ <b>${Math.floor(horas)}h${String(Math.round((horas % 1) * 60)).padStart(2, '0')}</b> com 20 min por visita (estimativa)</p>` : '<p class="dica">Toque nos pontos do mapa e em <b>➕ Na rota</b>. O sistema arruma a melhor ordem saindo da HIGIVARO.</p>'}
+      <label class="mp-volta"><input type="checkbox" id="rtVolta" ${voltar ? 'checked' : ''}> Voltar para a HIGIVARO no fim</label>
+      <div class="acoes">${o.rota.length ? '<button type="button" class="btn pri" id="rtMaps">🗺️ Abrir no Google Maps</button><button type="button" class="btn azul" id="rtPdf">📄 Roteiro (PDF)</button><button type="button" class="btn" id="rtLimpa">Limpar</button>' : ''}</div>`;
+    $('#rtFecha').onclick = () => { modoRota = false; painelRota(); desenhar(); };
+    $('#rtVolta').onchange = () => { painelRota(); desenhar(); };
+    $$('[data-tira]', box).forEach((b) => (b.onclick = () => { const r = o.rota[b.dataset.tira]; rota = rota.filter((x) => !(x.tipo === r.tipo && x.ref === r.ref)); painelRota(); desenhar(); }));
+    if (!o.rota.length) return;
+    $('#rtLimpa').onclick = () => { rota = []; painelRota(); desenhar(); };
+    // Google Maps aceita até 9 paradas por link: com mais, abre em partes.
+    $('#rtMaps').onclick = () => {
+      const pts = [base, ...o.rota.map((r) => r.pos), ...(voltar ? [base] : [])], ll = (p) => p[0].toFixed(6) + ',' + p[1].toFixed(6), links = [];
+      for (let i = 0; i < pts.length - 1; i += 10) { const parte = pts.slice(i, i + 11); links.push(`https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${ll(parte[0])}&destination=${ll(parte[parte.length - 1])}${parte.length > 2 ? '&waypoints=' + parte.slice(1, -1).map(ll).join('|') : ''}`); }
+      if (links.length === 1) { window.open(links[0], '_blank', 'noopener'); return; }
+      dialogo(`<h2 style="margin-top:0">🗺️ Rota em ${links.length} partes</h2><p>O Google Maps abre no máximo 9 paradas por vez. Abra uma parte de cada vez:</p>${links.map((u, i) => `<p><a class="btn azul" href="${u}" target="_blank" rel="noopener">Parte ${i + 1}</a></p>`).join('')}`, 'Fechar');
+    };
+    $('#rtPdf').onclick = () => pdfTabela('ROTEIRO DE VISITAS', new Date().toLocaleDateString('pt-BR'), [['Paradas', String(o.rota.length)], ['Distância (estimada)', km.toFixed(0) + ' km'], ['Tempo (estimado)', `${Math.floor(horas)}h${String(Math.round((horas % 1) * 60)).padStart(2, '0')}`]],
+      ['#', 'Cliente / lead', 'Endereço', 'Telefone', 'Situação', 'Anotações'], o.rota.map((r, i) => [String(i + 1), r.nome, r.end || '—', r.fone || '—', r.extra || '', '']),
+      { 0: { cellWidth: 7 }, 1: { cellWidth: 42, fontStyle: 'bold' }, 3: { cellWidth: 24 }, 4: { cellWidth: 28 }, 5: { cellWidth: 34 } }, 'Roteiro-visitas').catch(falhou);
+  };
+  $('#mpRota').onclick = () => { modoRota = true; painelRota(); desenhar(); };
+  $('#mpSeg').onchange = desenhar; $$('#mpLeg [data-cat]').forEach((x) => (x.onchange = desenhar));
+  $('#mpLead').onchange = async () => {
+    const v = $('#mpLead').value; leads = [];
+    if (v) { const [cidade, uf] = v.split('|'); leads = await ok(sb.from('prospeccao_empresas').select('cnpj,razao,fantasia,ramo,etapa,logradouro,numero,bairro,cidade,uf,fone1,prioridade').eq('cidade', cidade).eq('uf', uf).eq('ativa', true).in('etapa', ['novo', 'contatado', 'interessado', 'orcamento', 'sem_resposta']).order('prioridade').limit(300)).catch(() => []); }
+    desenhar();
+  };
+  desenhar();
+  // Ajusta o zoom para os clientes que já têm posição.
+  const ps = pontos().map(posDe).filter(Boolean); if (ps.length > 1) mapa.fitBounds(L.latLngBounds(ps).extend(base), { padding: [30, 30], maxZoom: 15 });
 }
 
 const IG_FORMATO = { post: 'Post único', carrossel: 'Carrossel', stories: 'Stories', reels: 'Reels' };

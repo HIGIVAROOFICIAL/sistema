@@ -21,6 +21,8 @@
 //    Desde 15/12/2026 (script 72) também o pedido recorrente que o banco gera sozinho (origem "recorrente").
 // 5) Aparelho novo (script 87), só o administrador, a cada rodada: alguém entrou de um navegador ou aparelho que ainda
 //    não tinha usado (public.aparelhos_novos marca para não repetir).
+// 6) Reclamações (script 88), uma vez por dia com o resumo: reclamação aberta que passou do prazo (cada uma avisa uma vez;
+//    mudar o prazo avisa de novo) — quem tem acesso a Clientes.
 // 4) Crédito (script 63), só o administrador: alertas da vigilância diária (CNPJ baixado, processo de cobrança novo,
 //    CEIS/CNEP, dívida ativa da União), limite ajustado automaticamente e ficha cadastral recebida, na rodada seguinte.
 // Os aparelhos são os de public.push_inscricoes (botão 🔔 Ativar do sistema). A chave do servidor é o segredo VAPID_KEYS.
@@ -377,6 +379,19 @@ async function aparelhosNovos(a: Adm): Promise<Grupo[]> {
   }) }];
 }
 
+// ---------- 6) reclamações (SAC) atrasadas ----------
+async function reclamacoes(a: Adm): Promise<Grupo[]> {
+  const { data, error } = await a.rpc("reclamacoes_atrasadas");
+  if (error) throw new Error(error.message);
+  const ls = (data || []) as { id: number; cliente: string; descricao: string; prazo: string }[];
+  if (!ls.length) return [];
+  const um = ls[0];
+  return [{ area: "clientes", chaves: [], avisos: [{ prio: "alta" as const, url: `${SITE}#/clientes/sac`, tag: `sac-${hojeBA()}`,
+    titulo: ls.length === 1 ? "📣 Reclamação atrasada" : `📣 ${ls.length} reclamações atrasadas`,
+    corpo: ls.length === 1 ? `${curto(um.cliente, 40)}: ${curto(um.descricao, 70)} (prazo ${dataBR(um.prazo)}). Resolva em Clientes › Reclamações.`
+      : ls.slice(0, 3).map((x) => curto(x.cliente, 28)).join(", ") + (ls.length > 3 ? ` e mais ${ls.length - 3}` : "") + ". Veja em Clientes › Reclamações." }] }];
+}
+
 // ---------- rodada ----------
 async function rotina() {
   const a = adm();
@@ -393,7 +408,7 @@ async function rotina() {
   const chaveDia = `diario:${hoje}`;
   if (hora >= 8 && !(await jaMandados(a, [chaveDia])).size) {
     await marcar(a, [chaveDia]);
-    for (const [nome, fn] of [["financeiro", () => financeiro(a, hoje, segunda)], ["certidoes", () => certidoes(a, hoje, segunda)], ["estoque", () => estoque(a, hoje)], ["validade", () => validade(a, hoje)], ["mei", () => tetoMei(a, hoje)], ["sumidos", () => recompra(a)], ["contratos", () => contratos(a, hoje)], ["caixa", () => caixa(a, hoje)]] as const) {
+    for (const [nome, fn] of [["financeiro", () => financeiro(a, hoje, segunda)], ["certidoes", () => certidoes(a, hoje, segunda)], ["estoque", () => estoque(a, hoje)], ["validade", () => validade(a, hoje)], ["mei", () => tetoMei(a, hoje)], ["sumidos", () => recompra(a)], ["contratos", () => contratos(a, hoje)], ["caixa", () => caixa(a, hoje)], ["sac", () => reclamacoes(a)]] as const) {
       try { const g = await fn(); grupos.push(...g); log[nome] = g.length; } catch (e) { log[nome] = "erro: " + (e as Error).message; }
     }
     // Limpeza: marcas com mais de 120 dias (as de estoque ficam até o produto ser reposto).
