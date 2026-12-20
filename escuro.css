@@ -343,3 +343,10 @@ html.escuro .ag-dia.on{background:#061b34;border-color:var(--azul);color:var(--a
 html.escuro .ag-per button.on{background:#304b1b;border-color:var(--green-d);color:var(--green-d)}
 html.escuro .pd-prod{background:#071f3d;border-color:var(--line)}
 html.escuro .carga-barra{background:#163556}
+/* Lote 4 */
+html.escuro .l4-bp, html.escuro .duv-chips button { background: var(--card); color: var(--ink); border-color: var(--line); }
+html.escuro .l4-bp:hover { background: #1a3150; }
+html.escuro .l4-tot, html.escuro .l4-foto { background: #12243a; border-color: var(--line); }
+html.escuro .pc-duv { background: var(--card); border-color: var(--line); }
+html.escuro .duv-r blockquote { background: #16301f; }
+html.escuro .gv-kpis span { border-color: var(--line); }
