@@ -631,3 +631,15 @@ a.org-linha:hover { background: #f7f9fc; }
 .mp-conf { margin: 0; padding: 0; list-style: none; }
 .mp-conf li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .mp-conf-bt { display: flex; gap: 4px; flex: none; }
+.rc-cli{margin-bottom:10px}
+.rc-mud{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);color:var(--ink);font-size:14px;cursor:pointer;margin:0}
+.rc-mud:first-of-type{margin-top:6px}
+.rc-mud input{width:auto;margin-top:3px;flex:0 0 auto}
+.rc-mud s{color:var(--muted)}
+.rs-l{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+.rs-l:first-of-type{margin-top:6px}
+.rt-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.carga{margin:6px 0}
+.carga-txt{font-size:14px}
+.carga-barra{height:8px;border-radius:99px;background:#e6edf5;overflow:hidden;margin-top:4px}
+.carga-barra i{display:block;height:100%;border-radius:99px;max-width:100%}

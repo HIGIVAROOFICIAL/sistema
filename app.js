@@ -72,6 +72,7 @@ const ROTAS = [
   [/^#\/clientes\/prospeccao(\/removidas)?$/, telaProspeccao],
   [/^#\/clientes\/sac$/, telaSac],
   [/^#\/clientes\/mapa$/, telaMapa],
+  [/^#\/clientes\/receita$/, telaReceitaClientes],
   [/^#\/orcamento\/([\w-]+)\/editar$/, (id) => telaEditorOrcamento(id)],
   [/^#\/orcamento\/([\w-]+)$/, telaOrcamento],
   [/^#\/orcamentos$/, () => telaSecao('orcamentos')],
@@ -289,7 +290,7 @@ const icone = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 const SECOES = {
   orcamentos: ['Orçamentos', [['#/orcamento/novo', 'novo', 'Novo orçamento'], ['#/orcamentos/abertos', 'orcamentos', 'Orçamentos em aberto'], ['#/orcamentos/todos', 'lista', 'Todos os orçamentos'], ['#/orcamentos/recorrentes', 'calendario', 'Pedidos recorrentes'], ['#/pedido-offline', 'nota', 'Pedido sem internet']]],
   vendas: ['Vendas', [['#/vendas/lista', 'vendas', 'Vendas do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/vendas/recompra', 'clientes', 'Clientes sumidos'], ['#/vendas/devolvidas', 'devolucao', 'Devoluções']]],
-  clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados'], ['#/clientes/prospeccao', 'grafico', 'Prospecção (novos clientes)'], ['#/clientes/prospeccao/removidas', 'cancelada', 'Removidas da prospecção'], ['#/clientes/mapa', 'mapa', 'Mapa e visitas'], ['#/clientes/sac', 'sac', 'Reclamações (SAC)'], ['#/clientes/credito', 'alerta', 'Crédito dos clientes', 1]]],
+  clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados'], ['#/clientes/prospeccao', 'grafico', 'Prospecção (novos clientes)'], ['#/clientes/prospeccao/removidas', 'cancelada', 'Removidas da prospecção'], ['#/clientes/mapa', 'mapa', 'Mapa e visitas'], ['#/clientes/sac', 'sac', 'Reclamações (SAC)'], ['#/clientes/credito', 'alerta', 'Crédito dos clientes', 1], ['#/clientes/receita', 'importar', 'Atualizar cadastros pelo CNPJ', 1]]],
   produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/contagem', 'lista', 'Contagem de estoque'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/saude', 'alerta', 'Saúde do cadastro', 'ep'], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
   financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/lucro', 'grafico', 'Lucro real', 1], ['#/financeiro/segmentos', 'grafico', 'Vendas por segmento', 1], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/caixa', 'grafico', 'Fluxo de caixa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/contabil', 'pasta', 'Contador e impostos (MEI)', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
   admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1], ['#/admin/historico', 'historico', 'Histórico de alterações', 1], ['#/admin/lixeira', 'lixeira', 'Lixeira', 1], ['#/admin/aparelhos', 'celular', 'Aparelhos conectados', 1]]],
@@ -9653,6 +9654,112 @@ async function dialogoReclamacao(x, pre = {}) {
   aviso(x.id ? 'Reclamação salva.' : `Reclamação nº ${salvo.id} registrada.`);
   return salvo.id;
 }
+// ---------- Atualizar o cadastro dos clientes pelo CNPJ (pedido do dono, 20/12/2026) ----------
+// Consulta cada CNPJ na Receita (BrasilAPI; reserva cnpj.ws) e mostra o que mudou. Nada é gravado sem o ✓ e o "Aplicar".
+// Nome e endereço vêm marcados; telefone e e-mail da Receita costumam ser do contador, então só vêm marcados se o cadastro estiver vazio.
+const MINUSC = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'em']);
+const tituloEnd = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim().split(' ').map((w, i) => (i && MINUSC.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
+const foneBR = (f) => { const d = soDig(f); return d.length >= 10 ? d.slice(-11).replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : ''; };
+const ABREV_END = { r: 'rua', av: 'avenida', tv: 'travessa', trav: 'travessa', al: 'alameda', pc: 'praca', pca: 'praca', rod: 'rodovia', est: 'estrada', n: '', no: '', jd: 'jardim', vl: 'vila', res: 'residencial', cond: 'condominio', dr: 'doutor', pres: 'presidente', cap: 'capitao', ba: 'ba' };
+const chaveTxt = (t) => semAcento(String(t || '')).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+async function cnpjReceita(c) {
+  try {
+    const r = await fetch('https://brasilapi.com.br/api/cnpj/v1/' + c);
+    if (r.ok) { const j = await r.json(); return { razao: j.razao_social || '', fantasia: j.nome_fantasia || '', logr: [j.descricao_tipo_de_logradouro, j.logradouro].filter(Boolean).join(' '), numero: j.numero || '', compl: j.complemento || '', bairro: j.bairro || '', cidade: j.municipio || '', uf: j.uf || '', cep: soDig(j.cep), fone: j.ddd_telefone_1 || '', email: j.email || '', situacao: j.descricao_situacao_cadastral || '', cnae: String(j.cnae_fiscal || ''), natureza_cod: String(j.codigo_natureza_juridica || '') }; }
+    if (r.status === 404 || r.status === 400) return { nao: true };
+  } catch { /* tenta a reserva */ }
+  try {
+    const w = await fetch('https://publica.cnpj.ws/cnpj/' + c); if (w.status === 404) return { nao: true }; if (!w.ok) return null;
+    const d = await w.json(), e = d.estabelecimento || {};
+    return { razao: d.razao_social || '', fantasia: e.nome_fantasia || '', logr: [e.tipo_logradouro, e.logradouro].filter(Boolean).join(' '), numero: e.numero || '', compl: e.complemento || '', bairro: e.bairro || '', cidade: e.cidade?.nome || '', uf: e.estado?.sigla || '', cep: soDig(e.cep), fone: e.telefone1 ? (e.ddd1 || '') + e.telefone1 : '', email: e.email || '', situacao: e.situacao_cadastral || '', cnae: String(e.atividade_principal?.id || '').replace(/\D/g, ''), natureza_cod: String(d.natureza_juridica?.id || '').replace(/\D/g, '') };
+  } catch { return null; }
+}
+// Endereço no mesmo formato do cadastro: "Rua X, 120 (Sala 2), Bairro, Cidade-UF, CEP 47800-000".
+function enderecoReceita(r) {
+  const num = (r.numero && !/^s\.?\/?n\.?$/i.test(r.numero) ? r.numero : 'S/N') + (r.compl ? ` (${tituloEnd(r.compl).replace(/[(),;]/g, ' ').replace(/\s+/g, ' ').trim()})` : '');
+  return [tituloEnd(r.logr), r.logr ? num : '', tituloEnd(r.bairro), r.cidade ? tituloEnd(r.cidade) + '-' + r.uf : '', r.cep.length === 8 ? 'CEP ' + r.cep.replace(/(\d{5})(\d{3})/, '$1-$2') : ''].filter(Boolean).join(', ');
+}
+function mudancasReceita(c, r) {
+  const fant = /^\*+$/.test(String(r.fantasia || '').trim()) ? '' : String(r.fantasia || '').trim(), mei = /^\d{2}\.?\d{3}\.?\d{3}\s+/.test(r.razao || '');
+  // MEI: a razão social é "CNPJ + nome da pessoa"; usa o nome fantasia, ou a razão sem o número.
+  const m = [], nome = (mei ? fant || String(r.razao).replace(/^\d{2}\.?\d{3}\.?\d{3}\s+/, '') : r.razao || '').toUpperCase().trim();
+  // Se o cadastro usa o nome fantasia (ou parte dele), a troca aparece, mas desmarcada.
+  const kf = chaveTxt(fant), kc = chaveTxt(c.name), pelaFantasia = !!kf && !!kc && (kc.includes(kf) || kf.includes(kc));
+  if (nome && chaveTxt(nome) !== kc && kf !== kc) m.push({ campo: 'name', rot: mei && fant ? 'Nome (fantasia do MEI)' : 'Nome (razão social)', atual: c.name || '', novo: nome, marca: !pelaFantasia, extra: fant && !mei ? 'Nome fantasia: ' + fant : '' });
+  // Mesmo endereço escrito de outro jeito (acento, maiúscula): mantém o do cadastro e só acrescenta o CEP que faltava.
+  let end = enderecoReceita(r); const semCep = (t) => chaveTxt(String(t || '').replace(/,?\s*(CEP:?\s*)?\d{5}-?\d{3}/i, '')).split(' ').map((w) => (w in ABREV_END ? ABREV_END[w] : w)).filter(Boolean).join(' '), temCep = (t) => /\d{5}-?\d{3}/.test(String(t || ''));
+  if (c.address && semCep(c.address) === semCep(end)) end = temCep(c.address) || !temCep(end) ? c.address : `${String(c.address).trim().replace(/[,\s]+$/, '')}, CEP ${r.cep.replace(/(\d{5})(\d{3})/, '$1-$2')}`;
+  if (r.logr && end !== c.address) m.push({ campo: 'address', rot: 'Endereço', atual: c.address || '', novo: end, marca: true });
+  const f = foneBR(r.fone);
+  if (f && soDig(f) !== soDig(c.phone)) m.push({ campo: 'phone', rot: 'Telefone', atual: c.phone || '', novo: f, marca: !soDig(c.phone) });
+  const em = String(r.email || '').toLowerCase().trim();
+  if (em && em !== String(c.email || '').toLowerCase().trim()) m.push({ campo: 'email', rot: 'E-mail', atual: c.email || '', novo: em, marca: !c.email });
+  const sg = segmentoPelaReceita(r);
+  if (sg && !c.segmento) m.push({ campo: 'segmento', rot: 'Segmento', atual: '', novo: sg, marca: true });
+  return m;
+}
+async function telaReceitaClientes() {
+  if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
+  app.innerHTML = `${secao('clientes', '#/clientes/receita')}
+  <p class="dica" style="margin-top:0">Consulta o CNPJ de cada cliente na Receita Federal e mostra o que está diferente no cadastro. <b>Nada muda sem você marcar e tocar em Aplicar.</b> Endereço e nome vêm marcados (o nome fica desmarcado quando o cadastro usa o nome fantasia); telefone e e-mail só vêm marcados quando o cadastro está vazio, porque na Receita costumam ser do contador. Clientes com CPF não são consultados. Cada alteração fica no histórico do cliente.</p>
+  <div class="acoes"><button class="btn pri" id="rcIr">🔎 Consultar todos os CNPJs</button></div>
+  <div id="rcProg"></div><div id="rcRes"></div>`;
+  const cs = await ok(sb.from('clients').select('id,code,name,doc,phone,email,address,segmento').order('code').limit(10000));
+  const comCnpj = cs.filter((c) => soDig(c.doc).length === 14), cpf = cs.filter((c) => soDig(c.doc).length === 11).length, semDoc = cs.length - comCnpj.length - cpf;
+  $('#rcIr').textContent = `🔎 Consultar ${comCnpj.length} CNPJ(s)`;
+  let R = [];
+  const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const desenhar = () => {
+    const comMud = R.filter((x) => x.m?.length), nao = R.filter((x) => x.r?.nao), falha = R.filter((x) => !x.r), inat = R.filter((x) => x.r && !x.r.nao && x.r.situacao && !/ativa/i.test(x.r.situacao));
+    const marcados = () => comMud.reduce((s, x) => s + x.m.filter((y) => y.marca).length, 0);
+    $('#rcRes').innerHTML = `<div class="kpis2" style="margin:10px 0"><div class="kpi"><small>Consultados</small><strong>${R.length}</strong></div><div class="kpi"><small>Com diferença</small><strong style="color:var(--azul)">${comMud.length}</strong></div><div class="kpi"><small>Já conferem</small><strong style="color:var(--green-d)">${R.length - comMud.length - nao.length - falha.length}</strong></div><div class="kpi"><small>Não achados / falha</small><strong${nao.length + falha.length ? ' style="color:var(--red)"' : ''}>${nao.length + falha.length}</strong></div></div>
+      <small style="color:var(--muted)">${cpf} cliente(s) com CPF e ${semDoc} sem documento ficaram de fora.</small>
+      ${inat.length ? `<div class="card" style="border-left:4px solid var(--red);margin-top:8px"><b>⚠️ CNPJ que não está ativo na Receita</b>${inat.map((x) => `<div class="rs-l"><span>${x.c.code} · ${esc(x.c.name)}</span><span class="selo vencido">${esc(x.r.situacao)}</span></div>`).join('')}</div>` : ''}
+      ${nao.length || falha.length ? `<div class="card" style="margin-top:8px"><b>Não deu para conferir</b>${[...nao.map((x) => [x, 'CNPJ não encontrado']), ...falha.map((x) => [x, 'Receita não respondeu'])].map(([x, t]) => `<div class="rs-l"><span>${x.c.code} · ${esc(x.c.name)} <small style="color:var(--muted)">${esc(x.c.doc)}</small></span><small>${t}</small></div>`).join('')}${falha.length ? '<div class="acoes"><button class="btn" id="rcDeNovo">↻ Tentar de novo os que falharam</button></div>' : ''}</div>` : ''}
+      ${comMud.length ? `<div class="acoes" style="margin-top:12px"><button class="btn" id="rcTodos">☑️ Marcar tudo</button><button class="btn" id="rcNenhum">⬜ Desmarcar tudo</button></div>
+      ${comMud.map((x) => `<div class="card rc-cli"><div class="rt-topo"><div><b>${x.c.code} · ${esc(x.c.name)}</b><br><small style="color:var(--muted)">${esc(formatarDoc(soDig(x.c.doc)))}${x.r.situacao ? ' · ' + esc(x.r.situacao) : ''}</small></div><a class="btn mini txt" href="#/clientes/lista" data-ficha="${x.c.id}">Ficha</a></div>
+        ${x.m.map((y, k) => `<label class="rc-mud"><input type="checkbox" data-rc="${R.indexOf(x)}:${k}" ${y.marca ? 'checked' : ''}><span><b>${y.rot}</b>${y.extra ? ` <small style="color:var(--muted)">(${esc(y.extra)})</small>` : ''}<br><s>${esc(y.atual || 'vazio')}</s><br>➜ ${esc(y.novo)}</span></label>`).join('')}</div>`).join('')}
+      <div class="pc-barra" style="position:sticky;bottom:0"><span id="rcConta"></span><button class="btn pri" id="rcAplica">✅ Aplicar marcados</button></div>` : R.length ? '<p class="vazio">✅ Os cadastros conferem com a Receita.</p>' : ''}`;
+    const conta = () => { if ($('#rcConta')) $('#rcConta').innerHTML = `<b>${marcados()}</b> alteração(ões) em <b>${comMud.filter((x) => x.m.some((y) => y.marca)).length}</b> cliente(s)`; };
+    $$('[data-rc]').forEach((b) => (b.onchange = () => { const [i, k] = b.dataset.rc.split(':').map(Number); R[i].m[k].marca = b.checked; conta(); }));
+    $$('[data-ficha]').forEach((a) => (a.onclick = (ev) => { ev.preventDefault(); const c = cs.find((z) => z.id === a.dataset.ficha); location.hash = '#/clientes/lista'; setTimeout(() => ok(sb.from('clients').select('*').eq('id', c.id).single()).then((cc) => formCliente(cc, () => {}, () => { location.hash = '#/clientes/receita'; })).catch(falhou), 400); }));
+    if ($('#rcTodos')) $('#rcTodos').onclick = () => { comMud.forEach((x) => x.m.forEach((y) => (y.marca = true))); desenhar(); };
+    if ($('#rcNenhum')) $('#rcNenhum').onclick = () => { comMud.forEach((x) => x.m.forEach((y) => (y.marca = false))); desenhar(); };
+    if ($('#rcDeNovo')) $('#rcDeNovo').onclick = () => consultar(falha.map((x) => x.c));
+    if ($('#rcAplica')) $('#rcAplica').onclick = aplicar;
+    conta();
+  };
+  const consultar = async (lista) => {
+    $('#rcIr').disabled = true; let n = 0;
+    for (const c of lista) {
+      n++; $('#rcProg').innerHTML = `<div class="carga"><div class="carga-txt">Consultando ${n} de ${lista.length}: ${esc(c.name || '')}</div><div class="carga-barra"><i style="width:${Math.round((n / lista.length) * 100)}%;background:var(--azul)"></i></div></div>`;
+      let r = await cnpjReceita(soDig(c.doc));
+      if (!r) { await espera(4000); r = await cnpjReceita(soDig(c.doc)); }
+      const item = { c, r, m: r && !r.nao ? mudancasReceita(c, r) : [] };
+      const j = R.findIndex((x) => x.c.id === c.id); if (j >= 0) R[j] = item; else R.push(item);
+      await espera(350);
+    }
+    $('#rcProg').innerHTML = ''; $('#rcIr').disabled = false; $('#rcIr').textContent = '↻ Consultar de novo';
+    desenhar();
+  };
+  const aplicar = async () => {
+    const alvo = R.filter((x) => x.m?.some((y) => y.marca));
+    if (!alvo.length) return aviso('Nada marcado.', true);
+    const tot = alvo.reduce((s, x) => s + x.m.filter((y) => y.marca).length, 0);
+    if (!await confirmar(`Gravar ${tot} alteração(ões) em ${alvo.length} cliente(s)?\nO valor anterior fica no histórico de cada cliente.`, '✅ Gravar')) return;
+    let feitos = 0; const erros = [];
+    for (const x of alvo) {
+      const dados = Object.fromEntries(x.m.filter((y) => y.marca).map((y) => [y.campo, y.novo]));
+      $('#rcProg').innerHTML = `<p class="dica">Gravando ${feitos + erros.length + 1} de ${alvo.length}…</p>`;
+      try { await ok(sb.from('clients').update(dados).eq('id', x.c.id)); Object.assign(x.c, dados); x.m = x.m.filter((y) => !y.marca); feitos++; }
+      catch (e) { erros.push(`${x.c.code}: ${String(e.message || e).includes('clients_doc_unico') ? 'documento repetido' : e.message || e}`); }
+    }
+    $('#rcProg').innerHTML = '';
+    aviso(`${feitos} cliente(s) atualizado(s).${erros.length ? ' Falharam: ' + erros.join('; ') : ''}`, !!erros.length);
+    desenhar();
+  };
+  $('#rcIr').onclick = () => { R = []; consultar(comCnpj).catch(falhou); };
+}
 async function telaSac() {
   app.innerHTML = `${secao('clientes', '#/clientes/sac')}
   <div class="linha"><div style="flex:0 1 220px"><label>Mostrar</label><select id="scFil"><option value="pend">Abertas e em andamento</option><option value="atr">Só as atrasadas</option><option value="res">Resolvidas</option><option value="">Todas</option></select></div>
@@ -9795,7 +9902,7 @@ function partesEndereco(end) {
   else if (UF_DO_NOME[chave(ult)]) { uf = UF_DO_NOME[chave(ult)]; ps.pop(); }
   const mcu = (ps[ps.length - 1] || '').match(/^(.+?)\s*[-–/]\s*([A-Za-z]{2})$/);
   if (mcu && UF_NOME[mcu[2].toUpperCase()]) { cidade = mcu[1].trim(); uf = mcu[2].toUpperCase(); ps.pop(); }
-  const ehNum = (x) => /^(n[º°o.]?\s*)?\d+[a-z]?$|^s\/?n[º°]?$/i.test(x);
+  const ehNum = (x) => /^((n[º°o.]?\s*)?\d+[a-z]?|s\/?n[º°]?)(\s*\(.*\))?$/i.test(x); // "120", "S/N", "120 (Sala 2)"
   const ehCompl = (x) => /^(qd|quadra|lt|lote|casa|apto?|apartamento|sala|loja|bloco|bl|galp[aã]o|km|fundos|andar)\b/i.test(x);
   if (!cidade && ps.length >= 2) {
     const c = ps[ps.length - 1];
@@ -9805,7 +9912,7 @@ function partesEndereco(end) {
   if (!uf) uf = 'BA';
   let rua = '', num = '', bairro = '';
   ps.forEach((x, k) => {
-    if (ehNum(x)) { if (!num) num = /^s/i.test(x) ? '' : x.replace(/\D/g, ''); return; }
+    if (ehNum(x)) { if (!num) num = /^s/i.test(x) ? '' : (x.match(/\d+[a-z]?/i) || [''])[0]; return; }
     if (ehCompl(x)) return;
     if (k === 0 && !rua) {
       const m = x.match(/^(.*?)[\s,]+(?:n[º°o.]?\s*)?(\d+[a-z]?)$/i); // "Rua X 163"
