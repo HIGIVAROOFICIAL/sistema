@@ -628,3 +628,6 @@ a.org-linha:hover { background: #f7f9fc; }
 .kpis2 .kpi { padding: 8px 10px; margin: 0; }
 .kpis2 .kpi strong { font-size: 18px; }
 .kpis2 .kpi small { font-size: 12px; }
+.mp-conf { margin: 0; padding: 0; list-style: none; }
+.mp-conf li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.mp-conf-bt { display: flex; gap: 4px; flex: none; }

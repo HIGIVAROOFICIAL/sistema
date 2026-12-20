@@ -9766,30 +9766,99 @@ const carregarLeaflet = () => leafletLib || (leafletLib = new Promise((fim, erro
   s.onload = () => fim(window.L); s.onerror = () => { leafletLib = null; erro(new Error('não consegui abrir o mapa (sem internet?)')); }; document.head.appendChild(s);
 }));
 const BARREIRAS = [-12.1439, -44.9968];
+const GEO_VERSAO = '2026-12-20T14:25:00Z'; // posições automáticas gravadas antes disso são procuradas de novo (busca corrigida)
 // Endereço → posição pelo OpenStreetMap (Nominatim): no máximo 1 consulta por segundo, como pede o serviço.
 let geoUltima = 0;
+// Nominatim (OpenStreetMap): no máximo 1 consulta por segundo. q = texto livre ou campos (street, city, state…).
 async function nominatim(q) {
   const espera = 1100 - (Date.now() - geoUltima); if (espera > 0) await new Promise((fim) => setTimeout(fim, espera));
   geoUltima = Date.now();
-  const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&accept-language=pt-BR&q=' + encodeURIComponent(q));
+  const par = typeof q === 'string' ? 'q=' + encodeURIComponent(q + ', Brasil') : Object.entries({ ...q, country: 'Brasil' }).filter(([, v]) => v).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+  const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&addressdetails=1&accept-language=pt-BR&' + par);
   if (!r.ok) throw new Error('OpenStreetMap respondeu ' + r.status);
-  const j = await r.json(); return j[0] ? { lat: Number(j[0].lat), lng: Number(j[0].lon) } : null;
+  const j = await r.json(); return j[0] ? { lat: Number(j[0].lat), lng: Number(j[0].lon), tipo: j[0].addresstype || j[0].type || '', cat: j[0].category || '' } : null;
 }
-// Tenta do mais completo ao mais geral: endereço inteiro, sem o número, bairro + cidade, só a cidade.
-async function acharPosicao(end) {
-  const partes = String(end || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean);
-  if (!partes.length) return null;
-  const temCidade = /-\s*[A-Z]{2}$|\b(BA|GO|TO|PI|MG|DF)\b|barreiras|lu[ií]s eduardo|formosa do rio preto|s[aã]o desid[eé]rio|riach[aã]o das neves|angical|catol[aâ]ndia|cotegipe|baianopolis|correntina/i.test(partes[partes.length - 1]);
-  if (!temCidade) partes.push('Barreiras - BA');
-  const cid = partes[partes.length - 1].replace(/\s*-\s*([A-Z]{2})$/, ', $1');
-  const semNum = partes.filter((p) => !/^(n[º°o]?\.?\s*)?\d+[a-z]?$|^s\/?n$/i.test(p));
-  const tentativas = [[partes.slice(0, -1).concat(cid).join(', '), 'rua'], [semNum.slice(0, -1).concat(cid).join(', '), 'rua'], [partes.length >= 3 ? partes[partes.length - 2] + ', ' + cid : '', 'bairro'], [cid, 'cidade']];
-  const feitas = new Set();
-  for (const [q, precisao] of tentativas) {
-    if (!q || feitas.has(q)) continue; feitas.add(q);
-    const p = await nominatim(q + ', Brasil'); if (p) return { ...p, precisao };
+const UF_NOME = { AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal', ES: 'Espírito Santo', GO: 'Goiás', MA: 'Maranhão', MT: 'Mato Grosso', MS: 'Mato Grosso do Sul', MG: 'Minas Gerais', PA: 'Pará', PB: 'Paraíba', PR: 'Paraná', PE: 'Pernambuco', PI: 'Piauí', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RS: 'Rio Grande do Sul', RO: 'Rondônia', RR: 'Roraima', SC: 'Santa Catarina', SP: 'São Paulo', SE: 'Sergipe', TO: 'Tocantins' };
+const UF_DO_NOME = Object.fromEntries(Object.entries(UF_NOME).map(([k, v]) => [semAcento(v).toLowerCase(), k]));
+const CIDADES_REGIAO = /^(barreiras|luis eduardo magalhaes|lem|sao desiderio|formosa do rio preto|riachao das neves|angical|catolandia|cotegipe|baianopolis|correntina|santa rita de cassia|wanderley|cristopolis|santa maria da vitoria|sao felix do coribe|roda velha|rosario|placas)$/;
+// Separa o endereço digitado (texto livre) em rua, número, bairro, cidade, UF e CEP.
+// Aceita "Rua X, 163, Bairro, Barreiras - BA", "Rua X, Nº 163, Bairro, Barreiras, Bahia", "…, Barreiras/BA, 47800-000".
+function partesEndereco(end) {
+  let t = String(end || '').replace(/\s+/g, ' ').trim();
+  const mc = t.match(/\b\d{5}-?\d{3}\b/); const cep = mc ? soDig(mc[0]) : '';
+  if (mc) t = t.replace(/\bCEP:?\s*/i, '').replace(mc[0], '');
+  const ps = t.split(/[,;]/).map((x) => x.trim().replace(/^[-–]\s*|\s*[-–]$/g, '')).filter((x) => x && !/^brasil$/i.test(x));
+  const chave = (x) => semAcento(x).toLowerCase().trim();
+  let uf = '', cidade = '';
+  const ult = ps[ps.length - 1] || '';
+  if (/^[A-Za-z]{2}$/.test(ult) && UF_NOME[ult.toUpperCase()]) { uf = ult.toUpperCase(); ps.pop(); }
+  else if (UF_DO_NOME[chave(ult)]) { uf = UF_DO_NOME[chave(ult)]; ps.pop(); }
+  const mcu = (ps[ps.length - 1] || '').match(/^(.+?)\s*[-–/]\s*([A-Za-z]{2})$/);
+  if (mcu && UF_NOME[mcu[2].toUpperCase()]) { cidade = mcu[1].trim(); uf = mcu[2].toUpperCase(); ps.pop(); }
+  const ehNum = (x) => /^(n[º°o.]?\s*)?\d+[a-z]?$|^s\/?n[º°]?$/i.test(x);
+  const ehCompl = (x) => /^(qd|quadra|lt|lote|casa|apto?|apartamento|sala|loja|bloco|bl|galp[aã]o|km|fundos|andar)\b/i.test(x);
+  if (!cidade && ps.length >= 2) {
+    const c = ps[ps.length - 1];
+    if (CIDADES_REGIAO.test(chave(c)) || (uf && ps.length >= 4 && !ehNum(c) && !ehCompl(c))) { cidade = c; ps.pop(); }
   }
-  return null;
+  if (!cidade) { cidade = 'Barreiras'; uf = uf || 'BA'; }
+  if (!uf) uf = 'BA';
+  let rua = '', num = '', bairro = '';
+  ps.forEach((x, k) => {
+    if (ehNum(x)) { if (!num) num = /^s/i.test(x) ? '' : x.replace(/\D/g, ''); return; }
+    if (ehCompl(x)) return;
+    if (k === 0 && !rua) {
+      const m = x.match(/^(.*?)[\s,]+(?:n[º°o.]?\s*)?(\d+[a-z]?)$/i); // "Rua X 163"
+      if (m && /[a-z]{3}/i.test(m[1])) { rua = m[1].trim(); num = num || m[2]; } else rua = x;
+      return;
+    }
+    if (!bairro) bairro = x.replace(/^(bairro|b\.)\s*/i, '');
+  });
+  return { rua, num, bairro, cidade, uf, cep };
+}
+const geoCidades = {};
+async function centroCidade(cidade, uf) {
+  const k = semAcento(cidade + '|' + uf).toLowerCase();
+  if (!(k in geoCidades)) {
+    // A busca devolve primeiro o centro do município (que pode ficar a 30 km da cidade); o que vale é o da área urbana.
+    const espera = 1100 - (Date.now() - geoUltima); if (espera > 0) await new Promise((fim) => setTimeout(fim, espera));
+    geoUltima = Date.now();
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=br&accept-language=pt-BR&q=' + encodeURIComponent(`${cidade}, ${UF_NOME[uf] || uf}, Brasil`));
+    if (!r.ok) throw new Error('OpenStreetMap respondeu ' + r.status);
+    const j = await r.json(), x = j.find((y) => /^(city|town|village)$/.test(y.addresstype)) || null;
+    geoCidades[k] = x ? { lat: Number(x.lat), lng: Number(x.lon) } : semAcento(cidade) === 'barreiras' ? { lat: BARREIRAS[0], lng: BARREIRAS[1] } : null;
+  }
+  return geoCidades[k];
+}
+// Do mais exato ao mais geral, sempre conferindo se o ponto achado fica na cidade do endereço:
+// rua com número, rua sem número, CEP, bairro, centro da cidade. Nunca aceita como "rua" um resultado que é só a cidade.
+const GEO_CIDADE = /^(city|town|municipality|village|county|state|region|country|administrative)$/;
+const GEO_BAIRRO = /^(suburb|neighbourhood|quarter|city_district|residential|hamlet|borough|isolated_dwelling|allotments|square)$/;
+async function acharPosicao(end) {
+  const a = partesEndereco(end);
+  if (!a.rua && !a.bairro && !a.cep && !String(end || '').trim()) return null;
+  const centro = await centroCidade(a.cidade, a.uf);
+  const perto = (p, km) => !centro || distKm([centro.lat, centro.lng], [p.lat, p.lng]) <= km;
+  const est = UF_NOME[a.uf] || a.uf;
+  if (a.rua) {
+    for (const street of [a.num ? a.num + ' ' + a.rua : '', a.rua]) {
+      if (!street) continue;
+      const r = await nominatim({ street, city: a.cidade, state: est });
+      if (r && !GEO_CIDADE.test(r.tipo) && r.cat !== 'boundary' && perto(r, 30)) return { lat: r.lat, lng: r.lng, precisao: 'rua' };
+    }
+  }
+  if (a.cep) {
+    try {
+      const j = await (await fetch('https://brasilapi.com.br/api/cep/v2/' + a.cep)).json();
+      const lat = Number(j?.location?.coordinates?.latitude), lng = Number(j?.location?.coordinates?.longitude);
+      if (lat && lng && perto({ lat, lng }, 30)) return { lat, lng, precisao: 'cep' };
+    } catch { /* sem coordenada do CEP */ }
+  }
+  if (a.bairro) {
+    const r = await nominatim(`${a.bairro}, ${a.cidade}, ${est}`);
+    if (r && (GEO_BAIRRO.test(r.tipo) || r.cat === 'highway' || r.cat === 'landuse') && perto(r, 20)) return { lat: r.lat, lng: r.lng, precisao: 'bairro' };
+  }
+  return centro ? { lat: centro.lat, lng: centro.lng, precisao: 'cidade' } : null;
 }
 const distKm = (a, b) => { const R = 6371, r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r; const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
 // Melhor ordem das paradas: vizinho mais próximo a partir da base e depois 2-opt (troca trechos enquanto encurta).
@@ -9847,7 +9916,10 @@ async function telaMapa() {
   };
   const endDe = (p) => p.tipo === 'cliente' ? p.c.address || '' : [p.l.logradouro, p.l.numero, p.l.bairro, p.l.cidade && p.l.cidade + ' - ' + p.l.uf].filter(Boolean).join(', ');
   const nomeDe = (p) => p.tipo === 'cliente' ? p.c.name : p.l.fantasia || p.l.razao;
-  const posDe = (p) => p.g && p.g.lat != null ? (p.g.precisao === 'cidade' || p.g.precisao === 'bairro' ? [p.g.lat + (((String(p.ref).charCodeAt(2) || 0) % 9) - 4) * 0.0007, p.g.lng + (((String(p.ref).charCodeAt(5) || 0) % 9) - 4) * 0.0007] : [p.g.lat, p.g.lng]) : null;
+  // Posições achadas antes da busca nova (correção de 20/12/2026) são procuradas de novo; as marcadas à mão ficam.
+  const velho = (g) => g && !g.manual && String(g.atualizado_em || '') < GEO_VERSAO;
+  const precisaAchar = (p) => !!endDe(p) && !(p.g && p.g.manual) && (!p.g || p.g.endereco !== endDe(p) || velho(p.g));
+  const posDe = (p) => p.g && p.g.lat != null && !velho(p.g) ? (p.g.precisao === 'cidade' || p.g.precisao === 'bairro' ? [p.g.lat + (((String(p.ref).charCodeAt(2) || 0) % 9) - 4) * 0.0007, p.g.lng + (((String(p.ref).charCodeAt(5) || 0) % 9) - 4) * 0.0007] : [p.g.lat, p.g.lng]) : null;
   const naRota = (p) => rota.some((r) => r.tipo === p.tipo && r.ref === p.ref);
   const popup = (p) => {
     const ex = p.tipo === 'cliente' ? `${esc(p.c.segmento || 'sem segmento')}<br>${ult[p.c.id] ? `Última compra ${dataBR(ult[p.c.id])} · ${brl(tot[p.c.id])} em 2 anos` : 'Ainda não comprou'}` : `${esc(p.l.ramo || '')} · lead (${esc(p.l.etapa)})`;
@@ -9858,11 +9930,11 @@ async function telaMapa() {
   const desenhar = () => {
     camada.clearLayers();
     L.marker(base, { icon: L.divIcon({ className: 'mp-base', html: '🏠', iconSize: [26, 26] }), title: 'HIGIVARO' }).addTo(camada).bindPopup('<b>HIGIVARO</b><br><small>ponto de saída das visitas</small>');
-    const P = pontos(); let noMapa = 0, semEnd = 0, falta = 0;
+    const P = pontos(); let noMapa = 0, semEnd = 0, falta = 0, naoAchou = 0, aprox = 0;
     P.forEach((p) => {
       const pos = posDe(p);
-      if (!pos) { if (!endDe(p)) semEnd++; else if (!p.g || p.g.endereco !== endDe(p)) falta++; return; }
-      noMapa++;
+      if (!pos) { if (!endDe(p) && !(p.g && p.g.manual)) semEnd++; else if (precisaAchar(p)) falta++; else naoAchou++; return; }
+      noMapa++; if (p.g.precisao === 'cidade' || p.g.precisao === 'bairro') aprox++;
       const m = L.circleMarker(pos, { radius: naRota(p) ? 10 : 7, color: '#fff', weight: 2, fillColor: MAPA_COR[p.cat], fillOpacity: 0.95 }).addTo(camada);
       m.bindPopup(() => popup(p));
       m.on('popupopen', (e) => {
@@ -9875,13 +9947,30 @@ async function telaMapa() {
       });
     });
     if (rota.length > 1 || modoRota) { const o = ordenarRota(base, rota, $('#rtVolta') ? $('#rtVolta').checked : true); L.polyline([base, ...o.rota.map((r) => r.pos), ...(($('#rtVolta')?.checked ?? true) ? [base] : [])], { color: '#032344', weight: 3, opacity: 0.6, dashArray: '6 6' }).addTo(camada); }
-    status = () => { $('#mpSt').innerHTML = `📍 <b>${noMapa}</b> no mapa${semEnd ? ` · ${semEnd} sem endereço` : ''}${falta ? ` · <b>${falta}</b> ainda sem posição <button type="button" class="btn mini txt" id="mpAchar">🔎 Achar no mapa</button>` : ''}${procurando ? ' · ' + procurando : ''}`; if ($('#mpAchar')) $('#mpAchar').onclick = acharFaltantes; };
+    status = () => { $('#mpSt').innerHTML = `📍 <b>${noMapa}</b> no mapa${aprox ? ` (${aprox} aproximados)` : ''}${semEnd ? ` · ${semEnd} sem endereço` : ''}${naoAchou ? ` · ${naoAchou} não achados` : ''}${falta && !procurando ? ` · <b>${falta}</b> ainda sem posição <button type="button" class="btn mini txt" id="mpAchar">🔎 Achar no mapa</button>` : ''}${procurando ? ' · ' + procurando : ''}${semEnd + naoAchou + aprox ? ' <button type="button" class="btn mini txt" id="mpConf">📋 Conferir</button>' : ''}`; if ($('#mpAchar')) $('#mpAchar').onclick = acharFaltantes; if ($('#mpConf')) $('#mpConf').onclick = conferir; };
     status();
+    if (falta && !jaProcurou && falta <= 400) { jaProcurou = true; acharFaltantes(); }
   };
-  let status = () => {}, procurando = '', parar = false;
+  let status = () => {}, procurando = '', parar = false, jaProcurou = false;
+  // Lista quem está fora do mapa ou com posição aproximada: marcar à mão no mapa ou abrir a ficha para corrigir o endereço.
+  const conferir = async () => {
+    const P = pontos(), sem = [], nao = [], apr = [];
+    P.forEach((p) => { const pos = posDe(p); if (!pos) { if (!endDe(p) && !(p.g && p.g.manual)) sem.push(p); else if (!precisaAchar(p)) nao.push(p); } else if (p.g.precisao === 'cidade' || p.g.precisao === 'bairro') apr.push(p); });
+    const linha = (p, k) => `<li><span><b>${esc(nomeDe(p))}</b><br><small style="color:var(--muted)">${esc(endDe(p) || 'sem endereço no cadastro')}${p.g && p.g.precisao && posDe(p) ? ' · no mapa pelo ' + (p.g.precisao === 'cidade' ? 'centro da cidade' : 'bairro') : ''}</small></span><span class="mp-conf-bt"><button type="button" class="btn mini txt" data-cmk="${k}">📍 Marcar</button>${p.tipo === 'cliente' ? `<button type="button" class="btn mini txt" data-cab="${k}">Ficha</button>` : ''}</span></li>`;
+    const todos = [...sem, ...nao, ...apr];
+    const bloco = (tit, dica, l, ini) => l.length ? `<h3 style="margin:12px 0 2px">${tit} <small>(${l.length})</small></h3><p class="dica" style="margin:0 0 4px">${dica}</p><ul class="mp-conf">${l.map((p, k) => linha(p, ini + k)).join('')}</ul>` : '';
+    dialogo(`<h2 style="margin-top:0">📋 Conferir o mapa</h2>
+      ${bloco('Sem endereço', 'O cadastro não tem endereço: preencha na ficha ou marque no mapa.', sem, 0)}
+      ${bloco('Endereço não achado', 'O OpenStreetMap não achou nem a rua, nem o bairro, nem a cidade. Confira o endereço na ficha (cidade e bairro) ou marque no mapa.', nao, sem.length)}
+      ${bloco('Posição aproximada', 'A rua não está no OpenStreetMap: o ponto foi pelo bairro ou pelo centro da cidade. Para ficar exato, marque no mapa.', apr, sem.length + nao.length)}`, 'Fechar', null, () => {
+      const f = $('.fundo-dialogo:last-child'); $('.dialogo', f).classList.add('largo'); $('#dCancela', f)?.remove();
+      $$('[data-cmk]', f).forEach((b) => (b.onclick = () => { const p = todos[b.dataset.cmk]; $('#dOk', f)?.click(); mover = p; $('#mpSt').innerHTML = `📍 Toque no mapa onde fica <b>${esc(nomeDe(p))}</b>. <a href="javascript:void 0" id="mpMovX">cancelar</a>`; $('#mpMovX').onclick = () => { mover = null; status(); }; $('#mapa').scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
+      $$('[data-cab]', f).forEach((b) => (b.onclick = () => { const p = todos[b.dataset.cab]; $('#dOk', f)?.click(); location.hash = '#/clientes/lista'; setTimeout(() => { const i = $('#busca'); if (i) { i.value = String(p.c.code); i.oninput && i.oninput(); } }, 300); }));
+    });
+  };
   // Procura a posição de quem ainda não tem (1 por segundo); cada achado já aparece no mapa e fica guardado.
   const acharFaltantes = async () => {
-    const lista = pontos().filter((p) => !posDe(p) && endDe(p) && (!p.g || p.g.endereco !== endDe(p)) && !(p.g && p.g.manual));
+    const lista = pontos().filter((p) => !posDe(p) && precisaAchar(p));
     let n = 0;
     for (const p of lista) {
       if (parar || !$('#mapa')) return;
