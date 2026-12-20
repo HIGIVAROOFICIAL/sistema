@@ -19,6 +19,7 @@
 // 3) Pedido novo pelo link do cliente (script 60): o banco chama { acao: "pedido", id } na hora; avisa uma vez quem tem
 //    acesso a Orçamentos (só vale para orçamento de origem "cliente" criado há menos de 15 minutos).
 //    Desde 15/12/2026 (script 72) também o pedido recorrente que o banco gera sozinho (origem "recorrente").
+//    Desde 20/12/2026 (script 93) também o pedido de orçamento feito no site (origem "site").
 //    Desde 20/12/2026 (script 89) o aviso diz o dia de entrega que o cliente escolheu; e { acao: "remarcou", id } avisa
 //    quem tem Vendas quando o cliente remarca uma entrega pelo link (só se remarcou há menos de 15 minutos; uma vez por remarcação).
 // 5) Aparelho novo (script 87), só o administrador, a cada rodada: alguém entrou de um navegador ou aparelho que ainda
@@ -504,14 +505,14 @@ async function pedidoNovo(id: unknown) {
   const a = adm(), chave = `pedido:${id}`;
   const { data: q, error } = await a.from("quotes").select("id,number,client_name,total,items_count,origem,created_at,entrega_data,entrega_periodo").eq("id", id).maybeSingle();
   if (error) throw new Error(error.message);
-  if (!q || !["cliente", "recorrente"].includes(q.origem) || Date.now() - Date.parse(q.created_at) > 15 * 60e3) return resp({ ok: true, motivo: "nada a avisar" });
+  if (!q || !["cliente", "recorrente", "site"].includes(q.origem) || Date.now() - Date.parse(q.created_at) > 15 * 60e3) return resp({ ok: true, motivo: "nada a avisar" });
   if ((await jaMandados(a, [chave])).size) return resp({ ok: true, motivo: "já avisado" });
   const { data: itens } = await a.from("quote_items").select("description").eq("quote_id", id).order("total", { ascending: false }).limit(3);
   const nomes = (itens || []).map((i: { description: string }) => curto(i.description, 26)).join(", ");
   const log: Record<string, unknown> = {};
   const enviados = await distribuir(a, [{ area: "orcamentos", chaves: [chave], avisos: [{
     prio: "alta", url: `${SITE}#/orcamento/${id}`, tag: `pedido-${q.number}`,
-    titulo: q.origem === "recorrente" ? `🔁 Pedido recorrente gerado · ${brl(q.total)}` : `🛒 Pedido novo pelo link · ${brl(q.total)}`,
+    titulo: q.origem === "recorrente" ? `🔁 Pedido recorrente gerado · ${brl(q.total)}` : q.origem === "site" ? `🌐 Pedido novo pelo site · ${brl(q.total)}` : `🛒 Pedido novo pelo link · ${brl(q.total)}`,
     corpo: `${curto(q.client_name, 40)}: ${plural(Number(q.items_count) || 0, "item", "itens")}${nomes ? " (" + nomes + (Number(q.items_count) > 3 ? "…" : "") + ")" : ""}. Orçamento nº ${q.number} em rascunho para conferir.${q.entrega_data ? " Entrega desejada: " + diaPeriodo(q.entrega_data, q.entrega_periodo) + "." : ""}`,
   }] }], log);
   return resp({ ok: true, enviados, log });
