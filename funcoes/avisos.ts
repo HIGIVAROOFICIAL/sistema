@@ -19,6 +19,8 @@
 // 3) Pedido novo pelo link do cliente (script 60): o banco chama { acao: "pedido", id } na hora; avisa uma vez quem tem
 //    acesso a Orçamentos (só vale para orçamento de origem "cliente" criado há menos de 15 minutos).
 //    Desde 15/12/2026 (script 72) também o pedido recorrente que o banco gera sozinho (origem "recorrente").
+// 5) Aparelho novo (script 87), só o administrador, a cada rodada: alguém entrou de um navegador ou aparelho que ainda
+//    não tinha usado (public.aparelhos_novos marca para não repetir).
 // 4) Crédito (script 63), só o administrador: alertas da vigilância diária (CNPJ baixado, processo de cobrança novo,
 //    CEIS/CNEP, dívida ativa da União), limite ajustado automaticamente e ficha cadastral recebida, na rodada seguinte.
 // Os aparelhos são os de public.push_inscricoes (botão 🔔 Ativar do sistema). A chave do servidor é o segredo VAPID_KEYS.
@@ -353,6 +355,28 @@ async function creditoAlertas(a: Adm): Promise<{ grupos: Grupo[]; ids: number[] 
   }] }] };
 }
 
+// ---------- 5) aparelho novo (script 87): alguém entrou de um navegador ou aparelho que ainda não tinha usado ----------
+function rotuloUA(ua: string | null) {
+  const u = String(ua || "");
+  if (!u) return "um aparelho não identificado";
+  const nav = /Edg\//.test(u) ? "Edge" : /OPR\//.test(u) ? "Opera" : /SamsungBrowser/.test(u) ? "Samsung Internet" : /CriOS|Chrome\//.test(u) ? "Chrome" : /FxiOS|Firefox\//.test(u) ? "Firefox" : /Safari\//.test(u) ? "Safari" : "navegador";
+  const so = /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android" : /Windows/.test(u) ? "Windows" : /CrOS/.test(u) ? "Chromebook" : /Mac OS X|Macintosh/.test(u) ? "Mac" : /Linux/.test(u) ? "Linux" : "";
+  return `${nav}${so ? " no " + so : ""}`;
+}
+async function aparelhosNovos(a: Adm): Promise<Grupo[]> {
+  const { data, error } = await a.rpc("aparelhos_novos");
+  if (error) throw new Error(error.message);
+  const ls = (data || []) as { usuario: string | null; navegador: string | null; ip: string | null; entrou_em: string }[];
+  if (!ls.length) return [];
+  const hoje = hojeBA();
+  return [{ area: "financeiro", soAdmin: true, chaves: [], avisos: ls.slice(0, 5).map((x) => {
+    const quando = localBA(new Date(x.entrou_em)), dia = quando.slice(0, 10);
+    return { prio: "alta" as const, url: `${SITE}#/admin/aparelhos`, tag: `aparelho-${Date.parse(x.entrou_em)}`,
+      titulo: "📱 Entrada em aparelho novo",
+      corpo: `${curto(x.usuario || "Um usuário", 30)} entrou pelo ${rotuloUA(x.navegador)} ${dia === hoje ? "hoje" : "em " + dataBR(dia)} às ${quando.slice(11, 16)}${x.ip ? " (IP " + x.ip + ")" : ""}. Não reconhece? Desconecte em Admin › Aparelhos conectados.` };
+  }) }];
+}
+
 // ---------- rodada ----------
 async function rotina() {
   const a = adm();
@@ -363,6 +387,7 @@ async function rotina() {
   const hoje = hojeBA(), hora = Number(localBA().slice(11, 13)), segunda = new Date(hoje + "T12:00:00Z").getUTCDay() === 1;
   const grupos: Grupo[] = [], log: Record<string, unknown> = {};
   try { const p = await prazos(a); if (p.avisos.length) grupos.push({ area: "licitacoes", ...p }); log.prazos = p.avisos.length; } catch (e) { log.prazos = "erro: " + (e as Error).message; }
+  try { const g = await aparelhosNovos(a); grupos.push(...g); log.aparelhos = g.length ? g[0].avisos.length : 0; } catch (e) { log.aparelhos = "erro: " + (e as Error).message; }
   let idsCredito: number[] = [];
   try { const c = await creditoAlertas(a); grupos.push(...c.grupos); idsCredito = c.ids; log.credito = c.ids.length; } catch (e) { log.credito = "erro: " + (e as Error).message; }
   const chaveDia = `diario:${hoje}`;

@@ -562,3 +562,28 @@ input.salvo{border-color:#6cc531!important;background:#f2fbec}
 .ig-legenda{white-space:pre-wrap;font-size:14.5px;line-height:1.45}
 .ig-acoes{display:flex;gap:10px;flex-wrap:wrap}
 .ig-acoes .ig-grande{flex:1 1 200px;padding:16px;font-size:17px}
+/* Lote 1 (20/12/2026): histórico, lixeira, aparelhos e anexos */
+.hist-dia{font-size:15px;text-transform:capitalize;color:var(--muted);margin:16px 0 6px}
+.hist-lista{display:flex;flex-direction:column;gap:0;padding:4px 14px}
+.hist-item{padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.hist-item:last-child{border-bottom:0}
+.hist-hora{color:var(--muted);font-variant-numeric:tabular-nums;margin-right:2px}
+.hist-mudas{margin:4px 0 0 0;padding-left:18px;color:var(--ink)}
+.hist-mudas li{margin:2px 0}
+.hist-mudas s{color:var(--muted)}
+.hist-excluiu .hist-topo{color:var(--red)}
+.hist-restaurou .hist-topo b:first-of-type{color:var(--green-d)}
+.dialogo .hist-lista{max-height:60vh;overflow:auto;padding:0}
+.lix-lista,.anx-lista{display:flex;flex-direction:column}
+.lix-item,.anx-item{display:grid;grid-template-columns:32px 1fr auto;align-items:center;gap:8px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.ap-item{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.lix-item:last-child,.ap-item:last-child,.anx-item:last-child{border-bottom:0}
+.lix-ic,.ap-ic,.anx-ic{font-size:24px;flex:0 0 32px;text-align:center}
+.lix-txt,.ap-txt,.anx-txt{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.lix-txt small,.ap-txt small,.anx-txt small{color:var(--muted)}
+.lix-bt,.anx-bt{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.lix-fim{color:var(--red);font-weight:600}
+.lix-ok{opacity:.75}
+.ap-topo{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.anexos .anx-bt .btn{padding:6px 10px}
+@media (max-width:560px){.lix-item,.anx-item{grid-template-columns:32px 1fr}.lix-bt,.anx-bt{grid-column:2;justify-content:flex-start}}

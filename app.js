@@ -112,6 +112,9 @@ const ROTAS = [
   [/^#\/licitacoes\/contratos$/, telaContratos],
   [/^#\/licitacoes\/contrato\/(\d+)$/, telaContrato],
   [/^#\/admin\/(empresa|usuarios|precos|nfe)$/, (m) => telaAdmin(m)],
+  [/^#\/admin\/historico$/, telaHistorico],
+  [/^#\/admin\/lixeira$/, telaLixeira],
+  [/^#\/admin\/aparelhos$/, telaAparelhos],
   [/^#\/pedido-offline$/, telaPedidoOffline],
   [/^#\/instagram$/, () => telaInstagram()],
   [/^#\/instagram\/([\w-]+)$/, telaPostInstagram],
@@ -241,6 +244,9 @@ const barraVoltar = (titulo, base) => `<div class="topo-secao"><button class="bt
 
 // Barra de botões grandes com ícone (estilo sistema de balcão): um clique para cada área.
 const ICONES = {
+  historico: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+  lixeira: '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/><path d="M9 7V4h6v3"/>',
+  celular: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
   chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.4A8 8 0 1 1 21 12z"/><path d="M8.5 11h7M8.5 14h4"/>',
   licitacao: '<path d="M14 3l7 7-3 3-7-7z"/><path d="M11 6l-6 6 3 3 6-6"/><path d="M8 15l-5 5"/><path d="M13 21h8"/>',
   pasta: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 13l2 2 4-4"/>',
@@ -281,7 +287,7 @@ const SECOES = {
   clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados'], ['#/clientes/prospeccao', 'grafico', 'Prospecção (novos clientes)'], ['#/clientes/prospeccao/removidas', 'cancelada', 'Removidas da prospecção'], ['#/clientes/credito', 'alerta', 'Crédito dos clientes', 1]]],
   produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/contagem', 'lista', 'Contagem de estoque'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/saude', 'alerta', 'Saúde do cadastro', 'ep'], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
   financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/lucro', 'grafico', 'Lucro real', 1], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/caixa', 'grafico', 'Fluxo de caixa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/contabil', 'pasta', 'Contador e impostos (MEI)', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
-  admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1]]],
+  admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1], ['#/admin/historico', 'historico', 'Histórico de alterações', 1], ['#/admin/lixeira', 'lixeira', 'Lixeira', 1], ['#/admin/aparelhos', 'celular', 'Aparelhos conectados', 1]]],
   logistica: ['Logística', [['#/logistica/painel', 'grafico', 'Painel de entregas'], ['#/logistica/entregas', 'caminhao', 'Entregas'], ['#/logistica/separacao', 'lista', 'Separação do dia'], ['#/logistica/saidas', 'calendario', 'Saídas do carro'], ['#/admin/frete', 'preco', 'Frete e entregas (parâmetros)', 1]]],
   licitacoes: ['Licitações', [['#/licitacoes/abertas', 'licitacao', 'Oportunidades em aberto'], ['#/licitacoes/acompanhando', 'quitada', 'Interesse e participando'], ['#/licitacoes/chat', 'chat', 'Monitoramento de chat'], ['#/licitacoes/contratos', 'pasta', 'Contratos e empenhos'], ['#/licitacoes/config', 'admin', 'Configurar busca', 1]]],
   notas: ['Notas fiscais', [['#/notas/emitidas', 'nota', 'NF emitidas (produtos)', 'nfe'], ['#/notas/servico', 'nota', 'NF emitidas (serviços)', 'nfe'], ['#/notas/canceladas', 'cancelada', 'NF canceladas', 'nfe'], ['#/notas/espelhos', 'espelho', 'Espelhos', 'nfe'], ['#/notas/avulsa', 'novo', 'Emitir NF-e avulsa', 'emit'], ['#/notas/servico/emitir', 'novo', 'Emitir NFS-e (serviço)', 'emit'], ['#/notas/xml', 'importar', 'Entrada por XML', 1], ['#/notas/pdf', 'foto', 'Entrada por PDF ou foto', 1], ['#/notas/lista', 'lista', 'Notas de entrada', 1]]],
@@ -1793,7 +1799,7 @@ async function formProduto(p, depois) {
   </div>
   <div data-painel="docs" hidden><p class="dica" style="margin-top:4px">FDS (FISPQ), ficha técnica, registro ANVISA e laudos do produto. Ao salvar, o sistema procura sozinho a FDS e a ficha técnica na biblioteca do fabricante (Azulim, Start, Only, Tuff, Vorel e outras marcas da Start Química).</p>${p.id ? '<button type="button" class="btn azul" id="abrirDocs">📄 Ver e adicionar fichas</button>' : '<p class="vazio">Salve o produto primeiro.</p>'}</div>
   <p class="dica" id="autoNota" hidden></p>
-  <div class="acoes"><button class="btn pri">Salvar</button><button type="button" class="btn" id="cancela">Cancelar</button>${p.id && ehAdmin() ? '<button type="button" class="btn perigo" id="apaga">Excluir</button>' : ''}</div>
+  <div class="acoes"><button class="btn pri">Salvar</button><button type="button" class="btn" id="cancela">Cancelar</button>${p.id && ehAdmin() ? botaoHistorico('histProd') + '<button type="button" class="btn perigo" id="apaga">Excluir</button>' : ''}</div>
   </form>${dl('dlMarca', listas.brand)}</div>`;
   $('#form').scrollIntoView({ behavior: 'smooth' });
   const fp = $('#fp');
@@ -1919,7 +1925,8 @@ async function formProduto(p, depois) {
   $('#addEmb').onclick = () => { embalagens.push({ unit: 'CX', factor: 12, margin: f.margem, ean: '', price: null }); S.sujo = true; desenharEmb(); };
   desenharCodigos(); atualizarImpostos();
   $('#cancela').onclick = () => ($('#form').innerHTML = '');
-  if ($('#apaga')) $('#apaga').onclick = async () => { if (!await confirmar('Excluir este produto?')) return; try { await ok(sb.from('products').delete().eq('id', p.id)); aviso('Produto excluído.'); $('#form').innerHTML = ''; depois(); } catch (e) { falhou(e); } };
+  if ($('#histProd')) $('#histProd').onclick = () => dialogoHistorico('products', p.id, [p.code, p.description].filter(Boolean).join(' · ')).catch(falhou);
+  if ($('#apaga')) $('#apaga').onclick = async () => { if (!await confirmar('Excluir este produto?\nDá para restaurar em até 30 dias pela Lixeira (Admin).')) return; try { await ok(sb.from('products').delete().eq('id', p.id)); aviso('Produto excluído.'); $('#form').innerHTML = ''; depois(); } catch (e) { falhou(e); } };
   fp.onsubmit = async (e) => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(fp)); lerPr();
     // Obrigatórios: mostra a aba onde falta e marca o campo em vermelho.
@@ -2566,9 +2573,11 @@ function formCliente(c, depois, aoCancelar) {
     <div id="credNovo"></div>
     <label>Endereço</label><input name="address" id="cend" value="${esc(c.address)}">
     <label>Observações</label><textarea name="notes">${esc(c.notes)}</textarea>
-    <div class="acoes"><button class="btn pri">Salvar</button>${c.id ? `<a class="btn" href="#/orcamento/novo?cliente=${c.code}">Novo orçamento para este cliente</a>` : ''}${c.id && pode('orcamentos') ? '<button type="button" class="btn" id="linkPed">🔗 Link de pedido</button>' : ''}${c.id ? '<button type="button" class="btn" id="popLimp">🎁 Sugestões de limpeza</button>' : ''}<button type="button" class="btn" id="cancela">Cancelar</button>${c.id && ehAdmin() ? '<button type="button" class="btn perigo" id="apaga">Excluir</button>' : ''}</div></form></div>${c.id ? '<div class="card"><h2 style="margin-top:0">💳 Crédito (venda a prazo)</h2><div id="credCli"></div></div>' : ''}`;
+    <div class="acoes"><button class="btn pri">Salvar</button>${c.id ? `<a class="btn" href="#/orcamento/novo?cliente=${c.code}">Novo orçamento para este cliente</a>` : ''}${c.id && pode('orcamentos') ? '<button type="button" class="btn" id="linkPed">🔗 Link de pedido</button>' : ''}${c.id ? '<button type="button" class="btn" id="popLimp">🎁 Sugestões de limpeza</button>' : ''}<button type="button" class="btn" id="cancela">Cancelar</button>${c.id && ehAdmin() ? botaoHistorico('histCli') + '<button type="button" class="btn perigo" id="apaga">Excluir</button>' : ''}</div></form></div>${c.id ? '<div class="card"><h2 style="margin-top:0">💳 Crédito (venda a prazo)</h2><div id="credCli"></div></div><div id="anexosCli"></div>' : ''}`;
   $('#form').scrollIntoView({ behavior: 'smooth' });
   if (c.id) quadroCredito(c);
+  if (c.id && pode('clientes')) quadroAnexos('cliente', c.id, $('#anexosCli'));
+  if ($('#histCli')) $('#histCli').onclick = () => dialogoHistorico('clients', c.id, [c.code, c.name].filter(Boolean).join(' · ')).catch(falhou);
   if ($('#linkPed')) $('#linkPed').onclick = () => dialogoLinkPedido(c).catch(falhou);
   if ($('#popLimp')) $('#popLimp').onclick = () => dialogoPop(c).catch(falhou);
   $('#cancela').onclick = () => (aoCancelar ? aoCancelar() : ($('#form').innerHTML = ''));
@@ -2579,7 +2588,7 @@ function formCliente(c, depois, aoCancelar) {
     if (d.length === 14 && !c.id) { $('#docst').textContent = '· buscando…'; const r = await buscarCnpj(d); if (!r) { $('#docst').textContent = '· não encontrado'; return; } $('#cnome').value = r.nome.toUpperCase(); if (r.fone) $('#cfone').value = r.fone; if (r.email) $('#cemail').value = r.email; if (r.endereco) $('#cend').value = r.endereco; $('#docst').textContent = '· ' + r.situacao; }
     if (!c.id) analiseNovoCliente(d);
   };
-  if ($('#apaga')) $('#apaga').onclick = async () => { if (!await confirmar('Excluir o cliente ' + c.code + '? Os orçamentos dele continuam.')) return; try { await ok(sb.from('clients').delete().eq('id', c.id)); $('#form').innerHTML = ''; depois(); } catch (e) { falhou(e); } };
+  if ($('#apaga')) $('#apaga').onclick = async () => { if (!await confirmar('Excluir o cliente ' + c.code + '? Os orçamentos dele continuam.\nDá para restaurar em até 30 dias pela Lixeira (Admin), com os documentos dele.')) return; try { await ok(sb.from('clients').delete().eq('id', c.id)); $('#form').innerHTML = ''; depois(); } catch (e) { falhou(e); } };
   $('#fc').onsubmit = async (e) => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
     Object.keys(f).forEach((k) => (f[k] = f[k].trim() || null)); if (f.email) f.email = f.email.toLowerCase(); if (f.name) f.name = f.name.toUpperCase();
@@ -2856,7 +2865,7 @@ async function telaOrcamento(id) {
     ${q.status !== 'vendido' ? '<a class="btn" href="#/orcamento/' + id + '/editar">Editar</a><button class="btn pri" id="vender">Confirmar venda</button><button class="btn" id="bonificar" title="Produto sai para o cliente sem cobrança (estoque baixa e a NF-e sai como remessa em bonificação)">🎁 Bonificação</button>' : venda ? `<a class="btn" href="#/venda/${venda.id}">Ver venda nº ${esc(venda.number)}</a>` : ''}
     <button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button>
     <button class="btn" id="recorrente" title="O sistema gera este pedido sozinho de tempos em tempos">🔁 Tornar recorrente</button>
-    ${ehAdmin() && q.status !== 'vendido' ? '<button class="btn perigo" id="apagar">Excluir</button>' : ''}
+    ${botaoHistorico('histOrc')}${ehAdmin() && q.status !== 'vendido' ? '<button class="btn perigo" id="apagar">Excluir</button>' : ''}
   </div>
   <div class="card">${q.price_table ? `<span class="selo ${q.price_table === 'atacado' ? 'aberto' : 'recebido'}">${q.price_table}</span> ` : ""}${q.freight_type ? `<span class="selo" title="${esc(FRETES[q.freight_type] || '')}">frete ${q.freight_type}</span> ` : ''}${q.freight_type === 'CIF' ? `<span class="selo">🚚 entrega pela HIGIVARO</span>${q.freight_carrier ? ` <small style="color:var(--muted)" title="Só no sistema: não sai no PDF">🔒 custo estimado ${brl(q.freight_value)} (${esc(q.freight_carrier)})</small>` : ''} ` : q.freight_carrier ? `<span class="selo">🚚 ${esc(q.freight_carrier)} · ${brl(q.freight_value)}${q.freight_days ? ' · ' + diasUteis(q.freight_days) : ''} (pago pelo cliente)</span> ` : ''}${q.payment_method ? `<span class="selo">💳 ${esc(q.payment_method)}</span> ` : q.status !== 'vendido' ? '<span class="selo devolvida" title="Edite o orçamento e escolha a forma de pagamento">pagamento a combinar</span> ' : ''}${q.client_code ? `<span class="selo">cliente ${q.client_code}</span> ` : ""}<b>${esc(q.client_name)}</b> ${q.client_doc ? '· ' + esc(q.client_doc) : ''}<br>${esc(q.client_phone || '')} ${esc(q.client_email || '')}<br><small style="color:var(--muted)">${dataBR(q.date)} ${esc(q.time)} · por ${esc(q.employee_name || '')}</small></div>
   ${q.observations ? `<div class="card obs-doc"><b>📝 Informação adicional</b> <small>(sai no PDF)</small><p>${esc(q.observations)}</p></div>` : ''}
@@ -2877,7 +2886,8 @@ async function telaOrcamento(id) {
     const r = await editarObs(q.observations, 'orçamento'); if (r === null) return;
     try { await ok(sb.from('quotes').update({ observations: r || null }).eq('id', id)); aviso('Informação salva.'); telaOrcamento(id); } catch (e) { falhou(e); }
   };
-  if ($('#apagar')) $('#apagar').onclick = async () => { if (!await confirmar('Excluir o orçamento nº ' + q.number + '?')) return; try { await ok(sb.from('quotes').delete().eq('id', id)); location.hash = '#/orcamentos'; } catch (e) { falhou(e); } };
+  if ($('#histOrc')) $('#histOrc').onclick = () => dialogoHistorico('quotes', id, 'Orçamento nº ' + q.number).catch(falhou);
+  if ($('#apagar')) $('#apagar').onclick = async () => { if (!await confirmar('Excluir o orçamento nº ' + q.number + '?\nDá para restaurar em até 30 dias pela Lixeira (Admin).')) return; try { await ok(sb.from('quotes').delete().eq('id', id)); location.hash = '#/orcamentos'; } catch (e) { falhou(e); } };
 }
 function tabelaItens(itens, pct, comDesc = false) {
   const bruto = itens.reduce((s, i) => s + Number(i.quantity) * Number(i.unit_price), 0);
@@ -3574,7 +3584,7 @@ async function telaVendas(modo) {
 async function telaVenda(id) {
   const [v, itens] = await Promise.all([ok(sb.from('sales').select('*').eq('id', id).single()), ok(sb.from('sale_items').select('*').eq('sale_id', id).order('description'))]);
   app.innerHTML = `${barraVoltar('Venda nº ' + esc(v.number) + ' ' + statusSelo(v.status), '#/vendas')}
-  <div class="acoes topo"><button class="btn azul" id="pdf">PDF da venda</button><button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button><button class="btn" id="clonarVenda" title="Cria um orçamento novo com os mesmos itens, para outro cliente">📋 Clonar para outro cliente</button>${v.status === 'confirmada' && pode('emitir_nfe') ? '<button class="btn azul" id="emitirNfe">🧾 Emitir NF-e</button><button class="btn azul" id="enviarME">📦 Enviar pelo Melhor Envio</button>' : ''}${v.status === 'confirmada' ? '<button class="btn perigo" id="devolver">Registrar devolução</button>' : ''}</div>
+  <div class="acoes topo"><button class="btn azul" id="pdf">PDF da venda</button><button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button><button class="btn" id="clonarVenda" title="Cria um orçamento novo com os mesmos itens, para outro cliente">📋 Clonar para outro cliente</button>${v.status === 'confirmada' && pode('emitir_nfe') ? '<button class="btn azul" id="emitirNfe">🧾 Emitir NF-e</button><button class="btn azul" id="enviarME">📦 Enviar pelo Melhor Envio</button>' : ''}${v.status === 'confirmada' ? '<button class="btn perigo" id="devolver">Registrar devolução</button>' : ''}${botaoHistorico('histVenda')}</div>
   <div id="nfesVenda"></div><div id="enviosVenda"></div>
   <div class="card">${v.client_code ? `<span class="selo">cliente ${v.client_code}</span> ` : ""}${v.freight_type ? `<span class="selo" title="${esc(FRETES[v.freight_type] || '')}">frete ${v.freight_type}</span> ` : ''}<b>${esc(v.client_name)}</b> ${v.client_doc ? '· ' + esc(v.client_doc) : ''}<br>${esc(v.client_phone || '')} ${esc(v.client_email || '')}<br><small style="color:var(--muted)">${dataBR(v.date)} ${esc(v.time)} · por ${esc(v.employee_name || '')} · orçamento nº <a href="#/orcamento/${v.quote_id}">${esc(v.quote_number)}</a></small>
   ${v.status === 'devolvida' ? `<p style="color:#9a6700">Devolvida em ${dataBR(v.returned_date)} por ${esc(v.returned_by_name || '')}${v.return_reason ? `<br>Motivo: <b>${esc(v.return_reason)}</b>` : ''}<br>💸 ${v.received_at ? `Recebimento de <b>${brl(v.total)}</b> (recebido em ${dataBR(v.received_at)}) <b>devolvido ao cliente</b> automaticamente.` : 'A venda não tinha sido recebida: o valor saiu do "a receber" automaticamente.'}</p>` : ''}</div>
@@ -3583,8 +3593,10 @@ async function telaVenda(id) {
   ${v.status === 'confirmada' && !v.bonificacao ? `<div class="card"><b>Pagamento</b> ${seloPagamento(v)}<br>
     ${esc(v.payment_method || 'forma não informada')} · vencimento ${dataBR(v.due_date) || '—'}${v.payment_status === 'recebido' ? ` · recebido em ${dataBR(v.received_at)}${v.received_by ? ' por ' + esc(v.received_by) : ''}` : ''}
     <div class="acoes">${v.payment_status === 'aberto' && v.payment_method === 'Pix' ? '<button class="btn azul" id="pixVenda">💠 Pix (QR Code)</button>' : ''}${v.payment_status === 'aberto' ? '<button class="btn pri" id="receber">Marcar como recebido</button><button class="btn" id="vencimento">Mudar vencimento</button>' : ''}</div></div>` : ''}
-  ${tabelaItens(itens, v.discount_percent)}<div id="custoInterno"></div>`;
+  ${tabelaItens(itens, v.discount_percent)}<div id="custoInterno"></div><div id="anexosVenda"></div>`;
   $('#pdf').onclick = () => pdfDocumento('PEDIDO DE VENDA', v, itens).catch(falhou);
+  if (pode('vendas')) quadroAnexos('venda', v.id, $('#anexosVenda'));
+  if ($('#histVenda')) $('#histVenda').onclick = () => dialogoHistorico('sales', v.id, 'Venda nº ' + v.number).catch(falhou);
   custosDosItens(itens, v.id).then((pm) => { if ($('#custoInterno')) $('#custoInterno').innerHTML = quadroCustoInterno(itens, v.discount_percent, pm); }).catch(() => {});
   if ($('#clonarVenda')) $('#clonarVenda').onclick = () => { S.clonar = { itens: itens.map((i) => ({ product_id: i.product_id, code: i.code, description: i.description, brand: i.brand, unit: i.unit, quantity: Number(i.quantity), unit_price: Number(i.unit_price) })), origem: v.number, desconto: v.discount_percent, frete: v.freight_type, pagto: v.payment_method, obs: v.observations }; location.hash = '#/orcamento/novo'; };
   enviosDaVenda(v, itens);
@@ -5102,7 +5114,7 @@ function formDespesa(d, depois, aoCancelar) {
   };
   $('#diaUtil').onchange = infoUtil; $('#fd').due_date.addEventListener('change', infoUtil); if ($('#fd').repetir) $('#fd').repetir.addEventListener('change', infoUtil); infoUtil();
   $('#cancela').onclick = () => (aoCancelar ? aoCancelar() : ($('#form').innerHTML = ''));
-  if ($('#apaga')) $('#apaga').onclick = async () => { if (!await confirmar('Excluir a despesa "' + d.description + '"?')) return; try { await ok(sb.from('expenses').delete().eq('id', d.id)); aviso('Despesa excluída.'); $('#form').innerHTML = ''; depois(); } catch (e) { falhou(e); } };
+  if ($('#apaga')) $('#apaga').onclick = async () => { if (!await confirmar('Excluir a despesa "' + d.description + '"?\nDá para restaurar em até 30 dias pela Lixeira (Admin).')) return; try { await ok(sb.from('expenses').delete().eq('id', d.id)); aviso('Despesa excluída.'); $('#form').innerHTML = ''; depois(); } catch (e) { falhou(e); } };
   $('#fd').onsubmit = async (e) => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); const pago = $('#pago').checked; const rep = Number(f.repetir || 1); delete f.repetir;
     const util = $('#diaUtil').checked;
@@ -7521,7 +7533,7 @@ async function telaContrato(id) {
   $$('[data-desv]').forEach((b) => (b.onclick = async () => { if (!(await confirmar('Tirar esta nota do contrato?\nOs itens dela voltam para o saldo.', 'Tirar a nota'))) return; try { await ok(sb.from('contrato_nfe').delete().eq('id', b.dataset.desv)); recarregar(); } catch (e) { falhou(e); } }));
   $('#ctEdit').onclick = () => dialogoContrato(ct).then((r) => r && recarregar()).catch(falhou);
   $('#ctSit').onclick = async () => { const nova = ct.situacao === 'vigente' ? 'encerrado' : 'vigente'; if (nova === 'encerrado' && !(await confirmar('Encerrar este contrato?\nEle sai da lista de vigentes e para de avisar.', '🏁 Sim, encerrar'))) return; try { await ok(sb.from('contratos').update({ situacao: nova }).eq('id', id)); recarregar(); } catch (e) { falhou(e); } };
-  if ($('#ctDel')) $('#ctDel').onclick = async () => { if (!(await confirmar('Excluir este contrato?\nOs itens e os empenhos dele também saem. Os orçamentos e as vendas gerados continuam.'))) return; try { await ok(sb.from('contratos').delete().eq('id', id)); location.hash = '#/licitacoes/contratos'; } catch (e) { falhou(e); } };
+  if ($('#ctDel')) $('#ctDel').onclick = async () => { if (!(await confirmar('Excluir este contrato?\nOs itens e os empenhos dele também saem. Os orçamentos e as vendas gerados continuam. Dá para restaurar tudo em até 30 dias pela Lixeira (Admin).'))) return; try { await ok(sb.from('contratos').delete().eq('id', id)); location.hash = '#/licitacoes/contratos'; } catch (e) { falhou(e); } };
   $('#itNovo').onclick = () => dialogoItemContrato(id, null).then((r) => r && recarregar()).catch(falhou);
   $$('[data-it]').forEach((b) => (b.onclick = () => dialogoItemContrato(id, itens.find((i) => String(i.id) === b.dataset.it), uso[b.dataset.it]?.emp || 0).then((r) => r && recarregar()).catch(falhou)));
   $$('[data-itdel]').forEach((b) => (b.onclick = async () => { if (!(await confirmar('Excluir este item do contrato?'))) return; try { await ok(sb.from('contrato_itens').delete().eq('id', b.dataset.itdel)); recarregar(); } catch (e) { falhou(e); } }));
@@ -9218,6 +9230,240 @@ window.addEventListener('offline', () => { if (location.hash === '#/pedido-offli
 // ---------- Instagram: publicar com o ok do administrador (script 86, função "instagram", pedido do dono 17 e 19/12/2026) ----------
 // O Marketing cria o post; o GitHub manda as artes e a legenda; o celular avisa "📣 Post pronto para aprovar"; aqui o administrador
 // vê tudo e toca em Confirmar e publicar (sobe pela API oficial) ou Não publicar. Nada sobe sem esse toque.
+// ---------- Lote 1 (20/12/2026, script 87): histórico de alterações, lixeira, aparelhos conectados e anexos ----------
+const HIST_TAB = { products: 'Produto', clients: 'Cliente', sales: 'Venda', quotes: 'Orçamento', expenses: 'Despesa', lotes: 'Lote', profiles: 'Usuário',
+  company_settings: 'Configurações', contratos: 'Contrato', contrato_itens: 'Item de contrato', empenhos: 'Empenho', pedidos_recorrentes: 'Pedido recorrente', anexos: 'Anexo' };
+const HIST_ACAO = { criou: 'criou', alterou: 'alterou', excluiu: 'excluiu', restaurou: 'restaurou da lixeira' };
+const HIST_CAMPO = { price: 'Preço de varejo', price_wholesale: 'Preço de atacado', cost: 'Custo', stock: 'Estoque', min_stock: 'Estoque mínimo', description: 'Descrição',
+  name: 'Nome', full_name: 'Nome', doc: 'CPF/CNPJ', phone: 'Telefone', email: 'E-mail', address: 'Endereço', notes: 'Observações', observations: 'Informação adicional',
+  status: 'Situação', payment_status: 'Pagamento', payment_method: 'Forma de pagamento', due_date: 'Vencimento', received_at: 'Recebido em', received_by: 'Recebido por',
+  total: 'Total', subtotal: 'Subtotal', discount_percent: 'Desconto (%)', amount: 'Valor', value: 'Valor', saldo: 'Saldo', preco: 'Preço', preco_atacado: 'Preço de atacado',
+  custo: 'Custo', validade: 'Validade', lote: 'Lote', permissions: 'Acessos', role: 'Papel', active: 'Ativo', access_status: 'Situação do acesso', comissao_pct: 'Comissão (%)',
+  login_number: 'Nº de login', brand: 'Marca', unit: 'Unidade', ncm: 'NCM', category: 'Categoria', categoria: 'Categoria', quantidade: 'Quantidade', quantity: 'Quantidade',
+  situacao: 'Situação', prazo: 'Prazo', fim: 'Fim da vigência', inicio: 'Início', numero: 'Número', orgao: 'Órgão', nome: 'Nome', supplier: 'Fornecedor', paid: 'Pago',
+  paid_at: 'Pago em', frete_config: 'Parâmetros de frete', mei_config: 'Configuração do MEI', licitacoes_config: 'Busca de licitações', licitacoes_chat: 'Monitoramento de chat', nfe_config: 'Dados fiscais da NF-e', date: 'Data', client_name: 'Cliente', freight_type: 'Frete', freight_value: 'Valor do frete', credit_limit: 'Limite de crédito', barcode: 'Código de barras' };
+const HIST_DINHEIRO = /^(price|price_wholesale|cost|total|subtotal|amount|value|preco|preco_atacado|custo|valor|freight_value|credit_limit|discount_value)$/;
+function histValor(campo, v) {
+  if (v === null || v === undefined || v === '') return '—';
+  if (typeof v === 'boolean') return v ? 'Sim' : 'Não';
+  if (HIST_DINHEIRO.test(campo) && !isNaN(Number(v))) return brl(v);
+  const s = String(v);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return dataBR(s);
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) return new Date(s).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return s.length > 120 ? s.slice(0, 119) + '…' : s;
+}
+const histQuando = (d) => new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const histLink = (h) => h.acao === 'excluiu' ? '' : h.tabela === 'sales' ? `#/venda/${h.registro}` : h.tabela === 'quotes' ? `#/orcamento/${h.registro}` : h.tabela === 'contratos' ? `#/licitacoes/contrato/${h.registro}` : '';
+function histLinha(h, comRef = true) {
+  const muda = h.mudancas && typeof h.mudancas === 'object' ? Object.entries(h.mudancas) : [];
+  const link = comRef ? histLink(h) : '';
+  const rot = HIST_TAB[h.tabela] || h.tabela, jaDiz = String(h.ref || '').toLowerCase().startsWith(rot.toLowerCase().slice(0, 6));
+  const ref = comRef ? ` ${jaDiz ? '' : `<b>${rot}</b> `}${link ? `<a href="${link}">${esc(h.ref || '')}</a>` : esc(h.ref || '')}` : '';
+  return `<div class="hist-item hist-${h.acao}"><div class="hist-topo"><span class="hist-hora">${histQuando(h.criado_em)}</span> <b>${esc(h.usuario || 'Usuário')}</b> ${HIST_ACAO[h.acao] || h.acao}${ref}</div>
+    ${muda.length ? `<ul class="hist-mudas">${muda.map(([k, [a, b]]) => /^[[{]/.test(String(a ?? b ?? '')) || /_config$|^config/.test(k) ? `<li>${esc(HIST_CAMPO[k] || k)}: <b>alterado</b></li>` : `<li>${esc(HIST_CAMPO[k] || k)}: <s>${esc(histValor(k, a))}</s> → <b>${esc(histValor(k, b))}</b></li>`).join('')}</ul>` : ''}</div>`;
+}
+// Janela com o histórico de um registro (produto, cliente, venda, orçamento). Só o administrador.
+async function dialogoHistorico(tabela, registro, titulo) {
+  const hs = await ok(sb.from('historico').select('*').eq('tabela', tabela).eq('registro', String(registro)).order('id', { ascending: false }).limit(200));
+  await dialogo(`<h2 style="margin-top:0">🕘 Histórico${titulo ? ' · ' + esc(titulo) : ''}</h2>
+    ${hs.length ? `<div class="hist-lista">${hs.map((h) => histLinha(h, false)).join('')}</div>` : '<p class="vazio">Nenhuma alteração registrada ainda. O histórico começou em 20/12/2026.</p>'}`, 'Fechar', null,
+    () => { const f = $('.fundo-dialogo:last-child'); $('#dCancela', f)?.remove(); });
+}
+const botaoHistorico = (id) => (ehAdmin() ? `<button type="button" class="btn" id="${id}" title="Quem mudou o quê e quando">🕘 Histórico</button>` : '');
+
+async function telaHistorico() {
+  if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
+  app.innerHTML = `${secao('admin', '#/admin/historico')}
+  <div class="card filtros-hist"><div class="linha">
+    <div><label>Período</label><select id="hPer"><option value="1">Hoje</option><option value="7" selected>Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="400">Último ano</option></select></div>
+    <div><label>O que mudou</label><select id="hTab"><option value="">Tudo</option>${Object.entries(HIST_TAB).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+    <div><label>Quem</label><select id="hQuem"><option value="">Todos</option></select></div>
+    <div style="flex:2 1 220px"><label>Buscar (código, nome, nº)</label><input id="hBusca" placeholder="ex.: 1001, papel, venda nº 52"></div>
+  </div><p class="dica" style="margin:6px 0 0">Registra o que cada usuário cria, muda ou exclui (de quanto para quanto). As mudanças automáticas do sistema ficam de fora. Guardado por 1 ano.</p></div>
+  <div id="hLista"><p class="vazio">Carregando…</p></div>`;
+  let quem = null;
+  const carregar = async () => {
+    const dias = Number($('#hPer').value), desde = new Date(Date.now() - (dias === 1 ? 0 : dias) * 864e5);
+    if (dias === 1) desde.setTime(Date.parse(new Date().toLocaleString('sv-SE', { timeZone: 'America/Bahia' }).slice(0, 10) + 'T00:00:00-03:00'));
+    let q = sb.from('historico').select('*').gte('criado_em', desde.toISOString()).order('id', { ascending: false }).limit(500);
+    if ($('#hTab').value) q = q.eq('tabela', $('#hTab').value);
+    if ($('#hQuem').value) q = q.eq('usuario_id', $('#hQuem').value);
+    const b = $('#hBusca').value.trim(); if (b) q = q.ilike('ref', `%${b.replace(/[%_,()]/g, ' ')}%`);
+    let hs; try { hs = await ok(q); } catch (e) { $('#hLista').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; return; }
+    if (!quem) {
+      quem = await ok(sb.from('profiles').select('id,full_name').order('full_name')).catch(() => []);
+      $('#hQuem').innerHTML = '<option value="">Todos</option>' + quem.map((p) => `<option value="${p.id}">${esc(p.full_name || p.id)}</option>`).join('');
+    }
+    if (!hs.length) { $('#hLista').innerHTML = '<p class="vazio">Nenhuma alteração nesse período.</p>'; return; }
+    const dias2 = {}; hs.forEach((h) => { const d = new Date(h.criado_em).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia', weekday: 'long', day: '2-digit', month: '2-digit' }); (dias2[d] = dias2[d] || []).push(h); });
+    $('#hLista').innerHTML = Object.entries(dias2).map(([d, l]) => `<h2 class="hist-dia">${esc(d)}</h2><div class="card hist-lista">${l.map((h) => histLinha(h)).join('')}</div>`).join('') +
+      (hs.length >= 500 ? '<p class="dica">Mostrando as 500 mais recentes. Use os filtros para achar as mais antigas.</p>' : '');
+  };
+  let t; ['hPer', 'hTab', 'hQuem'].forEach((id) => ($('#' + id).onchange = carregar));
+  $('#hBusca').oninput = () => { clearTimeout(t); t = setTimeout(carregar, 400); };
+  carregar();
+}
+
+// ---------- Lixeira ----------
+const LIX_ICONE = { products: '📦', clients: '👤', quotes: '📝', expenses: '🧾', contratos: '📑', contrato_itens: '📑', empenhos: '📑', pedidos_recorrentes: '🔁', anexos: '📎' };
+const LIX_FILHO = { quote_items: ['item', 'itens'], lotes: ['lote', 'lotes'], contrato_itens: ['item', 'itens'], empenhos: ['empenho', 'empenhos'], empenho_itens: null, anexos: ['anexo', 'anexos'],
+  credito_clientes: null, credito_alertas: null, pedido_links: null, pedidos_recorrentes: ['pedido recorrente', 'pedidos recorrentes'], produto_documentos: ['documento', 'documentos'] };
+function lixResumo(l) {
+  const n = {}; (l.filhos || []).forEach((g) => { if (!(g.t in LIX_FILHO) || LIX_FILHO[g.t]) n[g.t] = (n[g.t] || 0) + (g.r || []).length; });
+  const partes = Object.entries(n).filter(([t]) => LIX_FILHO[t]).map(([t, q]) => `${q} ${q === 1 ? LIX_FILHO[t][0] : LIX_FILHO[t][1]}`);
+  return partes.length ? 'junto: ' + partes.join(', ') : '';
+}
+async function apagarArquivosAnexo(arqs) { if (arqs && arqs.length) { const { error } = await sb.storage.from('anexos').remove(arqs); if (error) console.warn(error); } }
+async function telaLixeira() {
+  if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
+  app.innerHTML = `${secao('admin', '#/admin/lixeira')}<p class="dica">O que for excluído (produto, cliente, orçamento, despesa, contrato, empenho, pedido recorrente, anexo) fica aqui por 30 dias, com tudo o que saiu junto. Depois some sozinho.</p><div id="lxLista"><p class="vazio">Carregando…</p></div>`;
+  let ls;
+  try { ls = await ok(sb.from('lixeira').select('*').order('apagado_em', { ascending: false }).limit(300)); } catch (e) { $('#lxLista').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; return; }
+  // Os que têm arquivo de anexo e passaram dos 30 dias saem por aqui (o arquivo também precisa ser apagado).
+  const venc = ls.filter((l) => !l.restaurado_em && Date.now() - Date.parse(l.apagado_em) > 30 * 864e5);
+  for (const l of venc) { try { const r = await ok(sb.rpc('lixeira_apagar', { p_id: l.id })); await apagarArquivosAnexo(r?.arquivos); } catch (e) { console.warn(e); } }
+  ls = ls.filter((l) => !venc.includes(l));
+  const ativos = ls.filter((l) => !l.restaurado_em), voltaram = ls.filter((l) => l.restaurado_em);
+  const restam = (l) => Math.max(0, 30 - Math.floor((Date.now() - Date.parse(l.apagado_em)) / 864e5));
+  $('#lxLista').innerHTML = (ativos.length ? `<div class="card lix-lista">${ativos.map((l) => `<div class="lix-item">
+      <div class="lix-ic">${LIX_ICONE[l.tabela] || '🗑'}</div>
+      <div class="lix-txt"><b>${HIST_TAB[l.tabela] || l.tabela}</b> · ${esc(l.ref || '')}<br><small>Excluído por ${esc(l.apagado_por_nome || '—')} em ${histQuando(l.apagado_em)}${lixResumo(l) ? ' · ' + esc(lixResumo(l)) : ''} · <span class="${restam(l) <= 5 ? 'lix-fim' : ''}">some em ${restam(l)} ${restam(l) === 1 ? 'dia' : 'dias'}</span></small></div>
+      <div class="lix-bt"><button class="btn pri" data-volta="${l.id}">↩️ Restaurar</button><button class="btn perigo" data-fora="${l.id}">Apagar de vez</button></div></div>`).join('')}</div>`
+    : '<p class="vazio">A lixeira está vazia.</p>') +
+    (voltaram.length ? `<h2>Restaurados recentemente</h2><div class="card lix-lista">${voltaram.slice(0, 20).map((l) => `<div class="lix-item lix-ok"><div class="lix-ic">${LIX_ICONE[l.tabela] || '🗑'}</div><div class="lix-txt"><b>${HIST_TAB[l.tabela] || l.tabela}</b> · ${esc(l.ref || '')}<br><small>Restaurado por ${esc(l.restaurado_por || '—')} em ${histQuando(l.restaurado_em)}</small></div></div>`).join('')}</div>` : '');
+  $$('[data-volta]').forEach((b) => (b.onclick = async () => {
+    const l = ls.find((x) => String(x.id) === b.dataset.volta);
+    if (!await confirmar(`Restaurar ${(HIST_TAB[l.tabela] || '').toLowerCase()} "${l.ref || ''}"?\n${lixResumo(l) ? 'Volta também o que saiu ' + lixResumo(l) + '.' : 'Volta do jeito que estava quando foi excluído.'}`, '↩️ Sim, restaurar')) return;
+    try { const r = await ok(sb.rpc('lixeira_restaurar', { p_id: l.id })); aviso(r?.faltaram ? `Restaurado, mas ${r.faltaram} parte(s) não voltaram (dependiam de algo que mudou).` : 'Restaurado.'); telaLixeira(); } catch (e) { falhou(e); }
+  }));
+  $$('[data-fora]').forEach((b) => (b.onclick = async () => {
+    const l = ls.find((x) => String(x.id) === b.dataset.fora);
+    if (!await confirmar(`Apagar de vez "${l.ref || ''}"?\nDepois disso não dá mais para restaurar.`, '🗑 Sim, apagar de vez')) return;
+    try { const r = await ok(sb.rpc('lixeira_apagar', { p_id: l.id })); await apagarArquivosAnexo(r?.arquivos); aviso('Apagado de vez.'); telaLixeira(); } catch (e) { falhou(e); }
+  }));
+}
+
+// ---------- Aparelhos conectados ----------
+function rotuloAparelho(ua) {
+  ua = String(ua || '');
+  if (!ua) return { nome: 'Aparelho não identificado', ic: '❔' };
+  if (/node|deno|python|curl|okhttp|supabase-js-node|HIGIVARO/i.test(ua) && !/Mozilla/.test(ua)) return { nome: 'Programa ou rotina automática', ic: '⚙️' };
+  const nav = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Navegador';
+  const so = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /CrOS/.test(ua) ? 'Chromebook' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
+  const cel = /iPhone|Android.*Mobile|Mobile/.test(ua);
+  return { nome: `${nav}${so ? ' no ' + so : ''}`, ic: cel ? '📱' : /iPad|Android/.test(ua) ? '📱' : '💻' };
+}
+const sessaoAtual = async () => { try { const { data: { session } } = await sb.auth.getSession(); return JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).session_id || null; } catch { return null; } };
+const haQuanto = (d) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(d)) / 60e3)); return m < 2 ? 'agora' : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} ${Math.round(m / 1440) === 1 ? 'dia' : 'dias'}`; };
+async function telaAparelhos() {
+  if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
+  app.innerHTML = `${secao('admin', '#/admin/aparelhos')}<p class="dica">Onde cada usuário está logado. Desconecte o aparelho perdido ou de quem saiu da empresa: ele perde o acesso em até 1 hora e precisa entrar de novo com a senha. Quando alguém entra de um aparelho novo, chega um aviso no seu celular.</p><div id="apLista"><p class="vazio">Carregando…</p></div>`;
+  let ls, minha; try { [ls, minha] = await Promise.all([ok(sb.rpc('aparelhos_conectados')), sessaoAtual()]); } catch (e) { $('#apLista').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; return; }
+  if (!ls.length) { $('#apLista').innerHTML = '<p class="vazio">Nenhum aparelho conectado.</p>'; return; }
+  const porUsuario = {}; ls.forEach((s) => (porUsuario[s.usuario_id] = porUsuario[s.usuario_id] || []).push(s));
+  $('#apLista').innerHTML = Object.values(porUsuario).map((ss) => `<div class="card"><div class="ap-topo"><h2 style="margin:0">${esc(ss[0].usuario || 'Usuário')}${ss[0].papel === 'admin' ? ' <span class="selo">administrador</span>' : ''}</h2>
+      ${ss.filter((s) => s.sessao !== minha).length >= 2 ? `<button class="btn perigo" data-todos="${ss[0].usuario_id}">Desconectar ${ss.some((s) => s.sessao === minha) ? 'os outros' : 'todos'}</button>` : ''}</div>
+      ${ss.map((s) => { const r = rotuloAparelho(s.navegador); return `<div class="ap-item"><div class="ap-ic">${r.ic}</div><div class="ap-txt"><b>${esc(r.nome)}</b>${s.sessao === minha ? ' <span class="selo liberado">este aparelho</span>' : ''}<br>
+        <small>Último uso ${haQuanto(s.usado_em)} · entrou em ${histQuando(s.entrou_em)}${s.ip ? ' · IP ' + esc(s.ip) : ''}</small></div>
+        ${s.sessao !== minha ? `<button class="btn" data-sai="${s.sessao}">Desconectar</button>` : ''}</div>`; }).join('')}</div>`).join('');
+  $$('[data-sai]').forEach((b) => (b.onclick = async () => {
+    const s = ls.find((x) => x.sessao === b.dataset.sai);
+    if (!await confirmar(`Desconectar ${rotuloAparelho(s.navegador).nome} de ${s.usuario}?\nO aparelho perde o acesso em até 1 hora.`, 'Sim, desconectar')) return;
+    try { await ok(sb.rpc('aparelho_desconectar', { p_sessao: s.sessao })); aviso('Aparelho desconectado.'); telaAparelhos(); } catch (e) { falhou(e); }
+  }));
+  $$('[data-todos]').forEach((b) => (b.onclick = async () => {
+    const ss = porUsuario[b.dataset.todos], eu = ss.some((s) => s.sessao === minha);
+    if (!await confirmar(`Desconectar ${eu ? 'os outros aparelhos' : 'todos os aparelhos'} de ${ss[0].usuario}?\nEles perdem o acesso em até 1 hora.`, 'Sim, desconectar')) return;
+    try {
+      if (eu) { for (const s of ss.filter((x) => x.sessao !== minha)) await ok(sb.rpc('aparelho_desconectar', { p_sessao: s.sessao })); }
+      else await ok(sb.rpc('aparelho_desconectar', { p_usuario: b.dataset.todos }));
+      aviso('Desconectado.'); telaAparelhos();
+    } catch (e) { falhou(e); }
+  }));
+}
+
+// ---------- Anexos: documentos do cliente e anexos da venda ----------
+const ANEXO_CAT = {
+  cliente: ['Contrato', 'Ficha cadastral', 'Cartão CNPJ', 'Comprovante', 'Proposta', 'Foto', 'Outro'],
+  venda: ['Canhoto assinado', 'Comprovante de pagamento', 'Foto da entrega', 'Pedido do cliente', 'Outro'],
+};
+// Foto grande vira JPG de até 1600 px (cabe muito mais no espaço grátis do Supabase); PDF vai como está.
+async function reduzirImagem(arq) {
+  if (!/^image\//.test(arq.type) || (arq.type === 'image/jpeg' && arq.size < 450e3)) return arq;
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(arq); });
+  const esc2 = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * esc2); c.height = Math.round(img.naturalHeight * esc2);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(img.src);
+  const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.78));
+  return blob && blob.size < arq.size ? new File([blob], arq.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : arq;
+}
+const tamanhoTxt = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB');
+async function quadroAnexos(tipo, donoId, box) {
+  if (!box) return;
+  const col = tipo === 'cliente' ? 'cliente_id' : 'venda_id', titulo = tipo === 'cliente' ? '📎 Documentos do cliente' : '📎 Anexos da venda';
+  const desenhar = async () => {
+    let as; try { as = await ok(sb.from('anexos').select('*').eq(col, donoId).order('criado_em', { ascending: false })); } catch (e) { box.innerHTML = `<div class="card"><p class="dica">Anexos: ${esc(e.message || e)}</p></div>`; return; }
+    const hoje2 = new Date().toISOString().slice(0, 10);
+    box.innerHTML = `<div class="card anexos"><div class="ap-topo"><h2 style="margin:0">${titulo}${as.length ? ` <small style="font-weight:400;color:var(--muted)">(${as.length})</small>` : ''}</h2><button class="btn pri" data-anx-novo>➕ Anexar</button></div>
+      ${as.length ? `<div class="anx-lista">${as.map((a) => { const venc = a.validade && a.validade < hoje2, perto = a.validade && !venc && (Date.parse(a.validade) - Date.parse(hoje2)) / 864e5 <= 30;
+        return `<div class="anx-item"><div class="anx-ic">${/pdf/.test(a.mime || a.arquivo) ? '📄' : '🖼️'}</div><div class="anx-txt"><b>${esc(a.nome)}</b> <span class="selo">${esc(a.categoria)}</span>${a.validade ? ` <span class="selo ${venc ? 'vencido' : perto ? 'devolvida' : 'recebido'}">${venc ? 'venceu' : 'válido até'} ${dataBR(a.validade)}</span>` : ''}<br>
+          <small>${esc(a.criado_por_nome || '')} · ${histQuando(a.criado_em)}${a.tamanho ? ' · ' + tamanhoTxt(a.tamanho) : ''}${a.obs ? ' · ' + esc(a.obs) : ''}</small></div>
+          <div class="anx-bt"><button class="btn" data-anx-ver="${a.id}">Ver</button><button class="btn" data-anx-baixa="${a.id}">⬇</button><button class="btn perigo" data-anx-x="${a.id}" title="Excluir">🗑</button></div></div>`; }).join('')}</div>`
+        : `<p class="dica" style="margin:8px 0 0">${tipo === 'cliente' ? 'Guarde aqui o contrato assinado, a ficha, o cartão CNPJ, comprovantes e fotos deste cliente.' : 'Guarde aqui o canhoto assinado, o comprovante do Pix, a foto da entrega e o pedido do cliente.'}</p>`}</div>`;
+    $('[data-anx-novo]', box).onclick = () => novoAnexo().catch(falhou);
+    const url = async (a) => { const { data, error } = await sb.storage.from('anexos').createSignedUrl(a.arquivo, 600); if (error) throw error; return data.signedUrl; };
+    $$('[data-anx-ver]', box).forEach((b) => (b.onclick = async () => {
+      const a = as.find((x) => x.id === b.dataset.anxVer);
+      try {
+        const u = await url(a);
+        if (/pdf/.test(a.mime || a.arquivo)) { window.open(u, '_blank', 'noopener'); return; }
+        await dialogo(`<h2 style="margin-top:0">${esc(a.nome)}</h2><img src="${u}" alt="" style="max-width:100%;max-height:70vh;display:block;margin:0 auto;border-radius:8px">`, 'Fechar', null, () => { const f = $('.fundo-dialogo:last-child'); $('#dCancela', f)?.remove(); });
+      } catch (e) { falhou(e); }
+    }));
+    $$('[data-anx-baixa]', box).forEach((b) => (b.onclick = async () => {
+      const a = as.find((x) => x.id === b.dataset.anxBaixa);
+      try { const { data, error } = await sb.storage.from('anexos').download(a.arquivo); if (error) throw error; const ext = (a.arquivo.match(/\.(\w+)$/) || [, 'pdf'])[1]; salvarBlob(data, a.nome.replace(/\.\w+$/, '') + '.' + ext); } catch (e) { falhou(e); }
+    }));
+    $$('[data-anx-x]', box).forEach((b) => (b.onclick = async () => {
+      const a = as.find((x) => x.id === b.dataset.anxX);
+      if (!await confirmar(`Excluir o anexo "${a.nome}"?\nDá para restaurar em até 30 dias pela Lixeira (administrador).`)) return;
+      try { await ok(sb.from('anexos').delete().eq('id', a.id)); aviso('Anexo excluído.'); desenhar(); } catch (e) { falhou(e); }
+    }));
+  };
+  const novoAnexo = async () => {
+    const cats = ANEXO_CAT[tipo];
+    const r = await dialogo(`<h2 style="margin-top:0">➕ ${tipo === 'cliente' ? 'Documento do cliente' : 'Anexo da venda'}</h2>
+      <label>Arquivo (PDF ou foto; no celular dá para tirar a foto na hora)</label><input type="file" id="axArq" accept="application/pdf,image/*" multiple>
+      <label>Tipo</label><select id="axCat">${cats.map((c) => `<option>${c}</option>`).join('')}</select>
+      <label>Nome <small>(se ficar em branco, usa o nome do arquivo)</small></label><input id="axNome" maxlength="120">
+      ${tipo === 'cliente' ? '<label>Válido até <small>(opcional: contrato, cartão, alvará…)</small></label><input type="date" id="axVal">' : ''}
+      <label>Observação <small>(opcional)</small></label><input id="axObs" maxlength="200">
+      <p class="dica" style="margin:8px 0 0">Até 10 MB por arquivo. Fotos são reduzidas automaticamente.</p>`, '📎 Anexar',
+      () => { const fs = [...($('#axArq').files || [])]; if (!fs.length) { aviso('Escolha o arquivo.', true); return undefined; }
+        return { fs, cat: $('#axCat').value, nome: $('#axNome').value.trim(), val: $('#axVal')?.value || null, obs: $('#axObs').value.trim() || null }; });
+    if (!r) return;
+    let feitos = 0;
+    for (const [i, f0] of r.fs.entries()) {
+      try {
+        if (!/^(application\/pdf|image\/)/.test(f0.type)) throw new Error(`"${f0.name}" não é PDF nem foto`);
+        aviso(`Enviando ${r.fs.length > 1 ? `${i + 1} de ${r.fs.length}` : 'o arquivo'}…`);
+        const f = await reduzirImagem(f0);
+        if (f.size > 10485760) throw new Error(`"${f0.name}" passa de 10 MB`);
+        const ext = f.type === 'application/pdf' ? 'pdf' : f.type === 'image/png' ? 'png' : f.type === 'image/webp' ? 'webp' : 'jpg';
+        const caminho = `${tipo}/${donoId}/${crypto.randomUUID()}.${ext}`;
+        const up = await sb.storage.from('anexos').upload(caminho, f, { contentType: f.type, upsert: false }); if (up.error) throw up.error;
+        const nome = (r.nome ? (r.fs.length > 1 ? `${r.nome} (${i + 1})` : r.nome) : f0.name.replace(/\.\w+$/, '')).slice(0, 120);
+        try { await ok(sb.from('anexos').insert({ [col]: donoId, categoria: r.cat, nome, arquivo: caminho, mime: f.type, tamanho: f.size, validade: r.val || null, obs: r.obs, criado_por_nome: S.perfil?.full_name || null })); }
+        catch (e) { await sb.storage.from('anexos').remove([caminho]); throw e; }
+        feitos++;
+      } catch (e) { falhou(e); }
+    }
+    if (feitos) aviso(feitos === 1 ? 'Anexo salvo.' : `${feitos} anexos salvos.`);
+    desenhar();
+  };
+  desenhar();
+}
+
 const IG_FORMATO = { post: 'Post único', carrossel: 'Carrossel', stories: 'Stories', reels: 'Reels' };
 const IG_STATUS = { enviando: ['Recebendo', 'aguardando'], pendente: ['Aguardando o seu ok', 'aguardando'], publicando: ['Publicando…', 'aberto'], publicado: ['Publicado', 'vendido'], recusado: ['Não publicado', 'vencido'], manual: ['Postado pelo app', 'finalizado'], erro: ['Deu erro', 'vencido'], expirado: ['Expirou', ''] };
 const igSelo = (st) => { const [t, c] = IG_STATUS[st] || [st, '']; return `<span class="selo ${c}">${t}</span>`; };
