@@ -9,12 +9,16 @@
 // - rotina: pg_cron a cada 30 min (termina Reels em processamento, lembra uma vez do post parado, renova a chave, limpa arquivos).
 // Segredos: IG_TOKEN (chave do Instagram gerada pelo dono no painel da Meta, "API do Instagram com login do Instagram") e
 // VAPID_KEYS (avisos no celular). A chave renovada fica em public.instagram_conta (fechada para a tela).
+// Desde 20/12/2026 também aceita a chave do "Login unificado" (apps novos da Meta): chave de usuário do sistema do portfólio
+// empresarial (começa com EAA, não vence), usada em graph.facebook.com. A conta é achada pelas páginas ligadas ou pelo segredo
+// opcional IG_USER_ID (o ID da conta do Instagram, que aparece nas configurações do portfólio; não é senha).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import * as webpush from "jsr:@negrel/webpush@0.5";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
 
 const SITE = "https://higivarooficial.github.io/sistema/";
-const GRAPH = "https://graph.instagram.com/v25.0";
+const GRAPH = "https://graph.instagram.com/v25.0", GRAPH_FB = "https://graph.facebook.com/v25.0";
+const ehFB = (token: string) => /^EAA/.test(token); // chave do Login unificado / Login do Facebook
 const REPO = "higivarooficial/higivaro-marketing";
 const BUCKET = "instagram";
 const cors = {
@@ -72,16 +76,21 @@ async function avisarAdmins(a: Adm, av: { titulo: string; corpo: string; url: st
 async function sha(t: string) {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+// A chave colada pode vir com aspas, "Bearer", "IG_TOKEN=", espaço ou quebra de linha, ou dentro de um link (access_token=...).
+const limparChave = (v: string) => { let t = v.trim().replace(/^IG_TOKEN\s*=\s*/i, "").replace(/^["'`]+|["'`]+$/g, "").replace(/^bearer\s+/i, "");
+  const m = t.match(/access_token=([^&#\s]+)/); if (m) t = decodeURIComponent(m[1]); return t.replace(/\s+/g, ""); };
+// Tipo da chave sem mostrar a chave (só o começo, que é igual para todas do mesmo tipo).
+const tipoChave = (t: string) => /^EAA/.test(t) ? "Login unificado / Facebook (começa com EAA)" : /^IG/.test(t) ? "Login do Instagram (começa com IG)" : `não reconhecido (${t.length} caracteres)`;
 type Conta = { token: string; user_id: string; usuario: string; expira_em: string | null };
 async function conta(a: Adm, renovar = false): Promise<Conta> {
-  const env = (Deno.env.get("IG_TOKEN") || "").trim();
+  const env = limparChave(Deno.env.get("IG_TOKEN") || "");
   if (!env) throw new Error("sem_chave");
   const origem = await sha(env);
   const { data: c } = await a.from("instagram_conta").select("*").eq("id", 1).maybeSingle();
   let token = c?.token && c.origem === origem ? c.token : env;
   let renovado = c?.origem === origem ? c?.renovado_em : null, expira = c?.origem === origem ? c?.expira_em : null;
   // Renova a cada 7 dias (a chave longa vale 60 dias e só pode ser renovada depois de 24 horas).
-  if (renovar && (!renovado || Date.now() - Date.parse(renovado) > 7 * 864e5)) {
+  if (renovar && !ehFB(token) && (!renovado || Date.now() - Date.parse(renovado) > 7 * 864e5)) {
     const r = await fetch(`https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(token)}`);
     const j = await r.json().catch(() => ({}));
     if (r.ok && j.access_token) {
@@ -90,7 +99,16 @@ async function conta(a: Adm, renovar = false): Promise<Conta> {
     } else renovado = new Date(Date.now() - 6 * 864e5).toISOString(); // não deu (chave com menos de 24 h?): tenta de novo amanhã
   }
   let user_id = c?.origem === origem ? c?.user_id : null, usuario = c?.origem === origem ? c?.usuario : null;
-  if (!user_id) {
+  if (!user_id && ehFB(token)) {
+    const fixo = (Deno.env.get("IG_USER_ID") || "").replace(/\D/g, "");
+    if (fixo) { const u = await graph(token, fixo, { fields: "id,username" }); user_id = String(u.id); usuario = u.username || null; }
+    else {
+      const pgs = await graph(token, "me/accounts", { fields: "instagram_business_account{id,username}", limit: "50" }).catch(() => ({ data: [] }));
+      const ig = (pgs.data || []).map((p: { instagram_business_account?: { id: string; username?: string } }) => p.instagram_business_account).find(Boolean);
+      if (!ig) throw new Error("A chave é do Login unificado, mas não achei a conta do Instagram: dê acesso à @higivaro_ ao usuário do sistema ou guarde o ID da conta no segredo IG_USER_ID.");
+      user_id = String(ig.id); usuario = ig.username || null;
+    }
+  } else if (!user_id) {
     const me = await graph(token, "me", { fields: "user_id,username" });
     user_id = String(me.user_id || me.id); usuario = me.username || null;
   }
@@ -102,7 +120,7 @@ async function conta(a: Adm, renovar = false): Promise<Conta> {
 
 // ---------- API do Instagram ----------
 async function graph(token: string, caminho: string, params: Record<string, string> = {}, metodo: "GET" | "POST" = "GET") {
-  const url = new URL(`${GRAPH}/${caminho}`);
+  const url = new URL(`${ehFB(token) ? GRAPH_FB : GRAPH}/${caminho}`);
   const init: RequestInit = { method: metodo };
   if (metodo === "GET") { for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v); url.searchParams.set("access_token", token); }
   else init.body = new URLSearchParams({ ...params, access_token: token });
@@ -260,11 +278,12 @@ async function decidir(a: Adm, uid: string, b: Post, status: "recusado" | "manua
 async function teste(a: Adm) {
   try {
     const c = await conta(a);
-    const me = await graph(c.token, "me", { fields: "username,account_type,media_count" });
+    const me = ehFB(c.token) ? await graph(c.token, c.user_id, { fields: "username,media_count" }) : await graph(c.token, "me", { fields: "username,account_type,media_count" });
     return resp({ ok: true, usuario: me.username, tipo: me.account_type, posts: me.media_count, expira_em: c.expira_em });
   } catch (e) {
     const m = (e as Error).message;
-    return resp({ ok: false, motivo: m === "sem_chave" ? "sem_chave" : m });
+    const k = limparChave(Deno.env.get("IG_TOKEN") || "");
+    return resp({ ok: false, motivo: m === "sem_chave" ? "sem_chave" : `${m} · chave cadastrada: ${tipoChave(k)}` });
   }
 }
 

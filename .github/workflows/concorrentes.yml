@@ -1,0 +1,40 @@
+# Concorrentes (script 91, lote 5): toda terça às 4h (Brasília) lê no PNCP os resultados das licitações do nosso ramo já
+# encerradas na região (até 500 km de Barreiras) e grava quem ganhou cada item, com porte e preço (Licitações › Concorrentes).
+# Também roda à mão em Actions › Concorrentes (PNCP) › Run workflow e depois de cada script novo do banco.
+# Segredo: SUPABASE_ACCESS_TOKEN. Repositório público: o log mostra só contagens.
+name: Concorrentes (PNCP)
+
+on:
+  schedule:
+    - cron: '23 7 * * 2'
+  workflow_dispatch:
+    inputs:
+      raio:
+        description: 'Raio em km a partir de Barreiras'
+        type: string
+        default: '500'
+  workflow_run:
+    workflows: ['Banco (Supabase)']
+    types: [completed]
+
+concurrency:
+  group: concorrentes
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  concorrentes:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PROJETO: mhwilrexiplamaziufmm
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      RAIO_KM: ${{ inputs.raio || '500' }}
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ler os resultados no PNCP e gravar
+        run: python3 .github/scripts/concorrentes_pncp.py

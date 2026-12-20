@@ -146,6 +146,28 @@ RAMOS.sort(key=lambda x: -len(x[0]))
 EXCLUIR_MEI = {'0161003', '8599604', '8599699'}
 
 
+# Concorrentes (script 91, lote 5): quem vende o que a HIGIVARO vende, no mesmo raio. CNAE principal ou secundária.
+CONC_DIRETO = {'4649408', '4649409', '4789005'}  # atacado de higiene e limpeza (com ou sem fracionamento) e varejo de saneantes
+CONC_FABRICA = {'2061400', '2062200'}            # fábrica de sabões/detergentes e de produtos de limpeza
+CONC_EMBALAGEM = {'4686902'}                    # atacado de embalagens (descartáveis)
+
+
+def nivel_concorrente(principal, secundarias):
+    if principal in CONC_DIRETO:
+        return 'direto'
+    if principal in CONC_FABRICA:
+        return 'fabricante'
+    if principal in CONC_EMBALAGEM:
+        return 'embalagens'
+    if CONC_DIRETO & set(secundarias):
+        return 'tambem'
+    return None
+
+
+def secundarias(campo):
+    return [x for x in re.split(r'\D+', campo or '') if len(x) == 7]
+
+
 def interessa(cnae):
     """Decisão do dono (17/12): só prioridade 1 e 2 e o transporte; o resto não entra no banco."""
     nome, pri = ramo(cnae)
@@ -182,6 +204,9 @@ def data(t):
     return f'{t[:4]}-{t[4:6]}-{t[6:8]}' if re.fullmatch(r'(19|20)\d{6}', t) and t[4:6] != '00' and t[6:8] != '00' else None
 
 
+SO_CONC = [False]
+
+
 def main():
     cidades = {}
     with open(os.path.join(AQUI, 'prospeccao_cidades.csv'), encoding='utf-8') as f:
@@ -193,10 +218,14 @@ def main():
             sorted(n for n in os.listdir(TESTE_DIR) if n.startswith('Empresas'))
     else:
         mes, est, emp = ultima_base()
-        cfg = (sql("select coalesce(prospeccao_config->>'base', '') base from public.company_settings where id = 1") or [{}])[0]
+        cfg = (sql("select coalesce(prospeccao_config->>'base', '') base, coalesce(prospeccao_config->>'concorrentes_base', '') cb "
+                   "from public.company_settings where id = 1") or [{}])[0]
         if cfg.get('base') == mes and not FORCAR:
-            print(f'Base {mes} já importada. Nada a fazer.')
-            return
+            if cfg.get('cb') == mes:
+                print(f'Base {mes} já importada. Nada a fazer.')
+                return
+            SO_CONC[0] = True
+            print(f'Base {mes} já importada na prospecção; falta só a lista de concorrentes.')
     print(f'Base da Receita: {mes} · cidades no raio de {RAIO} km: {len(cidades)} · arquivos: {len(est)} + {len(emp)}')
 
     tmp = tempfile.mkdtemp()
@@ -222,10 +251,18 @@ def main():
         with open(est_ok + '.' + n, 'rb') as f:
             linhas += f.read().decode('latin-1').splitlines()
     print(f'Estabelecimentos ativos no raio: {len(linhas)}')
-    linhas = [l for l in linhas if interessa(campos(l)[11].strip())]
+    conc = []
+    for l in linhas:
+        c = campos(l)
+        if len(c) >= 28:
+            nv = nivel_concorrente(c[11].strip(), secundarias(c[12]))
+            if nv:
+                conc.append((l, nv))
+    print(f'Concorrentes no raio (CNAE de limpeza, fábrica ou embalagens): {len(conc)}')
+    linhas = [] if SO_CONC[0] else [l for l in linhas if interessa(campos(l)[11].strip())]
     print(f'Dos ramos que interessam (prioridade 1 e 2 + transporte): {len(linhas)}')
 
-    basicos = sorted({l.split('";"', 1)[0].lstrip('"') for l in linhas})
+    basicos = sorted({l.split('";"', 1)[0].lstrip('"') for l in linhas} | {l.split('";"', 1)[0].lstrip('"') for l, _ in conc})
     chaves = os.path.join(tmp, 'basicos.txt')
     open(chaves, 'w').write('\n'.join(basicos) + '\n')
     emp_ok = os.path.join(tmp, 'emp.txt')
@@ -293,6 +330,31 @@ def main():
             'fone1': fone(c[21], c[22]), 'fone2': fone(c[23], c[24]),
             'email': (c[27].strip().lower() if '@' in c[27] else None), 'abertura': data(c[10]),
         })
+    regs_conc = []
+    for l, nv in conc:
+        c = campos(l)
+        b = c[0]
+        cid = cidades.get(c[20])
+        if not cid:
+            continue
+        rz, nat, porte = empresas.get(b, (None, '', ''))
+        cn = c[11].strip()
+        regs_conc.append({
+            'cnpj': b + c[1] + c[2], 'razao': rz, 'fantasia': (re.sub(r'\s+', ' ', c[4]).strip() or None), 'cnae': cn, 'cnae_desc': cnaes.get(cn),
+            'secundarias': secundarias(c[12]), 'nivel': nv, 'porte': 'MEI' if b in mei else PORTE.get(porte), 'mei': b in mei, 'matriz': c[3] == '1',
+            'cidade': cid[0], 'uf': cid[1], 'municipio': c[20], 'km': cid[2], 'abertura': data(c[10]),
+            'fone': fone(c[21], c[22]), 'email': (c[27].strip().lower() if '@' in c[27] else None),
+        })
+    print(f'Concorrentes para gravar: {len(regs_conc)} · diretos: {sum(1 for r in regs_conc if r["nivel"] == "direto")}')
+    if not TESTE_DIR:
+        for i in range(0, len(regs_conc), 1500):
+            lote = json.dumps(regs_conc[i:i + 1500], ensure_ascii=False, separators=(',', ':'))
+            sql(f"select public.concorrentes_importar({literal(mes)}, {literal(lote)}::jsonb) r")
+        r = sql(f"select public.concorrentes_concluir({literal(mes)}) r")[0]['r']
+        r = json.loads(r) if isinstance(r, str) else r
+        print(f'Concorrentes gravados; saíram (não estão mais ativos ou mudaram de ramo): {r["sairam"]}')
+        if SO_CONC[0]:
+            return
     from collections import Counter
     print(f'MEI de CNAE excluída: {fora_mei}')
     print(f'Para gravar: {len(regs)} · com telefone: {sum(1 for r in regs if r["fone1"])} · prioridade 1: {sum(1 for r in regs if r["prioridade"] == 1)}')

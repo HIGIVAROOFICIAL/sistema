@@ -12,6 +12,14 @@
 //   "gpt": GPT-4.1 pelo GitHub Models (segredo GITHUB_MODELS_TOKEN, token do GitHub com a permissão Models);
 //   "mistral": Mistral (segredo MISTRAL_API_KEY, conta grátis "Experiment").
 // GPT e Mistral recebem as páginas como imagens ({ imagens: ["data:image/jpeg;base64,..."] }), que a tela gera só das páginas da tabela.
+// 20/12/2026, lote 5 (pedido do dono): peças de licitação. Só documentos públicos vão ao Gemini: edital, documentos que o
+// concorrente apresentou no processo, recurso dele e fichas técnicas dos fabricantes. Ações com { acao, ... }:
+//   "pontos": pontos do edital que podem ser impugnados ou esclarecidos;
+//   "recurso": falhas reais do concorrente, item por item, contra o edital (cada uma com a cláusula e a prova);
+//   "contrarrazoes": argumentos do recurso do concorrente e a resposta com base no edital;
+//   "equivalencia": compara o item do edital, a ficha da marca de referência e a nossa ficha;
+//   "redigir": melhora a redação do corpo da peça (sem nome, CNPJ nem assinatura: a tela monta isso).
+// A IA só pode citar artigos da lista que a tela manda (base_legal); a tela confere cada trecho nos documentos e descarta o resto.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const cors = {
@@ -56,6 +64,92 @@ const ESQUEMA_CONTRATO = {
   },
   required: ["itens"],
 };
+
+
+const REGRAS_PECA = `Regras obrigatórias:
+- Use SOMENTE os documentos fornecidos. Não invente fatos, números, datas, documentos, jurisprudência nem artigos de lei.
+- Toda citação ("trecho") é COPIADA LITERALMENTE do documento indicado (1 a 3 frases, sem mudar palavras), com o nome do documento e a página da marcação [doc · página N].
+- Lei: cite apenas os itens da BASE LEGAL fornecida, pelo campo "id". Nada fora dela.
+- Só aponte problema real e comprovável pelos documentos. Se não houver, devolva a lista vazia.
+- Português do Brasil, linguagem formal, objetiva e respeitosa.`;
+const CIT = { type: "OBJECT", properties: { doc: { type: "STRING" }, pagina: { type: "INTEGER" }, trecho: { type: "STRING" } }, required: ["trecho"] };
+const PECAS: Record<string, { instrucao: string; esquema: unknown }> = {
+  pontos: {
+    instrucao: `Você é especialista em licitações públicas (Lei 14.133/2021) e assessora uma microempresa (MEI) distribuidora de produtos de limpeza e higiene.
+Leia o EDITAL e aponte as cláusulas que restringem a competição, contrariam a lei ou estão obscuras/contraditórias, que justifiquem IMPUGNAÇÃO ou PEDIDO DE ESCLARECIMENTO.
+Exemplos do que procurar: marca exigida sem aceitar similar; exigências de habilitação além das permitidas; quantitativos de atestado acima do permitido; prazos de entrega ou de amostra inexequíveis; exigência de sede/local; especificação que direciona para um fabricante; regras contraditórias entre edital e termo de referência; critérios obscuros.
+Para cada ponto: tipo ("impugnacao" ou "esclarecimento"), título curto, o trecho do edital, o argumento (2 a 5 frases), o pedido e os ids da base legal que se aplicam.
+` + "${REGRAS}",
+    esquema: { type: "OBJECT", properties: { pontos: { type: "ARRAY", items: { type: "OBJECT", properties: { tipo: { type: "STRING" }, titulo: { type: "STRING" }, edital: CIT, argumento: { type: "STRING" }, pedido: { type: "STRING" }, base: { type: "ARRAY", items: { type: "STRING" } } }, required: ["titulo", "edital", "argumento"] } } }, required: ["pontos"] },
+  },
+  recurso: {
+    instrucao: `Você é especialista em licitações públicas (Lei 14.133/2021) e assessora a licitante HIGIVARO, que vai recorrer contra a empresa CONCORRENTE declarada vencedora.
+Confira, item por item, os DOCUMENTOS DO CONCORRENTE (habilitação e proposta) contra o que o EDITAL exige, procurando motivos de INABILITAÇÃO ou DESCLASSIFICAÇÃO: documento exigido que falta, documento vencido na data da sessão, documento em nome de outra empresa/CNPJ, atestado que não comprova o exigido, proposta que não atende a especificação/marca/quantidade/unidade, declaração exigida ausente, assinatura ausente quando exigida, preço acima do estimado.
+Para cada falha: título, tipo ("habilitacao" ou "proposta"), descrição objetiva, o trecho do EDITAL que exige, o trecho do documento do CONCORRENTE que prova a falha (ou "ausente": true quando o documento exigido não está entre os apresentados), gravidade ("alta", "media" ou "baixa") e os ids da base legal.
+Seja rigoroso: aponte TODAS as falhas reais, mas NUNCA uma falha que os documentos não comprovem.
+` + "${REGRAS}",
+    esquema: { type: "OBJECT", properties: { falhas: { type: "ARRAY", items: { type: "OBJECT", properties: { titulo: { type: "STRING" }, tipo: { type: "STRING" }, descricao: { type: "STRING" }, edital: CIT, concorrente: CIT, ausente: { type: "BOOLEAN" }, gravidade: { type: "STRING" }, base: { type: "ARRAY", items: { type: "STRING" } } }, required: ["titulo", "descricao", "edital"] } } }, required: ["falhas"] },
+  },
+  contrarrazoes: {
+    instrucao: `Você é especialista em licitações públicas (Lei 14.133/2021) e assessora a licitante HIGIVARO, vencedora, que precisa responder ao RECURSO apresentado por uma concorrente.
+Separe cada alegação do RECURSO (com o trecho literal do recurso) e escreva a resposta, com base no EDITAL (trechos literais) e na base legal fornecida. Se uma alegação procede, diga isso com honestidade na resposta (procede=true).
+` + "${REGRAS}",
+    esquema: { type: "OBJECT", properties: { argumentos: { type: "ARRAY", items: { type: "OBJECT", properties: { alegacao: { type: "STRING" }, recurso: CIT, resposta: { type: "STRING" }, edital: { type: "ARRAY", items: CIT }, procede: { type: "BOOLEAN" }, base: { type: "ARRAY", items: { type: "STRING" } } }, required: ["alegacao", "recurso", "resposta"] } } }, required: ["argumentos"] },
+  },
+  equivalencia: {
+    instrucao: `Você é técnico em produtos saneantes e de higiene. Compare, característica por característica, o ITEM DO EDITAL, a FICHA DA MARCA DE REFERÊNCIA e a FICHA DO NOSSO PRODUTO.
+Características: princípio ativo e teor, composição, pH, concentração/diluição, rendimento, conteúdo/volume, aspecto, cor, odor/fragrância, registro ou notificação na Anvisa, validade, embalagem e o que mais o item pedir.
+Para cada característica: o que o edital exige (ou vazio), o valor da referência com o trecho literal da ficha dela, o valor do nosso com o trecho literal da nossa ficha, e a situação: "igual", "equivalente", "superior", "inferior", "diferente" ou "sem_info". Não presuma: sem trecho, a situação é "sem_info".
+` + "${REGRAS}",
+    esquema: { type: "OBJECT", properties: { linhas: { type: "ARRAY", items: { type: "OBJECT", properties: { caracteristica: { type: "STRING" }, exigido: { type: "STRING" }, referencia: { type: "OBJECT", properties: { valor: { type: "STRING" }, trecho: { type: "STRING" } } }, nosso: { type: "OBJECT", properties: { valor: { type: "STRING" }, trecho: { type: "STRING" } } }, situacao: { type: "STRING" } }, required: ["caracteristica", "situacao"] } }, conclusao: { type: "STRING" } }, required: ["linhas"] },
+  },
+  redigir: {
+    instrucao: `Você revisa peças de licitação (impugnação, pedido de esclarecimento, recurso, contrarrazões, declaração de equivalência).
+Reescreva o CORPO recebido com redação jurídica clara, formal e objetiva, mantendo a estrutura (títulos DOS FATOS, DO DIREITO, DO PEDIDO ou equivalentes).
+Proibido: acrescentar fatos, números, datas, documentos, citações, jurisprudência ou artigos de lei que não estejam no corpo recebido; mudar o sentido; remover os trechos citados entre aspas (copie-os exatamente).
+Devolva só o corpo revisado em "texto".`,
+    esquema: { type: "OBJECT", properties: { texto: { type: "STRING" } }, required: ["texto"] },
+  },
+};
+for (const k of Object.keys(PECAS)) PECAS[k].instrucao = PECAS[k].instrucao.replace("${REGRAS}", REGRAS_PECA);
+
+// Junta os documentos com a marcação [nome · página N] (a tela confere os trechos por essa marcação).
+function blocoDocs(titulo: string, fontes: unknown, lim: number) {
+  let txt = "", tam = 0;
+  for (const f of (Array.isArray(fontes) ? fontes.slice(0, 30) : []) as { nome?: string; paginas?: unknown[] }[]) {
+    const nome = String(f?.nome || "Documento").slice(0, 120);
+    (Array.isArray(f?.paginas) ? f.paginas : []).forEach((p, i) => { const s = `\n[${nome} · página ${i + 1}]\n${String(p || "")}`; tam += s.length; if (tam < lim) txt += s; });
+  }
+  return txt.trim() ? `${titulo} (texto extraído, com a marcação de documento e página antes de cada página):\n${txt}` : "";
+}
+
+async function geminiPeca(chave: string, acao: string, partes: unknown[]) {
+  const cfg = PECAS[acao];
+  const modelos = [...new Set([Deno.env.get("GEMINI_MODELO"), "gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite"].filter(Boolean) as string[])];
+  const inicio = Date.now(); let ultimo = 0, limite = false;
+  for (const m of modelos) {
+    const resta = 140000 - (Date.now() - inicio); if (resta < 15000) break;
+    let r: Response;
+    try {
+      r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+        method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": chave },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: cfg.instrucao }] }, contents: [{ role: "user", parts: partes }],
+          generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: cfg.esquema } }),
+        signal: AbortSignal.timeout(resta),
+      });
+    } catch (e) { if ((e as Error)?.name === "TimeoutError") return { ok: false, motivo: "google", texto: "O Google demorou demais (mais de 2 minutos). Tente com menos documentos." }; continue; }
+    if (r.ok) {
+      const j = await r.json(), bruto = j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") || "";
+      try { return { ok: true, r: JSON.parse(bruto), modelo: j?.modelVersion || m }; } catch { return { ok: false, motivo: "google", texto: "A IA não devolveu no formato esperado. Tente de novo." }; }
+    }
+    ultimo = r.status; if (r.status === 429) limite = true;
+    if (r.status === 400 || r.status === 403) { const e = await r.json().catch(() => ({})); return { ok: false, motivo: "google", texto: "O Google recusou: " + String(e?.error?.message || r.status).slice(0, 200) }; }
+    if (![404, 429, 500, 502, 503, 504].includes(r.status)) break;
+    await new Promise((ok) => setTimeout(ok, 1000));
+  }
+  if (limite) return { ok: false, motivo: "limite", texto: "O limite grátis do Google acabou por agora. Tente mais tarde; a conferência automática continua funcionando." };
+  return { ok: false, motivo: "google", texto: "O Google não respondeu agora (" + ultimo + "). Tente de novo em alguns minutos." };
+}
 
 const FORMATO = `Responda SOMENTE com um JSON neste formato: {"itens":[{"item":"1","descricao":"...","unidade":"...","marca":"...","quantidade":0,"preco_unitario":0,"total":0,"fornecedor_cnpj":""}],"numero":"","orgao":"","orgao_cnpj":"","objeto":"","vigencia_inicio":"AAAA-MM-DD","vigencia_fim":"AAAA-MM-DD","valor_total":0}`;
 // GPT (GitHub Models) e Mistral: mesma conversa no formato de chat, com as páginas em imagem.
@@ -107,6 +201,26 @@ Deno.serve(async (req) => {
     const chave = Deno.env.get("GEMINI_API_KEY");
     const b = await req.json();
     if (b.acao === "status") return resp({ ok: true, chave: !!chave, gpt: !!Deno.env.get("GITHUB_MODELS_TOKEN"), mistral: !!Deno.env.get("MISTRAL_API_KEY") });
+    if (PECAS[b.acao]) {
+      if (!chave) return resp({ ok: false, motivo: "sem_chave" });
+      const base = (Array.isArray(b.base_legal) ? b.base_legal.slice(0, 40) : []).map((x: { id?: string; ref?: string; resumo?: string }) => `- id "${String(x?.id || "").slice(0, 30)}": ${String(x?.ref || "").slice(0, 120)} — ${String(x?.resumo || "").slice(0, 600)}`).join("\n");
+      const partes: unknown[] = [];
+      const add = (t: string) => { if (t) partes.push({ text: t }); };
+      if (b.acao === "redigir") {
+        const corpo = String(b.corpo || "").slice(0, 60000); if (corpo.length < 50) return resp({ ok: false, motivo: "corpo vazio" });
+        add(`TIPO DA PEÇA: ${String(b.tipo || "").slice(0, 40)}\n\nCORPO:\n${corpo}`);
+      } else {
+        add(blocoDocs("EDITAL", b.edital, 1_800_000));
+        if (b.acao === "recurso") add(blocoDocs("DOCUMENTOS DO CONCORRENTE", b.concorrente, 1_200_000));
+        if (b.acao === "contrarrazoes") add(blocoDocs("RECURSO DA CONCORRENTE", b.recurso, 600_000));
+        if (b.acao === "equivalencia") { add("ITEM DO EDITAL:\n" + String(b.item || "").slice(0, 6000)); add(blocoDocs("FICHA DA MARCA DE REFERÊNCIA", b.referencia, 300_000)); add(blocoDocs("FICHA DO NOSSO PRODUTO", b.nosso, 300_000)); }
+        if (b.contexto) add("CONTEXTO (dados públicos do processo):\n" + String(b.contexto).slice(0, 8000));
+        if (!partes.length) return resp({ ok: false, motivo: "faltam os documentos" });
+      }
+      if (base) add("BASE LEGAL (cite só por estes ids):\n" + base);
+      const g = await geminiPeca(chave, b.acao, partes);
+      return resp(g.ok ? { ok: true, ...(g.r as Record<string, unknown>), modelo: g.modelo } : g);
+    }
     if (b.acao === "contrato" && (b.ia === "gpt" || b.ia === "mistral")) {
       const k = Deno.env.get(b.ia === "gpt" ? "GITHUB_MODELS_TOKEN" : "MISTRAL_API_KEY"); if (!k) return resp({ ok: false, motivo: "sem_chave" });
       const imagens = (Array.isArray(b.imagens) ? b.imagens : []).filter((u: unknown) => /^data:image\/(jpeg|png);base64,/.test(String(u))).slice(0, 8) as string[];

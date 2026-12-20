@@ -350,3 +350,8 @@ html.escuro .l4-tot, html.escuro .l4-foto { background: #12243a; border-color: v
 html.escuro .pc-duv { background: var(--card); border-color: var(--line); }
 html.escuro .duv-r blockquote { background: #16301f; }
 html.escuro .gv-kpis span { border-color: var(--line); }
+html.escuro .cc-tab tbody tr:hover { background: #1b2a3d; }
+html.escuro .cc-nos { background: #16301f; }
+html.escuro .pc-prazo { background: #14263b; border-color: #24405f; }
+html.escuro .pc-prova { background: #2a2414; }
+html.escuro .pc-chip { background: #1b2a3d; color: var(--ink); }

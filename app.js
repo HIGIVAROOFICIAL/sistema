@@ -121,6 +121,10 @@ const ROTAS = [
   [/^#\/licitacoes\/chat$/, telaLicitacoesChat],
   [/^#\/licitacoes\/contratos$/, telaContratos],
   [/^#\/licitacoes\/contrato\/(\d+)$/, telaContrato],
+  [/^#\/licitacoes\/concorrentes$/, telaConcorrentes],
+  [/^#\/licitacoes\/concorrente\/(\d{14})$/, telaConcorrente],
+  [/^#\/licitacoes\/pecas(?:\?.*)?$/, telaPecas],
+  [/^#\/licitacoes\/peca\/(\w+)(?:\?.*)?$/, telaPeca],
   [/^#\/admin\/(empresa|usuarios|precos|nfe)$/, (m) => telaAdmin(m)],
   [/^#\/admin\/historico$/, telaHistorico],
   [/^#\/admin\/lixeira$/, telaLixeira],
@@ -301,7 +305,7 @@ const SECOES = {
   financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/lucro', 'grafico', 'Lucro real', 1], ['#/financeiro/segmentos', 'grafico', 'Vendas por segmento', 1], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/caixa', 'grafico', 'Fluxo de caixa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/contabil', 'pasta', 'Contador e impostos (MEI)', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
   admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1], ['#/admin/historico', 'historico', 'Histórico de alterações', 1], ['#/admin/lixeira', 'lixeira', 'Lixeira', 1], ['#/admin/aparelhos', 'celular', 'Aparelhos conectados', 1]]],
   logistica: ['Logística', [['#/logistica/painel', 'grafico', 'Painel de entregas'], ['#/logistica/entregas', 'caminhao', 'Entregas'], ['#/logistica/separacao', 'lista', 'Separação do dia'], ['#/logistica/saidas', 'calendario', 'Saídas do carro'], ['#/admin/frete', 'preco', 'Frete e entregas (parâmetros)', 1]]],
-  licitacoes: ['Licitações', [['#/licitacoes/abertas', 'licitacao', 'Oportunidades em aberto'], ['#/licitacoes/acompanhando', 'quitada', 'Interesse e participando'], ['#/licitacoes/chat', 'chat', 'Monitoramento de chat'], ['#/licitacoes/contratos', 'pasta', 'Contratos e empenhos'], ['#/licitacoes/config', 'admin', 'Configurar busca', 1]]],
+  licitacoes: ['Licitações', [['#/licitacoes/abertas', 'licitacao', 'Oportunidades em aberto'], ['#/licitacoes/acompanhando', 'quitada', 'Interesse e participando'], ['#/licitacoes/chat', 'chat', 'Monitoramento de chat'], ['#/licitacoes/contratos', 'pasta', 'Contratos e empenhos'], ['#/licitacoes/pecas', 'nota', 'Impugnação, recurso e equivalência'], ['#/licitacoes/concorrentes', 'grafico', 'Concorrentes'], ['#/licitacoes/config', 'admin', 'Configurar busca', 1]]],
   notas: ['Notas fiscais', [['#/notas/emitidas', 'nota', 'NF emitidas (produtos)', 'nfe'], ['#/notas/servico', 'nota', 'NF emitidas (serviços)', 'nfe'], ['#/notas/canceladas', 'cancelada', 'NF canceladas', 'nfe'], ['#/notas/espelhos', 'espelho', 'Espelhos', 'nfe'], ['#/notas/avulsa', 'novo', 'Emitir NF-e avulsa', 'emit'], ['#/notas/servico/emitir', 'novo', 'Emitir NFS-e (serviço)', 'emit'], ['#/notas/xml', 'importar', 'Entrada por XML', 1], ['#/notas/pdf', 'foto', 'Entrada por PDF ou foto', 1], ['#/notas/lista', 'lista', 'Notas de entrada', 1]]],
 };
 // Com uma opção escolhida, mostra só o título + "← Voltar" (os outros botões somem); sem opção, mostra os botões.
@@ -4819,13 +4823,14 @@ async function telaLicitacoes(modo) {
       ${kmTxt(l) ? `<p style="margin:0 0 8px">🚚 <b>${kmTxt(l)}</b> de Barreiras até ${esc(l.municipio || '')}${String(kmTxt(l)).startsWith('~') ? ' (estimativa)' : ' por estrada'}</p>` : ''}
       <p style="white-space:pre-wrap">${esc(l.objeto || '')}</p>
       <div class="lic-info">${l.abertura_proposta || l.encerramento_proposta ? `<div><b>Proposta:</b> ${l.abertura_proposta ? dataHoraBR(l.abertura_proposta) : '—'} - ${l.encerramento_proposta ? dataHoraBR(l.encerramento_proposta) : '—'}</div>` : ''}${l.valor_estimado ? `<div><b>Valor estimado:</b> ${brl(l.valor_estimado)}</div>` : ''}<div><b>Portal:</b> ${esc(l._portal)}</div>${l.situacao ? `<div><b>Situação:</b> ${esc(l.situacao)}</div>` : ''}${l.palavras?.length ? `<div class="lic-info-sec">Achada pelas palavras: ${esc(l.palavras.join(', '))}</div>` : ''}${l.status_por ? `<div class="lic-info-sec">Marcada por ${esc(l.status_por)} em ${new Date(l.status_em).toLocaleString('pt-BR')}</div>` : ''}</div>
-      <div class="acoes" style="margin-top:0">${l.link_origem ? `<a class="btn" href="${esc(l.link_origem)}" target="_blank" rel="noopener">Abrir na plataforma ↗</a>` : ''}${l.link_pncp ? `<a class="btn azul" href="${esc(l.link_pncp)}" target="_blank" rel="noopener">Edital no PNCP ↗</a>` : ''}<button type="button" class="btn pri" id="dLerEdital">📑 Ler o edital</button></div>
+      <div class="acoes" style="margin-top:0">${l.link_origem ? `<a class="btn" href="${esc(l.link_origem)}" target="_blank" rel="noopener">Abrir na plataforma ↗</a>` : ''}${l.link_pncp ? `<a class="btn azul" href="${esc(l.link_pncp)}" target="_blank" rel="noopener">Edital no PNCP ↗</a>` : ''}<button type="button" class="btn pri" id="dLerEdital">📑 Ler o edital</button><button type="button" class="btn" id="dPeca">⚖️ Impugnar, recorrer…</button></div>
       <h3 style="margin:14px 0 6px">💬 Chat do pregão</h3><div id="dChat"></div>
       ${m ? '<h3 style="margin:14px 0 6px">Itens do edital</h3><div id="dItens"><p class="carregando"></p></div><h3 style="margin:14px 0 6px">Arquivos</h3><div id="dArq"><p class="carregando"></p></div>' : ''}
       <label>Anotações da equipe</label><textarea id="dObs" rows="3" placeholder="Ex.: pedir catálogo, conferir habilitação, itens que atendemos">${esc(l.observacao || '')}</textarea>`, 'Salvar anotação', () => $('#dObs').value, () => {
       $('.fundo-dialogo:last-child .dialogo').classList.add('largo');
       if (m) carregarItens(m[1], m[2], m[3], termo);
       $('#dLerEdital').onclick = () => dialogoEdital(l, m).catch(falhou);
+      $('#dPeca').onclick = () => { S.licPeca = l; const f = $('#dPeca').closest('.fundo-dialogo'); f?._fechar?.(); location.hash = '#/licitacoes/pecas?chave=' + encodeURIComponent(l.chave); };
       painelChat(l);
     });
     if (obs !== null && obs !== undefined && obs !== (l.observacao || '')) marcar(chave, l.status, obs.trim() || null);
@@ -9273,6 +9278,603 @@ function dialogoVoz() {
       };
     }).then((v) => { try { if (rec) rec.stop(); } catch { /* já parado */ } fim(v); });
   });
+}
+
+// ---------- Lote 5 (20/12/2026, script 91, pedido do dono): concorrentes da região (165), impugnação e esclarecimento (103),
+// recurso e contrarrazões com a ficha do concorrente (107+108) e prova de equivalência de marca (138).
+// Só documentos públicos vão à IA (edital, documentos que o concorrente apresentou no processo, recurso dele e fichas dos
+// fabricantes); toda citação é conferida no documento e a lei só é citada desta lista fixa (resumos, não transcrições).
+const BASE_LEGAL = [
+  { id: 'cf37', ref: 'Constituição Federal, art. 37, XXI', resumo: 'as compras públicas são feitas por licitação que assegure igualdade de condições a todos os concorrentes, permitidas somente as exigências de qualificação técnica e econômica indispensáveis à garantia do cumprimento das obrigações.' },
+  { id: 'art5', ref: 'Lei 14.133/2021, art. 5º', resumo: 'a licitação observa, entre outros, os princípios da legalidade, da impessoalidade, da igualdade, da vinculação ao edital, do julgamento objetivo, da razoabilidade, da competitividade, da proporcionalidade e da economicidade.' },
+  { id: 'art9_I_a', ref: 'Lei 14.133/2021, art. 9º, I, "a"', resumo: 'é vedado ao agente público admitir, prever ou incluir no edital situações que comprometam, restrinjam ou frustrem o caráter competitivo do processo licitatório.' },
+  { id: 'art14_III', ref: 'Lei 14.133/2021, art. 14, III', resumo: 'não pode disputar licitação quem, ao tempo da licitação, esteja impossibilitado de participar em razão de sanção que lhe foi imposta.' },
+  { id: 'art41_I', ref: 'Lei 14.133/2021, art. 41, I', resumo: 'na compra de bens, a indicação de marca ou modelo só é admitida excepcionalmente, com justificativa formal (padronização, marca única capaz de atender ou indicação apenas como referência).' },
+  { id: 'art42', ref: 'Lei 14.133/2021, art. 42', resumo: 'a qualidade do produto similar às marcas indicadas no edital pode ser provada por qualquer um destes meios: conformidade com normas técnicas de órgãos oficiais, da ABNT ou de entidade credenciada pelo Inmetro; declaração de atendimento satisfatório emitida por outro órgão ou entidade pública; ou certificação, laudo laboratorial ou documento similar emitido por instituição oficial competente ou entidade credenciada.' },
+  { id: 'art59', ref: 'Lei 14.133/2021, art. 59', resumo: 'devem ser desclassificadas as propostas com vícios insanáveis, que não obedeçam às especificações técnicas do edital, com preços inexequíveis ou acima do orçamento estimado, sem exequibilidade demonstrada quando exigida, ou em desconformidade insanável com outras exigências do edital.' },
+  { id: 'art62', ref: 'Lei 14.133/2021, art. 62', resumo: 'a habilitação é a fase em que se verifica o conjunto de informações e documentos necessários e suficientes para demonstrar a capacidade do licitante de realizar o objeto (jurídica, técnica, fiscal, social e trabalhista e econômico-financeira).' },
+  { id: 'art63_3', ref: 'Lei 14.133/2021, art. 63, § 3º', resumo: 'quando houver vistoria prévia, o edital deve sempre prever a possibilidade de substituí-la por declaração formal do responsável técnico do licitante sobre o conhecimento pleno das condições da contratação.' },
+  { id: 'art64', ref: 'Lei 14.133/2021, art. 64', resumo: 'depois da entrega dos documentos de habilitação não se admite a substituição ou a apresentação de novos documentos, salvo em diligência para complementar informações sobre documentos já apresentados (fatos existentes à época da abertura do certame) ou atualizar documentos cuja validade expirou após o recebimento das propostas.' },
+  { id: 'art66', ref: 'Lei 14.133/2021, art. 66', resumo: 'a habilitação jurídica se limita à comprovação da existência jurídica da pessoa e, quando cabível, da autorização para o exercício da atividade a ser contratada.' },
+  { id: 'art67', ref: 'Lei 14.133/2021, art. 67', resumo: 'a qualificação técnica se limita aos documentos previstos na lei, pertinentes e compatíveis com o objeto.' },
+  { id: 'art67_2', ref: 'Lei 14.133/2021, art. 67, § 2º', resumo: 'os atestados podem exigir quantidades mínimas de até 50% das parcelas de maior relevância, vedadas limitações de tempo e de locais específicos.' },
+  { id: 'art68', ref: 'Lei 14.133/2021, art. 68', resumo: 'a habilitação fiscal, social e trabalhista exige inscrição no CNPJ, inscrição no cadastro de contribuintes pertinente, regularidade perante as Fazendas federal, estadual e municipal, regularidade com a Seguridade Social e o FGTS, regularidade perante a Justiça do Trabalho e o cumprimento do art. 7º, XXXIII, da Constituição.' },
+  { id: 'art69', ref: 'Lei 14.133/2021, art. 69', resumo: 'a habilitação econômico-financeira se limita ao balanço patrimonial e às demonstrações contábeis dos 2 últimos exercícios sociais e à certidão negativa de falência; os índices exigidos devem estar justificados no processo.' },
+  { id: 'art69_4', ref: 'Lei 14.133/2021, art. 69, § 4º', resumo: 'a Administração pode exigir capital mínimo ou patrimônio líquido mínimo de até 10% do valor estimado da contratação.' },
+  { id: 'art69_5', ref: 'Lei 14.133/2021, art. 69, § 5º', resumo: 'é vedada a exigência de índices de rentabilidade ou lucratividade.' },
+  { id: 'art164', ref: 'Lei 14.133/2021, art. 164', resumo: 'qualquer pessoa pode impugnar o edital por irregularidade na aplicação da lei ou pedir esclarecimento, protocolando o pedido até 3 dias úteis antes da abertura do certame; a resposta deve ser divulgada em sítio eletrônico oficial em até 3 dias úteis, limitada ao último dia útil anterior à abertura.' },
+  { id: 'art165', ref: 'Lei 14.133/2021, art. 165, I, "b" e "c"', resumo: 'cabe recurso, no prazo de 3 dias úteis contados da intimação ou da lavratura da ata, contra o julgamento das propostas e contra o ato de habilitação ou inabilitação de licitante.' },
+  { id: 'art165_2', ref: 'Lei 14.133/2021, art. 165, § 2º', resumo: 'o recurso é dirigido à autoridade que praticou o ato, que, se não o reconsiderar em 3 dias úteis, o encaminha com sua motivação à autoridade superior, que decide em até 10 dias úteis.' },
+  { id: 'art165_4', ref: 'Lei 14.133/2021, art. 165, § 4º', resumo: 'o prazo para contrarrazões é o mesmo do recurso e começa na data da intimação pessoal ou da divulgação da interposição do recurso.' },
+  { id: 'lc123_3', ref: 'Lei Complementar 123/2006, art. 3º', resumo: 'define microempresa (receita bruta anual de até R$ 360 mil) e empresa de pequeno porte (acima de R$ 360 mil até R$ 4,8 milhões); quem não se enquadra não tem os benefícios dessa lei.' },
+  { id: 'lc123_43', ref: 'Lei Complementar 123/2006, art. 43, § 1º', resumo: 'a microempresa ou empresa de pequeno porte com restrição na regularidade fiscal e trabalhista tem 5 dias úteis, prorrogáveis por igual período, para regularizar a documentação.' },
+];
+const BL = Object.fromEntries(BASE_LEGAL.map((b) => [b.id, b]));
+const PC_TIPOS = { impugnacao: ['Impugnação ao edital', '⚖️'], esclarecimento: ['Pedido de esclarecimento', '❓'], recurso: ['Recurso administrativo', '📣'], contrarrazoes: ['Contrarrazões ao recurso', '🛡️'], equivalencia: ['Prova de equivalência de marca', '🔁'] };
+const PC_BASE_TIPO = { impugnacao: ['art164', 'art5', 'art9_I_a'], esclarecimento: ['art164'], recurso: ['art165', 'art165_2', 'art5', 'art62'], contrarrazoes: ['art165_4', 'art5'], equivalencia: ['art42', 'art41_I'] };
+const NIVEL_CONC = { direto: 'Distribuidor de limpeza', tambem: 'Também vende limpeza', fabricante: 'Fábrica de produtos de limpeza', embalagens: 'Embalagens e descartáveis' };
+const pcNrm = (s) => edNrm(s).replace(/[^a-z0-9]/g, '');
+const pcParams = () => new URLSearchParams(location.hash.split('?')[1] || '');
+const pcHoje = () => { const d = new Date(); return `${d.getDate()} de ${['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][d.getMonth()]} de ${d.getFullYear()}`; };
+
+// ---------- 165: Concorrentes ----------
+async function telaConcorrentes() {
+  app.innerHTML = `${secao('licitacoes', '#/licitacoes/concorrentes')}
+    <p class="dica" style="margin-top:0">Quem ganha as licitações do nosso ramo na região (resultados publicados no PNCP, lidos toda terça) e as empresas do ramo até 400 km de Barreiras (dados abertos da Receita, todo mês). Toque numa empresa para ver a ficha, os preços que ela ganhou e montar um recurso.</p>
+    <div class="linha" style="align-items:flex-end"><div style="flex:0 1 170px"><label>Licitações dos últimos</label><select id="ccDias"><option value="90">90 dias</option><option value="180">6 meses</option><option value="365" selected>12 meses</option></select></div>
+      <div style="flex:0 1 170px"><label>Empresas da Receita</label><select id="ccKm"><option value="100">até 100 km</option><option value="200">até 200 km</option><option value="400" selected>até 400 km</option></select></div>
+      <div style="flex:1 1 220px"><label>Procurar</label><input id="ccQ" placeholder="nome, cidade ou CNPJ"></div></div>
+    <div id="cc"><p class="carregando">Carregando…</p></div>`;
+  let d = null;
+  const bate = (x, q) => !q || pcNrm([x.nome, x.razao, x.sede, x.cidade, x.uf, x.cnpj, (x.cidades || []).join(' ')].join(' ')).includes(pcNrm(q)) || soDig(q).length >= 4 && String(x.cnpj).includes(soDig(q));
+  const desenhar = () => {
+    const q = $('#ccQ').value.trim(), vs = (d.vencedores || []).filter((x) => bate(x, q)), rs = (d.receita || []).filter((x) => bate(x, q));
+    const max = Math.max(1, ...vs.map((x) => Number(x.total) || 0)), pn = d.por_nivel || {};
+    $('#cc').innerHTML = `<div class="grade cc-kpis">
+        <div class="kpi"><strong>${d.compras || 0}</strong><small>licitações do ramo lidas na região</small></div>
+        <div class="kpi"><strong>${d.com_resultado || 0}</strong><small>já com o vencedor publicado</small></div>
+        <div class="kpi"><strong>${(d.vencedores || []).length}</strong><small>empresas que ganharam itens</small></div>
+        <div class="kpi"><strong>${(d.receita || []).length}</strong><small>empresas do ramo na Receita${d.receita_base ? ' (base ' + esc(d.receita_base) + ')' : ''}</small></div></div>
+      ${!d.compras ? '<p class="aviso-inline">A primeira leitura do PNCP ainda não rodou. Ela roda sozinha toda terça de madrugada e depois de cada atualização do banco.</p>' : ''}
+      <div class="card"><h2 style="margin-top:0">🏆 Quem mais ganha</h2>${vs.length ? `<div class="tabela"><table class="cc-tab"><thead><tr><th>Empresa</th><th>Sede</th><th>Porte</th><th class="num">Licitações</th><th class="num">Itens</th><th>Total ganho</th><th>Última</th></tr></thead><tbody>${vs.map((x) => `<tr class="${x.nosso ? 'cc-nos' : ''}" data-cnpj="${esc(x.cnpj)}"><td><b>${esc(x.nome || x.razao || formatarDoc(x.cnpj))}</b>${x.nosso ? ' <span class="selo pago">nós</span>' : ''}<br><small>${esc(formatarDoc(x.cnpj))}${x.nivel ? ' · ' + esc(NIVEL_CONC[x.nivel] || '') : ''}</small></td>
+          <td>${x.sede ? esc(x.sede + '-' + (x.uf || '')) + (x.km != null ? `<br><small>${x.km} km</small>` : '') : `<small>${esc((x.cidades || []).slice(0, 2).join(', '))}</small>`}</td><td>${esc(x.porte || '—')}</td><td class="num">${x.licitacoes}</td><td class="num">${x.itens}</td>
+          <td><div class="cc-val">${brl(x.total)}</div><i class="cc-barra" style="width:${Math.max(3, (Number(x.total) || 0) / max * 100)}%"></i></td><td>${x.ultima ? dataBR(x.ultima) : '—'}</td></tr>`).join('')}</tbody></table></div>` : `<p class="vazio">${d.compras ? 'Nenhum vencedor com esse filtro.' : 'Sem resultados ainda.'}</p>`}</div>
+      <div class="card"><h2 style="margin-top:0">🏢 Do ramo na região (Receita)</h2>
+        <p class="dica" style="margin-top:0">${Object.entries(NIVEL_CONC).map(([k, n]) => `${esc(n)}: <b>${pn[k] || 0}</b>`).join(' · ')}</p>
+        ${rs.length ? `<div class="tabela"><table class="cc-tab"><thead><tr><th>Empresa</th><th>Ramo</th><th>Cidade</th><th>Porte</th><th>Desde</th></tr></thead><tbody>${rs.slice(0, 300).map((x) => `<tr data-cnpj="${esc(x.cnpj)}"><td><b>${esc(x.nome || x.razao || '')}</b>${x.ganhou ? ' <span class="selo">🏆 ganha licitação</span>' : ''}<br><small>${esc(formatarDoc(x.cnpj))}</small></td><td><small>${esc(NIVEL_CONC[x.nivel] || '')}</small></td><td>${esc((x.cidade || '') + '-' + (x.uf || ''))}<br><small>${x.km != null ? x.km + ' km' : ''}</small></td><td>${esc(x.porte || '—')}</td><td>${x.abertura ? String(x.abertura).slice(0, 4) : '—'}</td></tr>`).join('')}</tbody></table></div>${rs.length > 300 ? `<p class="dica">Mostrando 300 de ${rs.length}. Use a busca.</p>` : ''}` : `<p class="vazio">${(d.receita || []).length ? 'Nenhuma empresa com esse filtro.' : 'A lista da Receita entra na próxima importação mensal (Prospecção).'}</p>`}</div>`;
+    $$('#cc tr[data-cnpj]').forEach((tr) => (tr.onclick = () => (location.hash = '#/licitacoes/concorrente/' + tr.dataset.cnpj)));
+  };
+  const carregar = async () => { $('#cc').innerHTML = '<p class="carregando">Carregando…</p>'; d = await ok(sb.rpc('concorrentes_painel', { p_dias: Number($('#ccDias').value), p_km: Number($('#ccKm').value) })); desenhar(); };
+  $('#ccDias').onchange = () => carregar().catch(falhou); $('#ccKm').onchange = () => carregar().catch(falhou);
+  let t; $('#ccQ').oninput = () => { clearTimeout(t); t = setTimeout(() => d && desenhar(), 200); };
+  await carregar();
+}
+
+// Ficha do concorrente: Receita (guardada e ao vivo), sanções (CEIS/CNEP), o que ganhou e por quanto, e comparação com a nossa tabela.
+async function telaConcorrente(cnpj) {
+  cnpj = soDig(cnpj);
+  app.innerHTML = barraVoltar('Concorrente', '#/licitacoes/concorrentes') + '<div id="cf"><p class="carregando">Carregando…</p></div>';
+  const f = await ok(sb.rpc('concorrente_ficha', { p_cnpj: cnpj })), k = f.receita || {}, r = f.resumo || {}, nome = k.fantasia || k.razao || f.nome || formatarDoc(cnpj);
+  const nosso = soDig(S.empresa?.cnpj) === cnpj;
+  $('#cf').innerHTML = `<div class="card"><div class="cf-topo"><div><h2 style="margin:0">${esc(nome)}${nosso ? ' <span class="selo pago">nós</span>' : ''}</h2>
+      <small>${esc(k.razao && k.razao !== nome ? k.razao + ' · ' : '')}CNPJ ${esc(formatarDoc(cnpj))}</small></div>
+      <div class="cf-acoes"><button class="btn" id="cfRf">🔎 Consultar a Receita agora</button><button class="btn" id="cfCeis">🚫 Sanções (CEIS/CNEP)</button>${nosso ? '' : `<a class="btn pri" href="#/licitacoes/peca/nova?tipo=recurso&cnpj=${cnpj}">📣 Montar recurso</a>`}</div></div>
+    <div class="lic-info" style="margin-top:8px">${k.cidade ? `<div><b>Sede:</b> ${esc(k.cidade)}-${esc(k.uf || '')}${k.km != null ? ` (${k.km} km de Barreiras)` : ''}</div>` : ''}${k.porte || r.porte ? `<div><b>Porte:</b> ${esc(k.porte || r.porte)}</div>` : ''}${k.abertura ? `<div><b>Aberta em:</b> ${dataBR(k.abertura)}</div>` : ''}${k.cnae_desc ? `<div><b>Atividade:</b> ${esc(k.cnae_desc)}</div>` : ''}${k.nivel ? `<div><b>No ramo:</b> ${esc(NIVEL_CONC[k.nivel] || '')}</div>` : ''}${k.fone ? `<div><b>Telefone:</b> ${esc(k.fone)}</div>` : ''}${k.email ? `<div><b>E-mail:</b> ${esc(k.email)}</div>` : ''}</div>
+    <div id="cfVivo"></div><div id="cfSanc"></div></div>
+    <div class="grade cc-kpis"><div class="kpi"><strong>${r.licitacoes || 0}</strong><small>licitações com item ganho</small></div><div class="kpi"><strong>${r.itens || 0}</strong><small>itens ganhos</small></div><div class="kpi"><strong>${brl(r.total || 0)}</strong><small>total homologado</small></div><div class="kpi"><strong>${r.ultima ? dataBR(r.ultima) : '—'}</strong><small>último resultado${r.me_epp ? ' · usou benefício de ME/EPP' : ''}</small></div></div>
+    ${(f.orgaos || []).length ? `<div class="card"><h2 style="margin-top:0">Para quem vende</h2><div class="tabela"><table><thead><tr><th>Órgão</th><th>Cidade</th><th class="num">Licitações</th><th class="num">Total</th></tr></thead><tbody>${f.orgaos.map((o) => `<tr><td>${esc(o.orgao || '')}</td><td>${esc((o.municipio || '') + '-' + (o.uf || ''))}</td><td class="num">${o.licitacoes}</td><td class="num">${brl(o.total)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    <div class="card"><div class="cf-topo"><h2 style="margin:0">Itens que ganhou</h2>${(f.itens || []).length ? '<button class="btn azul" id="cfCmp">💲 Comparar com a nossa tabela</button>' : ''}</div>
+      ${(f.itens || []).length ? `<div class="tabela"><table class="cf-itens"><thead><tr><th>Data</th><th>Item</th><th class="num">Qtd</th><th class="num">Estimado</th><th class="num">Ganhou por</th><th class="num cf-n">Nosso</th></tr></thead><tbody>${f.itens.map((x, i) => `<tr><td>${x.data_resultado ? dataBR(x.data_resultado) : '—'}<br><small>${esc((x.municipio || '') + '-' + (x.uf || ''))}</small></td><td>${esc(String(x.descricao || '').slice(0, 110))}<br><small>${esc(x.orgao || '')}${x.link_pncp ? ` · <a href="${esc(x.link_pncp)}" target="_blank" rel="noopener">PNCP ↗</a>` : ''}</small></td>
+        <td class="num">${(Number(x.quantidade) || 0).toLocaleString('pt-BR')} ${esc(x.unidade || '')}</td><td class="num">${x.valor_estimado ? brl(x.valor_estimado) : '—'}</td><td class="num"><b>${x.valor_unitario ? brl(x.valor_unitario) : '—'}</b>${x.valor_estimado && x.valor_unitario ? `<br><small>${((v) => (v > 0 ? '+' : '') + v)(Math.round((x.valor_unitario / x.valor_estimado - 1) * 100))}% sobre o estimado</small>` : ''}</td><td class="num cf-n" data-i="${i}">—</td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Nenhum resultado de licitação desta empresa na região, por enquanto.</p>'}</div>`;
+  $('#cfRf').onclick = async (e) => { const b = e.currentTarget; b.disabled = true; try { const x = await buscarCnpj(cnpj); $('#cfVivo').innerHTML = x ? `<p class="${/^ativa/.test(x.situacao) ? 'dica' : 'aviso-inline'}" style="margin:8px 0 0">Receita agora: situação <b>${esc(x.situacao)}</b> · porte <b>${esc(x.porte || '—')}</b>${x.abertura ? ' · aberta em ' + dataBR(x.abertura) : ''}${x.endereco ? ' · ' + esc(x.endereco) : ''}</p>` : '<p class="vazio">A Receita não respondeu agora.</p>'; } finally { b.disabled = false; } };
+  $('#cfCeis').onclick = async (e) => { const b = e.currentTarget; b.disabled = true; try { const x = await pcSancoes(cnpj); $('#cfSanc').innerHTML = pcSancoesHtml(x); } catch (er) { falhou(er); } finally { b.disabled = false; } };
+  if ($('#cfCmp')) $('#cfCmp').onclick = async (e) => {
+    const b = e.currentTarget; b.disabled = true; b.textContent = 'Comparando…';
+    try {
+      const its = f.itens.slice(0, 60), sugs = await l4Sugestoes(its.map((x) => x.descricao)), adm = ehAdmin();
+      its.forEach((x, i) => { const p = (sugs[i] || []).find((p) => l4Parecido(x.descricao, p.description) >= 0.5), td = $(`.cf-n[data-i="${i}"]`); if (!td) return;
+        if (!p) { td.innerHTML = '<small>sem produto parecido</small>'; return; }
+        const nos = l4Preco(p, x.quantidade), dif = x.valor_unitario ? (nos / x.valor_unitario - 1) * 100 : null, min = adm && Number(p.cost) > 0 ? Number(p.cost) * 1.05 : null;
+        td.innerHTML = `<b>${brl(nos)}</b>${dif != null ? `<br><small style="color:${dif > 0 ? 'var(--red)' : 'var(--green)'}">${dif > 0 ? '+' : ''}${dif.toFixed(0)}%</small>` : ''}<br><small>${esc(p.description.slice(0, 40))}</small>${min ? `<br><small>${min < x.valor_unitario ? '✅ dava para cobrir' : '❌ abaixo do nosso custo'}</small>` : ''}`; });
+    } catch (er) { falhou(er); } finally { b.disabled = false; b.textContent = '💲 Comparar com a nossa tabela'; }
+  };
+}
+// CEIS/CNEP pelo Portal da Transparência (função "credito", a mesma da análise de crédito).
+async function pcSancoes(cnpj) { const { data: x, error } = await sb.functions.invoke('credito', { body: { acao: 'ceis', doc: cnpj } }); if (error) throw new Error('a consulta de sanções não respondeu'); if (!x?.ok) throw new Error(x?.motivo === 'sem_chave' ? 'falta a chave do Portal da Transparência' : x?.motivo || 'não deu certo'); return x; }
+const pcSancoesHtml = (x) => !x ? '' : x.qtd ? `<div class="aviso-inline" style="margin-top:8px">🚫 <b>${x.qtd} sanção(ões) em vigor</b>: ${(x.detalhes || []).map((s) => `${esc(s.cadastro)} · ${esc(s.tipo)} · ${esc(s.orgao)}${s.fim ? ' · até ' + dataBR(s.fim) : ''}`).join('; ')}</div>` : '<p class="dica" style="margin:8px 0 0">✅ Nenhuma sanção em vigor no CEIS nem no CNEP.</p>';
+
+// ---------- 103, 107+108, 138: peças de licitação ----------
+// Pontos que o próprio sistema acha no edital (sem IA): cada um é só uma sugestão para conferir.
+const PC_REGRAS = [
+  { k: 'marca', titulo: 'Marca exigida sem aceitar similar', re: /(nao (sera|serao) aceit\w* (produtos? )?(similar|equivalente|de outra marca)|exclusivamente (da|de) marca|somente (da|a) marca|marca (exclusiva|obrigatoria))/, base: ['art41_I', 'art42', 'art9_I_a'],
+    arg: 'O edital exige marca específica e não admite produto similar ou equivalente. A lei só admite a indicação de marca em hipóteses excepcionais e formalmente justificadas e, mesmo nesses casos, prevê os meios de prova da qualidade do produto similar. A exigência, como está, restringe a competição.', pedido: 'que o edital passe a admitir produtos similares ou equivalentes, com a prova de qualidade prevista no art. 42 da Lei 14.133/2021' },
+  { k: 'atestado50', titulo: 'Atestado com quantidade acima de 50%', re: /atestad\w*.{0,220}?(\d{2,3}) ?%/, filtro: (m) => Number(m[1]) > 50 && Number(m[1]) <= 100, base: ['art67_2', 'art9_I_a'],
+    arg: 'O edital exige atestado com quantitativo acima do limite legal de 50% das parcelas de maior relevância.', pedido: 'que a quantidade mínima exigida nos atestados seja limitada a até 50%' },
+  { k: 'atestadolocal', titulo: 'Atestado limitado a tempo ou local', re: /atestad\w*.{0,200}(emitid\w*|expedid\w*|fornecid\w*).{0,80}(nos ultimos \d+|no municipio|neste municipio|no estado d|na regiao)/, base: ['art67_2'],
+    arg: 'O edital limita os atestados a determinado período ou local, o que a lei proíbe.', pedido: 'que seja retirada a limitação de tempo ou de local dos atestados' },
+  { k: 'sede', titulo: 'Exigência de sede ou depósito no local', re: /((sede|estabelecimento|filial|escritorio|deposito) (no|na|neste|nesta) (municipio|cidade|localidade)|(possuir|manter|dispor de) (sede|estabelecimento|deposito|filial).{0,60}(municipio|cidade|raio))/, base: ['art9_I_a', 'cf37'],
+    arg: 'Exigir sede, filial ou depósito na localidade como condição de participação restringe a competição. O que interessa à Administração é o cumprimento do prazo e das condições de entrega, que pode ser garantido por fornecedor de outra cidade.', pedido: 'que a exigência seja retirada ou, se indispensável, seja cobrada apenas do contratado, na fase de execução' },
+  { k: 'entrega', titulo: 'Prazo de entrega muito curto', re: /(prazo (maximo )?(de|para) (a )?entrega|entregues?|fornecimento) .{0,80}?\b(24|48) ?(h|hs|horas)\b/, base: ['art9_I_a', 'art5'],
+    arg: 'O prazo de entrega previsto é muito curto para fornecedores que não estejam na mesma cidade, o que restringe a competição sem justificativa no processo.', pedido: 'que o prazo de entrega seja ampliado para um prazo razoável, compatível com fornecedores da região, ou justificado no processo' },
+  { k: 'amostra', titulo: 'Prazo curto para a amostra', re: /amostra\w*.{0,140}\b(24|48) ?(h|hs|horas)\b/, base: ['art9_I_a', 'art5'],
+    arg: 'O prazo para apresentar a amostra é curto demais e pode afastar fornecedores de outras cidades.', pedido: 'que o prazo para a apresentação da amostra seja ampliado' },
+  { k: 'visita', titulo: 'Visita técnica obrigatória', re: /(visita tecnica.{0,80}obrigatori|obrigatori\w*.{0,60}visita tecnica)/, base: ['art63_3'],
+    arg: 'O edital torna a visita técnica obrigatória e não admite substituí-la por declaração formal de conhecimento das condições.', pedido: 'que o edital admita a declaração formal em lugar da visita técnica' },
+  { k: 'rentab', titulo: 'Índice de rentabilidade ou lucratividade', re: /(indices? de (rentabilidade|lucratividade)|(rentabilidade|lucratividade) (minima|igual|superior))/, base: ['art69_5'],
+    arg: 'O edital exige índice de rentabilidade ou lucratividade, o que a lei proíbe na habilitação econômico-financeira.', pedido: 'que essa exigência seja excluída' },
+  { k: 'capital', titulo: 'Capital ou patrimônio acima de 10%', re: /(capital social|patrimonio liquido)[^%]{0,120}?(\d{1,2}(?:[.,]\d+)?) ?%/, filtro: (m) => num(m[2]) > 10, base: ['art69_4'],
+    arg: 'O edital exige capital social ou patrimônio líquido mínimo acima de 10% do valor estimado da contratação.', pedido: 'que o percentual seja limitado a até 10% do valor estimado' },
+  { k: 'conselho', titulo: 'Registro em conselho para revender', tipo: 'esclarecimento', re: /(registro|inscricao) (no|junto ao|perante o) (crq|conselho regional de quimica|crf|conselho regional de farmacia)/, base: ['art67', 'art9_I_a'],
+    arg: 'O edital exige registro em conselho profissional. Para a simples revenda de produtos prontos, regularizados pelo fabricante, não há atividade técnica que justifique esse registro da distribuidora.', pedido: 'que se esclareça se a exigência vale para quem apenas revende os produtos e, se valer, qual a justificativa' },
+  { k: 'mei', titulo: 'Como o MEI comprova a parte econômico-financeira?', tipo: 'esclarecimento', re: /balanco patrimonial/, filtro: (m, tudo) => !/microempreendedor|\bmei\b/.test(tudo), base: ['art69'],
+    arg: 'O edital exige balanço patrimonial e não diz como o Microempreendedor Individual (MEI), que não é obrigado a fazer escrituração contábil completa, deve comprovar a qualificação econômico-financeira.', pedido: 'que se esclareça qual documento o MEI deve apresentar no lugar do balanço' },
+];
+function pcDetectar(docs) {
+  const L = edLinhas(docs), tudo = L.map((x) => x.n).join(' '), out = [];
+  for (const g of PC_REGRAS) {
+    let n = 0;
+    for (let i = 0; i < L.length && n < 2; i++) {
+      const jun = L.slice(i, i + 3).filter((x) => x.doc === L[i].doc).map((x) => x.n).join(' '), m = jun.match(g.re);
+      if (!m || !g.re.test(L[i].n + ' ' + (L[i + 1]?.doc === L[i].doc ? L[i + 1].n : '')) || (g.filtro && !g.filtro(m, tudo))) continue;
+      // Começa na linha onde a exigência está de fato (a anterior só entrou pela junção).
+      while (L[i + 1]?.doc === L[i].doc && g.re.test(L[i + 1].n + ' ' + (L[i + 2]?.doc === L[i].doc ? L[i + 2].n : ''))) i++;
+      out.push({ id: 'a' + g.k + i, titulo: g.titulo, tipo: g.tipo || 'impugnacao', edital: { trecho: edTrecho(L, i, 1), loc: { doc: L[i].doc, pg: L[i].pg, item: L[i].item }, ok: true }, argumento: g.arg, pedido: g.pedido, base: g.base, origem: 'auto', usar: true });
+      n++; i += 3;
+    }
+  }
+  return out;
+}
+// Lê os arquivos escolhidos aqui no aparelho (PDF, Word, ZIP, foto): PDF escaneado e foto passam pelo OCR.
+async function pcLerArquivos(arqs, rot, passo) {
+  const acc = { docs: [], pulados: [] };
+  for (const f of arqs) {
+    if (/^image\//.test(f.type) || L4_IMG.test(f.name)) { passo?.('Lendo a foto ' + f.name + '…'); const o = await l4LinhasImagem([f]); acc.docs.push({ nome: f.name.replace(/\.[a-z0-9]{2,4}$/i, ''), rot, tipo: 'img', paginas: [o.linhas.map(ctLinhaTexto)], ocr: true }); continue; }
+    passo?.('Abrindo ' + f.name + '…'); await edAbrir(f.name, new Uint8Array(await f.arrayBuffer()), { rot, data: null }, passo, 0, acc);
+  }
+  for (const d of acc.docs) {
+    if (d.paginas) continue;
+    passo?.('Lendo ' + d.nome + '…'); d.paginas = await edLerPdf(d.bytes);
+    if (d.paginas.reduce((s, ls) => s + ls.join('').length, 0) / Math.max(1, d.paginas.length) < 120) {
+      try { const o = await ctLinhasOcr(d.bytes), pg = []; o.linhas.forEach((l) => (pg[l.pg - 1] = pg[l.pg - 1] || []).push(ctLinhaTexto(l))); d.paginas = Array.from({ length: Math.max(d.paginas.length, pg.length) }, (_, k) => pg[k] || d.paginas[k] || []); d.ocr = true; } catch { d.escaneado = true; }
+    }
+    d.blob = URL.createObjectURL(new Blob([d.bytes], { type: 'application/pdf' }));
+  }
+  return acc;
+}
+// Edital do PNCP (mesma leitura do "Ler o edital", com o mesmo cache).
+async function pcEditalPNCP(lic, passo) {
+  if (lic.chave && ED_CACHE[lic.chave]) return ED_CACHE[lic.chave].docs;
+  const pn = pncpDaLicitacao(lic); if (!pn) throw new Error('esta licitação não tem o link do PNCP: escolha o arquivo do edital');
+  const { lista, escolhidos } = await edArquivosPNCP(pn.cnpj, pn.ano, pn.seq); if (!lista.length) throw new Error('o PNCP não tem arquivos deste processo');
+  const acc = { docs: [], pulados: [] };
+  for (const a of (escolhidos.length ? escolhidos : lista.slice(0, 6))) { passo?.('Baixando ' + (a.titulo || 'edital') + '…'); try { await edBaixar(a, passo, acc); } catch { /* segue com os outros */ } }
+  for (const d of acc.docs) if (!d.paginas) { passo?.('Lendo ' + d.nome + '…'); d.paginas = await edLerPdf(d.bytes); }
+  if (!acc.docs.length) throw new Error('não deu para baixar o edital do PNCP: escolha o arquivo');
+  const disputa = String(lic.encerramento_proposta || '').slice(0, 10) || null;
+  if (lic.chave) ED_CACHE[lic.chave] = { docs: acc.docs, r: edAnalisar(acc.docs, [], disputa), origem: 'Versão mais recente no PNCP' };
+  return acc.docs;
+}
+const pcFontes = (docs) => (docs || []).map((d) => ({ nome: d.nome, paginas: edSemRepetidas(d.paginas).map((ls) => ls.join('\n')) }));
+async function pcIA(body) {
+  const { data: x, error } = await sb.functions.invoke('edital', { body: { ...body, base_legal: BASE_LEGAL.map(({ id, ref, resumo }) => ({ id, ref, resumo })) } });
+  if (error) throw new Error('a IA não respondeu agora');
+  if (!x?.ok) throw new Error(x?.motivo === 'sem_chave' ? 'a IA ainda não foi ligada (falta a chave do Google)' : x?.texto || x?.motivo || 'não deu certo');
+  return x;
+}
+// Confere um trecho citado num conjunto de documentos (mesma regra do leitor de edital).
+const pcConferir = (docs, c) => (c && c.trecho && docs?.length ? edConferir(docs, { doc: c.doc, pagina: c.pagina, trecho: c.trecho }) : null);
+const pcBase = (ids) => [...new Set((ids || []).filter((i) => BL[i]))];
+
+// Recurso: conferência automática dos documentos do concorrente contra o edital (sem IA). Cada achado é para conferir.
+const PC_GRUPO_BASE = { 'Habilitação jurídica': 'art66', 'Fiscal, social e trabalhista': 'art68', 'Econômico-financeira': 'art69', 'Técnica': 'art67', 'Produtos': 'art59' };
+function pcConferirConcorrente(st) {
+  const ed = st.edital || [], cd = st.conc?.docs || [], out = [], sessao = st.sessao || String(st.lic?.encerramento_proposta || '').slice(0, 10) || null, nome = st.conc?.nome || 'a empresa';
+  if (ed.length && cd.length) {
+    const r = edAnalisar(ed, [], sessao), CL = edLinhas(cd), tudo = CL.map((x) => x.n).join(' ');
+    const pular = new Set(['sancoes', 'sicaf', 'amostra', 'visita', 'garantia', 'catalogo', 'indices', 'pl']);
+    for (const d of r.docs.filter((x) => x.hab && !pular.has(x.k))) {
+      const re = ED_DOCS.find((x) => x[0] === d.k)?.[3]; if (!re || re.test(tudo)) continue;
+      out.push({ id: 'f' + d.k, titulo: 'Não apresentou: ' + d.nome, tipo: 'habilitacao', edital: { trecho: d.trecho, loc: d.loc, ok: true }, ausente: true, gravidade: 'alta', conferir: true,
+        argumento: `O edital exige o documento acima, e ele não consta entre os documentos apresentados por ${nome}. Sem ele, a empresa não comprovou a habilitação exigida, e a falta não pode ser suprida com documento novo depois da entrega.`, base: pcBase(['art62', 'art64', PC_GRUPO_BASE[d.grupo]]), origem: 'auto', usar: true });
+    }
+    // Validade: "válida até", "validade", "vencimento" com data antes da sessão.
+    if (sessao) for (let i = 0; i < CL.length; i++) {
+      const jun = CL.slice(i, i + 2).filter((x) => x.doc === CL[i].doc).map((x) => x.t).join(' ');
+      if (!/(valid[ao]|validade|vencimento|vence em)/i.test(edNrm(CL[i].t))) continue;
+      const m = edNrm(jun).match(/(valid[ao]\s*ate|validade|vencimento|vence em)[^0-9]{0,25}(\d{2})[/.](\d{2})[/.](\d{4})/); if (!m) continue;
+      const iso = `${m[4]}-${m[3]}-${m[2]}`; if (iso >= sessao || iso < '2000-01-01') continue;
+      const qual = ED_DOCS.find((x) => x[4].length && x[3].test(edNrm(cd.find((d) => d.nome === CL[i].doc)?.paginas[CL[i].pg - 1]?.join(' ') || '')));
+      const ex = qual && r.docs.find((x) => x.k === qual[0]);
+      out.push({ id: 'v' + i, titulo: `Documento vencido antes da sessão${qual ? ': ' + qual[1] : ''} (venceu em ${dataBR(iso)})`, tipo: 'habilitacao', edital: ex ? { trecho: ex.trecho, loc: ex.loc, ok: true } : null, prova: { trecho: CL.slice(Math.max(0, i - 2), i + (/\d{2}[/.]\d{2}[/.]\d{4}/.test(CL[i].t) ? 1 : 2)).filter((x) => x.doc === CL[i].doc && x.pg === CL[i].pg).map((x) => x.t).join(' ').slice(0, 360), loc: { doc: CL[i].doc, pg: CL[i].pg, item: '' }, ok: true }, gravidade: 'alta', conferir: true,
+        argumento: `O documento apresentado por ${nome} venceu em ${dataBR(iso)}, antes da sessão (${dataBR(sessao)}). Documento vencido não comprova a regularidade exigida.`, base: pcBase(['art62', 'art64', qual ? PC_GRUPO_BASE[qual[2]] : 'art68']), origem: 'auto', usar: true });
+      i += 2;
+    }
+    // CNPJ de outra empresa nos documentos.
+    const c0 = soDig(st.conc?.cnpj), ignora = new Set([soDig(st.lic?.orgao_cnpj), soDig(S.empresa?.cnpj)].filter(Boolean)), vistos = new Set();
+    if (c0.length === 14) for (let i = 0; i < CL.length; i++) {
+      for (const m of CL[i].t.matchAll(/cnpj[^0-9]{0,12}(\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2})/gi)) {
+        const c = soDig(m[1]); if (c.length !== 14 || c === c0 || ignora.has(c) || vistos.has(c) || /(emissor|emitente|prefeitura|secretaria|caixa|receita|tribunal|procuradoria|municipio de|orgao)/.test(CL[i].n)) continue;
+        vistos.add(c); const filial = c.slice(0, 8) === c0.slice(0, 8);
+        out.push({ id: 'c' + c, titulo: filial ? 'Documento de outro estabelecimento (matriz/filial)' : 'Documento em nome de outro CNPJ', tipo: 'habilitacao', edital: null, prova: { trecho: edTrecho(CL, i, 1), loc: { doc: CL[i].doc, pg: CL[i].pg, item: '' }, ok: true }, gravidade: filial ? 'media' : 'alta', conferir: true,
+          argumento: filial ? `O documento está em nome do CNPJ ${formatarDoc(c)}, outro estabelecimento de ${nome} (CNPJ da proposta: ${formatarDoc(c0)}). Confira se o edital aceita documento da matriz/filial para esse caso.` : `O documento está em nome do CNPJ ${formatarDoc(c)}, que não é o de ${nome} (${formatarDoc(c0)}). Documento de outra empresa não comprova a habilitação da licitante.`, base: pcBase(['art62', 'art68']), origem: 'auto', usar: !filial });
+      }
+    }
+  }
+  // Receita, sanções e preços (dados públicos).
+  const rf = st.conc?.receita;
+  if (rf && rf.situacao && !/^(ativa|encontrado)/.test(rf.situacao)) out.push({ id: 'rf', titulo: `Situação na Receita: ${rf.situacao}`, tipo: 'habilitacao', edital: null, gravidade: 'alta', conferir: true, argumento: `Na consulta pública ao CNPJ, ${nome} consta com a situação cadastral "${rf.situacao}".`, base: pcBase(['art68', 'art62']), origem: 'auto', usar: true });
+  const meus = (st.vencedores || []).filter((v) => soDig(v.cnpj) === soDig(st.conc?.cnpj));
+  if (rf && rf.porte === 'DEMAIS' && meus.some((v) => v.me_epp)) out.push({ id: 'porte', titulo: 'Usou benefício de ME/EPP sem ser ME/EPP', tipo: 'habilitacao', edital: null, gravidade: 'alta', conferir: true, argumento: `${nome} teve benefício de microempresa/empresa de pequeno porte no resultado publicado no PNCP, mas o porte na Receita é "demais" (não é ME nem EPP).`, base: pcBase(['lc123_3', 'art5']), origem: 'auto', usar: true });
+  if (st.conc?.ceis?.qtd) out.push({ id: 'ceis', titulo: 'Sanção em vigor (CEIS/CNEP)', tipo: 'habilitacao', edital: null, gravidade: 'alta', conferir: true, argumento: `Consta no Portal da Transparência sanção em vigor contra ${nome}: ${(st.conc.ceis.detalhes || []).map((s) => `${s.cadastro} · ${s.tipo} · ${s.orgao}${s.fim ? ' · até ' + dataBR(s.fim) : ''}`).join('; ')}.`, base: pcBase(['art14_III']), origem: 'auto', usar: true });
+  for (const v of meus.filter((v) => v.valor_estimado && v.valor_unitario > v.valor_estimado * 1.0001)) out.push({ id: 'p' + v.item, titulo: `Item ${v.item}: preço acima do estimado`, tipo: 'proposta', edital: null, gravidade: 'media', conferir: true, argumento: `No item ${v.item} (${String(v.descricao || '').slice(0, 80)}), o preço homologado de ${brl(v.valor_unitario)} está acima do valor estimado de ${brl(v.valor_estimado)}.`, base: pcBase(['art59']), origem: 'auto', usar: true });
+  return out;
+}
+
+// Equivalência (138): características lidas nas fichas, sem IA.
+const PC_ATR = [
+  ['Registro/notificação na Anvisa', /(registr\w*|notifica\w*|m\.?s\.?|anvisa)[^0-9]{0,30}(\d[\d.\-/]{6,22}\d)/, 2],
+  ['pH', /\bph\b[^0-9]{0,25}(\d{1,2}(?:[.,]\d+)?(?:\s*(?:a|-|–|±)\s*\d{1,2}(?:[.,]\d+)?)?)/, 1],
+  ['Cloro ativo', /cloro ativo[^0-9]{0,30}(\d{1,2}(?:[.,]\d+)?(?:\s*(?:a|-|–)\s*\d{1,2}(?:[.,]\d+)?)?\s*%)/, 1],
+  ['Teor alcoólico', /(\d{2}(?:[.,]\d)?)\s*[°º]?\s*(inpm|gl)\b/, 0],
+  ['Princípio ativo', /principios? ativos?[:\s]+([^.;]{3,90})/, 1],
+  ['Composição', /composi[cç][aã]o[:\s]+([^\n]{10,220})/, 1],
+  ['Tensoativo', /(tensoativ\w*[^.;]{0,70})/, 1],
+  ['Conteúdo', /\b(\d+(?:[.,]\d+)?\s*(?:ml|l|litros?|kg|g|gramas?))\b/, 1],
+  ['Diluição', /(dilu\w+[^.;]{0,90})/, 1],
+  ['Validade', /validade[^0-9]{0,30}(\d{1,3}\s*(?:meses|anos|dias))/, 1],
+  ['Fragrância', /(?:fragr[aâ]ncia|aroma|perfume)[:\s]+([^.;\n]{3,40})/, 1],
+  ['Aspecto', /aspecto[:\s]+([^.;\n]{3,40})/, 1],
+];
+// Texto sem acento e minúsculo, com o mapa de volta para o original (o valor mostrado sai com acento, como está na ficha).
+function pcNrmMapa(t) { let s = ''; const mapa = []; for (let i = 0; i < t.length; i++) for (const ch of t[i].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()) { s += ch; mapa.push(i); } return { s, mapa }; }
+function pcAtributos(texto) {
+  const linhas = String(texto || '').split(/\n/).map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean), out = {};
+  const achar = (txt, re, g) => { const { s, mapa } = pcNrmMapa(txt), m = new RegExp(re.source, 'd').exec(s); if (!m) return null; const [a, b] = m.indices[g] || m.indices[0]; return txt.slice(mapa[a], mapa[b - 1] + 1).trim().slice(0, 120); };
+  for (const [nome, re, g] of PC_ATR) {
+    // Primeiro a linha sozinha; só se não achar, a linha com a seguinte (valor quebrado na linha de baixo).
+    for (let i = 0; i < linhas.length && !out[nome]; i++) { const v = achar(linhas[i], re, g); if (v) out[nome] = { valor: v, trecho: linhas[i].slice(0, 300) }; }
+    for (let i = 0; i < linhas.length - 1 && !out[nome]; i++) { const jun = linhas[i] + ' ' + linhas[i + 1], v = achar(jun, re, g); if (v) out[nome] = { valor: v, trecho: jun.slice(0, 300) }; }
+  }
+  return out;
+}
+// Características em texto (composição, tensoativo…): equivalente quando o nosso tem as palavras que importam do outro.
+const PC_PALAVRAS = (v) => [...new Set(edNrm(v).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter((w) => w.length >= 4 && !['agua', 'para', 'com', 'produto'].includes(w)))];
+const pcCobre = (alvo, nosso) => { const a = PC_PALAVRAS(alvo), n = new Set(PC_PALAVRAS(nosso)); return a.length ? a.filter((w) => n.has(w)).length / a.length : 0; };
+const pcNum = (v) => { const m = String(v || '').replace(',', '.').match(/\d+(?:\.\d+)?/g); return m ? m.map(Number) : []; };
+function pcComparar(item, refTxt, nosTxt) {
+  const ex = pcAtributos(item), rf = pcAtributos(refTxt), ns = pcAtributos(nosTxt);
+  return PC_ATR.map(([n]) => n).filter((n) => ex[n] || rf[n] || ns[n]).map((n) => {
+    const a = rf[n], b = ns[n]; let sit = 'sem_info';
+    if (b && (a || ex[n])) {
+      const alvo = a || ex[n], x = pcNum(alvo.valor), y = pcNum(b.valor);
+      if (pcNrm(alvo.valor) === pcNrm(b.valor)) sit = 'igual';
+      else if (n === 'pH' && x.length && y.length) { const [x0, x1 = x0] = x, [y0, y1 = y0] = y; sit = y0 <= x1 && y1 >= x0 ? 'equivalente' : 'diferente'; }
+      else if (['Cloro ativo', 'Teor alcoólico', 'Validade'].includes(n) && x.length && y.length) sit = Math.max(...y) > Math.max(...x) ? 'superior' : Math.max(...y) === Math.max(...x) ? 'igual' : 'inferior';
+      else if (n === 'Registro/notificação na Anvisa') sit = 'equivalente';
+      else if (ex[n] && pcCobre(ex[n].valor, b.valor) === 1) sit = 'equivalente';
+      else sit = pcCobre(alvo.valor, b.valor) >= 0.7 ? 'equivalente' : 'diferente';
+    } else if (b) sit = 'equivalente';
+    return { caracteristica: n, exigido: ex[n]?.valor || '', referencia: a || null, nosso: b || null, situacao: sit, origem: 'auto' };
+  });
+}
+const PC_SIT = { igual: ['🟢', 'igual'], equivalente: ['🟢', 'equivalente'], superior: ['🟢', 'superior'], inferior: ['🔴', 'inferior'], diferente: ['🟠', 'diferente'], sem_info: ['⚪', 'sem informação'] };
+
+// Texto da peça: cabeçalho e assinatura montados aqui; o corpo (I, II, III, IV) é o que a IA pode revisar.
+function pcCorpo(st) {
+  const t = st.tipo, us = (st.pontos || []).filter((p) => p.usar), nome = st.conc?.nome || 'a empresa recorrida', cit = (c) => c?.trecho ? `“${String(c.trecho).replace(/\s+/g, ' ').trim()}”` : '';
+  const loc = (c) => c?.loc ? `${c.loc.doc ? c.loc.doc + ', ' : ''}p. ${c.loc.pg}${c.loc.item ? ', item ' + c.loc.item : ''}` : '';
+  const L = [], prazo = st.prazo ? dataBR(st.prazo) : null;
+  if (t === 'equivalencia') {
+    const e = st.equiv || {}, ps = e.produto || {};
+    L.push('I. DO ITEM', `Item do edital: ${String(e.item || '').trim()}`, `Marca de referência indicada: ${e.marca || '(não informada)'}`, `Produto ofertado: ${ps.description || ''}${ps.brand ? ' — marca ' + ps.brand : ''}.`);
+    L.push('', 'II. DA COMPARAÇÃO TÉCNICA', 'Comparação feita a partir das fichas técnicas dos fabricantes (anexas):');
+    (e.linhas || []).filter((l) => l.usar !== false).forEach((l, i) => L.push(`${i + 1}. ${l.caracteristica}: ${l.exigido ? 'exigido ' + l.exigido + '; ' : ''}referência ${l.referencia?.valor || 'não informado'}; ofertado ${l.nosso?.valor || 'não informado'} (${PC_SIT[l.situacao]?.[1] || l.situacao}).${l.nosso?.trecho ? ' Ficha do produto ofertado: ' + cit(l.nosso) : ''}`));
+    if (e.conclusao) L.push('', e.conclusao);
+    L.push('', 'III. DO DIREITO');
+    pcBase(PC_BASE_TIPO.equivalencia).forEach((b) => L.push(`${BL[b].ref}: ${BL[b].resumo}`));
+    L.push('', 'IV. DA CONCLUSÃO', `Pelo exposto, declara-se que o produto ofertado atende ao item e é equivalente ou superior à marca de referência nas características exigidas, e requer-se a sua aceitação, nos termos do art. 42 da Lei 14.133/2021.`);
+    L.push('Anexos: ficha técnica e ficha de segurança (FDS) do produto ofertado; comprovante de registro ou notificação na Anvisa' + ((e.orgaos || []).length ? '; declaração de atendimento satisfatório de órgão público que já recebeu o produto' : '') + '.');
+    return L.join('\n');
+  }
+  L.push('I. DA TEMPESTIVIDADE');
+  if (t === 'impugnacao' || t === 'esclarecimento') L.push(`O pedido é apresentado dentro do prazo previsto no art. 164 da Lei 14.133/2021 (até 3 dias úteis antes da abertura do certame)${prazo ? ', que se encerra em ' + prazo : ''}.`);
+  else if (t === 'recurso') L.push(`O recurso é apresentado no prazo de 3 dias úteis previsto no art. 165, I, da Lei 14.133/2021${st.intimacao ? `, contado de ${dataBR(st.intimacao)}` : ''}${prazo ? ', que se encerra em ' + prazo : ''}, tendo sido a intenção de recorrer manifestada na sessão.`);
+  else L.push(`As contrarrazões são apresentadas no prazo do art. 165, § 4º, da Lei 14.133/2021${st.intimacao ? `, contado de ${dataBR(st.intimacao)}` : ''}${prazo ? ', que se encerra em ' + prazo : ''}.`);
+  L.push('', t === 'esclarecimento' ? 'II. DAS DÚVIDAS' : t === 'contrarrazoes' ? 'II. DAS ALEGAÇÕES DO RECURSO E DA RESPOSTA' : 'II. DOS FATOS');
+  if (!us.length) L.push('(escolha ou escreva os pontos acima)');
+  us.forEach((p, i) => {
+    L.push(`${i + 1}. ${p.titulo}`);
+    if (t === 'contrarrazoes') { if (p.prova?.trecho) L.push(`O recurso alega (${loc(p.prova)}): ${cit(p.prova)}`); }
+    else if (p.edital?.trecho) L.push(`O edital dispõe (${loc(p.edital)}): ${cit(p.edital)}`);
+    if (t === 'recurso') { if (p.prova?.trecho) L.push(`No documento apresentado pela empresa (${loc(p.prova)}) consta: ${cit(p.prova)}`); else if (p.ausente && !p.argumento) L.push('O documento exigido não consta entre os documentos apresentados pela empresa.'); }
+    if (p.argumento) L.push(p.argumento);
+    if (t === 'contrarrazoes' && p.edital?.trecho) L.push(`O edital dispõe (${loc(p.edital)}): ${cit(p.edital)}`);
+    if (t === 'esclarecimento' && p.pedido) L.push(`Pergunta-se: ${p.pedido.replace(/^que /, '')}?`);
+    L.push('');
+  });
+  const ids = pcBase([...(PC_BASE_TIPO[t] || []), ...us.flatMap((p) => p.base || [])]);
+  if (t !== 'esclarecimento') { L.push('III. DO DIREITO'); ids.forEach((b) => L.push(`${BL[b].ref}: ${BL[b].resumo}`)); L.push(''); }
+  L.push(t === 'esclarecimento' ? 'III. DO PEDIDO' : 'IV. DO PEDIDO');
+  if (t === 'impugnacao') L.push(`Diante do exposto, requer o conhecimento e o provimento desta impugnação, para que o edital seja corrigido nos pontos indicados: ${us.map((p, i) => `(${i + 1}) ${p.pedido || 'a correção do item apontado'}`).join('; ')}; com a divulgação do edital corrigido e a reabertura dos prazos quando a alteração afetar a formulação das propostas.`);
+  else if (t === 'esclarecimento') L.push('Requer resposta aos questionamentos acima, divulgada no sítio eletrônico oficial, nos termos do art. 164, parágrafo único, da Lei 14.133/2021.');
+  else if (t === 'recurso') L.push(`Diante do exposto, requer o conhecimento e o provimento deste recurso, para reformar a decisão e declarar a ${us.some((p) => p.tipo === 'habilitacao') ? 'inabilitação' : 'desclassificação'} de ${nome}${st.conc?.cnpj ? ' (CNPJ ' + formatarDoc(soDig(st.conc.cnpj)) + ')' : ''}${st.itens ? ' no(s) item(ns) ' + st.itens : ''}, com o prosseguimento do certame e a convocação da licitante seguinte, na ordem de classificação. Caso a decisão não seja reconsiderada, requer o encaminhamento à autoridade superior, nos termos do art. 165, § 2º, da Lei 14.133/2021.`);
+  else L.push(`Diante do exposto, requer o não provimento do recurso interposto por ${nome}, com a manutenção da decisão recorrida e o prosseguimento do certame.`);
+  return L.join('\n');
+}
+function pcTexto(st, corpo) {
+  const c = S.empresa || {}, Lc = st.lic || {}, t = st.tipo, rep = st.rep || {};
+  const cid = (String(c.address || '').match(/barreiras/i) ? 'Barreiras-BA' : '') || '____________';
+  const ref = [Lc.modalidade, Lc.numero ? 'nº ' + Lc.numero : ''].filter(Boolean).join(' ');
+  const quem = `${c.name || 'HIGIVARO'}, inscrita no CNPJ sob o nº ${c.cnpj || '____'}${c.address ? ', com sede em ' + c.address : ''}, por seu representante legal ao final assinado,`;
+  const abre = {
+    impugnacao: `${quem} vem, respeitosamente, com fundamento no art. 164 da Lei 14.133/2021, apresentar IMPUGNAÇÃO AO EDITAL, pelos fatos e fundamentos a seguir.`,
+    esclarecimento: `${quem} vem, respeitosamente, com fundamento no art. 164 da Lei 14.133/2021, apresentar PEDIDO DE ESCLARECIMENTO sobre o edital, nos termos a seguir.`,
+    recurso: `${quem} vem, respeitosamente, com fundamento no art. 165 da Lei 14.133/2021, interpor RECURSO ADMINISTRATIVO contra a decisão que declarou vencedora a empresa ${st.conc?.nome || '________'}${st.conc?.cnpj ? ' (CNPJ ' + formatarDoc(soDig(st.conc.cnpj)) + ')' : ''}${st.itens ? ' no(s) item(ns) ' + st.itens : ''}, pelos fatos e fundamentos a seguir.`,
+    contrarrazoes: `${quem} vem, respeitosamente, com fundamento no art. 165, § 4º, da Lei 14.133/2021, apresentar CONTRARRAZÕES ao recurso interposto pela empresa ${st.conc?.nome || '________'}${st.conc?.cnpj ? ' (CNPJ ' + formatarDoc(soDig(st.conc.cnpj)) + ')' : ''}, pelos fatos e fundamentos a seguir.`,
+    equivalencia: `${quem} declara, para os fins do art. 42 da Lei 14.133/2021, que o produto ofertado é equivalente à marca de referência indicada no edital, conforme a comparação técnica a seguir.`,
+  }[t];
+  return [t === 'equivalencia' ? 'DECLARAÇÃO DE EQUIVALÊNCIA TÉCNICA' : `AO(À) SENHOR(A) AGENTE DE CONTRATAÇÃO / PREGOEIRO(A)${Lc.orgao ? ' DO(A) ' + String(Lc.orgao).toUpperCase() : ''}`, '',
+    ref ? 'Ref.: ' + ref + (Lc.chave ? ' (PNCP ' + Lc.chave + ')' : '') : '', '', abre, '', corpo, '', t === 'equivalencia' ? '' : 'Nestes termos, pede deferimento.', '',
+    `${cid}, ${pcHoje()}.`, '', '', '________________________________________', rep.nome || '[nome do representante legal]', rep.cargo || '[cargo]', `${c.name || 'HIGIVARO'} · CNPJ ${c.cnpj || ''}`].filter((x, i, a) => !(x === '' && a[i - 1] === '' && a[i - 2] === '')).join('\n');
+}
+// A revisão da IA só é aceita se não mudar as citações nem inventar artigo.
+function pcRevisaoOk(orig, novo) {
+  const citas = (s) => [...String(s).matchAll(/“([^”]{12,})”/g)].map((m) => pcNrm(m[1])), arts = (s) => new Set([...String(s).matchAll(/art(?:igo)?\.?\s*(\d+)/gi)].map((m) => m[1]));
+  const o = pcNrm(orig), ao = arts(orig);
+  const ruins = citas(novo).filter((c) => !o.includes(c)).length, artNovo = [...arts(novo)].filter((a) => !ao.has(a)), sumiram = citas(orig).filter((c) => !pcNrm(novo).includes(c)).length;
+  return { ok: !ruins && !artNovo.length && !sumiram, ruins, artNovo, sumiram };
+}
+function pcBaixarWord(nome, texto) {
+  const html = `<html><head><meta charset="utf-8"><title>${esc(nome)}</title></head><body style="font-family:Arial,sans-serif;font-size:12pt;line-height:1.5">${String(texto).split('\n').map((l) => (l.trim() ? `<p style="margin:0 0 6pt${/^(I|II|III|IV|V)\.\s|^[A-ZÀ-Ú ()/.ºª-]{12,}$/.test(l) ? ';font-weight:bold' : ''}">${esc(l)}</p>` : '<p style="margin:0">&nbsp;</p>')).join('')}</body></html>`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + html], { type: 'application/msword' })); a.download = nome.replace(/[\\/:*?"<>|]+/g, ' ') + '.doc'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function pcPdf(nome, texto) {
+  const { jsPDF } = window.jspdf, pdf = new jsPDF({ unit: 'mm', format: 'a4' }), M = 20, W = 170; let y = 22;
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(11);
+  for (const l of String(texto).split('\n')) {
+    const tit = /^(I|II|III|IV|V)\.\s|^[A-ZÀ-Ú ()/.ºª-]{12,}$/.test(l.trim()); pdf.setFont('helvetica', tit ? 'bold' : 'normal');
+    const ls = l.trim() ? pdf.splitTextToSize(l, W) : [''];
+    for (const s of ls) { if (y > 280) { pdf.addPage(); y = 22; } pdf.text(s, M, y); y += 5.6; }
+  }
+  pdf.save(nome.replace(/[\\/:*?"<>|]+/g, ' ') + '.pdf');
+}
+
+async function telaPecas() {
+  const chave = pcParams().get('chave');
+  const ps = await ok(sb.from('licitacao_pecas').select('id,tipo,licitacao_chave,orgao,numero,concorrente_nome,prazo,situacao,atualizado_em').order('atualizado_em', { ascending: false }).limit(200));
+  const nova = (t) => `<a class="btn${t === 'impugnacao' ? ' pri' : ''}" href="#/licitacoes/peca/nova?tipo=${t}${chave ? '&chave=' + encodeURIComponent(chave) : ''}">${PC_TIPOS[t][1]} ${PC_TIPOS[t][0]}</a>`;
+  app.innerHTML = `${secao('licitacoes', '#/licitacoes/pecas')}
+    <div class="card"><h2 style="margin-top:0">✍️ Nova peça${chave ? ' para esta licitação' : ''}</h2><p class="dica" style="margin-top:0">O sistema lê o edital e os documentos, aponta os pontos com o trecho e a página, e monta o texto com a base legal. A IA só ajuda: cada trecho citado é conferido no documento. Confira tudo antes de protocolar.</p>
+      <div class="acoes" style="justify-content:flex-start;flex-wrap:wrap">${Object.keys(PC_TIPOS).map(nova).join('')}</div></div>
+    <div class="card"><h2 style="margin-top:0">Peças guardadas</h2>${ps.length ? `<div class="tabela"><table><thead><tr><th>Peça</th><th>Licitação</th><th>Prazo</th><th>Situação</th></tr></thead><tbody>${ps.map((p) => `<tr data-id="${p.id}" style="cursor:pointer"><td>${PC_TIPOS[p.tipo][1]} <b>${esc(PC_TIPOS[p.tipo][0])}</b>${p.concorrente_nome ? `<br><small>${esc(p.concorrente_nome)}</small>` : ''}</td><td>${esc(p.orgao || '—')}${p.numero ? `<br><small>nº ${esc(p.numero)}</small>` : ''}</td><td>${p.prazo ? `<b style="color:${p.situacao === 'rascunho' && p.prazo < hoje() ? 'var(--red)' : 'inherit'}">${dataBR(p.prazo)}</b>` : '—'}</td><td><span class="selo ${p.situacao === 'protocolada' ? 'pago' : ''}">${p.situacao}</span><br><small>${dataHoraBR(p.atualizado_em)}</small></td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Nenhuma peça ainda.</p>'}</div>`;
+  $$('tr[data-id]').forEach((tr) => (tr.onclick = () => (location.hash = '#/licitacoes/peca/' + tr.dataset.id)));
+}
+async function pcCarregarLic(chave) {
+  if (!chave) return null;
+  if (S.licPeca?.chave === chave) return S.licPeca;
+  const l = await ok(sb.from('licitacoes').select('id,chave,orgao,orgao_cnpj,unidade,municipio,uf,modalidade,numero,objeto,encerramento_proposta,link_pncp').eq('chave', chave).maybeSingle()).catch(() => null);
+  if (l) return l;
+  const c = await ok(sb.from('lic_compras').select('*').eq('chave', chave).maybeSingle()).catch(() => null);
+  return c ? { chave, orgao: c.orgao, orgao_cnpj: c.orgao_cnpj, municipio: c.municipio, uf: c.uf, modalidade: c.modalidade, numero: c.numero, objeto: c.objeto, encerramento_proposta: c.encerramento, link_pncp: c.link_pncp } : null;
+}
+// Editor de uma peça (impugnação, esclarecimento, recurso, contrarrazões ou equivalência de marca).
+async function telaPeca(arg) {
+  const pr = pcParams(); let st;
+  if (arg && arg !== 'nova') {
+    const r = await ok(sb.from('licitacao_pecas').select('*').eq('id', arg).single()), x = r.pontos && !Array.isArray(r.pontos) ? r.pontos : {};
+    st = { id: r.id, tipo: r.tipo, texto: r.texto || '', prazo: r.prazo, situacao: r.situacao, pontos: x.pontos || [], lic: x.lic || (r.licitacao_chave ? { chave: r.licitacao_chave, orgao: r.orgao, numero: r.numero } : { orgao: r.orgao, numero: r.numero }),
+      conc: x.conc || (r.concorrente_cnpj ? { cnpj: r.concorrente_cnpj, nome: r.concorrente_nome } : null), intimacao: x.intimacao || '', sessao: x.sessao || '', equiv: x.equiv || {}, rep: x.rep, itens: x.itens || '' };
+  } else st = { tipo: PC_TIPOS[pr.get('tipo')] ? pr.get('tipo') : 'impugnacao', pontos: [], lic: null, conc: pr.get('cnpj') ? { cnpj: soDig(pr.get('cnpj')) } : null, equiv: {}, texto: '', situacao: 'rascunho', intimacao: '', sessao: '', itens: '' };
+  st.rep = st.rep || { ...(S.empresa?.licitacoes_config?.representante || {}) };
+  const ch = pr.get('chave') || st.lic?.chave; if (ch && !st.lic?.orgao) st.lic = (await pcCarregarLic(ch)) || { chave: ch };
+  if (st.conc?.cnpj && !st.conc.nome) { const f = await ok(sb.rpc('concorrente_ficha', { p_cnpj: st.conc.cnpj })).catch(() => null); st.conc.nome = f?.receita?.razao || f?.nome || ''; }
+  const lics = await ok(sb.from('licitacoes').select('id,chave,orgao,orgao_cnpj,unidade,municipio,uf,modalidade,numero,objeto,encerramento_proposta,link_pncp,status').in('status', ['interesse', 'participando']).order('encerramento_proposta', { ascending: false, nullsFirst: false }).limit(80)).catch(() => []);
+  if (st.lic?.chave && !lics.some((l) => l.chave === st.lic.chave)) lics.unshift(st.lic);
+  const tp = () => st.tipo, eqv = () => st.tipo === 'equivalencia';
+  const passo = (t) => { const e = $('#pcMsg'); if (e) e.innerHTML = t ? `<p class="carregando">${esc(t)}</p>` : ''; };
+  const carregarVenc = async () => { st.vencedores = st.lic?.chave ? await ok(sb.rpc('lic_vencedores', { p_chave: st.lic.chave })).catch(() => []) : []; };
+  if (st.tipo === 'recurso' || st.tipo === 'contrarrazoes') await carregarVenc();
+  const calcPrazo = () => {
+    if (st.tipo === 'impugnacao' || st.tipo === 'esclarecimento') {
+      const s = st.sessao || String(st.lic?.encerramento_proposta || '').slice(0, 10); if (!s) return (st.prazo = null);
+      let p = edMoveDias(s, 3, true, -1); const f = st.lic?.chave && ED_CACHE[st.lic.chave]?.r?.fatos?.find((x) => x.nome === (st.tipo === 'impugnacao' ? 'Impugnação' : 'Pedido de esclarecimento')), d = f && edDias(f.valor);
+      if (d) { const q = edMoveDias(s, d.n, d.uteis, -1); if (q < p) p = q; } return (st.prazo = p);
+    }
+    if (st.tipo === 'recurso' || st.tipo === 'contrarrazoes') return (st.prazo = st.intimacao ? edMoveDias(st.intimacao, 3, true, 1) : null);
+    return (st.prazo = null);
+  };
+  const locH = (c, docs) => (c?.loc ? edLoc(c.loc, docs || []) : '');
+  const desenharPontos = () => {
+    const box = $('#pcPontos'); if (!box) return; const t = tp();
+    box.innerHTML = st.pontos.length ? st.pontos.map((p, i) => `<div class="pc-ponto${p.usar ? '' : ' off'}" data-i="${i}">
+      <div class="pc-pt-topo"><label class="pc-usar"><input type="checkbox" data-u ${p.usar ? 'checked' : ''}> usar</label><input class="pc-tit" data-t value="${esc(p.titulo || '')}" placeholder="Título do ponto">
+        <span class="selo">${p.origem === 'ia' ? '🤖 IA' : p.origem === 'auto' ? '🔎 sistema' : '✍️ à mão'}</span>${p.gravidade ? `<span class="selo ${p.gravidade === 'alta' ? 'devolvida' : ''}">${esc(p.gravidade)}</span>` : ''}${p.conferir ? '<span class="selo devolvida">conferir</span>' : ''}<button type="button" class="btn pc-x" data-x title="Tirar">✖</button></div>
+      ${p.edital?.trecho ? `<div class="ed-res"><small>${p.edital.ok ? '✅ conferido no edital · ' : '⚠️ não conferido · '}${locH(p.edital, st.edital)}</small><div>“${esc(p.edital.trecho)}”</div></div>` : ''}
+      ${p.prova?.trecho ? `<div class="ed-res pc-prova"><small>${t === 'contrarrazoes' ? '📣 o recurso diz' : '📄 documento do concorrente'} · ${p.prova.ok ? '✅ conferido · ' : ''}${locH(p.prova, t === 'contrarrazoes' ? st.recursoDocs : st.conc?.docs)}</small><div>“${esc(p.prova.trecho)}”</div></div>` : p.ausente ? '<p class="dica" style="margin:4px 0">📄 Documento exigido não encontrado entre os apresentados (confira no arquivo: pode estar escaneado ou com outro nome).</p>' : ''}
+      ${p.procede ? '<p class="aviso-inline" style="margin:4px 0">A IA acha que esta alegação procede. Avalie antes de responder.</p>' : ''}
+      <label>${t === 'contrarrazoes' ? 'Resposta' : t === 'esclarecimento' ? 'Explicação' : 'Argumento'}</label><textarea data-a rows="3">${esc(p.argumento || '')}</textarea>
+      ${t === 'contrarrazoes' || t === 'recurso' ? '' : `<label>${t === 'esclarecimento' ? 'Pergunta (o que você quer saber)' : 'Pedido (o que deve mudar no edital)'}</label><input data-p value="${esc(p.pedido || '')}">`}
+      <div class="pc-base">${pcBase(p.base).map((b) => `<span class="pc-chip" title="${esc(BL[b].resumo)}">${esc(BL[b].ref)} <button type="button" data-bx="${b}">×</button></span>`).join('')}<select data-b><option value="">+ base legal</option>${BASE_LEGAL.filter((b) => !(p.base || []).includes(b.id)).map((b) => `<option value="${b.id}">${esc(b.ref)}</option>`).join('')}</select></div></div>`).join('')
+      : `<p class="vazio">${t === 'recurso' ? 'Carregue o edital e os documentos do concorrente e use 🔎 Conferir; ou escreva um ponto à mão.' : t === 'contrarrazoes' ? 'Carregue o recurso da concorrente e use 🤖; ou escreva a alegação e a resposta à mão.' : 'Use 🔎 Procurar no edital, 🤖 Pedir à IA ou a busca; ou escreva um ponto à mão.'}</p>`;
+    $$('.pc-ponto', box).forEach((el) => {
+      const p = st.pontos[el.dataset.i];
+      $('[data-u]', el).onchange = (e) => { p.usar = e.target.checked; el.classList.toggle('off', !p.usar); };
+      $('[data-t]', el).oninput = (e) => (p.titulo = e.target.value);
+      $('[data-a]', el).oninput = (e) => (p.argumento = e.target.value);
+      if ($('[data-p]', el)) $('[data-p]', el).oninput = (e) => (p.pedido = e.target.value);
+      $('[data-x]', el).onclick = () => { st.pontos.splice(el.dataset.i, 1); desenharPontos(); };
+      $('[data-b]', el).onchange = (e) => { if (e.target.value) { p.base = pcBase([...(p.base || []), e.target.value]); desenharPontos(); } };
+      $$('[data-bx]', el).forEach((b) => (b.onclick = () => { p.base = (p.base || []).filter((x) => x !== b.dataset.bx); desenharPontos(); }));
+    });
+  };
+  // Ponto repetido: mesmo título, ou o mesmo trecho (um contém o outro) do edital e do documento.
+  const pcMesmo = (a, b) => { const ta = pcNrm(a.titulo), tb = pcNrm(b.titulo); if (ta && ta === tb) return true;
+    const cont = (x, y) => { x = pcNrm(x); y = pcNrm(y); return !x && !y ? null : !!x && !!y && (x.includes(y.slice(0, 120)) || y.includes(x.slice(0, 120))); };
+    const e = cont(a.edital?.trecho, b.edital?.trecho), pv = cont(a.prova?.trecho, b.prova?.trecho); return pv === true || (e === true && pv !== false); };
+  const juntarPontos = (novos, rot) => { let n = 0;
+    for (const p of novos) { if (st.pontos.some((q) => pcMesmo(q, p))) continue; st.pontos.push(p); n++; }
+    aviso(n ? `${n} ponto(s) ${rot}. Confira cada um.` : `Nenhum ponto novo ${rot}.`); desenharPontos(); };
+  const edStatus = () => (st.edital ? `✅ Edital lido: ${st.edital.map((d) => `<b>${esc(d.nome)}</b> (${d.paginas.length} p.)`).join(', ')}` : st.tipo === 'equivalencia' ? 'Opcional: carregue o edital para escolher o item.' : 'Ainda não carregado.');
+  const docsStatus = (ds) => (ds?.length ? ds.map((d) => `📄 <b>${esc(d.nome)}</b> · ${d.paginas.length} p.${d.ocr ? ' (lido pela imagem)' : ''}${d.escaneado ? ' <b>(escaneado: pouco texto)</b>' : ''}`).join('<br>') : '');
+  const nosDocs = () => (st.equiv.fichas || []).map((r) => ({ nome: r.titulo || 'Ficha do produto', paginas: [String(r.texto || '').split('\n')] }));
+  const refDocs = () => st.equiv.refDocs || (st.equiv.refTxt ? [{ nome: 'Ficha da referência', paginas: [String(st.equiv.refTxt).split('\n')] }] : []);
+  const txtDe = (ds) => ds.map((d) => d.paginas.map((ls) => ls.join('\n')).join('\n')).join('\n');
+  const desenharEq = () => {
+    const box = $('#pcEqLin'); if (!box) return; const ls = st.equiv.linhas || [];
+    box.innerHTML = ls.length ? `<div class="tabela"><table class="pc-eq"><thead><tr><th></th><th>Característica</th><th>Edital pede</th><th>Referência</th><th>Nosso</th><th>Situação</th></tr></thead><tbody>${ls.map((l, i) => `<tr data-i="${i}"><td><input type="checkbox" data-u ${l.usar !== false ? 'checked' : ''}></td><td><b>${esc(l.caracteristica)}</b>${l.origem === 'ia' ? ' <small>🤖</small>' : ''}</td><td><input data-ex value="${esc(l.exigido || '')}"></td>
+      <td>${esc(l.referencia?.valor || '—')}${l.referencia?.trecho ? `<br><small title="${esc(l.referencia.trecho)}">“${esc(String(l.referencia.trecho).slice(0, 90))}”</small>` : ''}</td><td>${esc(l.nosso?.valor || '—')}${l.nosso?.trecho ? `<br><small title="${esc(l.nosso.trecho)}">“${esc(String(l.nosso.trecho).slice(0, 90))}”</small>` : ''}</td>
+      <td><select data-s>${Object.entries(PC_SIT).map(([k, v]) => `<option value="${k}" ${l.situacao === k ? 'selected' : ''}>${v[0]} ${v[1]}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
+      ${ls.some((l) => ['inferior', 'diferente'].includes(l.situacao) && l.usar !== false) ? '<p class="aviso-inline">⚠️ Há característica inferior ou diferente: o produto pode não ser aceito como equivalente. Avalie outro produto ou tire a linha se não for exigida.</p>' : ''}` : '<p class="vazio">Escolha o produto, carregue a ficha da referência e use 🔎 Comparar.</p>';
+    $$('tr[data-i]', box).forEach((tr) => { const l = ls[tr.dataset.i]; $('[data-u]', tr).onchange = (e) => (l.usar = e.target.checked); $('[data-ex]', tr).oninput = (e) => (l.exigido = e.target.value); $('[data-s]', tr).onchange = (e) => { l.situacao = e.target.value; desenharEq(); }; });
+  };
+  const secao3 = () => {
+    const t = tp();
+    if (t === 'impugnacao' || t === 'esclarecimento') return `<h3>3. Procurar pontos no edital</h3><div class="acoes" style="justify-content:flex-start;flex-wrap:wrap"><button type="button" class="btn azul" id="pcDet">🔎 Procurar no edital</button><button type="button" class="btn" id="pcIAp">🤖 Pedir pontos à IA</button></div>
+      <div class="linha" style="margin-top:8px"><input id="pcQ" placeholder="Buscar no edital (ex.: marca, amostra, prazo de entrega, atestado)"><button type="button" class="btn" id="pcBusca" style="flex:0 0 auto">Buscar</button></div><div id="pcRes"></div>`;
+    if (t === 'recurso') {
+      const g = {}; (st.vencedores || []).forEach((v) => { const k = soDig(v.cnpj); if (!k || k === soDig(S.empresa?.cnpj)) return; (g[k] = g[k] || { nome: v.nome, itens: [] }).itens.push(v.item); });
+      return `<h3>3. Concorrente e os documentos dele</h3>
+      <div class="linha">${Object.keys(g).length ? `<div style="flex:2 1 260px"><label>Vencedor no PNCP</label><select id="pcVenc"><option value="">— escolha —</option>${Object.entries(g).map(([k, v]) => `<option value="${k}" ${soDig(st.conc?.cnpj) === k ? 'selected' : ''}>${esc(v.nome || formatarDoc(k))} · item(ns) ${v.itens.join(', ')}</option>`).join('')}</select></div>` : ''}
+        <div style="flex:1 1 180px"><label>CNPJ do concorrente</label><input id="pcCnpj" inputmode="numeric" value="${esc(st.conc?.cnpj ? formatarDoc(soDig(st.conc.cnpj)) : '')}"></div><div style="flex:2 1 220px"><label>Nome</label><input id="pcCnome" value="${esc(st.conc?.nome || '')}"></div><div style="flex:1 1 140px"><label>Itens do recurso</label><input id="pcItens" value="${esc(st.itens || '')}" placeholder="ex.: 3 e 7"></div></div>
+      <div id="pcConcInfo">${st.conc?.receita ? `<p class="dica">Receita: situação <b>${esc(st.conc.receita.situacao || '—')}</b> · porte <b>${esc(st.conc.receita.porte || '—')}</b></p>` : ''}${pcSancoesHtml(st.conc?.ceis)}</div>
+      <div class="acoes" style="justify-content:flex-start;flex-wrap:wrap"><button type="button" class="btn" id="pcRf">🔎 Receita agora</button><button type="button" class="btn" id="pcCeis">🚫 Sanções (CEIS/CNEP)</button>${st.conc?.cnpj ? `<a class="btn" href="#/licitacoes/concorrente/${soDig(st.conc.cnpj)}">📇 Ficha do concorrente</a>` : ''}</div>
+      <p class="dica">Baixe na plataforma os documentos que o concorrente apresentou (proposta e habilitação; ZIP também serve) e escolha abaixo. Eles são lidos aqui no aparelho.</p>
+      <div class="acoes" style="justify-content:flex-start;flex-wrap:wrap"><button type="button" class="btn" id="pcCdocs">📎 Documentos do concorrente</button><button type="button" class="btn azul" id="pcConf">🔎 Conferir (automático)</button><button type="button" class="btn" id="pcIAr">🤖 Conferir item por item com a IA</button></div><div id="pcCst" class="dica">${docsStatus(st.conc?.docs)}</div>`;
+    }
+    if (t === 'contrarrazoes') return `<h3>3. Recurso da concorrente</h3>
+      <div class="linha"><div style="flex:1 1 180px"><label>CNPJ de quem recorreu</label><input id="pcCnpj" inputmode="numeric" value="${esc(st.conc?.cnpj ? formatarDoc(soDig(st.conc.cnpj)) : '')}"></div><div style="flex:2 1 220px"><label>Nome</label><input id="pcCnome" value="${esc(st.conc?.nome || '')}"></div></div>
+      <div class="acoes" style="justify-content:flex-start;flex-wrap:wrap"><button type="button" class="btn" id="pcRdocs">📎 Arquivo do recurso</button><button type="button" class="btn azul" id="pcIAc">🤖 Separar as alegações e responder (IA)</button></div><div id="pcRst" class="dica">${docsStatus(st.recursoDocs)}</div>`;
+    const e = st.equiv;
+    return `<h3>3. Item, marca de referência e o nosso produto</h3>
+      <label>Item do edital (descrição)</label><textarea id="pcItem" rows="3" placeholder="Cole a descrição do item ou escolha abaixo">${esc(e.item || '')}</textarea>
+      ${st.lic?.link_pncp || st.lic?.chave ? '<div class="acoes" style="justify-content:flex-start"><button type="button" class="btn" id="pcItensPncp">📋 Escolher o item na lista do PNCP</button></div><div id="pcItensBox"></div>' : ''}
+      <div class="linha"><div style="flex:1 1 200px"><label>Marca de referência no edital</label><input id="pcMarca" value="${esc(e.marca || '')}" placeholder="ex.: Ypê, Veja"></div>
+        <div style="flex:2 1 260px"><label>Nosso produto</label><div class="pc-prod">${e.produto ? `<b>${esc(e.produto.description)}</b> <small>${esc(e.produto.code || '')} · ${esc(e.produto.brand || '')}</small>` : '<small>nenhum escolhido</small>'} <button type="button" class="btn" id="pcProd">Escolher</button></div></div></div>
+      <p class="dica" style="margin:4px 0">${(e.fichas || []).length ? `✅ Ficha do nosso produto: ${e.fichas.map((f) => `<b>${esc(f.titulo || f.tipo)}</b>${f.url ? ` <a href="${esc(f.url)}" target="_blank" rel="noopener">abrir ↗</a>` : ''}`).join(', ')}` : e.produto ? '⚠️ O nosso produto ainda não tem ficha técnica lida no sistema (cadastre em Produtos › Fichas).' : ''}</p>
+      ${(e.orgaos || []).length ? `<p class="dica" style="margin:4px 0">🏛️ Órgãos que já compraram este produto da HIGIVARO (peça a declaração de atendimento satisfatório, art. 42, II): <b>${e.orgaos.map(esc).join('; ')}</b></p>` : ''}
+      <div class="acoes" style="justify-content:flex-start;flex-wrap:wrap"><button type="button" class="btn" id="pcRef">📎 Ficha da marca de referência</button><button type="button" class="btn azul" id="pcCmp">🔎 Comparar</button><button type="button" class="btn" id="pcIAe">🤖 Comparar com a IA</button></div>
+      <details ${e.refTxt ? 'open' : ''}><summary><small>ou cole o texto da ficha da referência</small></summary><textarea id="pcRefTxt" rows="4">${esc(e.refTxt || '')}</textarea></details>
+      <div id="pcRst" class="dica">${docsStatus(e.refDocs)}</div><div id="pcEqLin"></div>`;
+  };
+  const desenhar = () => {
+    calcPrazo(); const t = tp(), L = st.lic || {};
+    app.innerHTML = `${barraVoltar(`${PC_TIPOS[t][1]} ${PC_TIPOS[t][0]}${st.situacao === 'protocolada' ? ' <span class="selo pago">protocolada</span>' : ''}`, '#/licitacoes/pecas')}
+    <div class="card pc-sec"><h3>1. Licitação</h3>
+      <div class="linha"><div style="flex:2 1 260px"><label>Licitação (interesse ou participando)</label><select id="pcLic"><option value="">— nenhuma / preencher à mão —</option>${lics.map((l) => `<option value="${esc(l.chave)}" ${L.chave === l.chave ? 'selected' : ''}>${esc((l.orgao || '').slice(0, 60))}${l.numero ? ' · nº ' + esc(l.numero) : ''}${l.municipio ? ' · ' + esc(l.municipio) : ''}</option>`).join('')}<option value="__outra">Outra: colar o link do PNCP…</option></select></div>
+        <div style="flex:1 1 200px"><label>Peça</label><select id="pcTipo">${Object.entries(PC_TIPOS).map(([k, v]) => `<option value="${k}" ${k === t ? 'selected' : ''}>${v[1]} ${v[0]}</option>`).join('')}</select></div></div>
+      <div class="linha"><div style="flex:2 1 260px"><label>Órgão</label><input id="pcOrgao" value="${esc(L.orgao || '')}"></div><div style="flex:1 1 160px"><label>Modalidade</label><input id="pcMod" value="${esc(L.modalidade || '')}"></div><div style="flex:1 1 140px"><label>Número</label><input id="pcNum" value="${esc(L.numero || '')}"></div></div>
+      ${t === 'impugnacao' || t === 'esclarecimento' ? `<div class="linha"><div style="flex:0 1 200px"><label>Abertura da sessão</label><input type="date" id="pcSessao" value="${esc(st.sessao || String(L.encerramento_proposta || '').slice(0, 10))}"></div><div style="flex:1 1 260px;align-self:flex-end"><p class="pc-prazo">${st.prazo ? `⏰ Protocolar até <b>${dataBR(st.prazo)}</b> (3 dias úteis antes da abertura${ED_CACHE[L.chave]?.r ? ', ou o prazo do edital, se for menor' : ''}). ${st.prazo < hoje() ? '<b style="color:var(--red)">O prazo já passou.</b>' : ''}` : 'Informe a data da sessão para calcular o prazo.'}</p></div></div>` : ''}
+      ${t === 'recurso' || t === 'contrarrazoes' ? `<div class="linha"><div style="flex:0 1 240px"><label>${t === 'recurso' ? 'Intimação / ata da decisão' : 'Divulgação do recurso'}</label><input type="date" id="pcInt" value="${esc(st.intimacao || '')}"></div><div style="flex:1 1 260px;align-self:flex-end"><p class="pc-prazo">${st.prazo ? `⏰ Protocolar até <b>${dataBR(st.prazo)}</b> (3 dias úteis). ${st.prazo < hoje() ? '<b style="color:var(--red)">O prazo já passou.</b>' : ''}` : 'Informe a data para calcular o prazo (3 dias úteis).'}${t === 'recurso' ? '<br><small>Lembre: a intenção de recorrer tem de ser registrada na sessão, na hora.</small>' : ''}</p></div></div>` : ''}</div>
+    <div class="card pc-sec"><h3>2. Edital</h3><p id="pcEd" class="dica" style="margin-top:0">${edStatus()}</p><div class="acoes" style="justify-content:flex-start;flex-wrap:wrap">${L.link_pncp || L.chave ? '<button type="button" class="btn azul" id="pcEdPncp">📑 Carregar do PNCP</button>' : ''}<button type="button" class="btn" id="pcEdArq">📎 Escolher o arquivo</button></div></div>
+    <div class="card pc-sec">${secao3()}<div id="pcMsg"></div></div>
+    ${eqv() ? '' : `<div class="card pc-sec"><h3>4. Pontos da peça</h3><div id="pcPontos"></div><div class="acoes" style="justify-content:flex-start"><button type="button" class="btn" id="pcAdd">+ Ponto escrito à mão</button></div></div>`}
+    <div class="card pc-sec"><h3>${eqv() ? '4' : '5'}. Quem assina</h3><div class="linha"><div style="flex:2 1 220px"><label>Nome do representante legal</label><input id="pcRepN" value="${esc(st.rep.nome || '')}"></div><div style="flex:1 1 180px"><label>Cargo</label><input id="pcRepC" value="${esc(st.rep.cargo || '')}" placeholder="ex.: Titular (MEI)"></div>${ehAdmin() ? '<div style="flex:0 0 auto;align-self:flex-end"><button type="button" class="btn" id="pcRepG">Guardar como padrão</button></div>' : ''}</div></div>
+    <div class="card pc-sec"><h3>${eqv() ? '5' : '6'}. Texto</h3><div class="acoes" style="justify-content:flex-start;flex-wrap:wrap"><button type="button" class="btn azul" id="pcMontar">📝 Montar o texto</button><button type="button" class="btn" id="pcRev">✨ Melhorar a redação (IA)</button></div>
+      <textarea id="pcTxt" rows="22" class="pc-txt" placeholder="Toque em Montar o texto">${esc(st.texto || '')}</textarea>
+      <p class="dica">Confira tudo antes de protocolar: os trechos, as páginas, os pedidos e os dados da empresa. O sistema não protocola nada.</p>
+      <div class="acoes" style="justify-content:flex-start;flex-wrap:wrap"><button type="button" class="btn pri" id="pcSalvar">💾 Salvar</button>${st.situacao === 'protocolada' ? '<button type="button" class="btn" id="pcProt">↩️ Voltar para rascunho</button>' : '<button type="button" class="btn" id="pcProt">✅ Marcar como protocolada</button>'}<button type="button" class="btn" id="pcWord">⬇️ Word</button><button type="button" class="btn" id="pcPdf">⬇️ PDF</button><button type="button" class="btn" id="pcCopiar">📋 Copiar</button>${st.id ? '<button type="button" class="btn perigo" id="pcDel">🗑 Excluir</button>' : ''}</div></div>`;
+    ligar(); desenharPontos(); desenharEq();
+  };
+  const lerLic = () => { st.lic = { ...(st.lic || {}), orgao: $('#pcOrgao').value.trim(), modalidade: $('#pcMod').value.trim(), numero: $('#pcNum').value.trim() }; if ($('#pcCnpj')) st.conc = { ...(st.conc || {}), cnpj: soDig($('#pcCnpj').value), nome: $('#pcCnome').value.trim() }; if ($('#pcItens')) st.itens = $('#pcItens').value.trim(); if ($('#pcItem')) st.equiv.item = $('#pcItem').value; if ($('#pcMarca')) st.equiv.marca = $('#pcMarca').value.trim(); if ($('#pcRefTxt')) st.equiv.refTxt = $('#pcRefTxt').value; st.rep = { nome: $('#pcRepN').value.trim(), cargo: $('#pcRepC').value.trim() }; st.texto = $('#pcTxt').value; };
+  const nomeArq = () => `${PC_TIPOS[st.tipo][0]} - ${(st.lic?.orgao || 'licitacao').slice(0, 50)}${st.lic?.numero ? ' ' + st.lic.numero : ''}`;
+  const comBotao = async (b, rot, fn) => { const t0 = b.textContent; b.disabled = true; b.textContent = rot; try { await fn(); } catch (e) { passo(''); falhou(e); } finally { b.disabled = false; b.textContent = t0; } };
+  const precisaEdital = () => { if (!st.edital) { aviso('Carregue o edital primeiro (passo 2).', true); return false; } return true; };
+  function ligar() {
+    $('#pcTipo').onchange = async (e) => { lerLic(); st.tipo = e.target.value; if ((st.tipo === 'recurso' || st.tipo === 'contrarrazoes') && !st.vencedores) await carregarVenc(); desenhar(); };
+    $('#pcLic').onchange = async (e) => {
+      lerLic(); let v = e.target.value;
+      if (v === '__outra') {
+        const link = await dialogo('<h2 style="margin-top:0">Link do PNCP</h2><input id="pcLink" placeholder="https://pncp.gov.br/app/editais/…">', 'Usar', () => $('#pcLink').value.trim());
+        const m = String(link || '').match(/editais\/(\d{14})\/(\d{4})\/(\d+)/); if (!m) { if (link) aviso('Link do PNCP não reconhecido.', true); return desenhar(); }
+        try { const d = await pncpJSON(`https://pncp.gov.br/api/consulta/v1/orgaos/${m[1]}/compras/${m[2]}/${m[3]}`); const l = licDaConsulta(d); lics.unshift(l); v = l.chave; } catch (er) { falhou(er); return desenhar(); }
+      }
+      st.lic = v ? { ...lics.find((l) => l.chave === v) } : { orgao: st.lic?.orgao, numero: st.lic?.numero }; st.edital = null; st.vencedores = null; st.sessao = '';
+      if (st.tipo === 'recurso' || st.tipo === 'contrarrazoes') await carregarVenc(); desenhar();
+    };
+    if ($('#pcSessao')) $('#pcSessao').onchange = (e) => { lerLic(); st.sessao = e.target.value; desenhar(); };
+    if ($('#pcInt')) $('#pcInt').onchange = (e) => { lerLic(); st.intimacao = e.target.value; desenhar(); };
+    if ($('#pcEdPncp')) $('#pcEdPncp').onclick = (e) => comBotao(e.currentTarget, 'Carregando…', async () => { lerLic(); st.edital = await pcEditalPNCP(st.lic, passo); passo(''); desenhar(); });
+    $('#pcEdArq').onclick = async () => { const fs = await l4Arquivo('.pdf,.doc,.docx,.odt,.rtf,.txt,.zip,.rar,image/*', true); if (!fs?.length) return; try { lerLic(); const acc = await pcLerArquivos(fs, 'Edital', passo); passo(''); if (!acc.docs.length) throw new Error('nenhum arquivo com texto' + (acc.pulados.length ? ': ' + acc.pulados.join('; ') : '')); st.edital = acc.docs; if (st.lic?.chave) ED_CACHE[st.lic.chave] = { docs: acc.docs, r: edAnalisar(acc.docs, [], String(st.lic.encerramento_proposta || '').slice(0, 10) || null), origem: 'Arquivo escolhido' }; desenhar(); } catch (er) { passo(''); falhou(er); } };
+    if ($('#pcAdd')) $('#pcAdd').onclick = () => { st.pontos.push({ id: 'm' + Date.now(), titulo: st.tipo === 'contrarrazoes' ? 'Alegação do recurso' : '', tipo: st.tipo, argumento: '', pedido: '', base: [], origem: 'manual', usar: true }); desenharPontos(); };
+    // 103: impugnação e esclarecimento
+    if ($('#pcDet')) $('#pcDet').onclick = () => { if (!precisaEdital()) return; juntarPontos(pcDetectar(st.edital).map((p) => ({ ...p, tipo: st.tipo })), 'achados no edital'); };
+    if ($('#pcIAp')) $('#pcIAp').onclick = (e) => { if (!precisaEdital()) return; comBotao(e.currentTarget, 'A IA está lendo… (até 2 min)', async () => {
+      const x = await pcIA({ acao: 'pontos', edital: pcFontes(st.edital) }); let fora = 0;
+      const ps = (x.pontos || []).map((p, i) => { const ach = pcConferir(st.edital, p.edital); if (!ach) { fora++; return null; } return { id: 'i' + Date.now() + i, titulo: p.titulo, tipo: ['impugnacao', 'esclarecimento'].includes(p.tipo) ? p.tipo : st.tipo, edital: { trecho: p.edital.trecho, loc: ach, ok: true }, argumento: p.argumento, pedido: p.pedido || '', base: pcBase(p.base), origem: 'ia', usar: st.tipo === 'esclarecimento' ? p.tipo !== 'impugnacao' : true }; }).filter(Boolean);
+      juntarPontos(ps, 'sugeridos pela IA'); if (fora) aviso(`${fora} ponto(s) da IA descartado(s): o trecho citado não foi achado no edital.`);
+    }); };
+    if ($('#pcBusca')) { const buscar = () => { if (!precisaEdital()) return; const q = $('#pcQ').value.trim(), b = edBuscar(edLinhas(st.edital), q), box = $('#pcRes'); if (!q) { box.innerHTML = ''; return; }
+      box.innerHTML = b.res.length ? b.res.slice(0, 15).map((r, i) => `<div class="ed-res"><small>${edLoc(r.loc, st.edital)}</small><div>“${esc(r.trecho)}”</div><button type="button" class="btn" data-k="${i}">＋ Usar este trecho</button></div>`).join('') : '<p class="vazio">Nada encontrado com todas essas palavras.</p>';
+      $$('[data-k]', box).forEach((bt) => (bt.onclick = () => { const r = b.res[bt.dataset.k]; st.pontos.push({ id: 'b' + Date.now(), titulo: '', tipo: st.tipo, edital: { trecho: r.trecho, loc: r.loc, ok: true }, argumento: '', pedido: '', base: [], origem: 'manual', usar: true }); desenharPontos(); aviso('Trecho incluído nos pontos: escreva o título e o argumento.'); })); };
+      $('#pcBusca').onclick = buscar; $('#pcQ').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); buscar(); } }; }
+    // 107+108: recurso
+    if ($('#pcVenc')) $('#pcVenc').onchange = async (e) => { lerLic(); const k = e.target.value; if (!k) return; const vs = (st.vencedores || []).filter((v) => soDig(v.cnpj) === k); st.conc = { cnpj: k, nome: vs[0]?.nome || '' }; st.itens = vs.map((v) => v.item).sort((a, b) => a - b).join(', '); try { const x = await buscarCnpj(k); if (x) st.conc.receita = { situacao: x.situacao, porte: x.porte, abertura: x.abertura }; } catch { /* segue */ } desenhar(); };
+    if ($('#pcRf')) $('#pcRf').onclick = (e) => comBotao(e.currentTarget, 'Consultando…', async () => { lerLic(); if (soDig(st.conc?.cnpj).length !== 14) throw new Error('informe o CNPJ do concorrente'); const x = await buscarCnpj(soDig(st.conc.cnpj)); if (!x) throw new Error('a Receita não respondeu agora'); st.conc.receita = { situacao: x.situacao, porte: x.porte, abertura: x.abertura }; if (!st.conc.nome) st.conc.nome = x.nome; desenhar(); });
+    if ($('#pcCeis')) $('#pcCeis').onclick = (e) => comBotao(e.currentTarget, 'Consultando…', async () => { lerLic(); if (soDig(st.conc?.cnpj).length !== 14) throw new Error('informe o CNPJ do concorrente'); st.conc.ceis = await pcSancoes(soDig(st.conc.cnpj)); desenhar(); });
+    if ($('#pcCdocs')) $('#pcCdocs').onclick = async () => { const fs = await l4Arquivo('.pdf,.doc,.docx,.odt,.rtf,.txt,.zip,.rar,image/*', true); if (!fs?.length) return; try { lerLic(); const acc = await pcLerArquivos(fs, 'Concorrente', passo); passo(''); st.conc = { ...(st.conc || {}), docs: [...(st.conc?.docs || []), ...acc.docs] }; desenhar(); if (acc.pulados.length) aviso('Não deu para ler: ' + acc.pulados.join('; '), true); } catch (er) { passo(''); falhou(er); } };
+    if ($('#pcConf')) $('#pcConf').onclick = () => { lerLic(); if (!st.edital && !st.conc?.receita && !st.conc?.ceis && !(st.vencedores || []).length) return aviso('Carregue o edital e os documentos do concorrente (ou consulte a Receita e as sanções).', true); juntarPontos(pcConferirConcorrente(st), 'na conferência automática'); };
+    if ($('#pcIAr')) $('#pcIAr').onclick = (e) => { lerLic(); if (!precisaEdital()) return; if (!st.conc?.docs?.length) return aviso('Escolha os documentos do concorrente primeiro.', true); comBotao(e.currentTarget, 'A IA está conferindo… (até 2 min)', async () => {
+      const meus = (st.vencedores || []).filter((v) => soDig(v.cnpj) === soDig(st.conc.cnpj));
+      const ctx = `Concorrente: ${st.conc.nome || ''} (CNPJ ${formatarDoc(soDig(st.conc.cnpj))}). Itens em disputa: ${st.itens || meus.map((v) => v.item).join(', ') || 'não informado'}.${meus.length ? ' Resultado no PNCP: ' + meus.map((v) => `item ${v.item} (${String(v.descricao || '').slice(0, 80)}) por ${brl(v.valor_unitario)}${v.valor_estimado ? ', estimado ' + brl(v.valor_estimado) : ''}`).join('; ') + '.' : ''}${st.sessao || st.lic?.encerramento_proposta ? ' Data da sessão: ' + dataBR(String(st.sessao || st.lic.encerramento_proposta).slice(0, 10)) + '.' : ''}`;
+      const x = await pcIA({ acao: 'recurso', edital: pcFontes(st.edital), concorrente: pcFontes(st.conc.docs), contexto: ctx }); let fora = 0;
+      const ps = (x.falhas || []).map((f, i) => { const ed = pcConferir(st.edital, f.edital); if (!ed) { fora++; return null; } const pv = f.concorrente?.trecho ? pcConferir(st.conc.docs, f.concorrente) : null; if (f.concorrente?.trecho && !pv && !f.ausente) { fora++; return null; }
+        return { id: 'r' + Date.now() + i, titulo: f.titulo, tipo: f.tipo === 'proposta' ? 'proposta' : 'habilitacao', edital: { trecho: f.edital.trecho, loc: ed, ok: true }, prova: pv ? { trecho: f.concorrente.trecho, loc: pv, ok: true } : null, ausente: !pv && !!f.ausente, conferir: !pv, gravidade: ['alta', 'media', 'baixa'].includes(f.gravidade) ? f.gravidade : 'media', argumento: f.descricao, base: pcBase(f.base), origem: 'ia', usar: f.gravidade !== 'baixa' }; }).filter(Boolean);
+      juntarPontos(ps, 'apontados pela IA'); if (fora) aviso(`${fora} falha(s) da IA descartada(s): o trecho citado não foi achado nos documentos.`);
+    }); };
+    // contrarrazões
+    if ($('#pcRdocs')) $('#pcRdocs').onclick = async () => { const fs = await l4Arquivo('.pdf,.doc,.docx,.odt,.rtf,.txt,.zip,image/*', true); if (!fs?.length) return; try { lerLic(); const acc = await pcLerArquivos(fs, 'Recurso', passo); passo(''); st.recursoDocs = [...(st.recursoDocs || []), ...acc.docs]; desenhar(); } catch (er) { passo(''); falhou(er); } };
+    if ($('#pcIAc')) $('#pcIAc').onclick = (e) => { lerLic(); if (!precisaEdital()) return; if (!st.recursoDocs?.length) return aviso('Escolha o arquivo do recurso primeiro.', true); comBotao(e.currentTarget, 'A IA está lendo o recurso… (até 2 min)', async () => {
+      const x = await pcIA({ acao: 'contrarrazoes', edital: pcFontes(st.edital), recurso: pcFontes(st.recursoDocs) }); let fora = 0;
+      const ps = (x.argumentos || []).map((a, i) => { const rv = pcConferir(st.recursoDocs, a.recurso); if (!rv) { fora++; return null; } const ed = (a.edital || []).map((c) => ({ c, l: pcConferir(st.edital, c) })).find((k) => k.l);
+        return { id: 'c' + Date.now() + i, titulo: a.alegacao, tipo: 'contrarrazoes', prova: { trecho: a.recurso.trecho, loc: rv, ok: true }, edital: ed ? { trecho: ed.c.trecho, loc: ed.l, ok: true } : null, argumento: a.resposta, procede: !!a.procede, conferir: !!a.procede || !ed, base: pcBase(a.base), origem: 'ia', usar: !a.procede }; }).filter(Boolean);
+      juntarPontos(ps, 'separados do recurso'); if (fora) aviso(`${fora} alegação(ões) descartada(s): o trecho não foi achado no recurso.`);
+    }); };
+    // 138: equivalência
+    if ($('#pcProd')) $('#pcProd').onclick = async () => { lerLic(); const p = await l4EscolherProduto(st.equiv.item ? String(st.equiv.item).slice(0, 60) : ''); if (!p) return;
+      st.equiv.produto = { id: p.id, description: p.description, brand: p.brand, code: p.code };
+      st.equiv.fichas = await ok(sb.from('produto_fichas_texto').select('tipo,titulo,url,texto').eq('product_id', p.id)).catch(() => []); st.equiv.fichas.sort((a, b) => (a.tipo === 'ficha' ? -1 : 1) - (b.tipo === 'ficha' ? -1 : 1));
+      const cs = await ok(sb.from('contrato_itens').select('contratos(orgao)').eq('product_id', p.id).limit(60)).catch(() => []); st.equiv.orgaos = [...new Set(cs.map((c) => c.contratos?.orgao).filter(Boolean))].slice(0, 8);
+      desenhar(); };
+    if ($('#pcRef')) $('#pcRef').onclick = async () => { const fs = await l4Arquivo('.pdf,.doc,.docx,.txt,image/*', true); if (!fs?.length) return; try { lerLic(); const acc = await pcLerArquivos(fs, 'Referência', passo); passo(''); st.equiv.refDocs = [...(st.equiv.refDocs || []), ...acc.docs]; desenhar(); } catch (er) { passo(''); falhou(er); } };
+    if ($('#pcCmp')) $('#pcCmp').onclick = () => { lerLic(); if (!st.equiv.produto) return aviso('Escolha o nosso produto.', true); const rt = txtDe(refDocs()), nt = txtDe(nosDocs()); if (!nt.trim()) return aviso('O nosso produto não tem ficha lida no sistema.', true); st.equiv.linhas = pcComparar(st.equiv.item || '', rt, nt); desenharEq(); if (!rt.trim()) aviso('Sem a ficha da referência, comparei só com o que o edital pede.'); };
+    if ($('#pcIAe')) $('#pcIAe').onclick = (e) => { lerLic(); if (!st.equiv.produto || !nosDocs().length) return aviso('Escolha o nosso produto (com ficha técnica).', true); if (!String(st.equiv.item || '').trim()) return aviso('Escreva ou escolha o item do edital.', true); comBotao(e.currentTarget, 'A IA está comparando… (até 2 min)', async () => {
+      const rd = refDocs(), nd = nosDocs(), x = await pcIA({ acao: 'equivalencia', item: st.equiv.item, referencia: pcFontes(rd), nosso: pcFontes(nd) }); let fora = 0;
+      // Ficha técnica tem linhas curtas ("pH: 7,0"): aceita o trecho curto se ele estiver, inteiro, no texto da ficha.
+      const conf = (ds, c) => pcConferir(ds, c) || (pcNrm(c?.trecho).length >= 5 ? (ds.find((d) => pcNrm(d.paginas.flat().join(' ')).includes(pcNrm(c.trecho))) ? { doc: '', pg: 1 } : null) : null);
+      const ia = (x.linhas || []).map((l) => { const a = l.referencia?.trecho && conf(rd, l.referencia), b = l.nosso?.trecho && conf(nd, l.nosso); if ((l.referencia?.trecho && !a) || (l.nosso?.trecho && !b)) fora++;
+        return { caracteristica: l.caracteristica, exigido: l.exigido || '', referencia: a ? { valor: l.referencia.valor, trecho: l.referencia.trecho } : null, nosso: b ? { valor: l.nosso.valor, trecho: l.nosso.trecho } : null, situacao: b ? (PC_SIT[l.situacao] ? l.situacao : 'sem_info') : 'sem_info', origem: 'ia' }; });
+      // Junta com a comparação do sistema: onde a IA não comprovou o valor, fica a linha do sistema.
+      const auto = st.equiv.linhas?.length ? st.equiv.linhas : (nosDocs().length ? pcComparar(st.equiv.item || '', txtDe(rd), txtDe(nd)) : []), k = (n) => pcNrm(n).slice(0, 8);
+      st.equiv.linhas = [...ia.map((l) => (l.nosso ? l : auto.find((x) => k(x.caracteristica) === k(l.caracteristica)) || l)), ...auto.filter((x) => !ia.some((l) => k(l.caracteristica) === k(x.caracteristica)))];
+      desenharEq(); if (fora) aviso(`${fora} valor(es) da IA sem trecho achado na ficha: ficaram como "sem informação".`);
+    }); };
+    if ($('#pcItensPncp')) $('#pcItensPncp').onclick = (e) => comBotao(e.currentTarget, 'Buscando…', async () => { const pn = pncpDaLicitacao(st.lic); if (!pn) throw new Error('sem o link do PNCP'); const its = (await pncpJSON(`https://pncp.gov.br/api/pncp/v1/orgaos/${pn.cnpj}/compras/${pn.ano}/${pn.seq}/itens?pagina=1&tamanhoPagina=500`)) || [];
+      $('#pcItensBox').innerHTML = its.length ? `<select id="pcItSel"><option value="">— escolha o item —</option>${its.map((i, k) => `<option value="${k}">${i.numeroItem} · ${esc(String(i.descricao || '').slice(0, 90))}</option>`).join('')}</select>` : '<p class="vazio">O órgão não publicou os itens.</p>';
+      if ($('#pcItSel')) $('#pcItSel').onchange = (ev) => { const i = its[ev.target.value]; if (!i) return; st.equiv.item = `Item ${i.numeroItem}: ${i.descricao || ''}${i.informacaoComplementar ? ' ' + i.informacaoComplementar : ''}`; $('#pcItem').value = st.equiv.item; }; });
+    // assinatura, texto e salvar
+    if ($('#pcRepG')) $('#pcRepG').onclick = async () => { lerLic(); try { const cfg = { ...(S.empresa?.licitacoes_config || {}), representante: st.rep }; await ok(sb.from('company_settings').update({ licitacoes_config: cfg }).eq('id', 1)); S.empresa = { ...S.empresa, licitacoes_config: cfg }; aviso('Representante guardado para as próximas peças.'); } catch (er) { falhou(er); } };
+    $('#pcMontar').onclick = async () => { lerLic(); if (st.texto.trim() && !(await confirmar('Montar o texto de novo?\nO texto atual, com o que você mudou, será trocado.', 'Montar'))) return; st.texto = pcTexto(st, pcCorpo(st)); $('#pcTxt').value = st.texto; };
+    $('#pcRev').onclick = (e) => { lerLic(); const corpo = pcCorpo(st); if (corpo.length < 80 || !(st.pontos.some((p) => p.usar) || st.equiv.linhas?.length)) return aviso('Escolha os pontos primeiro.', true); comBotao(e.currentTarget, 'A IA está revisando…', async () => {
+      const x = await pcIA({ acao: 'redigir', tipo: PC_TIPOS[st.tipo][0], corpo }); const novo = String(x.texto || '').trim(), v = pcRevisaoOk(corpo, novo);
+      if (!novo || !v.ok) { aviso(`A revisão da IA ${v.artNovo?.length ? 'citou artigo que não estava no texto' : v.ruins || v.sumiram ? 'mudou ou tirou trechos citados' : 'veio vazia'}; mantive o texto do sistema.`, true); st.texto = pcTexto(st, corpo); }
+      else { st.texto = pcTexto(st, novo); aviso('Texto revisado pela IA. As citações e os artigos foram conferidos; leia antes de protocolar.'); }
+      $('#pcTxt').value = st.texto; }); };
+    const salvar = async (sit) => {
+      lerLic(); if (!st.texto.trim()) st.texto = pcTexto(st, pcCorpo(st));
+      const conc = st.conc ? { cnpj: st.conc.cnpj, nome: st.conc.nome, receita: st.conc.receita, ceis: st.conc.ceis } : null, eq = { ...st.equiv }; delete eq.refDocs; delete eq.fichas;
+      const reg = { tipo: st.tipo, licitacao_chave: st.lic?.chave || null, orgao: st.lic?.orgao || null, numero: st.lic?.numero || null, concorrente_cnpj: conc?.cnpj || null, concorrente_nome: conc?.nome || null, titulo: nomeArq(), texto: st.texto,
+        pontos: { pontos: st.pontos, lic: st.lic, conc, intimacao: st.intimacao, sessao: st.sessao, equiv: eq, rep: st.rep, itens: st.itens }, prazo: st.prazo || null, situacao: sit || st.situacao, atualizado_em: new Date().toISOString() };
+      if (st.id) await ok(sb.from('licitacao_pecas').update(reg).eq('id', st.id)); else { const r = await ok(sb.from('licitacao_pecas').insert(reg).select('id').single()); st.id = r.id; history.replaceState(null, '', '#/licitacoes/peca/' + r.id); }
+      st.situacao = reg.situacao;
+    };
+    $('#pcSalvar').onclick = (e) => comBotao(e.currentTarget, 'Salvando…', async () => { await salvar(); aviso('Peça salva.'); desenhar(); });
+    $('#pcProt').onclick = (e) => comBotao(e.currentTarget, 'Salvando…', async () => { await salvar(st.situacao === 'protocolada' ? 'rascunho' : 'protocolada'); aviso(st.situacao === 'protocolada' ? 'Marcada como protocolada.' : 'Voltou para rascunho.'); desenhar(); });
+    $('#pcWord').onclick = () => { lerLic(); if (!st.texto.trim()) return aviso('Monte o texto primeiro.', true); pcBaixarWord(nomeArq(), st.texto); };
+    $('#pcPdf').onclick = () => { lerLic(); if (!st.texto.trim()) return aviso('Monte o texto primeiro.', true); pcPdf(nomeArq(), st.texto); };
+    $('#pcCopiar').onclick = async () => { lerLic(); try { await navigator.clipboard.writeText(st.texto); aviso('Texto copiado.'); } catch { aviso('Não deu para copiar: selecione o texto e copie.', true); } };
+    if ($('#pcDel')) $('#pcDel').onclick = async () => { if (!(await confirmar('Excluir esta peça?\nO rascunho guardado sai do sistema.'))) return; try { await ok(sb.from('licitacao_pecas').delete().eq('id', st.id)); location.hash = '#/licitacoes/pecas'; } catch (er) { falhou(er); } };
+  }
+  desenhar();
 }
 
 // ---------- Fluxo de caixa (script 59, pedido do dono em 14/12/2026; só o administrador) ----------

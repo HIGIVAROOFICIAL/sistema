@@ -1,6 +1,7 @@
 # Prospecção (script 78): todo dia 8, 12, 16 e 20 às 3h (Brasília) confere se saiu base nova do CNPJ na Receita e, se saiu,
 # importa as empresas ativas num raio de até 400 km de Barreiras para a fila de Clientes › Prospecção. Se a base do mês já
 # foi importada, não baixa nada. Também roda à mão em Actions › Prospecção (Receita) › Run workflow.
+# Também separa os concorrentes do ramo no mesmo raio (Licitações › Concorrentes, script 91).
 # Segredo: SUPABASE_ACCESS_TOKEN. Repositório público: o log mostra só contagens.
 name: Prospecção (Receita)
 
@@ -17,6 +18,10 @@ on:
         description: 'Raio em km a partir de Barreiras (até 400)'
         type: string
         default: '400'
+  # Depois de cada script novo do banco: se a base do mês já foi importada, só confere se falta a lista de concorrentes (script 91).
+  workflow_run:
+    workflows: ['Banco (Supabase)']
+    types: [completed]
 
 concurrency:
   group: prospeccao
@@ -27,6 +32,7 @@ permissions:
 
 jobs:
   prospeccao:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
