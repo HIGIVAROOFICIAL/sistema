@@ -337,3 +337,9 @@ html.escuro .so-claro{display:none!important}
 html:not(.escuro) .so-escuro{display:none!important}
 html.escuro .inicio-logo img{mix-blend-mode:normal;filter:none}
 html.escuro img[src^="fotos/"],html.escuro .foto img{background:#fff}
+/* Lote 3 */
+html.escuro .ag-dia,html.escuro .ag-per button{background:var(--card);border-color:var(--line);color:var(--ink)}
+html.escuro .ag-dia.on{background:#061b34;border-color:var(--azul);color:var(--azul)}
+html.escuro .ag-per button.on{background:#304b1b;border-color:var(--green-d);color:var(--green-d)}
+html.escuro .pd-prod{background:#071f3d;border-color:var(--line)}
+html.escuro .carga-barra{background:#163556}

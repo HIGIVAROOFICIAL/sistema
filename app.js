@@ -64,6 +64,9 @@ const ROTAS = [
   [/^#\/produtos\/abc$/, telaCurvaABC],
   [/^#\/produtos\/saude$/, telaSaudeCadastro],
   [/^#\/produtos\/validade$/, telaValidade],
+  [/^#\/produtos\/rastreio(?:\?q=(.*))?$/, telaRastreio],
+  [/^#\/produtos\/perdas$/, telaPerdas],
+  [/^#\/produtos\/reservas$/, telaReservas],
   [/^#\/produtos\/contagem(?:\/(\d+))?$/, telaContagem],
   [/^#\/orcamento\/novo(?:\?cliente=(\d+))?$/, (cod) => telaEditorOrcamento(null, cod)],
   [/^#\/clientes$/, () => telaSecao('clientes')],
@@ -291,7 +294,7 @@ const SECOES = {
   orcamentos: ['Orçamentos', [['#/orcamento/novo', 'novo', 'Novo orçamento'], ['#/orcamentos/abertos', 'orcamentos', 'Orçamentos em aberto'], ['#/orcamentos/todos', 'lista', 'Todos os orçamentos'], ['#/orcamentos/recorrentes', 'calendario', 'Pedidos recorrentes'], ['#/pedido-offline', 'nota', 'Pedido sem internet']]],
   vendas: ['Vendas', [['#/vendas/lista', 'vendas', 'Vendas do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/vendas/recompra', 'clientes', 'Clientes sumidos'], ['#/vendas/devolvidas', 'devolucao', 'Devoluções']]],
   clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados'], ['#/clientes/prospeccao', 'grafico', 'Prospecção (novos clientes)'], ['#/clientes/prospeccao/removidas', 'cancelada', 'Removidas da prospecção'], ['#/clientes/mapa', 'mapa', 'Mapa e visitas'], ['#/clientes/sac', 'sac', 'Reclamações (SAC)'], ['#/clientes/credito', 'alerta', 'Crédito dos clientes', 1], ['#/clientes/receita', 'importar', 'Atualizar cadastros pelo CNPJ', 1]]],
-  produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/contagem', 'lista', 'Contagem de estoque'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/saude', 'alerta', 'Saúde do cadastro', 'ep'], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
+  produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/contagem', 'lista', 'Contagem de estoque'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/rastreio', 'lista', 'Rastreio de lote'], ['#/produtos/reservas', 'calendario', 'Reservas de estoque'], ['#/produtos/perdas', 'devolucao', 'Perdas de estoque', 'ep'], ['#/produtos/saude', 'alerta', 'Saúde do cadastro', 'ep'], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
   financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/lucro', 'grafico', 'Lucro real', 1], ['#/financeiro/segmentos', 'grafico', 'Vendas por segmento', 1], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/caixa', 'grafico', 'Fluxo de caixa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/contabil', 'pasta', 'Contador e impostos (MEI)', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
   admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1], ['#/admin/historico', 'historico', 'Histórico de alterações', 1], ['#/admin/lixeira', 'lixeira', 'Lixeira', 1], ['#/admin/aparelhos', 'celular', 'Aparelhos conectados', 1]]],
   logistica: ['Logística', [['#/logistica/painel', 'grafico', 'Painel de entregas'], ['#/logistica/entregas', 'caminhao', 'Entregas'], ['#/logistica/separacao', 'lista', 'Separação do dia'], ['#/logistica/saidas', 'calendario', 'Saídas do carro'], ['#/admin/frete', 'preco', 'Frete e entregas (parâmetros)', 1]]],
@@ -1020,12 +1023,12 @@ async function telaValidade() {
     <div><label>Buscar</label><input id="busca" placeholder="Palavras-chave do produto ou lote"></div></div>
   <div class="acoes"><button class="btn azul" id="relatorio">📄 Gerar relatório (PDF)</button></div>
   <div id="kpis" class="grade" style="margin-top:12px"></div>
-  <p style="color:var(--muted);font-size:13px;margin:8px 0 0">A validade vem do lote informado na <b>entrada da nota fiscal</b>. Só aparecem produtos com estoque. O sistema ainda não sabe de qual lote saiu cada venda; use a lista para priorizar a venda dos lotes mais antigos.</p>
-  <div class="tabela" style="margin-top:10px"><table><thead><tr><th>Validade</th><th>Situação</th><th>Produto</th><th>Lote</th><th class="num esconde-cel">Entrou</th><th class="num">Estoque atual</th><th class="esconde-cel">NF / fornecedor</th></tr></thead><tbody id="lista"></tbody></table></div>`;
+  <p style="color:var(--muted);font-size:13px;margin:8px 0 0">A validade vem do lote informado na <b>entrada da nota fiscal</b>. Só aparecem produtos com estoque. Use a lista para priorizar a venda dos lotes mais antigos. <b>🔎</b> mostra para quem cada lote foi vendido (vendas desde 02/12/2026) e <b>🗑️</b> lança a perda de um lote vencido ou avariado.</p>
+  <div class="tabela" style="margin-top:10px"><table><thead><tr><th>Validade</th><th>Situação</th><th>Produto</th><th>Lote</th><th class="num esconde-cel">Entrou</th><th class="num">Estoque atual</th><th class="esconde-cel">NF / fornecedor</th><th></th></tr></thead><tbody id="lista"></tbody></table></div>`;
   let linhas = [];
   const carregar = async () => {
     const dias = Number($('#prazo').value), lim = new Date(Date.now() + dias * 864e5).toLocaleDateString('sv-SE');
-    let q = sb.from('purchase_items').select('lot,expiry,stock_added,quantity,products!inner(id,code,description,brand,stock),purchase_invoices(number,supplier_name)').not('expiry', 'is', null).gt('products.stock', 0).order('expiry').limit(3000);
+    let q = sb.from('purchase_items').select('lot,expiry,stock_added,quantity,products!inner(id,code,description,brand,stock,cost),purchase_invoices(number,supplier_name)').not('expiry', 'is', null).gt('products.stock', 0).order('expiry').limit(3000);
     q = dias === 0 ? q.lt('expiry', hoje()) : q.lte('expiry', lim);
     linhas = await ok(q);
     const venc = linhas.filter((l) => diasAtraso(l.expiry) > 0), em30 = linhas.filter((l) => diasAtraso(l.expiry) <= 0 && diasAtraso(l.expiry) > -30);
@@ -1036,7 +1039,9 @@ async function telaValidade() {
   const desenhar = () => {
     let l = linhas; const ps = semAcento(limpaBusca($('#busca').value)).split(/\s+/).filter(Boolean);
     if (ps.length) l = l.filter((x) => ps.every((p) => semAcento(`${x.products.code} ${x.products.description} ${x.lot || ''}`).includes(p)));
-    $('#lista').innerHTML = l.map((x) => { const d = diasAtraso(x.expiry); return `<tr><td><b>${dataBR(x.expiry)}</b></td><td><span class="selo ${d > 0 ? 'vencido' : d > -30 ? 'aviso-venc' : 'aberto'}">${situacao(x)}</span></td><td>${esc(x.products.code)} · ${esc(x.products.description)}<br><small style="color:var(--muted)">${esc(x.products.brand || '')}</small></td><td>${esc(x.lot || '—')}</td><td class="num esconde-cel">${x.stock_added}</td><td class="num"><b>${x.products.stock}</b></td><td class="esconde-cel"><small>${x.purchase_invoices ? 'NF ' + esc(x.purchase_invoices.number || '') + ' · ' + esc(x.purchase_invoices.supplier_name || '') : ''}</small></td></tr>`; }).join('') || '<tr><td colspan="7" class="vazio">Nenhum lote neste prazo. 🎉</td></tr>';
+    $('#lista').innerHTML = l.map((x) => { const d = diasAtraso(x.expiry); return `<tr><td><b>${dataBR(x.expiry)}</b></td><td><span class="selo ${d > 0 ? 'vencido' : d > -30 ? 'aviso-venc' : 'aberto'}">${situacao(x)}</span></td><td>${esc(x.products.code)} · ${esc(x.products.description)}<br><small style="color:var(--muted)">${esc(x.products.brand || '')}</small></td><td>${esc(x.lot || '—')}</td><td class="num esconde-cel">${x.stock_added}</td><td class="num"><b>${x.products.stock}</b></td><td class="esconde-cel"><small>${x.purchase_invoices ? 'NF ' + esc(x.purchase_invoices.number || '') + ' · ' + esc(x.purchase_invoices.supplier_name || '') : ''}</small></td><td style="white-space:nowrap">${x.lot ? `<button class="btn mini txt" data-rast="${esc(x.lot)}" title="Para quem este lote foi vendido">🔎</button>` : ''}${podeEditarProdutos() ? `<button class="btn mini txt" data-perda="${linhas.indexOf(x)}" title="Lançar perda deste lote">🗑️</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="8" class="vazio">Nenhum lote neste prazo. 🎉</td></tr>';
+    $$('#lista [data-rast]').forEach((b) => (b.onclick = () => { location.hash = '#/produtos/rastreio?q=' + encodeURIComponent(b.dataset.rast); }));
+    $$('#lista [data-perda]').forEach((b) => (b.onclick = () => { const x = linhas[b.dataset.perda]; dialogoPerda({ produto: x.products, lote: x.lot || null, motivo: diasAtraso(x.expiry) > 0 ? 'vencido' : 'avaria', travado: true }).then((m) => m && carregar()).catch(falhou); }));
   };
   $('#prazo').onchange = carregar; let t; $('#busca').oninput = () => { clearTimeout(t); t = setTimeout(desenhar, 200); };
   $('#relatorio').onclick = () => pdfTabela('PRÓXIMOS DO VENCIMENTO', $('#prazo').selectedOptions[0].text, [['Lotes', String(linhas.length)], ['Já vencidos', String(linhas.filter((l) => diasAtraso(l.expiry) > 0).length)]],
@@ -1838,7 +1843,7 @@ async function formProduto(p, depois) {
     desenharLotes().catch(() => {});
     // Movimentação (pedido do dono, 15/12/2026): entradas, vendas, devoluções, contagens e ajustes, com o saldo depois de cada uma.
     const pm = document.createElement('div'); pm.dataset.painel = 'mov'; pm.hidden = true; $('#fp').insertBefore(pm, $('#fp .acoes'));
-    const TIPOS_MOV = { entrada: '📥 Entrada', venda: '🛒 Venda', bonificacao: '🎁 Bonificação', devolucao: '↩️ Devolução', contagem: '📋 Contagem', ajuste: '✏️ Ajuste' };
+    const TIPOS_MOV = { entrada: '📥 Entrada', venda: '🛒 Venda', bonificacao: '🎁 Bonificação', devolucao: '↩️ Devolução', contagem: '📋 Contagem', ajuste: '✏️ Ajuste', perda: '🗑️ Perda', estorno: '↩️ Estorno de perda' };
     const quando = (t) => t ? new Date(t).toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).slice(0, 17).replace(',', '') : '—';
     let movCarregado = false;
     const desenharMov = async () => {
@@ -2710,11 +2715,13 @@ async function telaEditorOrcamento(id, codCliente) {
   // Preço de varejo/atacado e custo de cada item (para o preço automático e o lucro na tela).
   const pmIni = await custosDosItens(itens);
   const lmIni = await lotesDosProdutos(itens.map((i) => i.product_id)).catch(() => ({}));
+  const resIni = await reservasDosProdutos(itens.map((i) => i.product_id), id ? { quote: id } : {}).catch(() => ({})); // reservado para outros (script 89)
+  itens.forEach((i) => { i._res = resIni[i.product_id] || null; });
   if (id) await conferirPrecosOrcamento(q, itens); // preço do sistema mudou? pergunta antes de editar
   itens.forEach((i) => { const p = pmIni[i.product_id]; if (p) { i._varejo = Number(p.price); i._atacado = Number(p.price_wholesale) || 0; i._custo = Number(p.cost) || 0; i._lotes = lmIni[i.product_id] || []; i._cx = p; if ((q.origem === 'cliente' || q.origem === 'offline') && q.status === 'rascunho') { i.unit_price = r2(precoAutomatico(i)); i._manual = false; } else i._manual = Math.abs(Number(i.unit_price) - precoAutomatico(i)) > 0.005; } }); // pedido do link: o vendedor confere com o preço automático (lote)
   const desenhar = () => {
     $('#carrinho').innerHTML = itens.map((i, n) => `<tr><td>${esc(i.description)}<br><small style="color:var(--muted)">${esc(i.code)} · ${esc(i.brand || '')} · ${esc(i.unit || '')}</small>${i._cx ? '<br>' + caixaHtml(i._cx) : ''}
-        <br><small class="so-tela" style="color:var(--muted)">📊 estoque <b>${i._cx && i._cx.stock != null ? String(i._cx.stock).replace('.', ',') : '—'}</b> · custo un. <b>${precosDoItem(i).c ? brl(precosDoItem(i).c) : '—'}</b></small>
+        <br><small class="so-tela" style="color:var(--muted)">📊 estoque <b>${i._cx && i._cx.stock != null ? String(i._cx.stock).replace('.', ',') : '—'}</b>${i._res ? ` · 🔒 ${fq(i._res.qtd)} reservado · livre <b>${fq(Number(i._cx?.stock || 0) - i._res.qtd)}</b>` : ''} · custo un. <b>${precosDoItem(i).c ? brl(precosDoItem(i).c) : '—'}</b></small>${i._res && Number(i.quantity) > Number(i._cx?.stock || 0) - i._res.qtd ? `<br><small style="color:var(--red);font-weight:600" title="Reservado para: ${esc(i._res.quem.join(', '))}">⚠️ passa do estoque livre: ${fq(i._res.qtd)} estão reservados para outros</small>` : ''}
         ${i._manual ? '<br><small class="selo" title="Preço digitado à mão: não muda com a quantidade">preço manual</small>' : ehAtacado(i) ? '<br><small class="selo aberto">atacado</small>' : i._varejo != null ? `<br><small class="selo recebido">varejo</small>${precosDoItem({ ...i, quantity: ATACADO_MIN }).a > 0 ? ` <small style="color:var(--muted)">atacado ${brl(precosDoItem({ ...i, quantity: ATACADO_MIN }).a)} a partir de ${ATACADO_MIN} un.</small>` : ''}` : ''}</td>
       <td><input class="qtd" data-n="${n}" data-c="quantity" inputmode="decimal" value="${String(i.quantity).replace('.', ',')}"></td>
       <td><input class="preco" data-n="${n}" data-c="unit_price" inputmode="decimal" value="${String(i.unit_price).replace('.', ',')}"></td>
@@ -2772,7 +2779,7 @@ async function telaEditorOrcamento(id, codCliente) {
   // Põe o produto no orçamento (busca ou "quem leva isso também leva").
   const addProduto = (p) => {
     const ja = itens.find((i) => i.product_id === p.id);
-    if (ja) { ja.quantity += 1; if (!ja._manual) ja.unit_price = precoAutomatico(ja); } else { const novo = { product_id: p.id, code: p.code, description: p.description, brand: p.brand, unit: p.unit, quantity: 1, _varejo: Number(p.price), _atacado: Number(p.price_wholesale) || 0, _custo: Number(p.cost) || 0, _lotes: [], _cx: p, unit_price: Number(p.price) }; itens.push(novo); lotesDosProdutos([p.id]).then((lm) => { novo._lotes = lm[p.id] || []; if (!novo._manual) novo.unit_price = precoAutomatico(novo); desenhar(); }).catch(() => {}); }
+    if (ja) { ja.quantity += 1; if (!ja._manual) ja.unit_price = precoAutomatico(ja); } else { const novo = { product_id: p.id, code: p.code, description: p.description, brand: p.brand, unit: p.unit, quantity: 1, _varejo: Number(p.price), _atacado: Number(p.price_wholesale) || 0, _custo: Number(p.cost) || 0, _lotes: [], _cx: p, unit_price: Number(p.price) }; itens.push(novo); reservasDosProdutos([p.id], id ? { quote: id } : {}).then((rm) => { if (rm[p.id]) { novo._res = rm[p.id]; desenhar(); } }).catch(() => {}); lotesDosProdutos([p.id]).then((lm) => { novo._lotes = lm[p.id] || []; if (!novo._manual) novo.unit_price = precoAutomatico(novo); desenhar(); }).catch(() => {}); }
     $('#bp').value = ''; $('#sug').innerHTML = ''; desenhar();
     // A tela acompanha o item adicionado: rola até ele, destaca a linha e deixa a quantidade pronta para digitar.
     const k = itens.indexOf(ja || itens[itens.length - 1]), q = $(`#carrinho input[data-n="${k}"][data-c="quantity"]`);
@@ -2901,15 +2908,19 @@ async function telaOrcamento(id) {
     ${q.status !== 'vendido' ? '<a class="btn" href="#/orcamento/' + id + '/editar">Editar</a><button class="btn pri" id="vender">Confirmar venda</button><button class="btn" id="bonificar" title="Produto sai para o cliente sem cobrança (estoque baixa e a NF-e sai como remessa em bonificação)">🎁 Bonificação</button>' : venda ? `<a class="btn" href="#/venda/${venda.id}">Ver venda nº ${esc(venda.number)}</a>` : ''}
     <button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button>
     <button class="btn" id="recorrente" title="O sistema gera este pedido sozinho de tempos em tempos">🔁 Tornar recorrente</button>
+    ${q.status !== 'vendido' && (pode('orcamentos') || pode('vendas')) ? '<button class="btn" id="reservar" title="Separa o estoque destes itens para este cliente">📌 Reservar estoque</button>' : ''}
     ${botaoHistorico('histOrc')}${ehAdmin() && q.status !== 'vendido' ? '<button class="btn perigo" id="apagar">Excluir</button>' : ''}
   </div>
   <div class="card">${q.price_table ? `<span class="selo ${q.price_table === 'atacado' ? 'aberto' : 'recebido'}">${q.price_table}</span> ` : ""}${q.freight_type ? `<span class="selo" title="${esc(FRETES[q.freight_type] || '')}">frete ${q.freight_type}</span> ` : ''}${q.freight_type === 'CIF' ? `<span class="selo">🚚 entrega pela HIGIVARO</span>${q.freight_carrier ? ` <small style="color:var(--muted)" title="Só no sistema: não sai no PDF">🔒 custo estimado ${brl(q.freight_value)} (${esc(q.freight_carrier)})</small>` : ''} ` : q.freight_carrier ? `<span class="selo">🚚 ${esc(q.freight_carrier)} · ${brl(q.freight_value)}${q.freight_days ? ' · ' + diasUteis(q.freight_days) : ''} (pago pelo cliente)</span> ` : ''}${q.payment_method ? `<span class="selo">💳 ${esc(q.payment_method)}</span> ` : q.status !== 'vendido' ? '<span class="selo devolvida" title="Edite o orçamento e escolha a forma de pagamento">pagamento a combinar</span> ' : ''}${q.client_code ? `<span class="selo">cliente ${q.client_code}</span> ` : ""}<b>${esc(q.client_name)}</b> ${q.client_doc ? '· ' + esc(q.client_doc) : ''}<br>${esc(q.client_phone || '')} ${esc(q.client_email || '')}<br><small style="color:var(--muted)">${dataBR(q.date)} ${esc(q.time)} · por ${esc(q.employee_name || '')}</small></div>
   ${q.observations ? `<div class="card obs-doc"><b>📝 Informação adicional</b> <small>(sai no PDF)</small><p>${esc(q.observations)}</p></div>` : ''}
+  <div id="orcExtra"></div>
   ${tabelaItens(itens, q.discount_percent)}<div id="custoInterno"></div>
   ${logs.length ? `<h2>Histórico de edições</h2><div class="card">${logs.map((l) => `${new Date(l.created_at).toLocaleString('pt-BR')} · ${esc(l.editor_name)} · ${brl(l.total)}`).join('<br>')}</div>` : ''}`;
   $('#pdf').onclick = () => pdfDocumento('ORÇAMENTO', q, itens).catch(falhou);
   $('#proposta').onclick = () => pdfProposta(q, itens).catch(falhou);
   $('#recorrente').onclick = () => tornarRecorrente(q, itens).catch(falhou);
+  if ($('#reservar')) $('#reservar').onclick = () => dialogoReserva({ tipo: 'orcamento', id, titulo: `Orçamento nº ${q.number} · ${q.client_name || ''}`, itens: itens.map((i) => ({ product_id: i.product_id, description: i.description, qtd: Number(i.quantity) })), ateSug: validadeOrc(q) }).then((m) => m && telaOrcamento(id)).catch(falhou);
+  extraOrcamento(q, itens).catch(() => {});
   custosDosItens(itens).then((pm) => { if ($('#custoInterno')) $('#custoInterno').innerHTML = quadroCustoInterno(itens, q.discount_percent, pm); }).catch(() => {});
   $('#copiar').onclick = () => navigator.clipboard.writeText(link).then(() => aviso('Link copiado.'), () => dialogo(`<h2 style="margin-top:0">Copie o link</h2><input value="${esc(link)}" readonly onfocus="this.select()" style="width:100%">`, 'Fechar', null, () => { const f = $('.fundo-dialogo:last-child'); $('#dCancela', f)?.remove(); $('input', f).select(); }));
   if ($('#vender')) $('#vender').onclick = async () => {
@@ -3076,7 +3087,7 @@ async function telaOrcamentos(modo) {
 }
 
 // ---------- Frete: peso/volume estimados pela descrição, entrega própria (distância) e cotação online ----------
-const FRETE_PADRAO = { cep_origem: '47802170', consumo: 10, combustivel: 6.5, fixo: 15, raio: 150, prazo: 1, acrescimo: 0 };
+const FRETE_PADRAO = { cep_origem: '47802170', consumo: 10, combustivel: 6.5, fixo: 15, raio: 150, prazo: 1, acrescimo: 0, carga_kg: 600, carga_litros: 1000 };
 const cfgFrete = () => ({ ...FRETE_PADRAO, ...(S.empresa?.frete_config || {}) });
 // Peso (kg) e volume (litros) de 1 unidade: o cadastrado no produto ou uma estimativa pela descrição (5L, 12X1L, 500ML, 2KG, CX C/ 12...).
 function estimarPesoVol(p, desc) {
@@ -3144,20 +3155,28 @@ async function cotarFrete({ cep, itens, valor }) {
 async function telaAdminFrete() {
   if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
   const emp = await ok(sb.from('company_settings').select('*').eq('id', 1).single()); S.empresa = { ...S.empresa, ...emp };
-  const c = cfgFrete(), v = (k) => esc(String(c[k] ?? '').replace('.', ','));
+  const c = cfgFrete(), v = (k) => esc(String(c[k] ?? '').replace('.', ',')), ag = emp.agenda_config || {};
   app.innerHTML = `${secao('admin', '#/admin/frete')}
   <form id="ffr" class="card"><h2 style="margin-top:0">Entrega própria (carro da HIGIVARO)</h2>
     <p class="dica" style="margin-top:0">O custo é calculado pela distância até o CEP do cliente (ida e volta): <b>km × preço do combustível ÷ consumo + custo fixo por saída</b>, com o acréscimo em %. Fora do raio, a entrega própria não é oferecida.</p>
     <div class="linha"><div><label>CEP de saída (HIGIVARO)</label><input name="cep_origem" inputmode="numeric" value="${esc(c.cep_origem)}"></div><div><label>Consumo do veículo (km/l)</label><input name="consumo" inputmode="decimal" value="${v('consumo')}"></div><div><label>Combustível (R$/litro)</label><input name="combustivel" inputmode="decimal" value="${v('combustivel')}"></div></div>
     <div class="linha"><div><label>Custo fixo por saída (R$)</label><input name="fixo" inputmode="decimal" value="${v('fixo')}" title="Tempo do entregador, desgaste, etc."></div><div><label>Raio máximo (km)</label><input name="raio" inputmode="numeric" value="${v('raio')}"></div><div><label>Prazo de entrega (dias úteis)</label><input name="prazo" inputmode="numeric" value="${v('prazo')}"></div><div><label>Acréscimo (%)</label><input name="acrescimo" inputmode="decimal" value="${v('acrescimo')}"></div></div>
+    <h3 style="margin:10px 0 2px">Capacidade do carro</h3><p class="dica" style="margin-top:0">Usada na <b>carga do carro</b> (Saídas do carro e Separação do dia): o sistema soma o peso e o volume das entregas e avisa quando passa.</p>
+    <div class="linha"><div style="flex:0 1 200px"><label>Carga máxima (kg)</label><input name="carga_kg" inputmode="decimal" value="${v('carga_kg')}"></div><div style="flex:0 1 200px"><label>Volume da caçamba/baú (litros)</label><input name="carga_litros" inputmode="decimal" value="${v('carga_litros')}" title="1 m³ = 1.000 litros"></div></div>
+    <h2>Agenda de entregas no link do cliente</h2><p class="dica" style="margin-top:0">No link de pedido, o cliente escolhe o dia e o período (manhã ou tarde) da entrega entre os que têm vaga, e pode remarcar uma entrega que ainda não saiu (até 3 vezes). Domingo e feriado nacional ficam fechados. <b>A entrega própria sai no mínimo 48 h depois da confirmação do pagamento (72 h se o pagamento for confirmado depois das 15h)</b>: venda à vista ainda não paga fica "💳 aguarda pagamento" e a data é acertada quando o pagamento é marcado; boleto, fiado, cartão e venda com vencimento futuro contam da data da venda.</p>
+    <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" name="ag_ligada" style="width:auto" ${ag.ligada !== false ? 'checked' : ''}> Deixar o cliente escolher o dia da entrega</label>
+    <div class="linha"><div style="flex:0 1 200px"><label>Entregas por período</label><input name="ag_por" inputmode="numeric" value="${esc(String(ag.por_periodo ?? 6))}"></div><div style="flex:0 1 200px"><label>Dias à frente na agenda</label><input name="ag_dias" inputmode="numeric" value="${esc(String(ag.dias ?? 20))}"></div><div style="flex:0 1 220px"><label>Horas depois do pagamento</label><input name="ag_antec" inputmode="numeric" value="${esc(String(ag.antecedencia_h ?? 48))}"></div><div style="flex:0 1 260px"><label>Depois desta hora soma 1 dia</label><input name="ag_corte" inputmode="numeric" value="${esc(String(ag.corte_h ?? 15))}"></div><div style="flex:0 1 auto;align-self:flex-end"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" name="ag_sabado" style="width:auto" ${ag.sabado ? 'checked' : ''}> Sábado de manhã</label></div></div>
+    <label>Dias fechados (folga, inventário…): datas separadas por vírgula</label><input name="ag_bloq" placeholder="Ex.: 24/12/2026, 31/12/2026" value="${esc((ag.bloqueados || []).map((d) => dataBR(d)).join(', '))}">
     <h2>Cotação online (transportadoras)</h2><p class="dica" style="margin-top:0">As transportadoras são cotadas pela internet com o peso e o volume estimados dos produtos. Para ligar, é preciso conectar uma conta de cotação (veja com o suporte do sistema).</p>
     <h2>Peso e volume dos produtos</h2><p class="dica" style="margin-top:0">Ninguém precisa informar o peso no orçamento: o sistema estima pela descrição (5L, 12X1L, 500ML, 2KG...). Se um produto sair com peso errado, corrija em Produtos › editar › aba "Códigos e embalagens".</p>
     <div class="acoes"><button class="btn pri">Salvar</button></div></form>`;
   $('#ffr').onsubmit = async (ev) => {
     ev.preventDefault(); const d = Object.fromEntries(new FormData(ev.target)); const fr = { cep_origem: soDig(d.cep_origem) };
-    ['consumo', 'combustivel', 'fixo', 'raio', 'prazo', 'acrescimo'].forEach((k) => (fr[k] = num(d[k])));
+    ['consumo', 'combustivel', 'fixo', 'raio', 'prazo', 'acrescimo', 'carga_kg', 'carga_litros'].forEach((k) => (fr[k] = num(d[k])));
+    const bloq = String(d.ag_bloq || '').split(/[,;\s]+/).map((x) => x.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)).filter(Boolean).map((m) => `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`);
+    const agenda = { ligada: !!d.ag_ligada, por_periodo: Math.max(0, Math.round(num(d.ag_por))), dias: Math.min(60, Math.max(3, Math.round(num(d.ag_dias) || 20))), sabado: !!d.ag_sabado, antecedencia_h: Math.min(240, Math.max(24, Math.round(num(d.ag_antec) || 48))), corte_h: Math.min(23, Math.max(0, Math.round(d.ag_corte === '' ? 15 : num(d.ag_corte)))), bloqueados: bloq.filter((x) => x >= hoje()) };
     if (fr.cep_origem.length !== 8 || !(fr.consumo > 0) || !(fr.combustivel > 0)) return aviso('Informe o CEP de saída, o consumo e o preço do combustível.', true);
-    try { await ok(sb.from('company_settings').update({ frete_config: fr }).eq('id', 1)); S.empresa = { ...S.empresa, frete_config: fr }; S.sujo = false; aviso('Parâmetros de frete salvos.'); } catch (e) { falhou(e); }
+    try { await ok(sb.from('company_settings').update({ frete_config: fr, agenda_config: agenda }).eq('id', 1)); S.empresa = { ...S.empresa, frete_config: fr, agenda_config: agenda }; S.sujo = false; aviso('Parâmetros de frete e da agenda salvos.'); } catch (e) { falhou(e); }
   };
 }
 
@@ -3376,7 +3395,7 @@ async function telaSeparacao() {
   let D = null;
   const carregar = async () => {
     const dia = $('#dia').value || hoje();
-    const ents = (await ok(sb.from('entregas').select('id,sale_id,modo,status,prevista,separado_em,separado_por,sales(id,number,client_name,client_phone,client_code,total,observations,status,freight_carrier)')
+    const ents = (await ok(sb.from('entregas').select('id,sale_id,modo,status,prevista,periodo,agendada_cliente_em,aguarda_pagamento,separado_em,separado_por,sales(id,number,client_name,client_phone,client_code,total,observations,status,freight_carrier)')
       .eq('status', 'a entregar').or(`prevista.is.null,prevista.lte.${dia}`).order('prevista', { ascending: true }).limit(500)))
       .filter((e) => e.sales && !['cancelada', 'devolvida'].includes(e.sales.status));
     const ids = ents.map((e) => e.sale_id), cods = [...new Set(ents.map((e) => e.sales.client_code).filter((x) => x != null))];
@@ -3385,7 +3404,7 @@ async function telaSeparacao() {
       cods.length ? ok(sb.from('clients').select('code,phone,address').in('code', cods)) : [],
     ]);
     const pids = [...new Set(its.map((i) => i.product_id).filter(Boolean))];
-    const prods = pids.length ? await ok(sb.from('products').select('id,location,shelf').in('id', pids)) : [];
+    const prods = pids.length ? await ok(sb.from('products').select('id,location,shelf,description,unit,weight_kg,volume_l').in('id', pids)) : [];
     const pmap = Object.fromEntries(prods.map((p) => [p.id, p])), cmap = Object.fromEntries(clis.map((c) => [String(c.code), c]));
     ents.forEach((e) => {
       const cl = cmap[String(e.sales.client_code)] || {};
@@ -3401,7 +3420,8 @@ async function telaSeparacao() {
       const t = (tot[k] = tot[k] || { code: i.code, description: i.description, brand: i.brand, unit: i.unit, local: [p.location, p.shelf].filter(Boolean).join(' · '), qtd: 0, vendas: new Set() });
       t.qtd += Number(i.quantity) || 0; t.vendas.add(e.sales.number);
     }));
-    D = { dia, ents, tot: Object.values(tot).sort((a, b) => (a.local || 'zzz').localeCompare(b.local || 'zzz') || String(a.description).localeCompare(b.description)) };
+    const carga = somaCarga(ents.filter((e) => e.modo === 'propria').flatMap((e) => e.itens.map((i) => { const x = estimarPesoVol(pmap[i.product_id] || i, i.description), q = Number(i.quantity || 0); return { kg: x.kg * q, litros: x.litros * q, estimado: x.estimado }; })));
+    D = { dia, ents, carga, tot: Object.values(tot).sort((a, b) => (a.local || 'zzz').localeCompare(b.local || 'zzz') || String(a.description).localeCompare(b.description)) };
     desenhar();
   };
   const desenhar = () => {
@@ -3410,7 +3430,7 @@ async function telaSeparacao() {
     const grupos = {}; E.forEach((e) => (grupos[e.grupo] = grupos[e.grupo] || []).push(e));
     const ordem = Object.keys(grupos).sort((a, b) => (a[0] === b[0] ? a.localeCompare(b) : a.startsWith('🚐') ? -1 : b.startsWith('🚐') ? 1 : a.localeCompare(b)));
     const folha = (e) => `<div class="card sep-folha${e.separado_em ? ' feita' : ''}" data-e="${e.id}">
-      <div class="sep-topo"><b>Venda #${esc(e.sales.number)}</b>${e.atrasada ? ' <span class="selo vencido">atrasada</span>' : ''}${e.prevista ? ` <small>prevista ${dataBR(e.prevista)}</small>` : ''}
+      <div class="sep-topo"><b>Venda #${esc(e.sales.number)}</b>${e.atrasada ? ' <span class="selo vencido">atrasada</span>' : ''}${e.prevista ? ` <small>prevista ${dataBR(e.prevista)}${e.periodo && e.periodo !== 'qualquer' ? (e.periodo === 'manha' ? ' ☀️ manhã' : ' 🌇 tarde') : ''}</small>` : ''}${e.agendada_cliente_em ? ' <span class="selo">📅 pelo cliente</span>' : ''}${e.aguarda_pagamento ? ' <span class="selo aguardando">💳 aguarda pagamento</span>' : ''}
         ${e.separado_em ? `<span class="selo recebido">✅ separado · ${esc(e.separado_por || '')} ${quandoBR(e.separado_em).slice(0, 16)}</span>` : '<span class="selo aberto">a separar</span>'}</div>
       <div><b>${esc(e.sales.client_name || '')}</b>${e.fone ? ` · 📞 ${esc(e.fone)}` : ''}</div>
       ${e.endereco ? `<small style="color:var(--muted)">📍 ${esc(e.endereco)}</small>` : e.modo === 'propria' ? '<small style="color:var(--red)">📍 sem endereço no cadastro do cliente</small>' : ''}
@@ -3418,6 +3438,7 @@ async function telaSeparacao() {
       ${e.sales.observations ? `<small>📝 ${esc(e.sales.observations)}</small>` : ''}
       <div class="acoes">${e.separado_em ? `<button class="btn mini" data-desfaz="${e.id}">↩ Desfazer separado</button>` : `<button class="btn mini pri" data-sep="${e.id}">✅ Separado</button>`}<button class="btn mini" data-rota="${e.id}">🚚 Saiu</button><button class="btn mini" data-venda="${e.sale_id}">Abrir venda</button></div></div>`;
     $('#sep').innerHTML = `<div class="grade" style="margin-top:12px"><div class="kpi"><small>Entregas a entregar</small><strong>${D.ents.length}</strong></div><div class="kpi"><small>Já separadas</small><strong style="color:var(--green-d)">${feitas}</strong></div><div class="kpi"><small>Faltam separar</small><strong${D.ents.length - feitas ? ' style="color:var(--red)"' : ''}>${D.ents.length - feitas}</strong></div><div class="kpi"><small>Produtos diferentes a separar</small><strong>${D.tot.length}</strong></div></div>
+      ${D.carga.kg || D.carga.litros ? `<div style="margin-top:8px"><small style="color:var(--muted)">Carga das entregas próprias até este dia</small>${barraCarga(D.carga)}</div>` : ''}
       ${D.ents.length ? '' : '<p class="dica" style="margin-top:12px">✅ Nenhuma entrega a separar até este dia.</p>'}
       ${D.tot.length ? `<h2 style="margin:16px 0 4px">1. Separar no estoque</h2><small style="color:var(--muted)">Total de cada produto das entregas que ainda faltam separar, na ordem do local no estoque.</small>
       <div class="tabela" style="margin-top:6px"><table><thead><tr><th style="width:28px"></th><th class="num">Qtd</th><th>Produto</th><th class="esconde-cel">Local</th><th class="esconde-cel">Vendas</th></tr></thead><tbody>
@@ -3503,7 +3524,7 @@ function tabelaEntregas(lista, comAcoes) {
   return `<div class="tabela"><table><thead><tr><th>Venda</th><th>Cliente</th><th class="esconde-cel">Modo</th><th>Prevista</th><th>Situação</th><th class="num esconde-cel">Custo</th>${comAcoes ? '<th></th>' : ''}</tr></thead><tbody>
     ${lista.map((e) => { const [cls, rot] = SIT_ENTREGA[e.status] || ['', e.status]; return `<tr class="clica" data-venda="${e.sale_id}"${e.atrasada ? ' style="background:#fdecea"' : ''}><td>${esc(e.sales?.number || '')}</td><td>${esc(e.sales?.client_name || '')}</td>
       <td class="esconde-cel">${e.modo === 'propria' ? '🚐 Própria' : e.modo === 'retirada' ? '🏪 Retirada' : '🚛 ' + esc(e.sales?.freight_carrier || 'Transportadora')}${e.envio?.rastreio ? `<br><small style="color:var(--muted)">${esc(e.envio.rastreio)}</small>` : ''}</td>
-      <td>${dataBR(e.prevista) || '—'}${e.atrasada ? ' <span class="selo vencido">atrasada</span>' : ''}</td>
+      <td>${dataBR(e.prevista) || '—'}${e.periodo && e.periodo !== 'qualquer' ? `<br><small>${e.periodo === 'manha' ? '☀️' : '🌇'} ${PERIODO_ROT[e.periodo] || ''}</small>` : ''}${e.agendada_cliente_em ? ' <span class="selo" title="Data escolhida pelo cliente no link de pedidos">📅 pelo cliente</span>' : ''}${e.aguarda_pagamento ? ' <span class="selo aguardando" title="Venda à vista ainda não paga: a entrega sai 48 h depois do pagamento">💳 aguarda pagamento</span>' : ''}${e.atrasada ? ' <span class="selo vencido">atrasada</span>' : ''}</td>
       <td><span class="selo ${cls}">${rot}</span>${e.entregue_em ? `<br><small style="color:var(--muted)">${quandoBR(e.entregue_em)}${e.recebido_por ? ' · ' + esc(e.recebido_por) : ''}</small>` : e.saiu_em ? `<br><small style="color:var(--muted)">saiu ${quandoBR(e.saiu_em)}</small>` : ''}</td>
       <td class="num esconde-cel">${e.custo != null ? brl(e.custo) : '—'}</td>
       ${comAcoes ? `<td style="white-space:nowrap">${e.status === 'a entregar' ? `<button class="btn mini" data-rota="${e.id}">🚚 Saiu</button>` : ''}${['a entregar', 'em rota'].includes(e.status) ? `<button class="btn mini pri" data-entregue="${e.id}">✅ Entregue</button><button class="btn mini perigo" data-falhou="${e.id}">Não entregue</button>` : ''}${e.status === 'nao entregue' ? `<button class="btn mini" data-reabre="${e.id}">Tentar de novo</button>` : ''}</td>` : ''}</tr>`; }).join('') || `<tr><td colspan="${comAcoes ? 7 : 6}" class="vazio">Nenhuma entrega.</td></tr>`}</tbody></table></div>`;
@@ -3542,10 +3563,10 @@ function quadroEntregas(d) {
   abertas.forEach((e) => porColuna[e.status].push(e));
   const valorAberto = abertas.reduce((s, e) => s + Number(e.sales?.total || 0), 0);
   const cartao = (e) => `<div class="kcard${e.atrasada ? ' atrasada' : ''}" data-venda="${e.sale_id}" title="Abrir a venda">
-      <div class="kcard-topo"><span class="selo">#${esc(e.sales?.number || '')}</span>${e.atrasada ? '<span class="selo vencido">atrasada</span>' : ''}</div>
+      <div class="kcard-topo"><span class="selo">#${esc(e.sales?.number || '')}</span>${e.aguarda_pagamento ? '<span class="selo aguardando">💳 aguarda pagamento</span>' : ''}${e.atrasada ? '<span class="selo vencido">atrasada</span>' : ''}</div>
       <b>${esc(e.sales?.client_name || '')}</b>
       <small>${e.modo === 'propria' ? '🚐 Entrega própria' : e.modo === 'retirada' ? '🏪 Cliente retira' : '🚛 ' + esc(e.sales?.freight_carrier || 'Transportadora')}${e.envio?.rastreio ? ' · ' + esc(e.envio.rastreio) : ''}</small>
-      <div class="kcard-rodape"><span>💲 ${brl(e.sales?.total)}</span><span>📅 ${e.status === 'entregue' ? quandoBR(e.entregue_em).slice(0, 5) : dataBR(e.prevista).slice(0, 5) || '—'}</span>${e.custo != null ? `<span title="custo do frete">🚚 ${brl(e.custo)}</span>` : ''}</div>
+      <div class="kcard-rodape"><span>💲 ${brl(e.sales?.total)}</span><span>📅 ${e.status === 'entregue' ? quandoBR(e.entregue_em).slice(0, 5) : (dataBR(e.prevista).slice(0, 5) || '—') + (e.periodo === 'manha' ? ' ☀️' : e.periodo === 'tarde' ? ' 🌇' : '')}</span>${e.custo != null ? `<span title="custo do frete">🚚 ${brl(e.custo)}</span>` : ''}</div>
       ${e.status === 'nao entregue' && e.obs ? `<small style="color:var(--red)">${esc(e.obs)}</small>` : ''}</div>`;
   return `<h2 style="margin-bottom:2px">Pedidos por situação</h2><small style="color:var(--muted)">${abertas.length} em aberto · ${entreguesMes.length} entregues no mês · ${brl(valorAberto)} em mercadoria a entregar. Para mudar a situação, use Logística › Entregas.</small>
     <div class="kanban">${COLUNAS_ENTREGA.map(([k, rot, cor]) => `<div class="kcol" data-col="${k}"><div class="kcol-topo"><span style="background:${cor}"></span><b>${rot}</b><em>${porColuna[k].length}</em></div>
@@ -3583,15 +3604,18 @@ function saidasLogistica(d, recarregar) {
   }));
   $('#novaSaida').onclick = async () => {
     const pend = d.ents.filter((e) => e.modo === 'propria' && ['a entregar', 'em rota', 'nao entregue'].includes(e.status));
+    const cargas = await cargaPorVenda(pend.map((e) => e.sale_id)).catch(() => ({}));
+    const ligarCarga = () => { const at = () => { const marc = $$('.sEnt').filter((c) => c.checked).map((c) => pend.find((e) => String(e.id) === c.value)); const c = somaCarga(marc.map((e) => cargas[e?.sale_id])); $('#sCarga').innerHTML = marc.length ? barraCarga(c) : '<p class="dica">Marque as entregas para ver o peso e o volume da carga.</p>'; }; $$('.sEnt').forEach((c) => (c.onchange = at)); at(); };
     const r = await dialogo(`<h2 style="margin-top:0">Registrar saída do carro</h2>
       <div class="linha"><div><label>Data</label><input type="date" id="sData" value="${hoje()}"></div><div><label>Motorista</label><input id="sMot" value="${esc(S.perfil?.full_name || '')}"></div><div><label>Veículo</label><input id="sVei" placeholder="Ex.: Strada"></div></div>
       <div class="linha"><div><label>Km inicial</label><input id="sKi" inputmode="numeric"></div><div><label>Km final</label><input id="sKf" inputmode="numeric"></div><div><label>Combustível (R$)</label><input id="sCo" inputmode="decimal"></div><div><label>Pedágio (R$)</label><input id="sPe" inputmode="decimal"></div><div><label>Outras (R$)</label><input id="sOu" inputmode="decimal"></div></div>
       <label>Observação</label><input id="sObs">
       <h3 style="margin:12px 0 4px">Entregas feitas nesta saída</h3>
-      ${pend.length ? pend.map((e) => `<label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:4px 0"><input type="checkbox" class="sEnt" value="${e.id}" style="width:auto"> Venda ${esc(e.sales?.number || '')} · ${esc(e.sales?.client_name || '')} · prevista ${dataBR(e.prevista)}</label>`).join('') : '<p class="dica">Nenhuma entrega própria em aberto.</p>'}
+      ${pend.length ? pend.map((e) => `<label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:4px 0"><input type="checkbox" class="sEnt" value="${e.id}" style="width:auto"> Venda ${esc(e.sales?.number || '')} · ${esc(e.sales?.client_name || '')} · prevista ${dataBR(e.prevista)}${e.periodo && e.periodo !== 'qualquer' ? ' ' + (e.periodo === 'manha' ? '☀️' : '🌇') : ''}${cargas[e.sale_id] ? ` <small style="color:var(--muted)">· ${fq(Math.round(cargas[e.sale_id].kg))} kg</small>` : ''}${e.aguarda_pagamento ? ' <span class="selo aguardando">💳 aguarda pagamento</span>' : ''}</label>`).join('') : '<p class="dica">Nenhuma entrega própria em aberto.</p>'}
+      <div id="sCarga"></div>
       <p class="dica">As entregas marcadas ficam "em rota" e ligadas a esta saída. Depois, confirme cada uma como entregue em Logística › Entregas.</p>`, 'Salvar saída',
       () => ({ data: $('#sData').value || hoje(), motorista: $('#sMot').value.trim() || null, veiculo: $('#sVei').value.trim() || null, km_inicial: $('#sKi').value ? num($('#sKi').value) : null, km_final: $('#sKf').value ? num($('#sKf').value) : null, combustivel: num($('#sCo').value), pedagio: num($('#sPe').value), outras: num($('#sOu').value), obs: $('#sObs').value.trim() || null, ents: $$('.sEnt').filter((c) => c.checked).map((c) => c.value) }),
-      () => $('.fundo-dialogo:last-child .dialogo').classList.add('largo'));
+      () => { $('.fundo-dialogo:last-child .dialogo').classList.add('largo'); ligarCarga(); });
     if (!r) return;
     try {
       const { ents, ...dados } = r;
@@ -3629,9 +3653,10 @@ async function telaVenda(id) {
   ${v.status === 'confirmada' && !v.bonificacao ? `<div class="card"><b>Pagamento</b> ${seloPagamento(v)}<br>
     ${esc(v.payment_method || 'forma não informada')} · vencimento ${dataBR(v.due_date) || '—'}${v.payment_status === 'recebido' ? ` · recebido em ${dataBR(v.received_at)}${v.received_by ? ' por ' + esc(v.received_by) : ''}` : ''}
     <div class="acoes">${v.payment_status === 'aberto' && v.payment_method === 'Pix' ? '<button class="btn azul" id="pixVenda">💠 Pix (QR Code)</button>' : ''}${v.payment_status === 'aberto' ? '<button class="btn pri" id="receber">Marcar como recebido</button><button class="btn" id="vencimento">Mudar vencimento</button>' : ''}</div></div>` : ''}
-  ${tabelaItens(itens, v.discount_percent)}<div id="custoInterno"></div><div id="anexosVenda"></div>`;
+  ${tabelaItens(itens, v.discount_percent)}<div id="custoInterno"></div><div id="lotesVenda"></div><div id="anexosVenda"></div>`;
   $('#pdf').onclick = () => pdfDocumento('PEDIDO DE VENDA', v, itens).catch(falhou);
   if (pode('vendas')) quadroAnexos('venda', v.id, $('#anexosVenda'));
+  if (pode('vendas')) lotesDaVenda(v, itens, $('#lotesVenda')).catch(() => {});
   if ($('#histVenda')) $('#histVenda').onclick = () => dialogoHistorico('sales', v.id, 'Venda nº ' + v.number).catch(falhou);
   $('#sacVenda').onclick = async () => { try { const c = v.client_code != null ? await ok(sb.from('clients').select('id').eq('code', v.client_code).maybeSingle()).catch(() => null) : null; await dialogoReclamacao(null, { client_id: c?.id || null, cliente: v.client_name || '', cliente_fone: v.client_phone || '', sale_id: v.id, venda_numero: String(v.number) }); } catch (e) { falhou(e); } };
   custosDosItens(itens, v.id).then((pm) => { if ($('#custoInterno')) $('#custoInterno').innerHTML = quadroCustoInterno(itens, v.discount_percent, pm); }).catch(() => {});
@@ -7562,7 +7587,7 @@ async function telaContrato(id) {
   <h2>Empenhos (pedidos do órgão)</h2>
   <div class="acoes topo"><button class="btn pri" id="empNovo" ${itens.length && ct.situacao === 'vigente' ? '' : 'disabled'}>+ Novo empenho</button></div>
   <div class="tabela"><table><thead><tr><th>Empenho</th><th>Entrega</th><th class="num">Valor</th><th>Situação</th></tr></thead><tbody>
-    ${emps.map((e) => `<tr><td><b>${esc(e.numero || 's/ nº')}</b><br><small style="color:var(--muted)">de ${dataBR(e.data)} · ${e.empenho_itens.map((x) => { const it = itens.find((i) => i.id === x.contrato_item_id); return `${qtd(x.quantidade)} ${esc(String(it?.descricao || '').slice(0, 30))}`; }).join('; ')}</small>${e.observacao ? `<br><small>📝 ${esc(e.observacao)}</small>` : ''}${nfsDoEmp(e.id).length ? `<br>${nfsDoEmp(e.id).map((n) => `<span class="selo recebido">🧾 ${nomeNF(n)}</span>`).join(' ')}` : ''}<div class="ct-acoes">${e.situacao !== 'cancelado' ? `<button class="btn" data-orc="${e.id}">${e.quote_id ? '📄 Ver orçamento' : '📝 Gerar orçamento'}</button>` : ''}${e.situacao === 'aberto' ? `<button class="btn" data-ent="${e.id}">✅ Entregue</button><button class="btn" data-canc="${e.id}">✕ Cancelar</button>` : ''}</div></td>
+    ${emps.map((e) => `<tr><td><b>${esc(e.numero || 's/ nº')}</b><br><small style="color:var(--muted)">de ${dataBR(e.data)} · ${e.empenho_itens.map((x) => { const it = itens.find((i) => i.id === x.contrato_item_id); return `${qtd(x.quantidade)} ${esc(String(it?.descricao || '').slice(0, 30))}`; }).join('; ')}</small>${e.observacao ? `<br><small>📝 ${esc(e.observacao)}</small>` : ''}${nfsDoEmp(e.id).length ? `<br>${nfsDoEmp(e.id).map((n) => `<span class="selo recebido">🧾 ${nomeNF(n)}</span>`).join(' ')}` : ''}<div class="ct-acoes">${e.situacao !== 'cancelado' ? `<button class="btn" data-orc="${e.id}">${e.quote_id ? '📄 Ver orçamento' : '📝 Gerar orçamento'}</button>` : ''}${e.situacao === 'aberto' ? `<button class="btn" data-eres="${e.id}">📌 Reservar estoque</button><button class="btn" data-ent="${e.id}">✅ Entregue</button><button class="btn" data-canc="${e.id}">✕ Cancelar</button>` : ''}</div></td>
       <td>${e.situacao === 'entregue' ? `entregue ${dataBR(e.entregue_em)}` : e.prazo ? `${dataBR(e.prazo)}${e.situacao === 'aberto' ? `<br><small style="color:${diasAtraso(e.prazo) > 0 ? 'var(--red)' : 'var(--muted)'}">${textoPrazo(e.prazo).replace('Vencida há', 'atrasado').replace('Vence hoje', 'entrega hoje')}</small>` : ''}` : '—'}</td>
       <td class="num">${brl(valorEmp(e))}</td><td><span style="white-space:nowrap" class="selo ${e.situacao === 'entregue' ? 'recebido' : e.situacao === 'cancelado' ? 'devolvida' : diasAtraso(e.prazo || '9999-12-31') > 0 ? 'vencido' : 'aberto'}">${e.situacao === 'aberto' ? 'a entregar' : e.situacao}</span></td>
 </tr>`).join('') || '<tr><td colspan="4" class="vazio">Nenhum empenho ainda. Quando o órgão pedir, clique em <b>+ Novo empenho</b>.</td></tr>'}
@@ -7592,6 +7617,13 @@ async function telaContrato(id) {
     if (!d) return; try { await ok(sb.from('empenhos').update({ situacao: 'entregue', entregue_em: d }).eq('id', b.dataset.ent)); aviso('Empenho marcado como entregue.'); recarregar(); } catch (e) { falhou(e); }
   }));
   $$('[data-canc]').forEach((b) => (b.onclick = async () => { if (!(await confirmar('Cancelar este empenho?\nAs quantidades voltam para o saldo do contrato.'))) return; try { await ok(sb.from('empenhos').update({ situacao: 'cancelado' }).eq('id', b.dataset.canc)); recarregar(); } catch (e) { falhou(e); } }));
+  $$('[data-eres]').forEach((b) => (b.onclick = () => {
+    const e = emps.find((x) => String(x.id) === b.dataset.eres);
+    const its = e.empenho_itens.map((x) => { const it = itens.find((i) => i.id === x.contrato_item_id) || {}; return { product_id: it.product_id || null, description: it.descricao || '', qtd: Number(x.quantidade) * Number(it.fator || 1) }; });
+    dialogoReserva({ tipo: 'empenho', id: e.id, titulo: `Empenho ${e.numero || 's/ nº'} · ${ct.orgao || ''}`, itens: its, ateSug: e.prazo || null }).then((m) => m && recarregar()).catch(falhou);
+  }));
+  // Reserva ativa: o botão mostra que já está reservado.
+  if (emps.some((e) => e.situacao === 'aberto')) sb.from('estoque_reservas').select('empenho_id').eq('status', 'ativa').in('empenho_id', emps.map((e) => e.id)).then(({ data }) => (data || []).forEach((r) => { const b = $(`[data-eres="${r.empenho_id}"]`); if (b) { b.textContent = '📌 Estoque reservado'; b.classList.add('azul'); } }));
   $$('[data-orc]').forEach((b) => (b.onclick = () => { const e = emps.find((x) => String(x.id) === b.dataset.orc); if (e.quote_id) location.hash = '#/orcamento/' + e.quote_id; else orcamentoDoEmpenho(ct, itens, e).catch(falhou); }));
 }
 async function vincularNfContrato(ct, emps) {
@@ -8794,9 +8826,11 @@ async function telaPedidoCliente(token) {
   const guardar = () => localStorage.setItem(chave, JSON.stringify(car));
   const preco = (p, q) => (q >= MIN && p.atacado > 0 ? p.atacado : p.varejo);
   const grupos = [...new Set(prods.map((p) => p.grupo))];
-  let limite = 40;
+  let limite = 40, ag = null;
+  const carregarAgenda = async () => { try { ag = await ok(sb.rpc('pedido_agenda', { p_token: token })); } catch { ag = null; } quadroEntregasLink(token, ag, carregarAgenda); };
   app.innerHTML = `<div class="pc-topo"><img src="logo.png" alt="HIGIVARO"><div><b>Pedido de ${esc(d.cliente)}</b><small>${esc(d.empresa?.nome || 'HIGIVARO')}${d.empresa?.fone ? ' · WhatsApp ' + esc(d.empresa.fone) : ''}</small></div></div>
     <p class="dica" style="margin:0 0 10px">Escolha os produtos e as quantidades e toque em <b>Revisar pedido</b>. A partir de <b>${MIN} unidades</b> do mesmo item vale o <b>preço de atacado</b>. A HIGIVARO confirma a disponibilidade, o frete e a forma de pagamento.</p>
+    <div id="pcEntregas"></div>
     <div class="linha pc-filtros"><input id="pcBusca" placeholder="🔎 Buscar produto (ex.: detergente, papel)" autocomplete="off"><select id="pcGrupo"><option value="">Todas as categorias</option>${grupos.map((g) => `<option>${esc(g)}</option>`).join('')}</select></div>
     <div id="pcLista"></div><div id="pcMais"></div>
     <div class="pc-barra" id="pcBarra" hidden><span id="pcResumo"></span><button class="btn pri" id="pcRevisar">Revisar pedido</button></div>`;
@@ -8842,22 +8876,27 @@ async function telaPedidoCliente(token) {
         inp.onchange = () => muda(inp.value);
         $('[data-tira]', el).onclick = () => muda(0); });
     };
-    const obs = await dialogo(`<h2 style="margin-top:0">Revisar pedido</h2><p style="color:var(--muted);font-size:13px;margin:-6px 0 8px">Ajuste as quantidades ou toque em 🗑 para tirar um item.</p>
+    let lerAg = () => null;
+    const rv = await dialogo(`<h2 style="margin-top:0">Revisar pedido</h2><p style="color:var(--muted);font-size:13px;margin:-6px 0 8px">Ajuste as quantidades ou toque em 🗑 para tirar um item.</p>
       <div id="pcRevLista" class="pc-rev-lista"></div><p class="total" id="pcRevTot" style="margin:8px 0"></p>
-      <label>Observação (opcional)</label><textarea id="pcObs" rows="2" maxlength="500" placeholder="Ex.: entregar pela manhã, pagar no boleto…"></textarea>
-      <p style="color:var(--muted);font-size:13px;margin:6px 0 0">Os preços podem ser confirmados pela HIGIVARO. Frete e forma de pagamento são combinados depois.</p>`, '✅ Enviar pedido', () => (Object.keys(car).length ? $('#pcObs').value.trim() : undefined), montarRev);
+      ${ag && ag.ligada ? `<label>📅 Quando quer receber? (opcional)</label><div id="pcAgenda">${htmlAgenda(ag.dias || [])}</div>` : ''}
+      <label>Observação (opcional)</label><textarea id="pcObs" rows="2" maxlength="500" placeholder="Ex.: falar com a Maria, pagar no boleto…"></textarea>
+      <p style="color:var(--muted);font-size:13px;margin:6px 0 0">Os preços podem ser confirmados pela HIGIVARO. Frete e forma de pagamento são combinados depois.${ag && ag.ligada ? ` A entrega com o carro da HIGIVARO é feita a partir de ${Math.round(ag.antecedencia_h || 48)} horas depois da confirmação do pagamento (${Math.round(ag.antecedencia_h || 48) + 24} horas se for confirmado depois das ${ag.corte_h ?? 15}h). Se o pagamento for confirmado depois do dia escolhido, a data muda.` : ''}</p>`, '✅ Enviar pedido', () => (Object.keys(car).length ? { obs: $('#pcObs').value.trim(), ent: lerAg() } : undefined), () => { montarRev(); if ($('#pcAgenda')) lerAg = ligarAgenda($('#pcAgenda')); });
     desenhar();
     const ids = Object.keys(car);
-    if (obs === null) return;
+    if (!rv) return;
     const b = $('#pcRevisar'); b.disabled = true;
     try {
-      const r = await ok(sb.rpc('pedido_enviar', { p_token: token, p_itens: ids.map((k) => ({ id: k, qtd: car[k] })), p_obs: obs || null }));
+      const args = { p_token: token, p_itens: ids.map((k) => ({ id: k, qtd: car[k] })), p_obs: rv.obs || null };
+      if (rv.ent) { args.p_entrega_data = rv.ent.data; args.p_entrega_periodo = rv.ent.per; }
+      const r = await ok(sb.rpc('pedido_enviar', args));
       car = {}; guardar();
-      app.innerHTML = `<div class="card pc-fim"><img src="logo.png" alt="HIGIVARO" style="width:120px"><h2>✅ Pedido enviado!</h2><p>Pedido nº <b>${esc(r.numero)}</b> · ${r.itens} ${r.itens === 1 ? 'item' : 'itens'} · ${brl(r.total)}</p><p>A HIGIVARO vai conferir e entrar em contato para confirmar a entrega e o pagamento.</p><button class="btn" onclick="location.reload()">Fazer outro pedido</button></div>`;
+      app.innerHTML = `<div class="card pc-fim"><img src="logo.png" alt="HIGIVARO" style="width:120px"><h2>✅ Pedido enviado!</h2><p>Pedido nº <b>${esc(r.numero)}</b> · ${r.itens} ${r.itens === 1 ? 'item' : 'itens'} · ${brl(r.total)}</p>${rv.ent ? `<p>📅 Entrega desejada: <b>${textoEntrega(rv.ent.data, rv.ent.per)}</b></p>` : ''}<p>A HIGIVARO vai conferir e entrar em contato para confirmar a entrega e o pagamento.</p><button class="btn" onclick="location.reload()">Fazer outro pedido</button></div>`;
       window.scrollTo(0, 0);
-    } catch (e) { b.disabled = false; aviso('Não foi possível enviar: ' + (e.message || e), true); }
+    } catch (e) { b.disabled = false; aviso('Não foi possível enviar: ' + (e.message || e), true); if (rv.ent) carregarAgenda(); }
   };
   desenhar();
+  carregarAgenda();
 }
 
 // ---------- PDF ----------
@@ -10134,6 +10173,302 @@ async function telaMapa() {
   desenhar();
   // Ajusta o zoom para os clientes que já têm posição.
   const ps = pontos().map(posDe).filter(Boolean); if (ps.length > 1) mapa.fitBounds(L.latLngBounds(ps).extend(base), { padding: [30, 30], maxZoom: 15 });
+}
+
+// ================= Lote 3 de melhorias (20/12/2026; script 89) =================
+const PERIODO_ROT = { manha: 'manhã', tarde: 'tarde', qualquer: 'qualquer horário' };
+const DIA_SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const diaCurto = (d) => { const x = new Date(String(d).slice(0, 10) + 'T12:00:00'); return `${DIA_SEM[x.getDay()]} ${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}`; };
+const textoEntrega = (d, p) => (d ? `${diaCurto(d)} (${PERIODO_ROT[p || 'qualquer'] || 'qualquer horário'})` : '');
+const faixaMes = (m) => { const [y, mm] = m.split('-').map(Number); return [m + '-01', `${m}-${String(new Date(y, mm, 0).getDate()).padStart(2, '0')}`]; };
+
+// ---------- Agenda de entrega no link do cliente (item 38) ----------
+// Dias com vaga em botões; ao tocar no dia aparecem os períodos que ainda têm vaga.
+function htmlAgenda(dias, atual = {}) {
+  if (!dias.length) return '<p class="dica">Sem dias livres na agenda agora. A HIGIVARO combina a entrega com você.</p>';
+  return `<div class="ag-dias">${dias.map((d) => `<button type="button" class="ag-dia${d.data === atual.data ? ' on' : ''}" data-ag="${d.data}" data-m="${d.manha ? 1 : 0}" data-t="${d.tarde ? 1 : 0}"><small>${diaCurto(d.data).split(' ')[0]}</small><b>${diaCurto(d.data).split(' ')[1]}</b></button>`).join('')}</div>
+    <div class="ag-per" ${atual.data ? '' : 'hidden'}><button type="button" data-per="manha">☀️ Manhã</button><button type="button" data-per="tarde">🌇 Tarde</button><button type="button" data-per="qualquer">Qualquer horário</button></div>`;
+}
+function ligarAgenda(box, atual = {}) {
+  const sel = { data: atual.data || null, per: atual.data ? atual.per || 'qualquer' : null };
+  const pinta = () => {
+    $$('[data-ag]', box).forEach((b) => b.classList.toggle('on', b.dataset.ag === sel.data));
+    const d = $(`[data-ag="${sel.data}"]`, box), per = $('.ag-per', box); if (!per) return;
+    per.hidden = !d;
+    if (d) {
+      const tem = { manha: d.dataset.m === '1', tarde: d.dataset.t === '1', qualquer: true };
+      if (!tem[sel.per]) sel.per = tem.manha && !tem.tarde ? 'manha' : tem.tarde && !tem.manha ? 'tarde' : 'qualquer';
+      $$('[data-per]', per).forEach((b) => { b.disabled = !tem[b.dataset.per]; b.classList.toggle('on', b.dataset.per === sel.per); b.title = tem[b.dataset.per] ? '' : 'sem vaga neste período'; });
+    }
+  };
+  $$('[data-ag]', box).forEach((b) => (b.onclick = () => { sel.data = sel.data === b.dataset.ag ? null : b.dataset.ag; pinta(); }));
+  $$('[data-per]', box).forEach((b) => (b.onclick = () => { sel.per = b.dataset.per; pinta(); }));
+  pinta();
+  return () => (sel.data ? { data: sel.data, per: sel.per || 'qualquer' } : null);
+}
+// Cartão "Suas entregas" no topo do link, com Remarcar.
+function quadroEntregasLink(token, ag, recarregar) {
+  const box = $('#pcEntregas'); if (!box) return;
+  const es = (ag && ag.entregas) || [];
+  if (!es.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="card pc-ent"><b>🚚 Suas entregas</b>${es.map((e) => `<div class="pc-ent-l"><span>Pedido nº ${esc(e.venda)} · <b>${textoEntrega(e.data, e.periodo)}</b>${e.status === 'em rota' ? ' · <span class="selo aberto">saiu para entrega</span>' : ''}${e.aguarda_pagamento ? ' · <span class="selo aguardando">aguardando o pagamento</span>' : ''}</span>${e.pode_mudar && ag.ligada ? `<button type="button" class="btn mini txt" data-rem="${e.id}">📅 Remarcar</button>` : ''}</div>`).join('')}</div>`;
+  $$('[data-rem]', box).forEach((b) => (b.onclick = async () => {
+    const e = es.find((x) => x.id === b.dataset.rem); let ler = () => null;
+    const r = await dialogo(`<h2 style="margin-top:0">📅 Remarcar a entrega</h2><p style="margin-top:0">Pedido nº ${esc(e.venda)} · hoje marcada para <b>${textoEntrega(e.data, e.periodo)}</b>. Escolha o novo dia:</p><div id="agRem">${htmlAgenda(ag.dias)}</div>`, 'Remarcar',
+      () => { const v = ler(); if (!v) { aviso('Escolha o dia.', true); return undefined; } return v; }, () => { ler = ligarAgenda($('#agRem')); });
+    if (!r) return;
+    try { await ok(sb.rpc('pedido_remarcar', { p_token: token, p_entrega: e.id, p_data: r.data, p_periodo: r.per })); aviso('Entrega remarcada para ' + textoEntrega(r.data, r.per) + '.'); recarregar(); }
+    catch (er) { aviso('Não deu para remarcar: ' + (er.message || er), true); recarregar(); }
+  }));
+}
+
+// ---------- Rastreio de lote (item 46) ----------
+async function telaRastreio(q0) {
+  if (!pode('vendas')) { app.innerHTML = '<p class="vazio">O rastreio de lote é de quem tem acesso a Vendas.</p>'; return; }
+  app.innerHTML = `${secao('produtos', '#/produtos/rastreio')}
+  <div class="linha"><div><label>Lote, produto ou NF de entrada</label><input id="rtBusca" placeholder="Ex.: L2026A, detergente, 5544 (NF) ou código" value="${esc(decodeURIComponent(q0 || ''))}"></div><div style="flex:0 0 auto;align-self:flex-end"><button class="btn azul" id="rtIr">🔎 Rastrear</button></div></div>
+  <p class="dica" style="margin-top:6px">Para cada lote: de qual nota entrou, quanto ainda tem, <b>quem recebeu</b> (venda, cliente e telefone) e as perdas lançadas. Use em recolhimento de produto ou reclamação de qualidade. Vendas feitas antes de 02/12/2026 não guardavam o lote.</p>
+  <div id="rtRes"></div>`;
+  const ir = async () => {
+    const t = $('#rtBusca').value.trim(); if (t.length < 2) { $('#rtRes').innerHTML = ''; return; }
+    $('#rtRes').innerHTML = '<p class="carregando"></p>';
+    const ls = await ok(sb.rpc('rastreio_lote', { p_busca: t }));
+    if (!ls.length) { $('#rtRes').innerHTML = '<p class="vazio">Nenhum lote encontrado. Confira o número do lote ou busque pelo nome do produto.</p>'; return; }
+    $('#rtRes').innerHTML = ls.map((l, k) => {
+      const vend = l.vendas.reduce((s, v) => s + Number(v.qtd), 0), perd = l.perdas.filter((x) => !x.estornada).reduce((s, x) => s + Number(x.qtd), 0), d = l.validade ? diasAtraso(l.validade) : null;
+      return `<div class="card rt-lote"><div class="rt-topo"><div><b>${esc(l.produto.description)}</b><br><small style="color:var(--muted)">${esc(l.produto.code)}${l.produto.brand ? ' · ' + esc(l.produto.brand) : ''}</small></div>
+        <div class="rt-selos"><span class="selo">🏷️ lote ${esc(l.lote || 'sem número')}</span>${l.validade ? ` <span class="selo ${d > 0 ? 'vencido' : d > -30 ? 'aviso-venc' : 'recebido'}">val. ${dataBR(l.validade)}${d > 0 ? ' · vencido' : ''}</span>` : ''}</div></div>
+        <div class="kpis2 rt-kpis"><div class="kpi"><small>Entrou</small><strong>${fq(l.qtd_inicial)}</strong><small>${l.entrada ? dataBR(String(l.entrada).slice(0, 10)) : ''}${l.nf ? ' · NF ' + esc(l.nf) : ''}</small></div><div class="kpi"><small>Vendido</small><strong>${fq(vend)}</strong><small>${l.vendas.length} venda(s)</small></div><div class="kpi"><small>Em estoque</small><strong>${fq(l.saldo)}</strong></div><div class="kpi"><small>Perdas</small><strong${perd ? ' style="color:var(--red)"' : ''}>${fq(perd)}</strong></div></div>
+        ${l.fornecedor ? `<small style="color:var(--muted)">Fornecedor: ${esc(l.fornecedor)}</small>` : ''}
+        ${l.vendas.length ? `<div class="tabela" style="margin-top:8px"><table><thead><tr><th>Data</th><th>Venda</th><th>Cliente</th><th class="esconde-cel">Telefone</th><th class="num">Qtd</th></tr></thead><tbody>${l.vendas.map((v) => `<tr><td>${dataBR(v.data)}</td><td><a href="#/venda/${v.sale_id}">nº ${esc(v.numero)}</a>${v.bonificacao ? ' <small>🎁</small>' : ''}</td><td>${v.codigo != null ? `<small style="color:var(--muted)">${esc(v.codigo)}</small> ` : ''}${esc(v.cliente || '')}<span class="so-cel"><br>${v.fone ? `<a href="tel:${soDig(v.fone)}">${esc(v.fone)}</a>` : ''}</span></td><td class="esconde-cel">${v.fone ? `<a href="tel:${soDig(v.fone)}">${esc(v.fone)}</a>` : '—'}</td><td class="num"><b>${fq(v.qtd)}</b></td></tr>`).join('')}</tbody></table></div>` : '<p class="dica" style="margin-top:8px">Nenhuma venda saiu deste lote.</p>'}
+        ${l.perdas.length ? `<p style="margin:6px 0 0"><small>🗑️ Perdas: ${l.perdas.map((x) => `${fq(x.qtd)} ${PERDA_MOT[x.motivo] || x.motivo} em ${dataBR(String(x.data).slice(0, 10))}${x.estornada ? ' (estornada)' : ''}`).join('; ')}</small></p>` : ''}
+        <div class="acoes"><button class="btn azul" data-rtpdf="${k}">📄 Lista para recolhimento (PDF)</button></div></div>`;
+    }).join('');
+    $$('[data-rtpdf]').forEach((b) => (b.onclick = () => {
+      const l = ls[b.dataset.rtpdf], vend = l.vendas.reduce((s, v) => s + Number(v.qtd), 0);
+      pdfTabela('RASTREIO DE LOTE', `${String(l.produto.description).slice(0, 30)} · lote ${l.lote || 's/ nº'}`, [['Entrou', fq(l.qtd_inicial)], ['Vendido', fq(vend)], ['Em estoque', fq(l.saldo)], ['Validade', l.validade ? dataBR(l.validade) : '—']],
+        ['Data', 'Venda', 'Cliente', 'Telefone', 'Qtd', 'Contato feito'], l.vendas.map((v) => [dataBR(v.data), 'nº ' + v.numero, `${v.codigo != null ? v.codigo + ' · ' : ''}${v.cliente || ''}`, v.fone || '—', fq(v.qtd), '']),
+        { 0: { cellWidth: 20 }, 1: { cellWidth: 18 }, 3: { cellWidth: 30 }, 4: { cellWidth: 14, halign: 'right', fontStyle: 'bold' }, 5: { cellWidth: 30 } }, `Rastreio-lote-${String(l.lote || l.produto.code).replace(/\W+/g, '')}`,
+        { linha: `${l.produto.code}${l.nf ? ' · NF ' + l.nf : ''}${l.fornecedor ? ' · ' + l.fornecedor : ''}` }).catch(falhou);
+    }));
+  };
+  $('#rtIr').onclick = () => ir().catch(falhou);
+  $('#rtBusca').onkeydown = (e) => { if (e.key === 'Enter') ir().catch(falhou); };
+  if (q0) ir().catch(falhou);
+}
+// Venda: de quais lotes saiu cada produto.
+async function lotesDaVenda(v, itens, box) {
+  if (!box) return;
+  const vl = await ok(sb.from('venda_lotes').select('product_id,quantidade,lote_id,lotes(lote,validade)').eq('sale_id', v.id)).catch(() => []);
+  if (!vl.length) return;
+  const nome = Object.fromEntries(itens.map((i) => [i.product_id, i.description]));
+  box.innerHTML = `<div class="card"><b>🏷️ Lotes que saíram</b> <small style="color:var(--muted)">(para rastrear em caso de reclamação ou recolhimento)</small>${vl.map((x) => `<div class="rt-vl"><span>${fq(x.quantidade)} × ${esc(String(nome[x.product_id] || '').slice(0, 46))}</span><a href="#/produtos/rastreio?q=${encodeURIComponent(x.lotes?.lote || '')}">lote ${esc(x.lotes?.lote || 's/ nº')}${x.lotes?.validade ? ' · val. ' + dataBR(x.lotes.validade) : ''}</a></div>`).join('')}</div>`;
+}
+
+// ---------- Perdas de estoque (item 69) ----------
+const PERDA_MOT = { vencido: 'Vencido', avaria: 'Avaria (amassado, vazando)', quebra: 'Quebra', furto: 'Furto ou sumiço', uso_interno: 'Uso interno', amostra: 'Amostra ou brinde', outro: 'Outro' };
+async function dialogoPerda(pre = {}) {
+  if (!podeEditarProdutos()) return aviso('Só quem edita produtos lança perda.', true);
+  let prod = pre.produto || null, lotes = [];
+  const r = await dialogo(`<h2 style="margin-top:0">🗑️ Lançar perda de estoque</h2>
+    <div id="pdProd"></div>
+    <div class="linha"><div style="flex:0 1 140px"><label>Quantidade</label><input id="pdQtd" inputmode="decimal"></div><div><label>Motivo</label><select id="pdMot">${Object.entries(PERDA_MOT).map(([k, v]) => `<option value="${k}" ${pre.motivo === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
+    <label>Lote</label><select id="pdLote"><option value="">Automático: sai do que vence primeiro</option></select>
+    <label>Detalhe (opcional; obrigatório em "Outro")</label><input id="pdDesc" maxlength="300" placeholder="Ex.: 2 galões furaram no transporte">
+    <p class="dica">A perda baixa o estoque e o lote na hora e fica no relatório com o custo. Lançou errado? O administrador estorna.</p>`, 'Lançar perda', () => {
+      const q = num($('#pdQtd').value);
+      if (!prod) { aviso('Escolha o produto.', true); return undefined; }
+      if (!(q > 0)) { aviso('Informe a quantidade.', true); return undefined; }
+      if (q > Number(prod.stock || 0)) { aviso(`O estoque de ${prod.code} é ${fq(prod.stock)}.`, true); return undefined; }
+      return { q, mot: $('#pdMot').value, desc: $('#pdDesc').value.trim(), lote: $('#pdLote').value || null };
+    }, () => {
+      const f = $('.fundo-dialogo:last-child');
+      const mostra = async () => {
+        if (prod) {
+          $('#pdProd', f).innerHTML = `<div class="pd-prod"><span><b>${esc(prod.description)}</b><br><small style="color:var(--muted)">${esc(prod.code)} · estoque ${fq(prod.stock)} · custo ${brl(prod.cost || 0)}</small></span>${pre.travado ? '' : '<button type="button" class="btn mini txt" id="pdTroca">Trocar</button>'}</div>`;
+          if ($('#pdTroca', f)) $('#pdTroca', f).onclick = () => { prod = null; mostra(); };
+          lotes = await ok(sb.from('lotes').select('id,lote,validade,saldo,custo').eq('product_id', prod.id).gt('saldo', 0).order('validade', { ascending: true, nullsFirst: false }).order('created_at')).catch(() => []);
+          $('#pdLote', f).innerHTML = '<option value="">Automático: sai do que vence primeiro</option>' + lotes.map((l) => `<option value="${l.id}" ${pre.lote && pre.lote === l.lote ? 'selected' : ''}>Lote ${esc(l.lote || 's/ nº')}${l.validade ? ' · val. ' + dataBR(l.validade) : ''} · saldo ${fq(l.saldo)}</option>`).join('');
+          setTimeout(() => $('#pdQtd', f).focus(), 30);
+        } else {
+          $('#pdProd', f).innerHTML = '<label>Produto</label><input id="pdBusca" placeholder="Digite o nome ou o código" autocomplete="off"><div id="pdSug"></div>';
+          let t; $('#pdBusca', f).oninput = () => { clearTimeout(t); t = setTimeout(async () => {
+            const v = $('#pdBusca', f).value; if (v.trim().length < 2) return ($('#pdSug', f).innerHTML = '');
+            const ps = await buscarProdutos(v, 12, false, true);
+            $('#pdSug', f).innerHTML = `<div class="sugestoes">${ps.map((p) => `<div data-pd="${p.id}"><b>${esc(p.description)}</b><br><small>${esc(p.code)} · estoque ${fq(p.stock)}</small></div>`).join('') || '<p class="vazio">Nada encontrado.</p>'}</div>`;
+            $$('[data-pd]', f).forEach((d) => (d.onclick = () => { prod = ps.find((x) => x.id === d.dataset.pd); mostra(); }));
+          }, 250); };
+          setTimeout(() => $('#pdBusca', f).focus(), 30);
+        }
+      };
+      mostra();
+    });
+  if (!r) return null;
+  try {
+    const res = await ok(sb.rpc('registrar_perda', { p_product: prod.id, p_qtd: r.q, p_motivo: r.mot, p_desc: r.desc || null, p_lote: r.lote }));
+    aviso(`Perda lançada: ${fq(r.q)} × ${prod.code} (${brl(res.valor)} no custo). Estoque agora: ${fq(res.estoque)}.`);
+    return res;
+  } catch (e) { falhou(e); return null; }
+}
+async function telaPerdas() {
+  if (!podeEditarProdutos() && !ehAdmin()) { app.innerHTML = '<p class="vazio">As perdas são de quem edita produtos.</p>'; return; }
+  app.innerHTML = `${secao('produtos', '#/produtos/perdas')}
+  <div class="linha"><div style="flex:0 1 190px"><label>Mês</label><input id="pMes" type="month" value="${hoje().slice(0, 7)}" data-nao-suja></div><div style="flex:0 1 230px"><label>Motivo</label><select id="pMot" data-nao-suja><option value="">Todos</option>${Object.entries(PERDA_MOT).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div>
+  <div class="acoes"><button class="btn pri" id="pNova">➕ Lançar perda</button><button class="btn azul" id="pPdf">📄 Relatório (PDF)</button></div>
+  <div id="pKpis" class="kpis2" style="margin-top:10px"></div><div id="pLista"></div>`;
+  let ls = [];
+  const carregar = async () => {
+    const [a, b] = faixaMes($('#pMes').value || hoje().slice(0, 7));
+    ls = await ok(sb.from('estoque_perdas').select('*, products(code,description,brand,unit)').gte('feito_em', a + 'T03:00:00Z').lte('feito_em', b + 'T23:59:59-03:00').order('feito_em', { ascending: false }).limit(2000));
+    desenhar();
+  };
+  const desenhar = () => {
+    const m = $('#pMot').value, L = ls.filter((x) => !m || x.motivo === m), val = (x) => Number(x.quantidade) * Number(x.custo_unit || 0);
+    const vale = L.filter((x) => !x.estornada_em), tot = vale.reduce((s, x) => s + val(x), 0);
+    const porMot = {}; vale.forEach((x) => (porMot[x.motivo] = (porMot[x.motivo] || 0) + val(x)));
+    const top = Object.entries(porMot).sort((x, y) => y[1] - x[1])[0];
+    $('#pKpis').innerHTML = `<div class="kpi"><small>Lançamentos</small><strong>${vale.length}</strong></div><div class="kpi"><small>Valor perdido (custo)</small><strong style="color:var(--red)">${brl(tot)}</strong></div><div class="kpi"><small>Maior motivo</small><strong style="font-size:1em">${top ? esc(PERDA_MOT[top[0]].split(' (')[0]) + ' · ' + brl(top[1]) : '—'}</strong></div>`;
+    $('#pLista').innerHTML = `<div class="tabela" style="margin-top:10px"><table><thead><tr><th>Data</th><th>Produto</th><th class="num">Qtd</th><th>Motivo</th><th class="num">Custo</th><th class="esconde-cel">Por</th><th></th></tr></thead><tbody>
+      ${L.map((x) => `<tr${x.estornada_em ? ' class="pd-estornada"' : ''}><td>${quandoBR(x.feito_em).slice(0, 10)}</td><td>${esc(x.products?.description || '')}<br><small style="color:var(--muted)">${esc(x.products?.code || '')}${x.lote_txt ? ' · lote ' + esc(x.lote_txt) : ''}${x.validade ? ' · val. ' + dataBR(x.validade) : ''}</small></td><td class="num"><b>${fq(x.quantidade)}</b></td><td>${esc(PERDA_MOT[x.motivo] || x.motivo)}${x.descricao ? `<br><small style="color:var(--muted)">${esc(x.descricao)}</small>` : ''}${x.estornada_em ? `<br><small class="selo devolvida">estornada por ${esc(x.estornada_por || '')}</small>` : ''}</td><td class="num">${brl(val(x))}</td><td class="esconde-cel"><small>${esc(x.feito_por || '')}</small></td><td>${ehAdmin() && !x.estornada_em ? `<button class="btn mini txt" data-est="${x.id}" title="Devolver ao estoque">↩ Estornar</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="vazio">Nenhuma perda neste mês. 🎉</td></tr>'}</tbody></table></div>`;
+    $$('[data-est]').forEach((b) => (b.onclick = async () => {
+      if (!(await confirmar('Estornar esta perda?\nA quantidade volta para o estoque e para o lote.', '↩ Estornar'))) return;
+      try { await ok(sb.rpc('estornar_perda', { p_id: Number(b.dataset.est) })); aviso('Perda estornada.'); carregar().catch(falhou); } catch (e) { falhou(e); }
+    }));
+  };
+  $('#pMes').onchange = () => carregar().catch(falhou); $('#pMot').onchange = desenhar;
+  $('#pNova').onclick = async () => { if (await dialogoPerda()) carregar().catch(falhou); };
+  if (!podeEditarProdutos()) $('#pNova').remove();
+  $('#pPdf').onclick = () => {
+    const m = $('#pMot').value, L = ls.filter((x) => (!m || x.motivo === m) && !x.estornada_em), val = (x) => Number(x.quantidade) * Number(x.custo_unit || 0);
+    pdfTabela('PERDAS DE ESTOQUE', $('#pMes').value.split('-').reverse().join('/') + (m ? ' · ' + PERDA_MOT[m] : ''), [['Lançamentos', String(L.length)], ['Valor (custo)', brl(L.reduce((s, x) => s + val(x), 0))]],
+      ['Data', 'Código', 'Produto', 'Lote', 'Qtd', 'Motivo', 'Custo'], L.map((x) => [quandoBR(x.feito_em).slice(0, 10), x.products?.code || '', x.products?.description || '', x.lote_txt || '—', fq(x.quantidade), PERDA_MOT[x.motivo] + (x.descricao ? ': ' + x.descricao : ''), brl(val(x))]),
+      { 0: { cellWidth: 19 }, 1: { cellWidth: 14 }, 3: { cellWidth: 20 }, 4: { cellWidth: 12, halign: 'right' }, 6: { cellWidth: 22, halign: 'right', fontStyle: 'bold' } }, 'Perdas').catch(falhou);
+  };
+  carregar().catch(falhou);
+}
+
+// ---------- Reserva de estoque (item 112) ----------
+// reservado de outros documentos (sem contar o próprio) → livre = estoque − reservado.
+async function reservasDosProdutos(ids, exceto = {}) {
+  ids = [...new Set(ids.filter(Boolean))]; if (!ids.length) return {};
+  const rs = await ok(sb.from('estoque_reservas').select('id,product_id,quantidade,quote_id,empenho_id,ate,cliente,origem').eq('status', 'ativa').in('product_id', ids)).catch(() => []);
+  const m = {};
+  rs.filter((r) => (!r.ate || r.ate >= hoje()) && !(exceto.quote && r.quote_id === exceto.quote) && !(exceto.empenho && r.empenho_id === exceto.empenho))
+    .forEach((r) => { (m[r.product_id] = m[r.product_id] || { qtd: 0, quem: [] }).qtd += Number(r.quantidade); m[r.product_id].quem.push(r.cliente || r.origem); });
+  return m;
+}
+const ORIG_RES = { orcamento: 'Orçamento', empenho: 'Empenho', manual: 'Manual' };
+// Reserva de um orçamento ou empenho: mostra estoque, reservado por outros e livre; reserva, atualiza ou cancela.
+async function dialogoReserva({ tipo, id, titulo, itens, ateSug }) {
+  const filtro = tipo === 'empenho' ? { empenho: id } : { quote: id };
+  const [atuais, prods, outras] = await Promise.all([
+    ok(sb.from('estoque_reservas').select('*').eq('status', 'ativa').eq(tipo === 'empenho' ? 'empenho_id' : 'quote_id', id)),
+    ok(sb.from('products').select('id,code,description,stock').in('id', itens.map((i) => i.product_id).filter(Boolean))),
+    reservasDosProdutos(itens.map((i) => i.product_id), filtro)]);
+  const pm = Object.fromEntries(prods.map((p) => [p.id, p])), tem = atuais.length > 0;
+  const linhas = itens.filter((i) => i.product_id).map((i) => { const p = pm[i.product_id] || {}, out = outras[i.product_id]?.qtd || 0, livre = Number(p.stock || 0) - out; return { ...i, est: Number(p.stock || 0), out, livre, falta: Math.max(0, i.qtd - livre) }; });
+  let cancelou = false;
+  const sem = itens.filter((i) => !i.product_id).length, faltam = linhas.filter((l) => l.falta > 0);
+  const r = await dialogo(`<h2 style="margin-top:0">📌 Reservar estoque</h2><p style="margin-top:0">${esc(titulo)}</p>
+    ${tem ? `<p class="dica" style="margin-top:0">✅ Reserva ativa desde ${quandoBR(atuais[0].criado_em).slice(0, 10)} por ${esc(atuais[0].criado_por || '')}${atuais[0].ate ? ' · até ' + dataBR(atuais[0].ate) : ''}.</p>` : ''}
+    <div class="tabela"><table><thead><tr><th>Produto</th><th class="num">Pedido</th><th class="num">Estoque</th><th class="num">Reservado p/ outros</th><th class="num">Livre</th></tr></thead><tbody>
+    ${linhas.map((l) => `<tr><td>${esc(String(l.description).slice(0, 60))}</td><td class="num"><b>${fq(l.qtd)}</b></td><td class="num">${fq(l.est)}</td><td class="num">${l.out ? fq(l.out) : '—'}</td><td class="num"${l.falta ? ' style="color:var(--red);font-weight:700"' : ''}>${fq(l.livre)}</td></tr>`).join('')}</tbody></table></div>
+    ${faltam.length ? `<p class="dica" style="color:var(--red)">⚠️ ${faltam.length} produto(s) sem estoque livre suficiente: a reserva fica registrada mesmo assim, para lembrar de comprar.</p>` : ''}
+    ${sem ? `<p class="dica">${sem} item(ns) sem produto do sistema ligado ficam de fora.</p>` : ''}
+    <div class="linha"><div style="flex:0 1 190px"><label>Reservar até</label><input type="date" id="rsAte" value="${esc((tem ? atuais[0].ate : ateSug) || '')}"></div>${tipo === 'orcamento' ? '<div><label>Observação (opcional)</label><input id="rsObs" maxlength="200"></div>' : ''}</div>
+    <p class="dica">A reserva sai sozinha quando ${tipo === 'empenho' ? 'o empenho é entregue ou cancelado (ou o orçamento dele vira venda)' : 'o orçamento vira venda'}, ou quando passa a data.</p>
+    ${tem ? '<div class="acoes"><button type="button" class="btn perigo" id="rsCanc">Cancelar a reserva</button></div>' : ''}`, tem ? 'Atualizar reserva' : '📌 Reservar', () => ({ ate: $('#rsAte').value || null, obs: $('#rsObs')?.value.trim() || null }), () => {
+      const f = $('.fundo-dialogo:last-child'); $('.dialogo', f).classList.add('largo');
+      if ($('#rsCanc', f)) $('#rsCanc', f).onclick = async () => {
+        try { await ok(sb.from('estoque_reservas').update({ status: 'cancelada' }).eq('status', 'ativa').eq(tipo === 'empenho' ? 'empenho_id' : 'quote_id', id)); cancelou = true; f._fechar(); aviso('Reserva cancelada.'); } catch (e) { falhou(e); }
+      };
+    });
+  if (!r) return cancelou;
+  try {
+    if (r.ate && r.ate < hoje()) return aviso('A data final já passou.', true), false;
+    if (tipo === 'empenho') { const x = await ok(sb.rpc('reservar_empenho', { p_empenho: id, p_ate: r.ate })); aviso(`Estoque reservado: ${x.reservados} produto(s)${x.sem_produto ? ` (${x.sem_produto} item(ns) sem produto ligado ficaram de fora)` : ''}.`); }
+    else { const n = await ok(sb.rpc('reservar_orcamento', { p_quote: id, p_ate: r.ate, p_obs: r.obs })); aviso(`Estoque reservado: ${n} produto(s).`); }
+    return true;
+  } catch (e) { falhou(e); return false; }
+}
+async function telaReservas() {
+  app.innerHTML = `${secao('produtos', '#/produtos/reservas')}
+  <p class="dica" style="margin-top:0">Estoque separado para empenho, orçamento aprovado ou pedido combinado. O <b>livre</b> é o que dá para vender para outros. Reserve pelo orçamento (📌 Reservar estoque), pelo empenho do contrato ou aqui (manual).</p>
+  <div class="acoes"><button class="btn pri" id="rsNova">➕ Reserva manual</button></div><div id="rsLista"><p class="carregando"></p></div>`;
+  const carregar = async () => {
+    const rs = (await ok(sb.from('estoque_reservas').select('*, products(code,description,stock,unit), quotes(number), empenhos(numero)').eq('status', 'ativa').order('criado_em', { ascending: false }).limit(2000))).filter((r) => !r.ate || r.ate >= hoje());
+    const grupos = {}; rs.forEach((r) => (grupos[r.product_id] = grupos[r.product_id] || []).push(r));
+    const ids = Object.keys(grupos).sort((a, b) => String(grupos[a][0].products?.description).localeCompare(grupos[b][0].products?.description));
+    $('#rsLista').innerHTML = ids.length ? `<div class="kpis2" style="margin:10px 0"><div class="kpi"><small>Reservas ativas</small><strong>${rs.length}</strong></div><div class="kpi"><small>Produtos reservados</small><strong>${ids.length}</strong></div><div class="kpi"><small>Sem estoque livre</small><strong style="color:var(--red)">${ids.filter((k) => Number(grupos[k][0].products?.stock || 0) < grupos[k].reduce((s, r) => s + Number(r.quantidade), 0)).length}</strong></div></div>` + ids.map((k) => {
+      const g = grupos[k], p = g[0].products || {}, res = g.reduce((s, r) => s + Number(r.quantidade), 0), livre = Number(p.stock || 0) - res;
+      return `<div class="card rs-prod"><div class="rt-topo"><div><b>${esc(p.description || '')}</b><br><small style="color:var(--muted)">${esc(p.code || '')}</small></div><div class="rs-num"><span>estoque <b>${fq(p.stock)}</b></span><span>reservado <b>${fq(res)}</b></span><span${livre < 0 ? ' style="color:var(--red)"' : ''}>livre <b>${fq(livre)}</b></span></div></div>
+        ${g.map((r) => `<div class="rs-l"><span><b>${fq(r.quantidade)}</b> · ${ORIG_RES[r.origem]}${r.origem === 'orcamento' && r.quote_id ? ` <a href="#/orcamento/${r.quote_id}">nº ${esc(r.quotes?.number || '')}</a>` : ''}${r.origem === 'empenho' ? ' ' + esc(r.empenhos?.numero || '') : ''} · ${esc(r.cliente || '')}<br><small style="color:var(--muted)">por ${esc(r.criado_por || '')} em ${quandoBR(r.criado_em).slice(0, 10)}${r.ate ? ' · até ' + dataBR(r.ate) : ''}${r.observacao ? ' · ' + esc(r.observacao) : ''}</small></span><button class="btn mini txt" data-rsx="${r.id}">✕ Cancelar</button></div>`).join('')}</div>`;
+    }).join('') : '<p class="vazio">Nenhuma reserva ativa.</p>';
+    $$('[data-rsx]').forEach((b) => (b.onclick = async () => { if (!(await confirmar('Cancelar esta reserva?', 'Cancelar reserva'))) return; try { await ok(sb.from('estoque_reservas').update({ status: 'cancelada' }).eq('id', b.dataset.rsx)); aviso('Reserva cancelada.'); carregar().catch(falhou); } catch (e) { falhou(e); } }));
+  };
+  $('#rsNova').onclick = async () => {
+    let prod = null;
+    const r = await dialogo(`<h2 style="margin-top:0">➕ Reserva manual</h2><div id="rmProd"><label>Produto</label><input id="rmBusca" placeholder="Digite o nome ou o código" autocomplete="off"><div id="rmSug"></div></div>
+      <div class="linha"><div style="flex:0 1 140px"><label>Quantidade</label><input id="rmQtd" inputmode="decimal"></div><div><label>Para quem</label><input id="rmCli" placeholder="Cliente ou motivo"></div></div>
+      <div class="linha"><div style="flex:0 1 190px"><label>Até</label><input type="date" id="rmAte"></div><div><label>Observação</label><input id="rmObs" maxlength="200"></div></div>`, '📌 Reservar', () => {
+      const q = num($('#rmQtd').value); if (!prod) { aviso('Escolha o produto.', true); return undefined; } if (!(q > 0)) { aviso('Informe a quantidade.', true); return undefined; }
+      if (!$('#rmCli').value.trim()) { aviso('Diga para quem é a reserva.', true); return undefined; }
+      return { product_id: prod.id, quantidade: q, origem: 'manual', cliente: $('#rmCli').value.trim(), ate: $('#rmAte').value || null, observacao: $('#rmObs').value.trim() || null };
+    }, () => {
+      const f = $('.fundo-dialogo:last-child'); let t;
+      $('#rmBusca', f).oninput = () => { clearTimeout(t); t = setTimeout(async () => {
+        const v = $('#rmBusca', f).value; if (v.trim().length < 2) return ($('#rmSug', f).innerHTML = '');
+        const ps = await buscarProdutos(v, 12, false, true);
+        $('#rmSug', f).innerHTML = `<div class="sugestoes">${ps.map((p) => `<div data-rm="${p.id}"><b>${esc(p.description)}</b><br><small>${esc(p.code)} · estoque ${fq(p.stock)}</small></div>`).join('') || '<p class="vazio">Nada encontrado.</p>'}</div>`;
+        $$('[data-rm]', f).forEach((d) => (d.onclick = () => { prod = ps.find((x) => x.id === d.dataset.rm); $('#rmProd', f).innerHTML = `<div class="pd-prod"><span><b>${esc(prod.description)}</b><br><small style="color:var(--muted)">${esc(prod.code)} · estoque ${fq(prod.stock)}</small></span></div>`; $('#rmQtd', f).focus(); }));
+      }, 250); };
+    });
+    if (!r) return;
+    try { await ok(sb.from('estoque_reservas').insert(r)); aviso('Reserva registrada.'); carregar().catch(falhou); } catch (e) { falhou(e); }
+  };
+  carregar().catch(falhou);
+}
+
+// ---------- Carga do carro (item 105) ----------
+// Peso e volume de itens de venda (cadastro do produto ou estimativa pela descrição).
+async function cargaDosItens(itens) {
+  const ids = [...new Set(itens.map((i) => i.product_id).filter(Boolean))];
+  const ps = ids.length ? await ok(sb.from('products').select('id,description,unit,weight_kg,volume_l').in('id', ids)).catch(() => []) : [];
+  const pm = Object.fromEntries(ps.map((p) => [p.id, p]));
+  let kg = 0, litros = 0, estimado = false;
+  itens.forEach((i) => { const e = estimarPesoVol(pm[i.product_id] || i, i.description); kg += e.kg * Number(i.quantity || 0); litros += e.litros * Number(i.quantity || 0); estimado = estimado || e.estimado; });
+  return { kg: r2(kg), litros: Math.round(litros), estimado };
+}
+// Peso e volume de cada venda (para somar as entregas marcadas numa saída ou no dia).
+async function cargaPorVenda(saleIds) {
+  const ids = [...new Set(saleIds.filter(Boolean))]; if (!ids.length) return {};
+  const its = await ok(sb.from('sale_items').select('sale_id,product_id,description,unit,quantity').in('sale_id', ids)).catch(() => []);
+  const pids = [...new Set(its.map((i) => i.product_id).filter(Boolean))];
+  const ps = pids.length ? await ok(sb.from('products').select('id,description,unit,weight_kg,volume_l').in('id', pids)).catch(() => []) : [];
+  const pm = Object.fromEntries(ps.map((p) => [p.id, p])), out = {};
+  its.forEach((i) => { const e = estimarPesoVol(pm[i.product_id] || i, i.description), o = (out[i.sale_id] ||= { kg: 0, litros: 0, estimado: false }); o.kg += e.kg * Number(i.quantity || 0); o.litros += e.litros * Number(i.quantity || 0); o.estimado = o.estimado || e.estimado; });
+  return out;
+}
+const somaCarga = (lista) => lista.reduce((a, c) => (c ? { kg: a.kg + c.kg, litros: a.litros + c.litros, estimado: a.estimado || c.estimado } : a), { kg: 0, litros: 0, estimado: false });
+// Barra de ocupação do carro (capacidade em Admin › Frete e entregas).
+function barraCarga(c) {
+  const cfg = cfgFrete(), pk = Number(cfg.carga_kg) > 0 ? c.kg / Number(cfg.carga_kg) : 0, pl = Number(cfg.carga_litros) > 0 ? c.litros / Number(cfg.carga_litros) : 0, p = Math.max(pk, pl);
+  const cor = p > 1 ? 'var(--red)' : p > 0.85 ? '#b07800' : 'var(--green-d)';
+  return `<div class="carga"><div class="carga-txt">⚖️ <b>${fq(Math.round(c.kg))} kg</b> · 📦 <b>${fq(Math.round(c.litros))} L</b>${c.estimado ? ' <small>(estimado)</small>' : ''}${p ? ` · <b style="color:${cor}">${Math.round(p * 100)}% do carro</b>` : ''}</div>${p ? `<div class="carga-barra"><i style="width:${Math.min(100, p * 100)}%;background:${cor}"></i></div>` : ''}${p > 1 ? `<small style="color:var(--red)">Passa da capacidade (${fq(cfg.carga_kg)} kg / ${fq(cfg.carga_litros)} L): divida em duas saídas.</small>` : ''}</div>`;
+}
+
+// Orçamento: entrega pedida pelo cliente, reserva de estoque e peso/volume do pedido.
+async function extraOrcamento(q, itens) {
+  const box = $('#orcExtra'); if (!box) return;
+  const [res, carga] = await Promise.all([
+    q.status !== 'vendido' ? ok(sb.from('estoque_reservas').select('quantidade,ate,criado_por,criado_em').eq('quote_id', q.id).eq('status', 'ativa')).catch(() => []) : [],
+    cargaDosItens(itens.map((i) => ({ product_id: i.product_id, description: i.description, unit: i.unit, quantity: i.quantity })))]);
+  if (!$('#orcExtra')) return;
+  const partes = [];
+  if (q.entrega_data) partes.push(`📅 <b>Entrega pedida pelo cliente:</b> ${textoEntrega(q.entrega_data, q.entrega_periodo)}${q.entrega_data < hoje() ? ' <span class="selo vencido">data já passou</span>' : ''}`);
+  if (res.length) partes.push(`📌 <b>Estoque reservado</b> (${res.length} produto(s))${res[0].ate ? ' até ' + dataBR(res[0].ate) : ''} · por ${esc(res[0].criado_por || '')}`);
+  if (carga.kg > 0) partes.push(barraCarga(carga));
+  box.innerHTML = partes.length ? `<div class="card orc-extra">${partes.map((x) => `<div>${x}</div>`).join('')}</div>` : '';
 }
 
 const IG_FORMATO = { post: 'Post único', carrossel: 'Carrossel', stories: 'Stories', reels: 'Reels' };

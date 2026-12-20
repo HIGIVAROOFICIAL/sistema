@@ -631,15 +631,41 @@ a.org-linha:hover { background: #f7f9fc; }
 .mp-conf { margin: 0; padding: 0; list-style: none; }
 .mp-conf li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .mp-conf-bt { display: flex; gap: 4px; flex: none; }
+/* Lote 3: agenda no link, rastreio de lote, perdas, reservas e carga do carro */
+.ag-dias{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:thin}
+.ag-dia{flex:0 0 auto;width:58px;padding:6px 0;border:1.5px solid #c9d5e3;border-radius:10px;background:#fff;color:var(--ink);font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;line-height:1.15}
+.ag-dia small{font-size:11px;color:var(--muted);text-transform:uppercase}
+.ag-dia b{font-size:14px}
+.ag-dia.on{border-color:var(--azul);background:#e8f2fd;color:var(--azul)}
+.ag-dia.on small{color:var(--azul)}
+.ag-per{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 6px}
+.ag-per button{flex:1 1 90px;padding:8px 6px;border:1.5px solid #c9d5e3;border-radius:10px;background:#fff;color:var(--ink);font:inherit;font-size:13.5px;cursor:pointer}
+.ag-per button.on{border-color:var(--green-d);background:#e5f6d8;color:var(--green-d);font-weight:600}
+.ag-per button:disabled{opacity:.45;cursor:not-allowed;text-decoration:line-through}
+.pc-ent{margin:0 0 10px;border-left:4px solid var(--azul)}
+.pc-ent-l{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+.pc-ent-l:first-of-type{margin-top:6px}
+.rt-lote{margin-bottom:10px}
+.rt-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.rt-selos{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.rt-kpis{margin:8px 0}
+.rt-vl{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:14px}
+.rt-vl:first-of-type{margin-top:6px}
+.pd-prod{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;margin:4px 0 6px;border:1px solid var(--line);border-radius:10px;background:#f7fafd}
+.pd-estornada td{opacity:.55;text-decoration:line-through}
+.pd-estornada td:last-child{text-decoration:none;opacity:1}
+.rs-prod{margin-bottom:10px}
+.rs-num{display:flex;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.rs-num b{color:var(--ink)}
+.rs-l{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+.rs-l:first-of-type{margin-top:6px}
+.carga{margin:6px 0}
+.carga-txt{font-size:14px}
+.carga-barra{height:8px;border-radius:99px;background:#e6edf5;overflow:hidden;margin-top:4px}
+.carga-barra i{display:block;height:100%;border-radius:99px;max-width:100%}
+.orc-extra{display:flex;flex-direction:column;gap:6px}
 .rc-cli{margin-bottom:10px}
 .rc-mud{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);color:var(--ink);font-size:14px;cursor:pointer;margin:0}
 .rc-mud:first-of-type{margin-top:6px}
 .rc-mud input{width:auto;margin-top:3px;flex:0 0 auto}
 .rc-mud s{color:var(--muted)}
-.rs-l{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
-.rs-l:first-of-type{margin-top:6px}
-.rt-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
-.carga{margin:6px 0}
-.carga-txt{font-size:14px}
-.carga-barra{height:8px;border-radius:99px;background:#e6edf5;overflow:hidden;margin-top:4px}
-.carga-barra i{display:block;height:100%;border-radius:99px;max-width:100%}

@@ -19,6 +19,8 @@
 // 3) Pedido novo pelo link do cliente (script 60): o banco chama { acao: "pedido", id } na hora; avisa uma vez quem tem
 //    acesso a Orçamentos (só vale para orçamento de origem "cliente" criado há menos de 15 minutos).
 //    Desde 15/12/2026 (script 72) também o pedido recorrente que o banco gera sozinho (origem "recorrente").
+//    Desde 20/12/2026 (script 89) o aviso diz o dia de entrega que o cliente escolheu; e { acao: "remarcou", id } avisa
+//    quem tem Vendas quando o cliente remarca uma entrega pelo link (só se remarcou há menos de 15 minutos; uma vez por remarcação).
 // 5) Aparelho novo (script 87), só o administrador, a cada rodada: alguém entrou de um navegador ou aparelho que ainda
 //    não tinha usado (public.aparelhos_novos marca para não repetir).
 // 6) Reclamações (script 88), uma vez por dia com o resumo: reclamação aberta que passou do prazo (cada uma avisa uma vez;
@@ -438,7 +440,7 @@ async function distribuir(a: Adm, grupos: Grupo[], log: Record<string, unknown>)
 async function pedidoNovo(id: unknown) {
   if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) return resp({ ok: false, motivo: "pedido inválido" }, 400);
   const a = adm(), chave = `pedido:${id}`;
-  const { data: q, error } = await a.from("quotes").select("id,number,client_name,total,items_count,origem,created_at").eq("id", id).maybeSingle();
+  const { data: q, error } = await a.from("quotes").select("id,number,client_name,total,items_count,origem,created_at,entrega_data,entrega_periodo").eq("id", id).maybeSingle();
   if (error) throw new Error(error.message);
   if (!q || !["cliente", "recorrente"].includes(q.origem) || Date.now() - Date.parse(q.created_at) > 15 * 60e3) return resp({ ok: true, motivo: "nada a avisar" });
   if ((await jaMandados(a, [chave])).size) return resp({ ok: true, motivo: "já avisado" });
@@ -448,7 +450,31 @@ async function pedidoNovo(id: unknown) {
   const enviados = await distribuir(a, [{ area: "orcamentos", chaves: [chave], avisos: [{
     prio: "alta", url: `${SITE}#/orcamento/${id}`, tag: `pedido-${q.number}`,
     titulo: q.origem === "recorrente" ? `🔁 Pedido recorrente gerado · ${brl(q.total)}` : `🛒 Pedido novo pelo link · ${brl(q.total)}`,
-    corpo: `${curto(q.client_name, 40)}: ${plural(Number(q.items_count) || 0, "item", "itens")}${nomes ? " (" + nomes + (Number(q.items_count) > 3 ? "…" : "") + ")" : ""}. Orçamento nº ${q.number} em rascunho para conferir.`,
+    corpo: `${curto(q.client_name, 40)}: ${plural(Number(q.items_count) || 0, "item", "itens")}${nomes ? " (" + nomes + (Number(q.items_count) > 3 ? "…" : "") + ")" : ""}. Orçamento nº ${q.number} em rascunho para conferir.${q.entrega_data ? " Entrega desejada: " + diaPeriodo(q.entrega_data, q.entrega_periodo) + "." : ""}`,
+  }] }], log);
+  return resp({ ok: true, enviados, log });
+}
+
+// ---------- 3b) entrega remarcada pelo cliente no link (script 89) ----------
+const PERIODOS: Record<string, string> = { manha: "manhã", tarde: "tarde", qualquer: "qualquer horário" };
+function diaPeriodo(d: string, p: string | null) {
+  const [, m, dd] = String(d).slice(0, 10).split("-");
+  return `${dd}/${m} (${PERIODOS[p || "qualquer"] || "qualquer horário"})`;
+}
+async function remarcou(id: unknown) {
+  if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) return resp({ ok: false, motivo: "entrega inválida" }, 400);
+  const a = adm();
+  const { data: e, error } = await a.from("entregas").select("id,prevista,periodo,agendada_cliente_em,remarcacoes,sales(id,number,client_name)").eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!e || !e.agendada_cliente_em || Date.now() - Date.parse(e.agendada_cliente_em) > 15 * 60e3) return resp({ ok: true, motivo: "nada a avisar" });
+  const chave = `remarcou:${id}:${e.remarcacoes}`;
+  if ((await jaMandados(a, [chave])).size) return resp({ ok: true, motivo: "já avisado" });
+  const s = (e as unknown as { sales: { id: string; number: string; client_name: string } | null }).sales;
+  const log: Record<string, unknown> = {};
+  const enviados = await distribuir(a, [{ area: "vendas", chaves: [chave], avisos: [{
+    prio: "alta", url: `${SITE}#/logistica/entregas`, tag: `remarcou-${id}`,
+    titulo: `📅 Entrega remarcada pelo cliente`,
+    corpo: `${curto(s?.client_name || "Cliente", 40)}: venda nº ${s?.number ?? "?"} agora para ${diaPeriodo(e.prevista, e.periodo)}.`,
   }] }], log);
   return resp({ ok: true, enviados, log });
 }
@@ -459,6 +485,7 @@ Deno.serve(async (req) => {
     const pedido = await req.json().catch(() => ({}));
     if (pedido.acao === "rotina") return await rotina();
     if (pedido.acao === "pedido") return await pedidoNovo(pedido.id);
+    if (pedido.acao === "remarcou") return await remarcou(pedido.id);
     return resp({ ok: false, motivo: "ação desconhecida" }, 400);
   } catch (e) {
     return resp({ ok: false, motivo: String((e as Error).message || e) }, 500);
