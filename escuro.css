@@ -355,3 +355,11 @@ html.escuro .cc-nos { background: #16301f; }
 html.escuro .pc-prazo { background: #14263b; border-color: #24405f; }
 html.escuro .pc-prova { background: #2a2414; }
 html.escuro .pc-chip { background: #1b2a3d; color: var(--ink); }
+/* Lote 6 */
+html.escuro .cs-it.on{background:rgba(47,134,222,.16)}
+html.escuro .vg-nos{background:rgba(108,197,49,.14)}
+html.escuro .op-dia.chuva{background:rgba(47,134,222,.16)}
+html.escuro .op-dia.calor{background:rgba(217,90,30,.16)}
+html.escuro .op-dia.seco{background:rgba(217,160,0,.16)}
+html.escuro .selo.vg-alta{background:rgba(214,69,69,.2);color:#ff9b9b}
+html.escuro .selo.vg-media{background:rgba(227,160,8,.18);color:#f3c860}

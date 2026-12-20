@@ -767,3 +767,50 @@ a.org-linha:hover { background: #f7f9fc; }
 .pc-eq input,.pc-eq select{width:100%;min-width:0;margin:0}
 .pc-txt{font-family:Georgia,'Times New Roman',serif;font-size:14px;line-height:1.5}
 @media (max-width: 640px) { .pc-pt-topo .pc-tit { order: -1; flex-basis: 100%; } .pc-x { margin-left: auto; } }
+/* Lote 6 (script 92): previsão, catálogo por segmento, sair do MEI, oportunidades, ANVISA e vigia fiscal */
+.pv-graf{display:flex;align-items:flex-end;gap:6px;height:180px;padding:8px 0 0;border-bottom:1px solid var(--line)}
+.pv-col{flex:1 1 0;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px}
+.pv-col i{display:block;width:100%;max-width:38px;background:var(--azul);border-radius:4px 4px 0 0;opacity:.85}
+.pv-col.prev i{background:repeating-linear-gradient(135deg,rgba(108,197,49,.35) 0 4px,rgba(108,197,49,.12) 4px 8px);border:2px dashed #4f9a26;border-bottom:0}
+.pv-col small{font-size:11px;color:var(--muted);white-space:nowrap}
+.pv-col .pv-v{color:var(--ink);font-weight:600}
+.pv-leg{display:flex;gap:12px;align-items:center;margin-top:6px;color:var(--muted)}
+.pv-leg i{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--azul);margin-right:-6px}
+.pv-leg i.prev{background:rgba(108,197,49,.3);border:2px dashed #4f9a26}
+.pv-ev{padding:8px 0;border-bottom:1px solid var(--line)}
+.pv-ev:last-of-type{border-bottom:0;margin-bottom:6px}
+.cs-lista{max-height:60vh;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:12px}
+.cs-it{display:flex;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer;margin:0;font-weight:400}
+.cs-it:last-child{border-bottom:0}
+.cs-it.on{background:rgba(47,134,222,.07)}
+.cs-it input{width:auto;margin:0}
+.cs-it span:nth-child(2){flex:1;display:flex;flex-direction:column;min-width:0}
+.cs-it small{color:var(--muted)}
+.cs-pr{font-weight:600;white-space:nowrap}
+.sm-tab td{vertical-align:top}
+.sm-tab .sm-b{display:block;height:4px;border-radius:4px;margin:4px 0 0 auto;opacity:.8}
+.sm-b.mei{background:var(--green-d)}
+.sm-b.me{background:var(--azul)}
+.sm-passa{background:rgba(217,138,0,.08)}
+.sm-estoura{background:rgba(200,55,55,.09)}
+.op-dias{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.op-dia{border:1px solid var(--line);border-radius:12px;padding:8px 4px;text-align:center;display:flex;flex-direction:column;gap:2px}
+.op-dia b{font-size:22px}
+.op-dia span{font-weight:600;font-size:13px}
+.op-dia small{font-size:11px;color:var(--muted)}
+.op-dia.chuva{background:rgba(47,134,222,.09);border-color:rgba(47,134,222,.4)}
+.op-dia.calor{background:rgba(217,90,30,.09);border-color:rgba(217,90,30,.4)}
+.op-dia.seco{background:rgba(217,160,0,.1);border-color:rgba(217,160,0,.45)}
+.op-prods{display:flex;flex-wrap:wrap;gap:6px}
+.op-prods .selo{font-weight:500;color:var(--ink)}
+.op-ev{padding:10px 0;border-top:1px solid var(--line)}
+.op-ev.agora{border-left:4px solid var(--green-d);padding-left:10px}
+.op-quem:not(:empty){margin-top:8px}
+.anv-it{padding:8px 0;border-top:1px solid var(--line)}
+.vg-it.alta{border-left:4px solid var(--red)}
+.vg-it.media{border-left:4px solid #d98a00}
+.vg-it.lido{opacity:.7}
+.vg-nos{background:rgba(108,197,49,.1);border-radius:10px;padding:8px 10px;margin:6px 0}
+@media (max-width:640px){.op-dias{grid-template-columns:repeat(4,minmax(0,1fr))}.pv-col small{font-size:9.5px}.pv-graf{gap:3px}}
+.selo.vg-alta{background:#fde8e8;color:var(--red)}
+.selo.vg-media{background:#fff3d6;color:#9a6200}

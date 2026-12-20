@@ -27,6 +27,8 @@
 //    mudar o prazo avisa de novo) — quem tem acesso a Clientes.
 // 4) Crédito (script 63), só o administrador: alertas da vigilância diária (CNPJ baixado, processo de cobrança novo,
 //    CEIS/CNEP, dívida ativa da União), limite ajustado automaticamente e ficha cadastral recebida, na rodada seguinte.
+// 7) Lote 6 (script 92), no resumo do dia: alertas da ANVISA (Produtos), novidades das regras fiscais (Financeiro) e eventos
+//    da região que entraram na janela de aviso (Vendas). Cada um avisa uma vez.
 // Os aparelhos são os de public.push_inscricoes (botão 🔔 Ativar do sistema). A chave do servidor é o segredo VAPID_KEYS.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import * as webpush from "jsr:@negrel/webpush@0.5";
@@ -394,6 +396,66 @@ async function reclamacoes(a: Adm): Promise<Grupo[]> {
       : ls.slice(0, 3).map((x) => curto(x.cliente, 28)).join(", ") + (ls.length > 3 ? ` e mais ${ls.length - 3}` : "") + ". Veja em Clientes › Reclamações." }] }];
 }
 
+// ANVISA (script 92): produto com registro/notificação cancelado, vencido, vencendo ou não encontrado na conferência semanal.
+// Avisa uma vez por produto e situação (mudou a situação, avisa de novo).
+const SIT_ANVISA: Record<string, string> = { cancelado: "cancelado na ANVISA", vencido: "registro vencido", vencendo: "registro vencendo", nao_encontrado: "não achado na ANVISA" };
+async function anvisa(a: Adm): Promise<Grupo[]> {
+  const { data, error } = await a.from("anvisa_alertas").select("product_id,numero,situacao,vencimento,products(description,stock)").neq("situacao", "ok").limit(500);
+  if (error) throw new Error(error.message);
+  const lista = ((data || []) as unknown as { product_id: string; numero: string; situacao: string; vencimento: string | null; products: { description: string; stock: number } | null }[])
+    .map((x) => ({ x, chave: `anvisa:${x.product_id}:${x.numero}:${x.situacao}` }));
+  const feitos = await jaMandados(a, lista.map((y) => y.chave));
+  const novos = lista.filter((y) => !feitos.has(y.chave));
+  if (!novos.length) return [];
+  const grave = novos.filter((y) => y.x.situacao === "cancelado").length;
+  return [{ area: "produtos", chaves: novos.map((y) => y.chave), avisos: [{
+    prio: grave ? "urgente" : "alta", url: `${SITE}#/produtos/anvisa`, tag: "anvisa",
+    titulo: grave ? `🚫 ${plural(grave, "produto cancelado", "produtos cancelados")} na ANVISA` : `🧪 ${plural(novos.length, "alerta", "alertas")} da ANVISA`,
+    corpo: novos.slice(0, 3).map((y) => `${curto(y.x.products?.description || "produto", 30)}: ${SIT_ANVISA[y.x.situacao] || y.x.situacao}`).join("; ") + (novos.length > 3 ? ` e mais ${novos.length - 3}` : "") + ". Confira antes de vender.",
+  }] }];
+}
+
+// Vigia fiscal (script 92): novidade das regras da NF-e, NFS-e e da Receita (a primeira carga entra como já avisada).
+async function vigia(a: Adm): Promise<Grupo[]> {
+  const { data, error } = await a.from("vigia_fiscal").select("chave,titulo,relevancia,para_nos").eq("avisado", false).neq("relevancia", "baixa").limit(100);
+  if (error) throw new Error(error.message);
+  const ls = (data || []) as { chave: string; titulo: string; relevancia: string; para_nos: string | null }[];
+  if (!ls.length) return [];
+  const feitos = await jaMandados(a, ls.map((x) => `vigia:${x.chave}`));
+  if (feitos.size) await a.from("vigia_fiscal").update({ avisado: true }).in("chave", ls.filter((x) => feitos.has(`vigia:${x.chave}`)).map((x) => x.chave));
+  const novos = ls.filter((x) => !feitos.has(`vigia:${x.chave}`));
+  if (!novos.length) return [];
+  const alta = novos.filter((x) => x.relevancia === "alta");
+  const um = (alta[0] || novos[0]);
+  return [{ area: "financeiro", chaves: novos.map((x) => `vigia:${x.chave}`), avisos: [{
+    prio: alta.length ? "alta" : "normal", url: `${SITE}#/financeiro/vigia`, tag: "vigia-fiscal",
+    titulo: novos.length === 1 ? `🧾 Regra fiscal nova: ${curto(um.titulo, 45)}` : `🧾 ${novos.length} novidades nas regras fiscais`,
+    corpo: novos.length === 1 ? curto(um.para_nos || "", 140) : novos.slice(0, 3).map((x) => curto(x.titulo, 40)).join("; ") + (novos.length > 3 ? ` e mais ${novos.length - 3}` : "") + ". Veja o que muda para a HIGIVARO.",
+  }] }];
+}
+
+// Eventos da região (script 92): avisa uma vez por evento e ano, quando entra na janela de "avisar_dias" antes do início.
+async function eventos(a: Adm, hoje: string): Promise<Grupo[]> {
+  const { data, error } = await a.from("eventos_regiao").select("id,nome,inicio,fim,local,avisar_dias,produtos,publico,recorrente_anual").eq("ativo", true);
+  if (error) throw new Error(error.message);
+  const ano = Number(hoje.slice(0, 4));
+  const lista = ((data || []) as { id: number; nome: string; inicio: string; fim: string | null; local: string | null; avisar_dias: number; produtos: string | null; publico: string | null; recorrente_anual: boolean }[]).map((e) => {
+    const dur = e.fim ? difDias(e.fim, e.inicio) : 0;
+    let ini = e.inicio;
+    if (e.recorrente_anual && difDias(somaDias(e.inicio, dur), hoje) < 0) { // já passou: a mesma data neste ano ou no próximo
+      ini = [ano, ano + 1].map((y) => String(y) + e.inicio.slice(4)).find((c) => difDias(somaDias(c, dur), hoje) >= 0) || e.inicio;
+    }
+    return { e, ini, faltam: difDias(ini, hoje), chave: `evento:${e.id}:${ini.slice(0, 4)}` };
+  }).filter((x) => x.faltam >= 0 && x.faltam <= x.e.avisar_dias);
+  const feitos = await jaMandados(a, lista.map((x) => x.chave));
+  const novos = lista.filter((x) => !feitos.has(x.chave));
+  return novos.map((x) => ({ area: "vendas", chaves: [x.chave], avisos: [{
+    prio: "normal" as const, url: `${SITE}#/vendas/oportunidades`, tag: `evento-${x.e.id}`,
+    titulo: `📅 ${x.e.nome} em ${x.faltam} dia${x.faltam === 1 ? "" : "s"} (${dataBR(x.ini)})`,
+    corpo: curto(`Ofereça ${x.e.produtos || "descartáveis e limpeza"} para ${x.e.publico || "organizadores e buffets"}.`, 160),
+  }] }));
+}
+
 // ---------- rodada ----------
 async function rotina() {
   const a = adm();
@@ -410,7 +472,7 @@ async function rotina() {
   const chaveDia = `diario:${hoje}`;
   if (hora >= 8 && !(await jaMandados(a, [chaveDia])).size) {
     await marcar(a, [chaveDia]);
-    for (const [nome, fn] of [["financeiro", () => financeiro(a, hoje, segunda)], ["certidoes", () => certidoes(a, hoje, segunda)], ["estoque", () => estoque(a, hoje)], ["validade", () => validade(a, hoje)], ["mei", () => tetoMei(a, hoje)], ["sumidos", () => recompra(a)], ["contratos", () => contratos(a, hoje)], ["caixa", () => caixa(a, hoje)], ["sac", () => reclamacoes(a)]] as const) {
+    for (const [nome, fn] of [["financeiro", () => financeiro(a, hoje, segunda)], ["certidoes", () => certidoes(a, hoje, segunda)], ["estoque", () => estoque(a, hoje)], ["validade", () => validade(a, hoje)], ["mei", () => tetoMei(a, hoje)], ["sumidos", () => recompra(a)], ["contratos", () => contratos(a, hoje)], ["caixa", () => caixa(a, hoje)], ["sac", () => reclamacoes(a)], ["anvisa", () => anvisa(a)], ["vigia", () => vigia(a)], ["eventos", () => eventos(a, hoje)]] as const) {
       try { const g = await fn(); grupos.push(...g); log[nome] = g.length; } catch (e) { log[nome] = "erro: " + (e as Error).message; }
     }
     // Limpeza: marcas com mais de 120 dias (as de estoque ficam até o produto ser reposto).

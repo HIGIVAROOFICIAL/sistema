@@ -88,6 +88,12 @@ const ROTAS = [
   [/^#\/vendas\/lista$/, () => telaVendas('lista')],
   [/^#\/vendas\/devolvidas$/, () => telaDevolucoes('vendas')],
   [/^#\/vendas\/recompra$/, telaRecompra],
+  [/^#\/vendas\/previsao$/, telaPrevisao],
+  [/^#\/vendas\/oportunidades$/, telaOportunidades],
+  [/^#\/produtos\/catalogo-segmento(\?.*)?$/, (qs) => telaCatalogoSegmento(qs)],
+  [/^#\/produtos\/anvisa$/, telaAnvisa],
+  [/^#\/financeiro\/sair-mei$/, telaSairMei],
+  [/^#\/financeiro\/vigia$/, telaVigia],
   [/^#\/venda\/([\w-]+)$/, telaVenda],
   [/^#\/financeiro$/, () => telaSecao('financeiro')],
   [/^#\/financeiro\/resumo$/, telaFinanceiro],
@@ -299,10 +305,10 @@ const icone = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 // Cada área do menu abre com botões grandes de opções sobre o tema (pedido do dono).
 const SECOES = {
   orcamentos: ['Orçamentos', [['#/orcamento/novo', 'novo', 'Novo orçamento'], ['#/orcamentos/abertos', 'orcamentos', 'Orçamentos em aberto'], ['#/orcamentos/todos', 'lista', 'Todos os orçamentos'], ['#/orcamentos/recorrentes', 'calendario', 'Pedidos recorrentes'], ['#/orcamentos/ordem-compra', 'importar', 'Ler ordem de compra'], ['#/orcamentos/concorrente', 'grafico', 'Cobrir oferta do concorrente'], ['#/pedido-offline', 'nota', 'Pedido sem internet']]],
-  vendas: ['Vendas', [['#/vendas/lista', 'vendas', 'Vendas do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/vendas/recompra', 'clientes', 'Clientes sumidos'], ['#/vendas/devolvidas', 'devolucao', 'Devoluções']]],
+  vendas: ['Vendas', [['#/vendas/lista', 'vendas', 'Vendas do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/vendas/recompra', 'clientes', 'Clientes sumidos'], ['#/vendas/previsao', 'grafico', 'Previsão de vendas'], ['#/vendas/oportunidades', 'calendario', 'Oportunidades da semana (clima e eventos)'], ['#/vendas/devolvidas', 'devolucao', 'Devoluções']]],
   clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados'], ['#/clientes/prospeccao', 'grafico', 'Prospecção (novos clientes)'], ['#/clientes/prospeccao/removidas', 'cancelada', 'Removidas da prospecção'], ['#/clientes/mapa', 'mapa', 'Mapa e visitas'], ['#/clientes/sac', 'sac', 'Reclamações (SAC)'], ['#/clientes/credito', 'alerta', 'Crédito dos clientes', 1], ['#/clientes/receita', 'importar', 'Atualizar cadastros pelo CNPJ', 1]]],
-  produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/contagem', 'lista', 'Contagem de estoque'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/guia', 'lista', 'Guia de venda'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/rastreio', 'lista', 'Rastreio de lote'], ['#/produtos/reservas', 'calendario', 'Reservas de estoque'], ['#/produtos/perdas', 'devolucao', 'Perdas de estoque', 'ep'], ['#/produtos/saude', 'alerta', 'Saúde do cadastro', 'ep'], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
-  financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/lucro', 'grafico', 'Lucro real', 1], ['#/financeiro/segmentos', 'grafico', 'Vendas por segmento', 1], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/caixa', 'grafico', 'Fluxo de caixa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/contabil', 'pasta', 'Contador e impostos (MEI)', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
+  produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/contagem', 'lista', 'Contagem de estoque'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/guia', 'lista', 'Guia de venda'], ['#/produtos/catalogo-segmento', 'nota', 'Catálogo por segmento'], ['#/produtos/anvisa', 'alerta', 'Alertas da ANVISA'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/rastreio', 'lista', 'Rastreio de lote'], ['#/produtos/reservas', 'calendario', 'Reservas de estoque'], ['#/produtos/perdas', 'devolucao', 'Perdas de estoque', 'ep'], ['#/produtos/saude', 'alerta', 'Saúde do cadastro', 'ep'], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
+  financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/lucro', 'grafico', 'Lucro real', 1], ['#/financeiro/segmentos', 'grafico', 'Vendas por segmento', 1], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/caixa', 'grafico', 'Fluxo de caixa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/sair-mei', 'grafico', 'Sair do MEI (simulador)'], ['#/financeiro/vigia', 'nota', 'Regras fiscais (vigia)'], ['#/financeiro/contabil', 'pasta', 'Contador e impostos (MEI)', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
   admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1], ['#/admin/historico', 'historico', 'Histórico de alterações', 1], ['#/admin/lixeira', 'lixeira', 'Lixeira', 1], ['#/admin/aparelhos', 'celular', 'Aparelhos conectados', 1]]],
   logistica: ['Logística', [['#/logistica/painel', 'grafico', 'Painel de entregas'], ['#/logistica/entregas', 'caminhao', 'Entregas'], ['#/logistica/separacao', 'lista', 'Separação do dia'], ['#/logistica/saidas', 'calendario', 'Saídas do carro'], ['#/admin/frete', 'preco', 'Frete e entregas (parâmetros)', 1]]],
   licitacoes: ['Licitações', [['#/licitacoes/abertas', 'licitacao', 'Oportunidades em aberto'], ['#/licitacoes/acompanhando', 'quitada', 'Interesse e participando'], ['#/licitacoes/chat', 'chat', 'Monitoramento de chat'], ['#/licitacoes/contratos', 'pasta', 'Contratos e empenhos'], ['#/licitacoes/pecas', 'nota', 'Impugnação, recurso e equivalência'], ['#/licitacoes/concorrentes', 'grafico', 'Concorrentes'], ['#/licitacoes/config', 'admin', 'Configurar busca', 1]]],
@@ -3931,7 +3937,7 @@ async function telaMei() {
   if (!pode('financeiro')) { app.innerHTML = '<p class="vazio">Acesso restrito ao Financeiro.</p>'; return; }
   const anoAtual = Number(hoje().slice(0, 4));
   app.innerHTML = `${abasFinanceiro('mei')}<div class="linha" style="align-items:flex-end"><div style="flex:0 1 160px"><label>Ano</label><select id="mAno"></select></div>
-    ${ehAdmin() ? '<div style="flex:0 0 auto"><button class="btn" id="mCfg">✎ Teto e abertura</button></div>' : ''}</div><div id="mei"></div>`;
+    ${ehAdmin() ? '<div style="flex:0 0 auto"><button class="btn" id="mCfg">✎ Teto e abertura</button></div>' : ''}<div style="flex:0 0 auto"><a class="btn" href="#/financeiro/sair-mei">🧮 Simular a saída do MEI</a></div></div><div id="mei"></div>`;
   let d;
   const carregar = async () => {
     const ano = Number($('#mAno').value || anoAtual);
@@ -7364,7 +7370,7 @@ async function telaProspeccao(sub) {
       ${e.proximo_contato && !['cliente', 'perdido', 'nao_contatar'].includes(e.etapa) ? `<small${atras ? ' style="color:var(--vermelho, #c0392b);font-weight:600"' : ''}>📅 ${e.etapa === 'sem_resposta' ? 'Volta para a fila em' : 'Retornar em'} ${dataBR(e.proximo_contato)}${atras ? ' (atrasado)' : ''}</small>` : ''}
       ${e.obs ? `<small>📝 ${esc(e.obs)}${e.responsavel ? ' — ' + esc(e.responsavel) : ''}</small>` : ''}
       <div class="acoes pr-acoes">${fones.map((f) => `<a class="btn" href="tel:${soDig(f)}">📞 ${esc(f)}</a>${zapProsp(f) ? `<button class="btn" data-zap="${k}" data-fone="${esc(f)}">WhatsApp</button>` : ''}`).join('')}${e.email ? `<button class="btn" data-mail="${k}">✉️ E-mail</button>` : ''}
-        ${e.etapa === 'removida' ? `<button class="btn pri" data-volta="${k}">↩️ Voltar para a fila</button>` : `<button class="btn pri" data-reg="${k}">📝 Registrar contato</button>${e.client_id ? '' : pode('orcamentos') ? `<button class="btn" data-cli="${k}">➕ Cadastrar e orçar</button>` : ''}`}<button class="btn" data-hist="${k}">Histórico</button>${e.etapa === 'removida' ? '' : `<button class="btn perigo" data-rem="${k}">🗑️ Remover da lista</button>`}</div></div>`;
+        ${e.etapa === 'removida' ? `<button class="btn pri" data-volta="${k}">↩️ Voltar para a fila</button>` : `<button class="btn pri" data-reg="${k}">📝 Registrar contato</button>${e.ramo && pode('vendas') ? `<a class="btn" href="#/produtos/catalogo-segmento?seg=${encodeURIComponent(e.ramo)}&para=${encodeURIComponent(nome)}">📄 Catálogo do ramo</a>` : ''}${e.client_id ? '' : pode('orcamentos') ? `<button class="btn" data-cli="${k}">➕ Cadastrar e orçar</button>` : ''}`}<button class="btn" data-hist="${k}">Histórico</button>${e.etapa === 'removida' ? '' : `<button class="btn perigo" data-rem="${k}">🗑️ Remover da lista</button>`}</div></div>`;
   };
   const desenhar = (total) => {
     $('#prLista').innerHTML = `<p class="dica">${total.toLocaleString('pt-BR')} empresa(s)${total > lista.length ? ' · mostrando ' + lista.length : ''}</p>${lista.map(cartao).join('') || '<p class="vazio">Nenhuma empresa com esses filtros.</p>'}${total > lista.length ? '<div class="acoes"><button class="btn" id="prMais">Mostrar mais 50</button></div>' : ''}`;
@@ -9874,6 +9880,372 @@ async function telaPeca(arg) {
     $('#pcCopiar').onclick = async () => { lerLic(); try { await navigator.clipboard.writeText(st.texto); aviso('Texto copiado.'); } catch { aviso('Não deu para copiar: selecione o texto e copie.', true); } };
     if ($('#pcDel')) $('#pcDel').onclick = async () => { if (!(await confirmar('Excluir esta peça?\nO rascunho guardado sai do sistema.'))) return; try { await ok(sb.from('licitacao_pecas').delete().eq('id', st.id)); location.hash = '#/licitacoes/pecas'; } catch (er) { falhou(er); } };
   }
+  desenhar();
+}
+
+// ---------- Lote 6 (script 92, 20/12/2026): previsão, catálogo por segmento, sair do MEI, oportunidades (clima e eventos), ANVISA e vigia fiscal ----------
+const dias6 = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
+const somaDias6 = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const nf6 = (v, c = 0) => (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c });
+const MES_CURTO = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const rotMes6 = (m) => `${MES_CURTO[Number(m.slice(5, 7)) - 1]}/${m.slice(2, 4)}`;
+// Nome por extenso para o catálogo: "DETERGENTE LIQUIDO NEUTRO 5L" vira "Detergente liquido neutro 5 L".
+const nomeCatalogo = (s) => { const t = String(s || '').trim(); if (/[a-z]/.test(t)) return t; const l = t.toLocaleLowerCase('pt-BR').replace(/(\d)\s*(ml|l|lt|kg|g|un|m)\b/g, (x, n, u) => `${n} ${u === 'l' || u === 'lt' ? 'L' : u}`); return l.charAt(0).toLocaleUpperCase('pt-BR') + l.slice(1); };
+const bateTermo6 = (desc, termos) => { const d = ' ' + edNrm(desc).replace(/[^a-z0-9]+/g, ' ') + ' '; return termos.some((t) => d.includes(' ' + t)); };
+
+// ---- 41 Previsão de vendas ----
+// Ritmo de venda de cada produto (últimas 4 semanas pesam 60%, as 8 anteriores 40%) × 30 dias, mais o que já está combinado
+// (pedidos recorrentes e empenhos em aberto). Com 13 meses ou mais de vendas, ajusta pela sazonalidade do mesmo mês do ano passado.
+function previsaoCalc(d) {
+  const h = d.hoje, ini = d.primeira_venda && d.primeira_venda > d.inicio ? d.primeira_venda : d.inicio, hist = Math.max(1, dias6(ini, h) + 1);
+  const dR = Math.min(28, hist), dO = Math.max(0, Math.min(56, hist - 28)), corte = somaDias6(h, -27), corteO = somaDias6(h, -83);
+  const por = {};
+  for (const w of d.semanas || []) {
+    const p = por[w.p] || (por[w.p] = { qR: 0, qO: 0, qT: 0, tT: 0 }), q = Number(w.q) || 0, t = Number(w.t) || 0;
+    if (w.s >= corte) p.qR += q; else if (w.s >= corteO) p.qO += q;
+    if (w.s >= corteO) { p.qT += q; p.tT += t; }
+  }
+  const conhecido = {};
+  for (const r of d.recorrentes || []) (conhecido[r.p] = conhecido[r.p] || { rec: 0, emp: 0 }).rec += Number(r.q) || 0;
+  for (const e of d.empenhos || []) (conhecido[e.p] = conhecido[e.p] || { rec: 0, emp: 0 }).emp += Number(e.q) || 0;
+  const meses = d.meses || [], prox = somaDias6(h, 30).slice(0, 7);
+  let saz = 1, sazMsg = '';
+  if (meses.length >= 13) {
+    const ult12 = meses.slice(-13, -1), media = ult12.reduce((s, m) => s + Number(m.t), 0) / 12;
+    const igual = meses.find((m) => m.m === `${Number(prox.slice(0, 4)) - 1}${prox.slice(4)}`);
+    if (igual && media > 0) { saz = Math.min(1.8, Math.max(0.5, Number(igual.t) / media)); sazMsg = `Sazonalidade: ${rotMes6(igual.m)} vendeu ${nf6((saz - 1) * 100)}% ${saz >= 1 ? 'acima' : 'abaixo'} da média do ano.`; }
+  }
+  const linhas = (d.produtos || []).map((p) => {
+    const v = por[p.id] || { qR: 0, qO: 0, qT: 0, tT: 0 }, k = conhecido[p.id] || { rec: 0, emp: 0 };
+    const rR = v.qR / dR, rO = dO >= 14 ? v.qO / dO : null;
+    // subindo forte (30% ou mais), vale o ritmo recente; senão, a média ponderada
+    const ritmo = rO == null ? (v.qR + v.qO) / (dR + dO) : rO > 0 && rR / rO >= 1.3 ? rR : 0.6 * rR + 0.4 * rO;
+    const base = ritmo * 30 * saz, prev = base + k.rec + k.emp;
+    const preco = v.qT > 0 ? v.tT / v.qT : Number(p.price) || 0;
+    const tend = rO && rO > 0 ? rR / rO : null;
+    return { p, vendeu30: v.qR * 30 / dR, base, rec: k.rec, emp: k.emp, prev, preco, valor: prev * preco, tend, falta: Math.max(0, prev - (Number(p.stock) || 0)) };
+  }).filter((x) => x.prev > 0.05);
+  linhas.sort((a, b) => b.valor - a.valor);
+  return { linhas, hist, saz, sazMsg, total: linhas.reduce((s, x) => s + x.valor, 0), base: linhas.reduce((s, x) => s + x.base * x.preco, 0), meses, prox };
+}
+async function telaPrevisao() {
+  app.innerHTML = `${secao('vendas', '#/vendas/previsao')}<div id="pv"><p class="carregando">Calculando…</p></div>`;
+  const [d, evs] = await Promise.all([ok(sb.rpc('previsao_dados', { p_dias: 182 })), ok(sb.rpc('eventos_proximos', { p_dias: 45 })).catch(() => [])]);
+  const r = previsaoCalc(d), curto = r.hist < 84, top = r.linhas.slice(0, 40);
+  const sobe = r.linhas.filter((x) => x.tend != null && x.tend >= 1.3 && x.vendeu30 >= 6).sort((a, b) => b.tend - a.tend).slice(0, 8);
+  const faltar = r.linhas.filter((x) => x.falta >= 1).sort((a, b) => b.falta * b.preco - a.falta * a.preco).slice(0, 12);
+  const ms = r.meses.slice(-12), max = Math.max(1, r.total, ...ms.map((m) => Number(m.t)));
+  const barra = (rot, v, prev, dica) => `<div class="pv-col${prev ? ' prev' : ''}" title="${esc(dica)}"><small class="pv-v">${v >= 1000 ? nf6(v / 1000, v >= 10000 ? 0 : 1) + ' mil' : nf6(v)}</small><i style="height:${Math.max(2, v / max * 100)}%"></i><small>${rot}</small></div>`;
+  $('#pv').innerHTML = `<p class="dica" style="margin-top:0">Estimativa dos próximos 30 dias pelo ritmo de venda de cada produto (as últimas 4 semanas pesam mais), somando os pedidos recorrentes e os empenhos em aberto. ${r.sazMsg}</p>
+    ${curto ? `<p class="aviso-inline">📏 Histórico curto: a empresa vende desde ${dataBR(d.primeira_venda || d.inicio)} (${r.hist} dias). A previsão fica mais firme com 3 meses de vendas, e a sazonalidade (mês a mês do ano anterior) entra quando houver 13 meses.</p>` : ''}
+    <div class="grade cc-kpis"><div class="kpi"><strong>${brl(r.total)}</strong><small>previsto nos próximos 30 dias</small></div>
+      <div class="kpi"><strong>${brl(r.base)}</strong><small>pelo ritmo das vendas</small></div>
+      <div class="kpi"><strong>${brl(r.total - r.base)}</strong><small>já combinado (recorrentes e empenhos)</small></div>
+      <div class="kpi"><strong>${faltar.length}</strong><small>produtos que podem faltar</small></div></div>
+    ${ms.length ? `<div class="card"><h2 style="margin-top:0">Vendas por mês e previsão</h2><div class="pv-graf">${ms.map((m) => barra(rotMes6(m.m), Number(m.t), false, `${rotMes6(m.m)}: ${brl(m.t)} em ${m.n} vendas`)).join('')}${barra('próx. 30 d', r.total, true, `Previsão: ${brl(r.total)}`)}</div><small class="pv-leg"><i></i> vendido <i class="prev"></i> previsão</small></div>` : ''}
+    ${(evs || []).length ? `<div class="card"><h2 style="margin-top:0">📅 Eventos que mexem nas vendas</h2>${evs.map((e) => `<div class="pv-ev"><b>${esc(e.nome)}</b> <small>${dataBR(e.quando)}${e.ate && e.ate !== e.quando ? ' a ' + dataBR(e.ate) : ''} · em ${e.faltam} dia${e.faltam === 1 ? '' : 's'}${e.confirmado ? '' : ' · data a confirmar'}</small><br><small>${esc(e.produtos || '')}</small></div>`).join('')}<a class="btn" href="#/vendas/oportunidades">Ver oportunidades da semana</a></div>` : ''}
+    ${sobe.length ? `<div class="card"><h2 style="margin-top:0">📈 Vão vender mais</h2><p class="dica" style="margin-top:0">Ritmo das últimas 4 semanas bem acima das 8 anteriores.</p>${sobe.map((x) => `<div class="pv-ev"><b>${esc(x.p.description)}</b> <span class="selo vendido">+${nf6((x.tend - 1) * 100)}%</span><br><small>${nf6(x.vendeu30)} un nos últimos 30 dias · previsto ${nf6(x.prev)} un</small></div>`).join('')}</div>` : ''}
+    ${faltar.length ? `<div class="card"><h2 style="margin-top:0">⚠️ Pode faltar</h2><div class="tabela"><table><thead><tr><th>Produto</th><th class="num">Estoque</th><th class="num">Previsto</th><th class="num">Comprar</th></tr></thead><tbody>${faltar.map((x) => `<tr><td>${esc(x.p.description)}<br><small>cód. ${esc(x.p.code)}</small></td><td class="num">${nf6(x.p.stock)}</td><td class="num">${nf6(x.prev)}</td><td class="num"><b>${nf6(Math.ceil(x.falta))}</b></td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    <div class="card"><h2 style="margin-top:0">Previsão por produto</h2>${top.length ? `<div class="tabela"><table><thead><tr><th>Produto</th><th class="num esconde-cel">Vendeu (30 d)</th><th class="num">Previsto (30 d)</th><th class="num esconde-cel">Combinado</th><th class="num">Valor</th><th class="esconde-cel">Tendência</th></tr></thead><tbody>
+      ${top.map((x) => `<tr><td>${esc(x.p.description)}<br><small>cód. ${esc(x.p.code)} · estoque ${nf6(x.p.stock)}</small></td><td class="num esconde-cel">${nf6(x.vendeu30)}</td><td class="num"><b>${nf6(x.prev)}</b></td><td class="num esconde-cel">${x.rec + x.emp ? nf6(x.rec + x.emp) : '—'}</td><td class="num">${brl(x.valor)}</td><td class="esconde-cel">${x.tend == null ? '<small>—</small>' : x.tend >= 1.15 ? `<span style="color:var(--green-d)">▲ ${nf6((x.tend - 1) * 100)}%</span>` : x.tend <= 0.85 ? `<span style="color:var(--red)">▼ ${nf6((1 - x.tend) * 100)}%</span>` : '<small>estável</small>'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Sem vendas suficientes para prever.</p>'}</div>`;
+}
+
+// ---- 42 Catálogo por segmento ----
+const SEG_TERMOS = {
+  'Escolas e creches': ['papel higienico', 'papel toalha', 'sabonete', 'alcool', 'desinfetante', 'agua sanitaria', 'saco de lixo', 'saco lixo', 'detergente', 'rodo', 'vassoura', 'pano', 'copo descart'],
+  'Clínicas e saúde': ['alcool', 'sabonete', 'papel toalha', 'luva', 'desinfetante', 'hipoclorito', 'agua sanitaria', 'saco de lixo', 'saco lixo', 'quaternario', 'lencol', 'mascara', 'touca', 'papel higienico'],
+  'Restaurantes e lanchonetes': ['detergente', 'desengordurante', 'esponja', 'agua sanitaria', 'saco de lixo', 'saco lixo', 'copo descart', 'prato descart', 'guardanapo', 'papel toalha', 'luva', 'touca', 'pote', 'marmit', 'filme', 'papel aluminio', 'talher'],
+  'Hotéis e pousadas': ['papel higienico', 'sabonete', 'shampoo', 'amaciante', 'sabao', 'lava roupa', 'alvejante', 'desinfetante', 'saco de lixo', 'saco lixo', 'aromatizante', 'odorizador', 'lustra'],
+  'Mercados e padarias': ['saco de lixo', 'saco lixo', 'detergente', 'desinfetante', 'agua sanitaria', 'luva', 'touca', 'papel toalha', 'bobina', 'saco plastico', 'embalagem', 'filme'],
+  'Condomínios': ['desinfetante', 'agua sanitaria', 'saco de lixo', 'saco lixo', 'rodo', 'vassoura', 'pano', 'limpa piso', 'cera', 'papel higienico', 'mop', 'balde'],
+  'Empresas de limpeza': ['desinfetante', 'agua sanitaria', 'detergente', 'multiuso', 'limpa piso', 'saco de lixo', 'saco lixo', 'rodo', 'mop', 'luva', 'balde', 'pano', 'cera', 'removedor', 'limpa vidro'],
+  'Salões e estética': ['alcool', 'papel toalha', 'toalha', 'luva', 'sabonete', 'desinfetante', 'lencol', 'saco de lixo', 'saco lixo'],
+  'Academias e esportes': ['alcool', 'papel toalha', 'sabonete', 'desinfetante', 'saco de lixo', 'saco lixo', 'papel higienico', 'multiuso'],
+  'Veterinárias e pet': ['desinfetante', 'agua sanitaria', 'saco de lixo', 'saco lixo', 'luva', 'papel toalha', 'eliminador', 'alcool'],
+  'Lavanderias': ['sabao', 'lava roupa', 'amaciante', 'alvejante', 'tira mancha', 'agua sanitaria'],
+  'Lava-jatos e oficinas': ['detergente', 'desengraxante', 'shampoo', 'limpa pneu', 'pano', 'estopa', 'flanela', 'luva', 'sabao'],
+  'Escritórios': ['papel higienico', 'papel toalha', 'copo descart', 'sabonete', 'alcool', 'multiuso', 'lustra', 'saco de lixo', 'saco lixo', 'desinfetante'],
+  'Órgãos públicos': ['papel higienico', 'papel toalha', 'sabonete', 'desinfetante', 'agua sanitaria', 'detergente', 'saco de lixo', 'saco lixo', 'copo descart', 'alcool', 'vassoura', 'rodo'],
+  'Igrejas e associações': ['copo descart', 'papel higienico', 'desinfetante', 'saco de lixo', 'saco lixo', 'detergente'],
+  'Lazer e eventos': ['copo descart', 'prato descart', 'guardanapo', 'saco de lixo', 'saco lixo', 'papel higienico', 'papel toalha', 'agua sanitaria', 'desinfetante', 'talher'],
+};
+const SEG_PADRAO = ['papel higienico', 'desinfetante', 'agua sanitaria', 'detergente', 'saco de lixo', 'saco lixo', 'sabonete', 'papel toalha'];
+async function telaCatalogoSegmento(qs) {
+  const ps = new URLSearchParams((qs || '').replace(/^\?/, '')), segIni = ps.get('seg') || '', paraIni = ps.get('para') || '';
+  app.innerHTML = `${secao('produtos', '#/produtos/catalogo-segmento')}
+    <p class="dica" style="margin-top:0">Monte um catálogo em PDF só com os produtos de um ramo (escola, clínica, restaurante…) para mandar ao cliente ou ao lead da prospecção. Entram primeiro os produtos que os clientes desse ramo já compram, depois os típicos do ramo. Marque ou desmarque à vontade.</p>
+    <div class="linha" style="align-items:flex-end"><div style="flex:1 1 220px"><label>Segmento</label><select id="csSeg"><option value="">Escolha…</option>${SEGMENTOS.map((s) => `<option${s === segIni ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
+      <div style="flex:1 1 220px"><label>Preparado para (opcional)</label><input id="csPara" value="${esc(paraIni)}" placeholder="nome da empresa"></div>
+      <div style="flex:0 0 auto"><label class="check"><input type="checkbox" id="csPreco" checked> Mostrar preços</label></div></div>
+    <div id="cs"></div>`;
+  const prods = (await ok(sb.from('products').select('id,code,description,brand,unit,price,price_wholesale,stock').eq('active', true).order('description').limit(5000))).filter((p) => Number(p.price) > 0);
+  const porId = Object.fromEntries(prods.map((p) => [p.id, p]));
+  let marc = new Set(), lista = [];
+  const desenhar = () => {
+    const q = edNrm($('#csQ')?.value || '');
+    const vis = q ? prods.filter((p) => edNrm(p.description + ' ' + (p.brand || '') + ' ' + p.code).includes(q)) : lista;
+    $('#csLista').innerHTML = vis.slice(0, 300).map((p) => `<label class="cs-it${marc.has(p.id) ? ' on' : ''}"><input type="checkbox" data-id="${p.id}"${marc.has(p.id) ? ' checked' : ''}><span><b>${esc(nomeCatalogo(p.description))}</b><small>${esc([p.brand, p.unit, 'cód. ' + p.code].filter(Boolean).join(' · '))}${p._n ? ` · <span class="selo vendido">${p._n} cliente${p._n === 1 ? '' : 's'} do ramo compra${p._n === 1 ? '' : 'm'}</span>` : ''}${Number(p.stock) > 0 ? '' : ' · <b style="color:var(--red)">sem estoque</b>'}</small></span><span class="cs-pr">${brl(p.price)}</span></label>`).join('') || '<p class="vazio">Nada encontrado.</p>';
+    $('#csConta').textContent = `${marc.size} produto(s) marcados`;
+    $$('#csLista input[data-id]').forEach((c) => (c.onchange = () => { if (c.checked) marc.add(c.dataset.id); else marc.delete(c.dataset.id); c.closest('.cs-it').classList.toggle('on', c.checked); $('#csConta').textContent = `${marc.size} produto(s) marcados`; }));
+  };
+  const carregar = async () => {
+    const seg = $('#csSeg').value;
+    if (!seg) { $('#cs').innerHTML = '<p class="vazio">Escolha o segmento.</p>'; return; }
+    $('#cs').innerHTML = '<p class="carregando">Separando os produtos…</p>';
+    const comprados = await ok(sb.rpc('catalogo_segmento', { p_segmento: seg })).catch(() => []);
+    prods.forEach((p) => delete p._n);
+    const vistos = new Set(), termos = SEG_TERMOS[seg] || SEG_PADRAO;
+    lista = [];
+    for (const c of comprados || []) { const p = porId[c.p]; if (p && !vistos.has(p.id)) { p._n = c.clientes; lista.push(p); vistos.add(p.id); } }
+    const tipicos = prods.filter((p) => !vistos.has(p.id) && bateTermo6(p.description, termos)).sort((a, b) => (Number(b.stock) > 0) - (Number(a.stock) > 0) || termos.findIndex((t) => bateTermo6(a.description, [t])) - termos.findIndex((t) => bateTermo6(b.description, [t])));
+    lista.push(...tipicos);
+    marc = new Set(lista.filter((p) => Number(p.stock) > 0).slice(0, 40).map((p) => p.id));
+    $('#cs').innerHTML = `<div class="card"><div class="cf-topo"><b id="csConta"></b><div class="cf-acoes"><button class="btn" id="csNada">Desmarcar todos</button><button class="btn pri" id="csPdf">📄 Gerar catálogo (PDF)</button></div></div>
+      <input id="csQ" placeholder="Procurar outro produto para incluir" style="margin-top:8px"><div id="csLista" class="cs-lista"></div></div>`;
+    $('#csQ').oninput = () => desenhar();
+    $('#csNada').onclick = () => { marc.clear(); desenhar(); };
+    $('#csPdf').onclick = async () => {
+      const sel = prods.filter((p) => marc.has(p.id));
+      if (!sel.length) return aviso('Marque pelo menos um produto.');
+      const b = $('#csPdf'); b.disabled = true; b.textContent = 'Gerando…';
+      try { const ordem = [...lista.filter((p) => marc.has(p.id)), ...sel.filter((p) => !lista.includes(p))]; await pdfCatalogoSegmento(seg, ordem, $('#csPara').value.trim(), $('#csPreco').checked); } catch (e) { falhou(e); }
+      b.disabled = false; b.textContent = '📄 Gerar catálogo (PDF)';
+    };
+    desenhar();
+  };
+  $('#csSeg').onchange = () => carregar().catch(falhou);
+  await carregar();
+}
+async function pdfCatalogoSegmento(seg, itens, para, comPreco) {
+  const c = S.empresa || {}, { jsPDF } = window.jspdf, pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+  const [logo, fotos] = await Promise.all([carregarLogo(), Promise.all(itens.map((i) => fotoParaPdf(i.code)))]);
+  const NAVY = [3, 35, 68], VERDE = [108, 197, 49], TINTA = [13, 42, 74], CINZA = [96, 114, 138], LINHA = [223, 231, 240], FUNDO = [244, 247, 251];
+  const M = 12, L = 210 - M * 2, FT = 16;
+  const txt = (t, x, y, o = {}) => { pdf.setFont('helvetica', o.b ? 'bold' : 'normal'); pdf.setFontSize(o.s || 9); pdf.setTextColor(...(o.c || TINTA)); pdf.text(t, x, y, o.a ? { align: o.a } : undefined); };
+  const data = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' });
+  cabecalhoPdf(pdf, c, logo, 'CATÁLOGO', seg, `Preços de ${data}`);
+  let y = 50;
+  if (para) { pdf.setFillColor(...FUNDO); pdf.setDrawColor(...LINHA); pdf.setLineWidth(0.3); pdf.roundedRect(M, y, L, 16, 2.5, 2.5, 'FD'); txt('PREPARADO PARA', M + 5, y + 6, { s: 6.5, b: true, c: CINZA }); txt(pdf.splitTextToSize(para, L - 10)[0], M + 5, y + 12, { s: 12, b: true }); y += 22; }
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9.5); pdf.setTextColor(...TINTA);
+  const intro = pdf.splitTextToSize(`Seleção de produtos de limpeza, higiene e descartáveis para ${seg.toLocaleLowerCase('pt-BR')}. ${comPreco ? 'Preço de atacado a partir de 6 unidades do mesmo item. ' : ''}Entrega em Barreiras e região. Peça o seu orçamento pelo WhatsApp${c.phone ? ' ' + c.phone : ''}.`, L);
+  pdf.text(intro, M, y, { lineHeightFactor: 1.35 }); y += intro.length * 4.6 + 3;
+  const head = comPreco ? [['', 'Produto', 'Varejo', 'Atacado (6+)']] : [['', 'Produto']];
+  const atac = (p) => { const a = Number(p.price_wholesale); return a > 0 && a < Number(p.price) ? brl(a) : '—'; };
+  pdf.autoTable({
+    startY: y, margin: { left: M, right: M, top: 22, bottom: 20 }, head, rowPageBreak: 'avoid', theme: 'plain',
+    body: itens.map((p) => comPreco ? ['', nomeCatalogo(p.description), brl(p.price), atac(p)] : ['', nomeCatalogo(p.description)]),
+    styles: { font: 'helvetica', fontSize: 9, cellPadding: 2, textColor: TINTA, lineColor: LINHA, lineWidth: { bottom: 0.2 }, valign: 'middle', minCellHeight: FT + 3 },
+    headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8, lineWidth: 0, minCellHeight: 0 },
+    columnStyles: { 0: { cellWidth: FT + 4 }, 1: { valign: 'top', fontStyle: 'bold', cellPadding: { top: 3.5, bottom: 6, left: 2, right: 2 } }, 2: { cellWidth: 28, halign: 'right' }, 3: { cellWidth: 30, halign: 'right', fontStyle: 'bold', textColor: [60, 140, 30] } },
+    didParseCell: (d) => { if (d.section === 'head' && d.column.index >= 2) d.cell.styles.halign = 'right'; },
+    didDrawCell: (d) => {
+      if (d.section !== 'body') return;
+      const p = itens[d.row.index];
+      if (d.column.index === 1 && p) txt([p.brand, p.unit, 'cód. ' + p.code].filter(Boolean).join(' · '), d.cell.x + 2, d.cell.y + d.cell.height - 3, { s: 7.3, c: CINZA });
+      if (d.column.index === 0) { const f = fotos[d.row.index]; if (f) pdf.addImage(f, 'JPEG', d.cell.x + 2, d.cell.y + (d.cell.height - FT) / 2, FT, FT); else { pdf.setFillColor(...FUNDO); pdf.roundedRect(d.cell.x + 2, d.cell.y + (d.cell.height - FT) / 2, FT, FT, 1.5, 1.5, 'F'); } }
+    },
+    didDrawPage: (d) => { if (d.pageNumber > 1) { pdf.setFillColor(...NAVY); pdf.rect(0, 0, 210, 14, 'F'); txt(`${c.name || 'HIGIVARO'}  •  Catálogo ${seg}`, M, 9, { s: 9, b: true, c: [255, 255, 255] }); if (para) txt(para, 210 - M, 9, { s: 8, c: [220, 232, 245], a: 'right' }); } },
+  });
+  y = pdf.lastAutoTable.finalY + 6;
+  if (y > 262) { pdf.addPage(); y = 24; }
+  pdf.setFillColor(...VERDE); pdf.rect(M, y - 4, 1.6, 5.5, 'F'); txt('Como pedir', M + 4, y, { s: 11, b: true, c: NAVY });
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(...TINTA);
+  pdf.text(pdf.splitTextToSize(`Mande a lista com as quantidades pelo WhatsApp${c.phone ? ' ' + c.phone : ''}${c.email ? ' ou pelo e-mail ' + c.email : ''}. ${comPreco ? 'Preços sujeitos a alteração sem aviso; confira no orçamento. ' : ''}Temos outros produtos além destes: é só perguntar.`, L), M, y + 6, { lineHeightFactor: 1.35 });
+  rodapePdf(pdf, c);
+  pdf.save(`Catalogo-HIGIVARO-${semAcento(seg).replace(/[^a-z0-9]+/g, '-')}${para ? '-' + semAcento(para).replace(/[^a-z0-9]+/g, '-').slice(0, 30) : ''}.pdf`);
+}
+
+// ---- 87 Simulador: sair do MEI ----
+// Simples Nacional (LC 123/2006, anexos I e III): alíquota efetiva = (RBT12 × nominal − dedução) / RBT12.
+const ANEXO_I = [[180000, 4, 0], [360000, 7.3, 5940], [720000, 9.5, 13860], [1800000, 10.7, 22500], [3600000, 14.3, 87300], [4800000, 19, 378000]];
+const ANEXO_III = [[180000, 6, 0], [360000, 11.2, 9360], [720000, 13.5, 17640], [1800000, 16, 35640], [3600000, 21, 125640], [4800000, 33, 648000]];
+const aliqSimples = (rbt12, anexo) => { const r = Math.max(0, rbt12); if (!r) return anexo[0][1] / 100; const f = anexo.find((x) => r <= x[0]) || anexo[anexo.length - 1]; return Math.max(0, (r * f[1] / 100 - f[2]) / r); };
+// Mês a mês: faturamento projetado, acumulado do ano × teto do MEI, custo de ficar no MEI e de ser ME no Simples.
+function simularMei(o) {
+  const linhas = [], hist = { ...o.historico }, abertura = o.abertura || '';
+  let m = o.inicio, fat = o.mensal;
+  for (let k = 0; k < o.meses; k++) {
+    const ano = Number(m.slice(0, 4)), anoAb = abertura && Number(abertura.slice(0, 4)) === ano;
+    const teto = anoAb ? o.tetoAnual / 12 * (13 - Number(abertura.slice(5, 7))) : o.tetoAnual;
+    if (k === 0) fat = Math.max(hist[m] || 0, fat); // mês corrente: o que já vendeu ou a estimativa, o maior
+    hist[m] = fat;
+    const doAno = Object.entries(hist).filter(([mm]) => mm.startsWith(ano + '-') && (!abertura || mm >= abertura.slice(0, 7)) && mm <= m).reduce((s, [, v]) => s + v, 0);
+    // RBT12: 12 meses anteriores; com menos de 12 meses de atividade, a média dos meses × 12 (regra de início de atividade).
+    const ant = []; for (let j = 1; j <= 12; j++) { const d = new Date(Date.UTC(ano, Number(m.slice(5, 7)) - 1 - j, 15)).toISOString().slice(0, 7); if (!abertura || d >= abertura.slice(0, 7)) ant.push(hist[d] || 0); }
+    const rbt12 = ant.length >= 12 ? ant.reduce((s, v) => s + v, 0) : ant.length ? ant.reduce((s, v) => s + v, 0) / ant.length * 12 : fat * 12;
+    const aI = aliqSimples(rbt12, ANEXO_I), aIII = aliqSimples(rbt12, ANEXO_III);
+    const dasMe = fat * (1 - o.pctServ) * aI + fat * o.pctServ * aIII;
+    const me = dasMe + o.contador + o.proLabore * 0.11;
+    linhas.push({ m, ano, fat, doAno, teto, pct: teto ? doAno / teto * 100 : 0, rbt12, aliq: fat ? dasMe / fat : aI, mei: o.dasMei, dasMe, me });
+    fat *= 1 + o.cresc / 100;
+    m = new Date(Date.UTC(ano, Number(m.slice(5, 7)), 15)).toISOString().slice(0, 7);
+  }
+  // O primeiro ano que passa do teto decide: até 20% acima, vira ME em 1º de janeiro do ano seguinte; mais de 20%, desde o início do ano
+  // (ou da abertura). Daí em diante não há mais MEI para comparar.
+  let evento = null;
+  for (const y of [...new Set(linhas.map((x) => x.ano))]) {
+    const ls = linhas.filter((x) => x.ano === y), e120 = ls.find((x) => x.pct > 120), e100 = ls.find((x) => x.pct > 100);
+    if (e120) { evento = { tipo: 'estoura', linha: e120, desde: abertura && Number(abertura.slice(0, 4)) === y ? abertura.slice(0, 7) : `${y}-01` }; break; }
+    if (e100) { evento = { tipo: 'passa', linha: e100, desde: `${y + 1}-01` }; break; }
+  }
+  if (evento) linhas.forEach((x) => { if (x.m >= evento.desde) { x.mei = null; x.forcado = true; } });
+  linhas.evento = evento;
+  return linhas;
+}
+async function telaSairMei() {
+  if (!pode('financeiro')) { app.innerHTML = '<p class="vazio">Acesso restrito ao Financeiro.</p>'; return; }
+  app.innerHTML = `${abasFinanceiro('sair-mei')}<div id="sm"><p class="carregando">Carregando…</p></div>`;
+  const h = hoje(), ano = Number(h.slice(0, 4));
+  const [fa, fb, cfgRow] = await Promise.all([ok(sb.rpc('mei_faturamento', { p_ano: ano - 1 })).catch(() => null), ok(sb.rpc('mei_faturamento', { p_ano: ano })), ok(sb.from('company_settings').select('mei_config').eq('id', 1).single()).catch(() => ({}))]);
+  const cfg = cfgRow?.mei_config || {}, historico = {}; let serv = 0, tot = 0;
+  for (const f of [fa, fb].filter(Boolean)) for (const x of f.meses || []) { const mm = `${f.ano}-${String(x.mes).padStart(2, '0')}`, v = Number(x.com_nf) + Number(x.sem_nf) + Number(x.servicos); if (mm <= h.slice(0, 7) && (v || mm >= String(fb.abertura || '').slice(0, 7))) { historico[mm] = v; serv += Number(x.servicos); tot += v; } }
+  const ult = Object.keys(historico).sort().filter((mm) => mm < h.slice(0, 7)).slice(-3), mediaUlt = ult.length ? ult.reduce((s, mm) => s + historico[mm], 0) / ult.length : (historico[h.slice(0, 7)] || 0);
+  const d1 = dasMei(cfg, ano + 1), d0 = dasMei(cfg, ano), das = d1.sm ? d1.total : d0.sm ? d0.total : 0; // sem o salário mínimo do ano que vem, usa o deste ano
+  $('#sm').innerHTML = `<p class="dica" style="margin-top:0">Compare, mês a mês, quanto a HIGIVARO paga ficando no MEI e quanto pagaria como ME no Simples Nacional, e veja em que mês o faturamento passa do teto. É uma estimativa para conversar com o contador: as regras de enquadramento e a data certa da mudança são com ele.</p>
+    <div class="card"><div class="linha" style="align-items:flex-end">
+      <div style="flex:1 1 170px"><label>Faturamento por mês (R$)</label><input id="smFat" inputmode="decimal" value="${nf6(mediaUlt, 2)}"><small>média dos últimos meses fechados</small></div>
+      <div style="flex:1 1 130px"><label>Crescimento ao mês (%)</label><input id="smCres" inputmode="decimal" value="0"></div>
+      <div style="flex:1 1 130px"><label>Serviços (% do faturamento)</label><input id="smServ" inputmode="decimal" value="${nf6(tot ? serv / tot * 100 : 0, 1)}"></div>
+      <div style="flex:1 1 130px"><label>DAS do MEI por mês (R$)</label><input id="smDas" inputmode="decimal" value="${nf6(das, 2)}"></div>
+      <div style="flex:1 1 130px"><label>Contador como ME (R$/mês)</label><input id="smCont" inputmode="decimal" value="350,00"><small>troque pelo valor do seu contador</small></div>
+      <div style="flex:1 1 130px"><label>Pró-labore (R$/mês)</label><input id="smPro" inputmode="decimal" value="0,00"><small>INSS de 11% entra na conta</small></div>
+      <div style="flex:0 1 120px"><label>Meses</label><select id="smMeses"><option>12</option><option selected>18</option><option>24</option></select></div></div></div>
+    <div id="smRes"></div>`;
+  const rodar = () => {
+    const o = { historico, abertura: fb.abertura, tetoAnual: Number(fb.teto_anual) || 81000, inicio: h.slice(0, 7), meses: Number($('#smMeses').value), mensal: num($('#smFat').value), cresc: num($('#smCres').value), pctServ: Math.min(100, num($('#smServ').value)) / 100, dasMei: num($('#smDas').value), contador: num($('#smCont').value), proLabore: num($('#smPro').value) };
+    const ls = simularMei(o), ev = ls.evento, x0 = ev?.linha, anoE = x0?.ano;
+    const resumo = !ev ? `✅ Nesse ritmo o faturamento fica dentro do teto do MEI nos próximos ${o.meses} meses.`
+      : ev.tipo === 'estoura' ? `🚨 Em <b>${rotMes6(x0.m)}</b> o faturamento de ${anoE} passa de 20% acima do teto (${brl(x0.teto * 1.2)}): o desenquadramento vale desde ${ev.desde === `${anoE}-01` ? 'o início do ano' : 'a abertura'}, com o Simples sobre todo o faturamento. <b>Fale com o contador antes de chegar lá</b>; pode valer pedir a mudança para ME antes.`
+      : `⚠️ Em <b>${rotMes6(x0.m)}</b> o faturamento de ${anoE} passa do teto (${brl(x0.teto)}), mas fica dentro dos 20% de tolerância (até ${brl(x0.teto * 1.2)}): o MEI segue até 31/12/${anoE}, paga-se o DAS complementar sobre o que passou e a empresa vira <b>ME em 01/01/${anoE + 1}</b>. Converse com o contador já em ${MESES_BR[Number(x0.m.slice(5, 7)) - 1]}.`;
+    const comp = ls.filter((x) => x.mei != null), depois = ls.filter((x) => x.forcado);
+    const cMei = comp.reduce((s, x) => s + x.mei, 0), cMe = comp.reduce((s, x) => s + x.me, 0);
+    const max = Math.max(...ls.map((x) => Math.max(x.me, x.mei || 0)), 1);
+    $('#smRes').innerHTML = `<div class="card"><p style="margin:0">${resumo}</p>
+      ${comp.length ? `<p class="dica" style="margin:8px 0 0">Enquanto pode ser MEI (${rotMes6(comp[0].m)} a ${rotMes6(comp[comp.length - 1].m)}): o MEI custa <b>${brl(cMei)}</b> e a ME custaria <b>${brl(cMe)}</b> (${cMe >= cMei ? `o MEI economiza ${brl(cMe - cMei)}` : `a ME sairia ${brl(cMei - cMe)} mais barata`}).${depois.length ? ` Como ME, a partir de ${rotMes6(depois[0].m)}, a estimativa é de <b>${brl(depois.reduce((s, x) => s + x.me, 0) / depois.length)} por mês</b> (DAS do Simples, contador e INSS).` : ''}</p>` : ''}</div>
+      <div class="tabela"><table class="sm-tab"><thead><tr><th>Mês</th><th class="num">Faturamento</th><th class="num esconde-cel">Acumulado no ano</th><th>Teto do MEI</th><th class="num">MEI</th><th class="num">ME (Simples)</th><th class="num esconde-cel">Alíquota ME</th></tr></thead><tbody>
+      ${ls.map((x) => `<tr class="${x.pct > 120 ? 'sm-estoura' : x.pct > 100 ? 'sm-passa' : ''}"><td>${rotMes6(x.m)}</td><td class="num">${brl(x.fat)}</td><td class="num esconde-cel">${brl(x.doAno)}</td>
+        <td><small>${nf6(x.pct)}% de ${brl(x.teto)}</small><i class="cc-barra" style="width:${Math.min(100, x.pct)}%;background:${x.pct > 120 ? 'var(--red)' : x.pct > 100 ? '#d98a00' : x.pct >= 80 ? '#d98a00' : 'var(--green-d)'}"></i></td>
+        <td class="num">${x.mei == null ? '<small>já seria ME</small>' : `${brl(x.mei)}<i class="sm-b mei" style="width:${x.mei / max * 100}%"></i>`}</td><td class="num">${brl(x.me)}<i class="sm-b me" style="width:${x.me / max * 100}%"></i></td><td class="num esconde-cel">${nf6(x.aliq * 100, 2)}%</td></tr>`).join('')}</tbody></table></div>
+      <p class="dica">Conta da ME: Simples Nacional anexo I (comércio) e anexo III (serviços; se a folha for menor que 28% do faturamento, serviços podem cair no anexo V, mais caro), mais o contador e o INSS de 11% do pró-labore. Não entram o ICMS de substituição tributária nem a diferença de alíquota de compras de fora da Bahia. O teto do MEI é de ${brl(o.tetoAnual)} por ano (proporcional no ano da abertura). Confirme tudo com o contador.</p>`;
+  };
+  $$('#sm input, #sm select').forEach((e) => (e.oninput = e.onchange = rodar));
+  rodar();
+}
+
+// ---- 175 + 178 Oportunidades da semana: clima de Barreiras e eventos da região ----
+const CLIMA_REGRAS = {
+  chuva: { rot: '🌧️ Semana de chuva', dica: 'Chão molhado e barro: ofereça limpeza de piso e saco de lixo.', termos: ['rodo', 'pano de chao', 'pano chao', 'desinfetante', 'limpa piso', 'saco de lixo', 'saco lixo', 'vassoura', 'balde', 'cera', 'tapete', 'capacho', 'mop', 'esfregao'], segs: ['Escolas e creches', 'Condomínios', 'Mercados e padarias', 'Clínicas e saúde', 'Empresas de limpeza', 'Lava-jatos e oficinas', 'Órgãos públicos'] },
+  calor: { rot: '🔥 Semana de calor forte', dica: 'Mais gente bebendo água e lavando tudo: ofereça descartáveis, água sanitária e higiene das mãos.', termos: ['agua sanitaria', 'copo descart', 'copos descart', 'sabonete', 'alcool', 'guardanapo', 'prato descart', 'garrafa', 'canudo'], segs: ['Restaurantes e lanchonetes', 'Lazer e eventos', 'Academias e esportes', 'Hotéis e pousadas', 'Mercados e padarias'] },
+  seco: { rot: '🏜️ Tempo seco e poeira', dica: 'Umidade baixa levanta poeira: ofereça lustra-móveis, pano multiuso e limpa-vidros.', termos: ['lustra', 'multiuso', 'limpa vidro', 'perflex', 'flanela', 'espanador', 'pano'], segs: ['Escritórios', 'Escolas e creches', 'Clínicas e saúde', 'Hotéis e pousadas'] },
+};
+const CLIMA_URL = 'https://api.open-meteo.com/v1/forecast?latitude=-12.15&longitude=-44.99&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,relative_humidity_2m_min&timezone=America%2FBahia&forecast_days=7';
+const climaTemas = (d) => [d.chuva >= 5 || d.prob >= 70 ? 'chuva' : '', d.max >= 33 ? 'calor' : '', d.umid != null && d.umid < 30 ? 'seco' : ''].filter(Boolean);
+const climaDia = (d) => climaTemas(d)[0] || '';
+async function telaOportunidades() {
+  app.innerHTML = `${secao('vendas', '#/vendas/oportunidades')}
+    <p class="dica" style="margin-top:0">O que oferecer nesta semana pela previsão do tempo em Barreiras (Open-Meteo) e pelos eventos da região, com os clientes que costumam comprar esses produtos.</p>
+    <div id="opClima"><p class="carregando">Lendo a previsão do tempo…</p></div><div id="opEv"></div>`;
+  const prods = ok(sb.from('products').select('id,code,description,brand,stock,price').eq('active', true).gt('stock', 0).limit(5000)).catch(() => []);
+  const quem = async (alvo, ids, segs) => {
+    alvo.innerHTML = '<p class="carregando">Procurando clientes…</p>';
+    try {
+      const cs = await ok(sb.rpc('clientes_que_compram', { p_produtos: ids, p_segmentos: segs }));
+      alvo.innerHTML = cs.length ? `<div class="tabela"><table><thead><tr><th>Cliente</th><th>Por quê</th><th>Última compra</th><th></th></tr></thead><tbody>${cs.slice(0, 20).map((c) => `<tr><td><b>${esc(c.name || '')}</b><br><small>${esc(c.segmento || 'sem segmento')}</small></td><td><small>${Number(c.qtd) > 0 ? `comprou ${nf6(c.qtd)} un desses produtos` : 'é do ramo'}</small></td><td>${c.ultima ? dataBR(c.ultima) : '<small>nunca comprou</small>'}</td><td>${c.phone ? `<a class="btn" href="tel:${soDig(c.phone)}">📞 ${esc(c.phone)}</a>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Nenhum cliente com esse perfil ainda. Que tal a prospecção?</p>';
+    } catch (e) { alvo.innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; }
+  };
+  // Clima
+  (async () => {
+    let dias = [];
+    try {
+      const j = await fetch(CLIMA_URL).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+      const dd = j.daily || {};
+      dias = (dd.time || []).map((t, i) => ({ t, max: dd.temperature_2m_max?.[i], min: dd.temperature_2m_min?.[i], chuva: Number(dd.precipitation_sum?.[i]) || 0, prob: Number(dd.precipitation_probability_max?.[i]) || 0, umid: dd.relative_humidity_2m_min?.[i] }));
+    } catch (e) { $('#opClima').innerHTML = `<p class="aviso-inline">Não consegui ler a previsão do tempo agora (${esc(e.message || e)}). Tente de novo mais tarde.</p>`; return; }
+    const temas = {}; dias.forEach((d) => climaTemas(d).forEach((k) => (temas[k] = temas[k] || []).push(d.t)));
+    const ic = { chuva: '🌧️', calor: '🔥', seco: '🏜️', '': '⛅' };
+    const ps = await prods;
+    const blocos = Object.keys(CLIMA_REGRAS).filter((k) => temas[k]).map((k) => { const r = CLIMA_REGRAS[k], its = ps.filter((p) => bateTermo6(p.description, r.termos)).sort((a, b) => Number(b.stock) - Number(a.stock)).slice(0, 10); return { k, r, its }; });
+    $('#opClima').innerHTML = `<div class="card"><h2 style="margin-top:0">Tempo em Barreiras nos próximos 7 dias</h2><div class="op-dias">${dias.map((d) => { const k = climaDia(d); return `<div class="op-dia ${k}"><small>${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(d.t + 'T12:00:00').getDay()]} ${d.t.slice(8, 10)}</small><b>${ic[k]}</b><span>${nf6(d.max)}° / ${nf6(d.min)}°</span><small>${d.chuva >= 0.5 ? nf6(d.chuva, 1).replace(',0', '') + ' mm' : 'sem chuva'}${d.umid != null ? ' · ' + nf6(d.umid) + '% umid.' : ''}</small></div>`; }).join('')}</div></div>
+      ${blocos.length ? blocos.map((b) => `<div class="card op-tema"><h2 style="margin-top:0">${b.r.rot} <small style="font-weight:400;color:var(--muted)">${temas[b.k].map((t) => dataBR(t).slice(0, 5)).join(', ')}</small></h2><p class="dica" style="margin-top:0">${b.r.dica}</p>
+        ${b.its.length ? `<div class="op-prods">${b.its.map((p) => `<span class="selo">${esc(p.description)} <small>(${nf6(p.stock)} em estoque)</small></span>`).join('')}</div>` : '<p class="vazio">Nenhum produto desse tipo em estoque.</p>'}
+        <p style="margin:8px 0 4px"><b>Para quem oferecer:</b> ${b.r.segs.map(esc).join(', ')}</p><button class="btn pri" data-tema="${b.k}">👥 Ver clientes para chamar</button><div class="op-quem" id="opQ-${b.k}"></div></div>`).join('')
+      : '<div class="card"><p style="margin:0">⛅ Semana sem chuva forte, calor extremo nem tempo muito seco. Foque nos eventos abaixo e nos <a href="#/vendas/recompra">clientes sumidos</a>.</p></div>'}`;
+    $$('#opClima [data-tema]').forEach((b) => (b.onclick = () => { const x = blocos.find((y) => y.k === b.dataset.tema); quem($('#opQ-' + x.k), x.its.map((p) => p.id), x.r.segs); }));
+  })().catch(falhou);
+  // Eventos
+  const evs = async () => {
+    const ls = await ok(sb.rpc('eventos_proximos', { p_dias: 150 })).catch(() => []);
+    $('#opEv').innerHTML = `<div class="card"><div class="cf-topo"><h2 style="margin:0">📅 Eventos da região</h2>${ehAdmin() ? '<button class="btn" id="evNovo">+ Evento</button>' : ''}</div>
+      <p class="dica">O aviso chega no celular quando falta o número de dias marcado em cada evento. Datas "a confirmar" precisam ser conferidas perto do evento.</p>
+      ${ls.length ? ls.map((e) => { const janela = e.faltam <= e.avisar_dias; return `<div class="op-ev${janela ? ' agora' : ''}"><div><b>${esc(e.nome)}</b> ${janela ? '<span class="selo vendido">hora de oferecer</span>' : `<small>aviso em ${dataBR(e.avisar_em)}</small>`}${e.confirmado ? '' : ' <span class="selo">data a confirmar</span>'}
+        <br><small>${dataBR(e.quando)}${e.ate && e.ate !== e.quando ? ' a ' + dataBR(e.ate) : ''} · ${esc(e.local || '')} · faltam ${e.faltam} dia${e.faltam === 1 ? '' : 's'}</small>
+        <br><small><b>Oferecer:</b> ${esc(e.produtos || '—')}</small><br><small><b>Para:</b> ${esc(e.publico || '—')}</small></div>
+        <div class="acoes" style="margin-top:6px">${(e.segmentos || []).length ? `<button class="btn" data-evq="${e.id}">👥 Clientes</button>` : ''}${ehAdmin() ? `<button class="btn" data-eved="${e.id}">✎</button>` : ''}</div><div class="op-quem" id="opE-${e.id}"></div></div>`; }).join('') : '<p class="vazio">Nenhum evento nos próximos meses.</p>'}</div>`;
+    $$('#opEv [data-evq]').forEach((b) => (b.onclick = () => { const e = ls.find((x) => String(x.id) === b.dataset.evq); quem($('#opE-' + e.id), [], e.segmentos || []); }));
+    $$('#opEv [data-eved]').forEach((b) => (b.onclick = () => dialogoEvento(ls.find((x) => String(x.id) === b.dataset.eved)).then((m) => m && evs()).catch(falhou)));
+    if ($('#evNovo')) $('#evNovo').onclick = () => dialogoEvento(null).then((m) => m && evs()).catch(falhou);
+  };
+  await evs();
+}
+async function dialogoEvento(e) {
+  const v = await dialogo(`<h2 style="margin-top:0">${e ? 'Editar evento' : 'Novo evento'}</h2>
+    <label>Nome</label><input id="evN" value="${esc(e?.nome || '')}">
+    <div class="linha"><div><label>Início</label><input id="evI" type="date" value="${esc(e?.inicio || '')}"></div><div><label>Fim (opcional)</label><input id="evF" type="date" value="${esc(e?.fim || '')}"></div></div>
+    <div class="linha"><div><label>Local</label><input id="evL" value="${esc(e?.local || 'Barreiras')}"></div><div><label>Avisar quantos dias antes</label><input id="evA" type="number" min="3" max="120" value="${e?.avisar_dias || 30}"></div></div>
+    <label>O que oferecer</label><input id="evP" value="${esc(e?.produtos || '')}">
+    <label>Para quem</label><input id="evQ" value="${esc(e?.publico || '')}">
+    <label>Segmentos dos clientes</label><select id="evS" multiple size="5">${SEGMENTOS.map((s) => `<option${(e?.segmentos || []).includes(s) ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>
+    <label class="check"><input type="checkbox" id="evC"${e?.confirmado ? ' checked' : ''}> Data confirmada</label> <label class="check"><input type="checkbox" id="evR"${!e || e.recorrente_anual ? ' checked' : ''}> Repete todo ano</label>
+    ${e ? '<label class="check"><input type="checkbox" id="evX"> Apagar este evento</label>' : ''}`, 'Salvar', () => {
+    const n = $('#evN').value.trim(), i = $('#evI').value; if (!n || !i) { aviso('Preencha o nome e o início.'); return undefined; }
+    return { nome: n, inicio: i, fim: $('#evF').value || null, local: $('#evL').value.trim() || null, avisar_dias: Math.min(120, Math.max(3, Number($('#evA').value) || 30)), produtos: $('#evP').value.trim() || null, publico: $('#evQ').value.trim() || null,
+      segmentos: [...$('#evS').selectedOptions].map((o) => o.value), confirmado: $('#evC').checked, recorrente_anual: $('#evR').checked, apagar: !!$('#evX')?.checked };
+  });
+  if (!v) return false;
+  const { apagar, ...reg } = v;
+  if (e && apagar) await ok(sb.from('eventos_regiao').update({ ativo: false }).eq('id', e.id));
+  else if (e) await ok(sb.from('eventos_regiao').update(reg).eq('id', e.id));
+  else await ok(sb.from('eventos_regiao').insert(reg));
+  aviso(apagar ? 'Evento apagado.' : 'Evento salvo.');
+  return true;
+}
+
+// ---- 128 Alertas da ANVISA ----
+const SIT_ANV = { cancelado: ['🚫 Cancelado ou inativo na ANVISA', 'O produto não está mais ativo na ANVISA. Pare de vender e fale com o fornecedor.', 'cancelada'], vencido: ['⌛ Validade do registro passou', 'A data de validade do registro passou. Confira no site da ANVISA se a revalidação foi pedida; se não foi, o produto não pode ser vendido.', 'aberto'], vencendo: ['⏳ Registro vence em breve', 'Vence nos próximos 60 dias. Peça ao fornecedor a confirmação da revalidação.', 'aberto'], nao_encontrado: ['❓ Número não encontrado', 'O número cadastrado no produto não aparece na lista da ANVISA. Confira se foi digitado certo (Produtos › Documentos).', ''], ok: ['✅ Regular', '', 'vendido'] };
+async function telaAnvisa() {
+  app.innerHTML = `${secao('produtos', '#/produtos/anvisa')}
+    <p class="dica" style="margin-top:0">Toda segunda o sistema confere, nos dados abertos da ANVISA, a situação do registro ou da notificação de cada produto que tem o número cadastrado (Produtos › Documentos). Aviso honesto: suspensões e recolhimentos publicados só no Diário Oficial não entram nesta lista; ela mostra a situação do registro.</p><div id="anv"><p class="carregando">Carregando…</p></div>`;
+  const ls = await ok(sb.from('anvisa_alertas').select('product_id,numero,situacao,vencimento,nome_anvisa,empresa,atualizado_anvisa,verificado_em,primeiro_em,products(code,description,brand,stock)').limit(2000));
+  const ordem = ['cancelado', 'vencido', 'vencendo', 'nao_encontrado', 'ok'], conta = Object.fromEntries(ordem.map((k) => [k, ls.filter((x) => x.situacao === k).length]));
+  const ult = ls.reduce((m, x) => (x.verificado_em > m ? x.verificado_em : m), '');
+  $('#anv').innerHTML = !ls.length ? '<p class="aviso-inline">A primeira conferência ainda não rodou. Ela roda sozinha toda segunda de madrugada (e depois de cada atualização do banco).</p>' : `
+    <div class="grade cc-kpis"><div class="kpi"><strong>${ls.length}</strong><small>números conferidos${ult ? ' em ' + dataBR(ult.slice(0, 10)) : ''}</small></div><div class="kpi"><strong style="color:${conta.cancelado ? 'var(--red)' : 'inherit'}">${conta.cancelado}</strong><small>cancelados ou inativos</small></div><div class="kpi"><strong>${conta.vencido + conta.vencendo}</strong><small>vencidos ou vencendo</small></div><div class="kpi"><strong>${conta.nao_encontrado}</strong><small>não encontrados</small></div></div>
+    ${ordem.filter((k) => k !== 'ok' && conta[k]).map((k) => `<div class="card"><h2 style="margin-top:0">${SIT_ANV[k][0]} <small style="font-weight:400;color:var(--muted)">(${conta[k]})</small></h2><p class="dica" style="margin-top:0">${SIT_ANV[k][1]}</p>
+      ${ls.filter((x) => x.situacao === k).map((x) => { const u = anvisaUrl(x.numero); return `<div class="anv-it"><b>${esc(x.products?.description || 'produto')}</b> <small>cód. ${esc(x.products?.code || '')} · estoque ${nf6(x.products?.stock)}</small>
+        <br><small>Nº ${esc(x.numero)}${x.vencimento ? ` · validade ${dataBR(x.vencimento)}` : ''}${x.nome_anvisa ? ` · na ANVISA: ${esc(x.nome_anvisa)}` : ''}${x.empresa ? ` (${esc(x.empresa)})` : ''}</small>
+        <br>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">Conferir no site da ANVISA</a>` : ''}</div>`; }).join('')}</div>`).join('')}
+    ${conta.ok ? `<details class="card"><summary><b>✅ Regulares (${conta.ok})</b></summary>${ls.filter((x) => x.situacao === 'ok').map((x) => `<div class="anv-it"><small><b>${esc(x.products?.description || '')}</b> · nº ${esc(x.numero)}${x.vencimento ? ' · validade ' + dataBR(x.vencimento) : ''}</small></div>`).join('')}</details>` : ''}`;
+}
+
+// ---- 129 Vigia das regras da nota fiscal ----
+const FONTE_VIGIA = { nfe: 'Portal da NF-e', nfse: 'NFS-e nacional', receita: 'Receita Federal' };
+async function telaVigia() {
+  app.innerHTML = `${abasFinanceiro('vigia')}
+    <p class="dica" style="margin-top:0">Toda segunda e quinta o sistema lê as notas técnicas da NF-e, a documentação da NFS-e nacional e as notícias da Receita sobre MEI, Simples e reforma tributária (CBS/IBS), e diz o que muda para a HIGIVARO. O que for importante avisa no celular.</p>
+    <div class="linha"><div style="flex:0 1 220px"><label>Mostrar</label><select id="vgRel"><option value="am">Alta e média importância</option><option value="a">Só alta</option><option value="t">Tudo</option></select></div>
+      <div style="flex:0 1 220px"><label>Fonte</label><select id="vgF"><option value="">Todas</option>${Object.entries(FONTE_VIGIA).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div><div id="vg"><p class="carregando">Carregando…</p></div>`;
+  const ls = (await ok(sb.from('vigia_fiscal').select('*').order('criado_em', { ascending: false }).limit(300))).sort((a, b) => String(b.data || b.criado_em).localeCompare(String(a.data || a.criado_em)));
+  const podeMarcar = ehAdmin() || pode('financeiro');
+  const desenhar = () => {
+    const r = $('#vgRel').value, f = $('#vgF').value;
+    const vis = ls.filter((x) => (r === 't' || (r === 'a' ? x.relevancia === 'alta' : x.relevancia !== 'baixa')) && (!f || x.fonte === f));
+    $('#vg').innerHTML = !ls.length ? '<p class="aviso-inline">A primeira leitura ainda não rodou. Ela roda sozinha segunda e quinta de manhã (e depois de cada atualização do banco).</p>'
+      : vis.map((x) => `<div class="card vg-it ${x.relevancia}${x.lido ? ' lido' : ''}"><div class="cf-topo"><div><span class="selo vg-${x.relevancia}">${x.relevancia === 'alta' ? 'importante' : x.relevancia === 'media' ? 'acompanhar' : 'pouco efeito'}</span> <small>${FONTE_VIGIA[x.fonte] || x.fonte} · ${dataBR((x.data || x.criado_em).slice(0, 10))}</small></div>
+        ${podeMarcar && !x.lido ? `<button class="btn" data-lido="${esc(x.chave)}">✓ Lido</button>` : x.lido ? '<small>lido</small>' : ''}</div>
+        <b>${esc(x.titulo)}</b>${x.resumo ? `<p style="margin:4px 0">${esc(x.resumo)}</p>` : ''}${x.para_nos ? `<p class="vg-nos"><b>Para a HIGIVARO:</b> ${esc(x.para_nos)}</p>` : ''}${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">Abrir na fonte</a>` : ''}</div>`).join('') || '<p class="vazio">Nada com esse filtro.</p>';
+    $$('#vg [data-lido]').forEach((b) => (b.onclick = async () => { try { await ok(sb.from('vigia_fiscal').update({ lido: true }).eq('chave', b.dataset.lido)); ls.find((x) => x.chave === b.dataset.lido).lido = true; desenhar(); } catch (e) { falhou(e); } }));
+  };
+  $('#vgRel').onchange = desenhar; $('#vgF').onchange = desenhar;
   desenhar();
 }
 

@@ -1,0 +1,34 @@
+# Vigia fiscal (script 92, lote 6): toda segunda e quinta às 6h (Brasília) lê as notas técnicas da NF-e, a documentação da NFS-e
+# nacional e as notícias da Receita sobre MEI, Simples e reforma tributária, e grava as novidades (Financeiro › Vigia fiscal).
+# O aviso no celular sai pela função "avisos". Também roda à mão em Actions › Vigia fiscal › Run workflow.
+# Segredo: SUPABASE_ACCESS_TOKEN. Repositório público: o log mostra só contagens.
+name: Vigia fiscal
+
+on:
+  schedule:
+    - cron: '41 9 * * 1,4'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['Banco (Supabase)']
+    types: [completed]
+
+concurrency:
+  group: vigia-fiscal
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  vigia:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PROJETO: mhwilrexiplamaziufmm
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ler as fontes e gravar as novidades
+        run: python3 .github/scripts/vigia_fiscal.py
