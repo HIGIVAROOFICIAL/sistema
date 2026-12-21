@@ -10300,22 +10300,45 @@ async function telaAnvisa() {
 const FONTE_VIGIA = { nfe: 'Portal da NF-e', nfse: 'NFS-e nacional', receita: 'Receita Federal' };
 async function telaVigia() {
   app.innerHTML = `${abasFinanceiro('vigia')}
-    <p class="dica" style="margin-top:0">Toda segunda e quinta o sistema lê as notas técnicas da NF-e, a documentação da NFS-e nacional e as notícias da Receita sobre MEI, Simples e reforma tributária (CBS/IBS), e diz o que muda para a HIGIVARO. O que for importante avisa no celular.</p>
+    <p class="dica" style="margin-top:0">Toda segunda e quinta o sistema lê as notas técnicas da NF-e, a documentação da NFS-e nacional e as notícias da Receita sobre MEI, Simples e reforma tributária (CBS/IBS). Cada novidade é <b>lida pela IA</b> na fonte oficial e o sistema <b>aplica sozinho</b> o que for necessário: salário mínimo do ano (valor do DAS-MEI) e teto do MEI mudam no sistema, prazos viram lembrete no celular e mudança na nota fiscal vira tarefa da T.I. Só aplica com o trecho da fonte e dentro das travas; dá para desfazer.</p>
+    <div id="vgPainel"></div>
     <div class="linha"><div style="flex:0 1 220px"><label>Mostrar</label><select id="vgRel"><option value="am">Alta e média importância</option><option value="a">Só alta</option><option value="t">Tudo</option></select></div>
       <div style="flex:0 1 220px"><label>Fonte</label><select id="vgF"><option value="">Todas</option>${Object.entries(FONTE_VIGIA).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div><div id="vg"><p class="carregando">Carregando…</p></div>`;
-  const ls = (await ok(sb.from('vigia_fiscal').select('*').order('criado_em', { ascending: false }).limit(300))).sort((a, b) => String(b.data || b.criado_em).localeCompare(String(a.data || a.criado_em)));
-  const podeMarcar = ehAdmin() || pode('financeiro');
+  const [ls0, aps, st] = await Promise.all([
+    ok(sb.from('vigia_fiscal').select('*').order('criado_em', { ascending: false }).limit(300)),
+    ok(sb.from('vigia_aplicacoes').select('*').order('criado_em', { ascending: false }).limit(300)).catch(() => []),
+    sb.functions.invoke('edital', { body: { acao: 'status' } }).then((r) => r.data).catch(() => null),
+  ]);
+  const ls = ls0.sort((a, b) => String(b.data || b.criado_em).localeCompare(String(a.data || a.criado_em)));
+  const podeMarcar = ehAdmin() || pode('financeiro'), hj = hoje();
+  const porChave = {}; aps.forEach((x) => (porChave[x.chave] = porChave[x.chave] || []).push(x));
+  const SIT = { aplicado: ['✅', 'aplicado'], recusado: ['⛔', 'recusado pela trava'], desfeito: ['↩️', 'desfeito'], feito: ['✓', 'feito'] };
+  const chip = (x) => x.tipo === 'parametro' ? `<span class="vg-ap ${x.situacao}" title="${esc(x.trecho || '')}">${SIT[x.situacao][0]} ${esc(x.descricao)}${x.situacao === 'recusado' ? ` <small>(${esc(x.motivo || 'recusado')})</small>` : x.situacao === 'desfeito' ? ' <small>(desfeito)</small>' : ''}</span>`
+    : x.tipo === 'prazo' ? `<span class="vg-ap prazo" title="${esc(x.trecho || '')}">📅 ${dataBR(x.data)}: ${esc(x.descricao)}</span>`
+    : `<span class="vg-ap ti${x.situacao === 'feito' ? ' feito' : ''}" title="${esc(x.trecho || '')}">🛠️ T.I.: ${esc(x.descricao)}${x.data ? ` (a partir de ${dataBR(x.data)})` : ''}${x.situacao === 'feito' ? ' ✓' : ''}</span>`;
+  const painel = () => {
+    const pend = ls.filter((x) => !x.analisado_em && x.relevancia !== 'baixa').length;
+    const params = aps.filter((x) => x.tipo === 'parametro').slice(0, 8), prazos = aps.filter((x) => x.tipo === 'prazo' && x.data >= hj).sort((a, b) => a.data.localeCompare(b.data)), tis = aps.filter((x) => x.tipo === 'ti' && x.situacao === 'aplicado');
+    $('#vgPainel').innerHTML = `${st && st.chave === false ? '<p class="aviso-inline">⚠️ A IA ainda não está ligada (falta a chave do Google na função): o sistema mostra as novidades, mas não consegue ler e aplicar sozinho.</p>' : pend ? `<p class="dica">🤖 ${pend} ${pend === 1 ? 'novidade esperando' : 'novidades esperando'} a leitura (o sistema tenta de hora em hora).</p>` : ''}
+      ${params.length || prazos.length || tis.length ? `<div class="card vg-painel"><h3 style="margin-top:0">O que o sistema fez</h3>
+        ${params.length ? `<p class="vg-sub">Valores mudados no sistema</p>${params.map((x) => `<div class="vg-linha">${chip(x)}<small>${dataHoraBR(x.criado_em)}</small>${x.situacao === 'aplicado' && podeMarcar ? `<button class="btn" data-desf="${x.id}">↩️ Desfazer</button>` : ''}</div>`).join('')}` : ''}
+        ${prazos.length ? `<p class="vg-sub">Próximos prazos (avisa no celular 3 dias antes e no dia)</p>${prazos.map((x) => `<div class="vg-linha">${chip(x)}${x.data <= somaDias6(hj, 3) ? ' <b style="color:var(--red)">perto</b>' : ''}</div>`).join('')}` : ''}
+        ${tis.length ? `<p class="vg-sub">Tarefas da T.I. (o programa da nota precisa acompanhar)</p>${tis.map((x) => `<div class="vg-linha">${chip(x)}${podeMarcar ? `<button class="btn" data-feito="${x.id}">✓ Feito</button>` : ''}</div>`).join('')}` : ''}</div>` : ''}`;
+    $$('#vgPainel [data-desf]').forEach((b) => (b.onclick = async () => { if (!(await confirmar('Desfazer esta mudança?\nO valor volta a ser o de antes.'))) return; try { await ok(sb.rpc('vigia_desfazer', { p_id: Number(b.dataset.desf) })); aps.find((x) => x.id === Number(b.dataset.desf)).situacao = 'desfeito'; aviso('Desfeito: o valor voltou ao de antes.'); painel(); desenhar(); } catch (e) { falhou(e); } }));
+    $$('#vgPainel [data-feito]').forEach((b) => (b.onclick = async () => { try { await ok(sb.rpc('vigia_desfazer', { p_id: Number(b.dataset.feito) })); aps.find((x) => x.id === Number(b.dataset.feito)).situacao = 'feito'; painel(); desenhar(); } catch (e) { falhou(e); } }));
+  };
   const desenhar = () => {
     const r = $('#vgRel').value, f = $('#vgF').value;
     const vis = ls.filter((x) => (r === 't' || (r === 'a' ? x.relevancia === 'alta' : x.relevancia !== 'baixa')) && (!f || x.fonte === f));
     $('#vg').innerHTML = !ls.length ? '<p class="aviso-inline">A primeira leitura ainda não rodou. Ela roda sozinha segunda e quinta de manhã (e depois de cada atualização do banco).</p>'
-      : vis.map((x) => `<div class="card vg-it ${x.relevancia}${x.lido ? ' lido' : ''}"><div class="cf-topo"><div><span class="selo vg-${x.relevancia}">${x.relevancia === 'alta' ? 'importante' : x.relevancia === 'media' ? 'acompanhar' : 'pouco efeito'}</span> <small>${FONTE_VIGIA[x.fonte] || x.fonte} · ${dataBR((x.data || x.criado_em).slice(0, 10))}</small></div>
+      : vis.map((x) => { const ia = x.analisado_em && x.analise && !x.analise.pulado && !x.analise.erro, acs = porChave[x.chave] || [];
+        return `<div class="card vg-it ${x.relevancia}${x.lido ? ' lido' : ''}"><div class="cf-topo"><div><span class="selo vg-${x.relevancia}">${x.relevancia === 'alta' ? 'importante' : x.relevancia === 'media' ? 'acompanhar' : 'pouco efeito'}</span> <small>${FONTE_VIGIA[x.fonte] || x.fonte} · ${dataBR((x.data || x.criado_em).slice(0, 10))}${ia ? ' · 🤖 lido pelo sistema' : x.analise?.erro ? ' · não deu para ler a fonte' : !x.analisado_em && x.relevancia !== 'baixa' ? ' · ⏳ esperando a leitura' : ''}</small></div>
         ${podeMarcar && !x.lido ? `<button class="btn" data-lido="${esc(x.chave)}">✓ Lido</button>` : x.lido ? '<small>lido</small>' : ''}</div>
-        <b>${esc(x.titulo)}</b>${x.resumo ? `<p style="margin:4px 0">${esc(x.resumo)}</p>` : ''}${x.para_nos ? `<p class="vg-nos"><b>Para a HIGIVARO:</b> ${esc(x.para_nos)}</p>` : ''}${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">Abrir na fonte</a>` : ''}</div>`).join('') || '<p class="vazio">Nada com esse filtro.</p>';
+        <b>${esc(x.titulo)}</b>${x.resumo ? `<p style="margin:4px 0">${esc(x.resumo)}</p>` : ''}${x.para_nos ? `<p class="vg-nos"><b>Para a HIGIVARO:</b> ${esc(x.para_nos)}</p>` : ''}${acs.length ? `<div class="vg-acs">${acs.map(chip).join('')}</div>` : ia ? '<small style="color:var(--muted)">Nada para aplicar no sistema.</small><br>' : ''}${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">Abrir na fonte</a>` : ''}</div>`; }).join('') || '<p class="vazio">Nada com esse filtro.</p>';
     $$('#vg [data-lido]').forEach((b) => (b.onclick = async () => { try { await ok(sb.from('vigia_fiscal').update({ lido: true }).eq('chave', b.dataset.lido)); ls.find((x) => x.chave === b.dataset.lido).lido = true; desenhar(); } catch (e) { falhou(e); } }));
   };
   $('#vgRel').onchange = desenhar; $('#vgF').onchange = desenhar;
-  desenhar();
+  painel(); desenhar();
 }
 
 // ---------- Fluxo de caixa (script 59, pedido do dono em 14/12/2026; só o administrador) ----------

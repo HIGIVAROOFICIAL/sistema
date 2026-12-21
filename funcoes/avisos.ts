@@ -31,7 +31,7 @@
 // 7) Lote 6 (script 92), no resumo do dia: alertas da ANVISA (Produtos), novidades das regras fiscais (Financeiro) e eventos
 //    da região que entraram na janela de aviso (Vendas). Cada um avisa uma vez.
 // Os aparelhos são os de public.push_inscricoes (botão 🔔 Ativar do sistema). A chave do servidor é o segredo VAPID_KEYS.
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import { createClient } from "jsr:@supabase/supabase-js@2.120.1";
 import * as webpush from "jsr:@negrel/webpush@0.5";
 
 const SITE = "https://higivarooficial.github.io/sistema/";
@@ -421,18 +421,31 @@ async function vigia(a: Adm): Promise<Grupo[]> {
   const { data, error } = await a.from("vigia_fiscal").select("chave,titulo,relevancia,para_nos").eq("avisado", false).neq("relevancia", "baixa").limit(100);
   if (error) throw new Error(error.message);
   const ls = (data || []) as { chave: string; titulo: string; relevancia: string; para_nos: string | null }[];
-  if (!ls.length) return [];
-  const feitos = await jaMandados(a, ls.map((x) => `vigia:${x.chave}`));
-  if (feitos.size) await a.from("vigia_fiscal").update({ avisado: true }).in("chave", ls.filter((x) => feitos.has(`vigia:${x.chave}`)).map((x) => x.chave));
-  const novos = ls.filter((x) => !feitos.has(`vigia:${x.chave}`));
-  if (!novos.length) return [];
+  // Prazos que o vigia leu nas novidades (script 97): avisa 3 dias antes e no dia.
+  const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), ate = new Date(Date.parse(hoje + "T12:00:00Z") + 3 * 864e5).toISOString().slice(0, 10);
+  const { data: pz } = await a.from("vigia_aplicacoes").select("id,descricao,data").eq("tipo", "prazo").eq("situacao", "aplicado").gte("data", hoje).lte("data", ate);
+  const prazos = ((pz || []) as { id: number; descricao: string; data: string }[]).map((x) => ({ ...x, k: `vigia-prazo:${x.id}:${x.data === hoje ? "dia" : "antes"}` }));
+  const pzFeitos = prazos.length ? await jaMandados(a, prazos.map((x) => x.k)) : new Set<string>();
+  const pzNovos = prazos.filter((x) => !pzFeitos.has(x.k));
+  const gPrazo: Grupo[] = pzNovos.length ? [{ area: "financeiro", chaves: pzNovos.map((x) => x.k), avisos: pzNovos.map((x) => ({
+    prio: "alta", url: `${SITE}#/financeiro/vigia`, tag: "vigia-prazo-" + x.id,
+    titulo: x.data === hoje ? `⏰ Prazo fiscal HOJE: ${curto(x.descricao, 40)}` : `⏰ Prazo fiscal em ${x.data.split("-").reverse().join("/")}`,
+    corpo: curto(x.descricao, 140),
+  })) }] : [];
+  // Depois que o vigia aplica algo no sistema, a novidade avisa de novo (chave com ":ap").
+  const kv = (x: { chave: string; para_nos: string | null }) => `vigia:${x.chave}${(x.para_nos || "").includes("✅ Aplicado") ? ":ap" : ""}`;
+  if (!ls.length) return gPrazo;
+  const feitos = await jaMandados(a, ls.map((x) => kv(x)));
+  if (feitos.size) await a.from("vigia_fiscal").update({ avisado: true }).in("chave", ls.filter((x) => feitos.has(kv(x))).map((x) => x.chave));
+  const novos = ls.filter((x) => !feitos.has(kv(x)));
+  if (!novos.length) return gPrazo;
   const alta = novos.filter((x) => x.relevancia === "alta");
   const um = (alta[0] || novos[0]);
-  return [{ area: "financeiro", chaves: novos.map((x) => `vigia:${x.chave}`), avisos: [{
+  return [{ area: "financeiro", chaves: novos.map((x) => kv(x)), avisos: [{
     prio: alta.length ? "alta" : "normal", url: `${SITE}#/financeiro/vigia`, tag: "vigia-fiscal",
     titulo: novos.length === 1 ? `🧾 Regra fiscal nova: ${curto(um.titulo, 45)}` : `🧾 ${novos.length} novidades nas regras fiscais`,
     corpo: novos.length === 1 ? curto(um.para_nos || "", 140) : novos.slice(0, 3).map((x) => curto(x.titulo, 40)).join("; ") + (novos.length > 3 ? ` e mais ${novos.length - 3}` : "") + ". Veja o que muda para a HIGIVARO.",
-  }] }];
+  }] }, ...gPrazo];
 }
 
 // Eventos da região (script 92): avisa uma vez por evento e ano, quando entra na janela de "avisar_dias" antes do início.

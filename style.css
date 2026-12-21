@@ -842,3 +842,13 @@ select.pl-ver{padding:3px 8px;cursor:pointer}
 .pl-ver.inferior{background:#fde2e2;color:#a32020}
 .pl-ver.nao_atende{background:#e9edf2;color:#46566b}
 .pl-acima{color:var(--red);font-size:.82rem;font-weight:600}
+/* Vigia que aplica (script 97) */
+.vg-painel .vg-sub{margin:10px 0 4px;font-weight:700;color:var(--muted);font-size:.85rem}
+.vg-linha{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0}
+.vg-acs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.vg-ap{display:inline-block;padding:3px 10px;border-radius:8px;font-size:.84rem;background:#eef2f7;color:var(--ink)}
+.vg-ap.aplicado{background:#e5f5da;color:#2f6b12}
+.vg-ap.recusado{background:#fde2e2;color:#a32020}
+.vg-ap.desfeito,.vg-ap.feito{background:#eceff3;color:var(--muted);text-decoration:line-through}
+.vg-ap.prazo{background:#e3effc;color:#1d5fa8}
+.vg-ap.ti{background:#fff3d1;color:#7a5800}

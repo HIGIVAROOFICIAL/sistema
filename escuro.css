@@ -372,3 +372,9 @@ html.escuro .pl-ver.igual,html.escuro .pl-ver.superior{background:#1d3a14;color:
 html.escuro .pl-ver.conferir{background:#3d3112;color:#f1cf6b}
 html.escuro .pl-ver.inferior{background:#431c1c;color:#f3a1a1}
 html.escuro .pl-ver.nao_atende{background:#263241;color:#a9b6c6}
+html.escuro .vg-ap{background:#1f2c3d;color:#cbd8e8}
+html.escuro .vg-ap.aplicado{background:#1d3a14;color:#9fdc78}
+html.escuro .vg-ap.recusado{background:#431c1c;color:#f3a1a1}
+html.escuro .vg-ap.desfeito,html.escuro .vg-ap.feito{background:#263241;color:#8a9bb0}
+html.escuro .vg-ap.prazo{background:#13304f;color:#8cc2f5}
+html.escuro .vg-ap.ti{background:#3d3112;color:#f1cf6b}
