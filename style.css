@@ -814,3 +814,8 @@ a.org-linha:hover { background: #f7f9fc; }
 @media (max-width:640px){.op-dias{grid-template-columns:repeat(4,minmax(0,1fr))}.pv-col small{font-size:9.5px}.pv-graf{gap:3px}}
 .selo.vg-alta{background:#fde8e8;color:var(--red)}
 .selo.vg-media{background:#fff3d6;color:#9a6200}
+
+/* Imposto por produto como ME (script 95) */
+.ip-tab .selo{font-size:.72rem;padding:1px 7px;border-radius:99px;white-space:nowrap}
+.ip-st{background:#e3f4e8;color:#1d6b35}
+.ip-mono{background:#e6eefb;color:#1f4f99}

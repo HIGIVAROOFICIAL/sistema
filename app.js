@@ -10060,6 +10060,16 @@ async function pdfCatalogoSegmento(seg, itens, para, comPreco) {
 // Simples Nacional (LC 123/2006, anexos I e III): alíquota efetiva = (RBT12 × nominal − dedução) / RBT12.
 const ANEXO_I = [[180000, 4, 0], [360000, 7.3, 5940], [720000, 9.5, 13860], [1800000, 10.7, 22500], [3600000, 14.3, 87300], [4800000, 19, 378000]];
 const ANEXO_III = [[180000, 6, 0], [360000, 11.2, 9360], [720000, 13.5, 17640], [1800000, 16, 35640], [3600000, 21, 125640], [4800000, 33, 648000]];
+// Partilha do anexo I por faixa (LC 123/2006, anexo I; a partir de 2027 a CBS e o IBS entram no lugar do PIS/Cofins, LC 214/2025):
+// parte do ICMS (sai da alíquota na receita com ICMS-ST já retido) e do PIS+Cofins (sai na revenda de produto monofásico, só até 2026:
+// a CBS não tem monofásico para higiene e limpeza). Em %, da 1ª à 6ª faixa.
+const PARTILHA_I = { icms: [34, 34, 33.5, 33.5, 33.5, 0], pisCofins: [15.5, 15.5, 15.5, 15.5, 15.5, 34.4] };
+const faixaSimples = (rbt12, anexo) => { const i = anexo.findIndex((x) => Math.max(0, rbt12) <= x[0]); return i < 0 ? anexo.length - 1 : i; };
+// PIS/Cofins monofásico (Lei 10.147/2000, art. 1º, I, b): perfumaria, toucador e higiene pessoal 33.03 a 33.07 (menos 33.06),
+// sabonete 3401.11.90 (menos o Ex 01), 3401.20.10 e escova de dentes 9603.21.00.
+const ncmMonofasico = (ncm) => { const n = String(ncm || '').replace(/\D/g, ''); return /^330[3457]/.test(n) || ['34011190', '34012010', '96032100'].includes(n); };
+// Redução da alíquota do anexo I para um produto (ou fatia da receita), em fração: ICMS-ST e, até 2026, monofásico.
+const reducaoSimples = (faixa, ano, st, mono) => ((st ? PARTILHA_I.icms[faixa] : 0) + (mono && ano <= 2026 ? PARTILHA_I.pisCofins[faixa] : 0)) / 100;
 const aliqSimples = (rbt12, anexo) => { const r = Math.max(0, rbt12); if (!r) return anexo[0][1] / 100; const f = anexo.find((x) => r <= x[0]) || anexo[anexo.length - 1]; return Math.max(0, (r * f[1] / 100 - f[2]) / r); };
 // Mês a mês: faturamento projetado, acumulado do ano × teto do MEI, custo de ficar no MEI e de ser ME no Simples.
 function simularMei(o) {
@@ -10074,10 +10084,11 @@ function simularMei(o) {
     // RBT12: 12 meses anteriores; com menos de 12 meses de atividade, a média dos meses × 12 (regra de início de atividade).
     const ant = []; for (let j = 1; j <= 12; j++) { const d = new Date(Date.UTC(ano, Number(m.slice(5, 7)) - 1 - j, 15)).toISOString().slice(0, 7); if (!abertura || d >= abertura.slice(0, 7)) ant.push(hist[d] || 0); }
     const rbt12 = ant.length >= 12 ? ant.reduce((s, v) => s + v, 0) : ant.length ? ant.reduce((s, v) => s + v, 0) / ant.length * 12 : fat * 12;
-    const aI = aliqSimples(rbt12, ANEXO_I), aIII = aliqSimples(rbt12, ANEXO_III);
-    const dasMe = fat * (1 - o.pctServ) * aI + fat * o.pctServ * aIII;
+    const aI = aliqSimples(rbt12, ANEXO_I), aIII = aliqSimples(rbt12, ANEXO_III), faixa = faixaSimples(rbt12, ANEXO_I);
+    const fis = o.fiscal || {}, red = (fis.pST || 0) * reducaoSimples(faixa, ano, true, false) + (fis.pMono || 0) * reducaoSimples(faixa, ano, false, true);
+    const dasMe = fat * (1 - o.pctServ) * aI * (1 - red) + fat * o.pctServ * aIII;
     const me = dasMe + o.contador + o.proLabore * 0.11;
-    linhas.push({ m, ano, fat, doAno, teto, pct: teto ? doAno / teto * 100 : 0, rbt12, aliq: fat ? dasMe / fat : aI, mei: o.dasMei, dasMe, me });
+    linhas.push({ m, ano, fat, doAno, teto, pct: teto ? doAno / teto * 100 : 0, rbt12, aI, faixa, aliq: fat ? dasMe / fat : aI, mei: o.dasMei, dasMe, me });
     fat *= 1 + o.cresc / 100;
     m = new Date(Date.UTC(ano, Number(m.slice(5, 7)), 15)).toISOString().slice(0, 7);
   }
@@ -10093,12 +10104,38 @@ function simularMei(o) {
   linhas.evento = evento;
   return linhas;
 }
+// Imposto de cada produto como ME: alíquota efetiva do anexo I do mês de referência (o 1º mês como ME, ou o 1º da simulação),
+// menos a parte do ICMS se a compra veio com ICMS-ST (CSOSN 500 da última nota) e, até 2026, a do PIS/Cofins se o NCM é monofásico.
+function impostoProdutosHtml(vp, ls, o) {
+  if (!vp.length) return '<div class="card"><h3 style="margin-top:0">🧾 Imposto por produto como ME</h3><p class="vazio">Sem vendas confirmadas nos últimos 12 meses para calcular por produto.</p></div>';
+  const ref = ls.find((x) => x.forcado) || ls[0], fatCom = 1 - o.pctServ;
+  const linhas = vp.map((p) => {
+    const st = p.cst === '500', mono = ncmMonofasico(p.ncm), aliq = ref.aI * (1 - reducaoSimples(ref.faixa, ref.ano, st, mono));
+    return { p, st, mono, aliq, imp: Number(p.total) * aliq, un: Number(p.price) * aliq };
+  }).sort((a, b) => b.imp - a.imp);
+  const tot = linhas.reduce((t, x) => t + x.imp, 0), vend = linhas.reduce((t, x) => t + Number(x.p.total), 0), semNcm = linhas.filter((x) => !x.p.ncm).length;
+  const cheia = vend * ref.aI, nST = linhas.filter((x) => x.st).length;
+  return `<div class="card"><h3 style="margin-top:0">🧾 Imposto por produto como ME</h3>
+    <p class="dica" style="margin-top:0">O que a HIGIVARO pagaria de Simples Nacional em cada produto, pelo que vendeu nos últimos 12 meses, com a alíquota de <b>${rotMes6(ref.m)}</b> (anexo I, ${ref.faixa + 1}ª faixa: <b>${nf6(ref.aI * 100, 2)}%</b> antes dos descontos). Produto que chegou com <b>ICMS-ST</b> já retido pelo fornecedor (pela última nota de compra) não paga a parte do ICMS (${nf6(PARTILHA_I.icms[ref.faixa], 1)}% do imposto).${ref.ano <= 2026 ? ` Produto <b>monofásico</b> de PIS/Cofins não paga essa parte (${nf6(PARTILHA_I.pisCofins[ref.faixa], 1)}%).` : ' O desconto do monofásico de PIS/Cofins acaba em 2027 (a CBS não tem).'}</p>
+    <div class="linha" style="gap:10px;flex-wrap:wrap;margin-bottom:8px"><div class="kpi"><small>Vendido em 12 meses</small><strong>${brl(vend)}</strong></div><div class="kpi"><small>Imposto como ME</small><strong>${brl(tot)}</strong><small>${nf6(vend ? tot / vend * 100 : 0, 2)}% das vendas</small></div><div class="kpi"><small>Economia pela ST${ref.ano <= 2026 ? ' e monofásico' : ''}</small><strong>${brl(cheia - tot)}</strong><small>${nST} produto(s) com ICMS-ST</small></div></div>
+    ${semNcm ? `<p class="aviso-inline">⚠️ ${semNcm} produto(s) sem NCM no cadastro: a conta usa a alíquota cheia. Lance a nota de compra deles (o NCM vem do XML) ou corrija no cadastro.</p>` : ''}
+    <div class="tabela"><table class="ip-tab"><thead><tr><th>Produto</th><th class="num">Vendido (12 meses)</th><th>Situação fiscal</th><th class="num">Alíquota</th><th class="num">Imposto em 12 meses</th><th class="num esconde-cel">Por unidade (varejo)</th></tr></thead><tbody>
+    ${linhas.map((x, i) => `<tr${i >= 30 ? ' class="ip-mais" hidden' : ''}><td><b>${esc(x.p.description || '')}</b><br><small>${x.p.code ? 'cód. ' + esc(x.p.code) + ' · ' : ''}NCM ${esc(x.p.ncm || 'sem NCM')}</small></td>
+      <td class="num">${brl(x.p.total)}<br><small>${nf6(x.p.qtd)} ${esc(x.p.unit || 'un')}</small></td>
+      <td>${x.st ? '<span class="selo ip-st">ICMS-ST</span> ' : ''}${x.mono ? `<span class="selo ip-mono">Monofásico${ref.ano > 2026 ? ' (até 2026)' : ''}</span>` : ''}${!x.st && !x.mono ? '<small>tributação normal</small>' : ''}</td>
+      <td class="num">${nf6(x.aliq * 100, 2)}%</td><td class="num"><b>${brl(x.imp)}</b></td><td class="num esconde-cel">${Number(x.p.price) > 0 ? brl(x.un) : '—'}</td></tr>`).join('')}
+    </tbody></table></div>
+    ${linhas.length > 30 ? `<p style="text-align:center"><button type="button" class="btn" id="ipTodos">Mostrar os ${linhas.length} produtos</button></p>` : ''}
+    <p class="dica">${fatCom < 1 ? `A tabela mostra só os produtos (comércio, anexo I); os serviços entram na conta do mês pelo anexo III. ` : ''}A situação de cada produto vem do cadastro: o ICMS-ST pelo CSOSN 500 que a última nota de compra gravou e o monofásico pelo NCM (Lei 10.147/2000). Produto vendido sem nota de compra lançada fica como tributação normal. Confira com o contador antes de decidir.</p></div>`;
+}
 async function telaSairMei() {
   if (!pode('financeiro')) { app.innerHTML = '<p class="vazio">Acesso restrito ao Financeiro.</p>'; return; }
   app.innerHTML = `${abasFinanceiro('sair-mei')}<div id="sm"><p class="carregando">Carregando…</p></div>`;
   const h = hoje(), ano = Number(h.slice(0, 4));
-  const [fa, fb, cfgRow] = await Promise.all([ok(sb.rpc('mei_faturamento', { p_ano: ano - 1 })).catch(() => null), ok(sb.rpc('mei_faturamento', { p_ano: ano })), ok(sb.from('company_settings').select('mei_config').eq('id', 1).single()).catch(() => ({}))]);
+  const [fa, fb, cfgRow, ipRes] = await Promise.all([ok(sb.rpc('mei_faturamento', { p_ano: ano - 1 })).catch(() => null), ok(sb.rpc('mei_faturamento', { p_ano: ano })), ok(sb.from('company_settings').select('mei_config').eq('id', 1).single()).catch(() => ({})), ok(sb.rpc('imposto_produtos', { p_meses: 12 })).catch(() => null)]);
   const cfg = cfgRow?.mei_config || {}, historico = {}; let serv = 0, tot = 0;
+  const vp = (ipRes?.produtos || []).filter((p) => Number(p.total) > 0), vTot = vp.reduce((t, p) => t + Number(p.total), 0);
+  const fiscal = { pST: vTot ? vp.filter((p) => p.cst === '500').reduce((t, p) => t + Number(p.total), 0) / vTot : 0, pMono: vTot ? vp.filter((p) => ncmMonofasico(p.ncm)).reduce((t, p) => t + Number(p.total), 0) / vTot : 0 };
   for (const f of [fa, fb].filter(Boolean)) for (const x of f.meses || []) { const mm = `${f.ano}-${String(x.mes).padStart(2, '0')}`, v = Number(x.com_nf) + Number(x.sem_nf) + Number(x.servicos); if (mm <= h.slice(0, 7) && (v || mm >= String(fb.abertura || '').slice(0, 7))) { historico[mm] = v; serv += Number(x.servicos); tot += v; } }
   const ult = Object.keys(historico).sort().filter((mm) => mm < h.slice(0, 7)).slice(-3), mediaUlt = ult.length ? ult.reduce((s, mm) => s + historico[mm], 0) / ult.length : (historico[h.slice(0, 7)] || 0);
   const d1 = dasMei(cfg, ano + 1), d0 = dasMei(cfg, ano), das = d1.sm ? d1.total : d0.sm ? d0.total : 0; // sem o salário mínimo do ano que vem, usa o deste ano
@@ -10113,7 +10150,7 @@ async function telaSairMei() {
       <div style="flex:0 1 120px"><label>Meses</label><select id="smMeses"><option>12</option><option selected>18</option><option>24</option></select></div></div></div>
     <div id="smRes"></div>`;
   const rodar = () => {
-    const o = { historico, abertura: fb.abertura, tetoAnual: Number(fb.teto_anual) || 81000, inicio: h.slice(0, 7), meses: Number($('#smMeses').value), mensal: num($('#smFat').value), cresc: num($('#smCres').value), pctServ: Math.min(100, num($('#smServ').value)) / 100, dasMei: num($('#smDas').value), contador: num($('#smCont').value), proLabore: num($('#smPro').value) };
+    const o = { historico, abertura: fb.abertura, tetoAnual: Number(fb.teto_anual) || 81000, inicio: h.slice(0, 7), meses: Number($('#smMeses').value), mensal: num($('#smFat').value), cresc: num($('#smCres').value), pctServ: Math.min(100, num($('#smServ').value)) / 100, dasMei: num($('#smDas').value), contador: num($('#smCont').value), proLabore: num($('#smPro').value), fiscal };
     const ls = simularMei(o), ev = ls.evento, x0 = ev?.linha, anoE = x0?.ano;
     const resumo = !ev ? `✅ Nesse ritmo o faturamento fica dentro do teto do MEI nos próximos ${o.meses} meses.`
       : ev.tipo === 'estoura' ? `🚨 Em <b>${rotMes6(x0.m)}</b> o faturamento de ${anoE} passa de 20% acima do teto (${brl(x0.teto * 1.2)}): o desenquadramento vale desde ${ev.desde === `${anoE}-01` ? 'o início do ano' : 'a abertura'}, com o Simples sobre todo o faturamento. <b>Fale com o contador antes de chegar lá</b>; pode valer pedir a mudança para ME antes.`
@@ -10127,7 +10164,9 @@ async function telaSairMei() {
       ${ls.map((x) => `<tr class="${x.pct > 120 ? 'sm-estoura' : x.pct > 100 ? 'sm-passa' : ''}"><td>${rotMes6(x.m)}</td><td class="num">${brl(x.fat)}</td><td class="num esconde-cel">${brl(x.doAno)}</td>
         <td><small>${nf6(x.pct)}% de ${brl(x.teto)}</small><i class="cc-barra" style="width:${Math.min(100, x.pct)}%;background:${x.pct > 120 ? 'var(--red)' : x.pct > 100 ? '#d98a00' : x.pct >= 80 ? '#d98a00' : 'var(--green-d)'}"></i></td>
         <td class="num">${x.mei == null ? '<small>já seria ME</small>' : `${brl(x.mei)}<i class="sm-b mei" style="width:${x.mei / max * 100}%"></i>`}</td><td class="num">${brl(x.me)}<i class="sm-b me" style="width:${x.me / max * 100}%"></i></td><td class="num esconde-cel">${nf6(x.aliq * 100, 2)}%</td></tr>`).join('')}</tbody></table></div>
-      <p class="dica">Conta da ME: Simples Nacional anexo I (comércio) e anexo III (serviços; se a folha for menor que 28% do faturamento, serviços podem cair no anexo V, mais caro), mais o contador e o INSS de 11% do pró-labore. Não entram o ICMS de substituição tributária nem a diferença de alíquota de compras de fora da Bahia. O teto do MEI é de ${brl(o.tetoAnual)} por ano (proporcional no ano da abertura). Confirme tudo com o contador.</p>`;
+      <p class="dica">Conta da ME: Simples Nacional anexo I (comércio) e anexo III (serviços; se a folha for menor que 28% do faturamento, serviços podem cair no anexo V, mais caro), mais o contador e o INSS de 11% do pró-labore. ${vTot ? `Já entra o desconto do Simples pelas vendas dos últimos 12 meses: <b>${nf6(fiscal.pST * 100, 1)}%</b> com ICMS-ST já retido na compra (sai a parte do ICMS) e <b>${nf6(fiscal.pMono * 100, 1)}%</b> de produto monofásico de PIS/Cofins (sai a parte do PIS/Cofins só até dez/2026; de 2027 em diante a CBS entra no lugar e não tem esse desconto). ` : ''}Não entra a diferença de alíquota (DIFAL) de compras de fora da Bahia. O teto do MEI é de ${brl(o.tetoAnual)} por ano (proporcional no ano da abertura). Confirme tudo com o contador.</p>
+      ${impostoProdutosHtml(vp, ls, o)}`;
+    const bt = $('#ipTodos'); if (bt) bt.onclick = () => { $$('.ip-mais').forEach((tr) => (tr.hidden = false)); bt.remove(); };
   };
   $$('#sm input, #sm select').forEach((e) => (e.oninput = e.onchange = rodar));
   rodar();

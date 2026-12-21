@@ -363,3 +363,7 @@ html.escuro .op-dia.calor{background:rgba(217,90,30,.16)}
 html.escuro .op-dia.seco{background:rgba(217,160,0,.16)}
 html.escuro .selo.vg-alta{background:rgba(214,69,69,.2);color:#ff9b9b}
 html.escuro .selo.vg-media{background:rgba(227,160,8,.18);color:#f3c860}
+
+/* Imposto por produto (script 95) */
+html.escuro .ip-st{background:#1d3a28;color:#9fe0b2}
+html.escuro .ip-mono{background:#1c2d4a;color:#a9c6f5}
