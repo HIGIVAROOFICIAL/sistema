@@ -122,7 +122,7 @@ html.escuro .lic-msg.prio-alta small b{color:#f2d4a5}
 html.escuro .lic-msg.prio-normal{background:#071e3a;border-color:#34506f}
 html.escuro .lic-msg.prio-normal small b{color:#a7cdf2}
 html.escuro .lic-chip.prio-urgente{background:#4b201b;border-color:#6f3b34;color:#f0a095}
-html.escuro .lic-chip.prio-normal{background:#071e3a;border-color:#34506f;color:#0a3a6b}
+html.escuro .lic-chip.prio-normal{background:#071e3a;border-color:#34506f;color:#a7cdf2}
 html.escuro .lic-chat-obj{color:var(--ink)}
 html.escuro .popup-aviso.urgente{border-left-color:var(--red);background:#4b201b}
 html.escuro .popup-aviso{background:#0b2d56;border:1px solid var(--line);border-left:5px solid var(--azul);box-shadow:0 10px 30px rgba(3,35,68,.22);color:var(--ink)}
@@ -203,7 +203,7 @@ html.escuro .conf-ic{background:#071e3a;color:var(--azul);border:2px solid var(-
 html.escuro .conf-ic.perigo{background:#4b1b1b;color:var(--red);border-color:var(--red)}
 html.escuro .fundo-conf .btn.perigo{background:var(--red);color:#fff;border-color:var(--red)}
 html.escuro .credito li.av{color:var(--muted)}
-html.escuro .credito.ok{background:#2f4b1b;border-color:#4d6b38;color:#2d5a12}
+html.escuro .credito.ok{background:#2f4b1b;border-color:#4d6b38;color:#d2f0bc}
 html.escuro .credito.ruim{background:#4b1b1b;border-color:#6f3434;color:#e79696}
 html.escuro .credito-ic{color:#fff;background:var(--green-d)}
 html.escuro .credito.ruim .credito-ic{background:var(--red)}
