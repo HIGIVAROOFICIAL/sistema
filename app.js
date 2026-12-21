@@ -12247,8 +12247,17 @@ function abrirModoOffline() {
 // proposta de preços em PDF. Para a IA vão só a descrição do item (pública) e nome, marca e unidade dos candidatos (o que já está
 // no site): nada de custo, preço, estoque ou cliente. Sem a IA, fica a busca do sistema com tudo marcado "conferir".
 const PL_VER = { igual: ['🟢', 'igual'], superior: ['🟢', 'superior'], conferir: ['🟡', 'conferir'], inferior: ['🔴', 'inferior'], nao_atende: ['⚫', 'não atende'] };
-const PL_PARE = new Set('com para por sem tipo cor das dos nas nos uma unidade und pct caixa embalagem produto produtos contendo contem minimo maximo aproximadamente ser deve devera marca referencia similar qualidade igual superior conforme item itens apresentar possuir composicao aplicacao uso sendo cada mesmo quando'.split(' '));
-const plTok = (s) => semAcento(s).replace(/[^a-z0-9]+/g, ' ').split(' ').filter((w) => w.length > 2 && !PL_PARE.has(w) && !/^\d/.test(w)).map((w) => w.slice(0, 6));
+const PL_PARE = new Set('de da do das dos di em no na nos nas um uma com para por sem e ou a o as os ao tipo cor unidade unidades und un pct cx cxs caixa embalagem produto produtos contendo contem minimo maximo aproximadamente ser deve devera marca referencia similar qualidade igual superior conforme item itens apresentar possuir composicao aplicacao uso sendo cada mesmo quando aquisicao fornecimento material materiais ml lt kg gr mg cm mm mt mts'.split(' '));
+const plTok = (s) => semAcento(s).replace(/[^a-z0-9]+/g, ' ').split(' ').filter((w) => w.length > 1 && !PL_PARE.has(w) && !/^\d/.test(w)).map((w) => w.slice(0, 6));
+// Tipos com outro nome no edital (o tipo é a 1ª palavra do nosso produto; no item, uma das 3 primeiras).
+const PL_SIN = { hipocl: ['agua'], lixeir: ['cesto'], cesto: ['lixeir'], sacola: ['saco'], saco: ['sacola'], flanel: ['pano'], pano: ['flanel'], aromat: ['odoriz', 'desodo'], odoriz: ['aromat', 'desodo'], desodo: ['aromat', 'odoriz'], multiu: ['limpad'], limpad: ['multiu'], toalha: ['papel'], lava: ['deterg'], deterg: ['lava'], vassou: ['escova'] };
+// Medidas para desempate dentro do mesmo tipo (500 ml com 500 ml, 100 L com 100 L).
+const plMed = (s) => { const t = semAcento(s).replace(/(\d),(\d)/g, '$1.$2'), o = new Set();
+  for (const m of t.matchAll(/(\d+(?:\.\d+)?)\s*(ml|litros?|lts?|l|kg|gramas?|gr?|cm|metros?|mts?|m)(?![a-z])/g)) { let v = Number(m[1]); const u = m[2]; let k;
+    if (u === 'ml') k = 'v'; else if (/^l/.test(u)) { k = 'v'; v *= 1000; } else if (u === 'kg') { k = 'p'; v *= 1000; } else if (/^g/.test(u)) k = 'p'; else if (u === 'cm') k = 'c'; else k = 'm';
+    o.add(k + Math.round(v)); }
+  return o; };
+const plTipos = (toks) => { const t = new Set(toks.slice(0, 3)); [...t].forEach((w) => (PL_SIN[w] || []).forEach((x) => t.add(x))); return t; };
 const plR2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const plPrecoBase = (p) => (Number(p?.price_wholesale) > 0 ? Number(p.price_wholesale) : Number(p?.cost) > 0 ? plR2(Number(p.cost) * 1.05 / 0.75) : Number(p?.price) || 0);
 const plDescPncp = (i) => String(i.descricao || '').replace(/^C[oó]digo[^\n]*\n/i, '').replace(/^Especifica[cç][aã]o:\s*/i, '').replace(/\nUnidade:[^\n]*$/i, '').replace(/\s+/g, ' ').trim().slice(0, 1500);
@@ -12260,11 +12269,15 @@ const plMedidas = (s) => {
 };
 // Candidatos: palavras em comum (as raras valem mais; as do começo do item, que dizem o tipo do produto, valem o dobro).
 function plCandidatos(item, prods, idx) {
-  const toks = plTok(item.descricao), peso = new Map();
+  const toks = plTok(item.descricao), peso = new Map(), tipos = plTipos(toks);
   toks.forEach((w, k) => { const v = Math.log(1 + idx.n / (idx.df.get(w) || idx.n)) * (k < 4 ? 2 : 1); if (v > (peso.get(w) || 0)) peso.set(w, v); });
-  const ini = new Set(toks.slice(0, 6));
-  return prods.map((p) => { const pt = idx.tok.get(p.id) || []; let sc = 0; new Set(pt).forEach((w) => (sc += peso.get(w) || 0)); if (pt[0] && ini.has(pt[0])) sc *= 1.5; return [p, sc]; })
-    .filter(([, sc]) => sc > 0.8).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([p]) => p.id);
+  const med = plMed(item.descricao), pi = plMedidas(item.descricao).pct, pctItem = pi ? Math.min(...pi) : 0;
+  const nota = prods.map((p) => { const pt = idx.tok.get(p.id) || []; let sc = 0; new Set(pt).forEach((w) => (sc += peso.get(w) || 0)); if (sc > 0.8 && med.size) plMed(p.description).forEach((m) => { if (med.has(m)) sc += 3; });
+    if (sc > 0.8 && pctItem) { const pp = plMedidas(p.description).pct; if (pp && Math.max(...pp) < pctItem) sc -= 4; else if (pp) sc += 2; } return { p, sc, tipo: !!pt[0] && tipos.has(pt[0]) }; }).filter((x) => x.sc > 0.8);
+  // Primeiro os do mesmo tipo (avental com avental, nunca com pá só por serem "plásticos"); se sobrar vaga, os mais parecidos de outro tipo, só para a IA julgar.
+  const mesmo = nota.filter((x) => x.tipo).sort((a, b) => b.sc - a.sc), outros = nota.filter((x) => !x.tipo && x.sc > 4).sort((a, b) => b.sc - a.sc);
+  item.tipoOk = mesmo.slice(0, 8).map((x) => x.p.id);
+  return [...mesmo, ...outros].slice(0, 8).map((x) => x.p.id);
 }
 function plIndice(prods) {
   const tok = new Map(), df = new Map();
@@ -12394,9 +12407,10 @@ async function telaPropostaLic() {
     if (!st.itens.length) return aviso('Traga os itens primeiro.', true);
     const alvo = st.itens.map((i, k) => [i, k]).filter(([i]) => !i.manual);
     alvo.forEach(([i]) => { i.cands = plCandidatos(i, prods, idx); });
-    let semIA = false, falhas = 0;
-    for (let a = 0; a < alvo.length && !semIA; a += 40) {
-      const lote = alvo.slice(a, a + 40); passo(`Comparando os itens ${a + 1} a ${a + lote.length} de ${alvo.length} com os nossos produtos…`);
+    alvo.forEach(([i]) => { i.ia = false; });
+    let semIA = false, falhas = 0, erro = '';
+    for (let a = 0; a < alvo.length && !semIA; a += 12) {
+      const lote = alvo.slice(a, a + 12); passo(`Comparando os itens ${a + 1} a ${a + lote.length} de ${alvo.length} com os nossos produtos…`);
       try {
         const x = await plIA({ acao: 'atende', itens: lote.map(([i, k]) => ({ item: String(k), descricao: i.descricao, unidade: i.unidade, candidatos: (i.cands || []).map((id) => { const p = P.get(id); return { codigo: String(p.code), descricao: p.description, marca: p.brand || '', unidade: p.unit || '' }; }) })) });
         for (const r of x.itens || []) {
@@ -12408,10 +12422,10 @@ async function telaPropostaLic() {
           i.caract = (r.caracteristicas || []).slice(0, 15).map((c) => ({ nome: String(c.nome || '').slice(0, 60), exigido: String(c.exigido || '').slice(0, 120), nosso: String(c.nosso || '').slice(0, 120), situacao: String(c.situacao || '').slice(0, 20) }));
           i.veredito = v; i.ia = true;
         }
-      } catch (er) { if (er.semChave) semIA = true; else falhas++; }
+      } catch (er) { if (er.semChave) semIA = true; else { falhas++; erro = erro || String(er.message || er); } }
     }
     for (const [i] of alvo) {
-      if (!i.veredito || (!i.ia && semIA)) { i.produto_id = (i.cands || [])[0] || null; i.veredito = i.produto_id ? 'conferir' : 'nao_atende'; i.fator = i.fator || 1; i.motivo = i.produto_id ? 'Sugestão da busca do sistema (sem a IA): confira as especificações.' : 'Nenhum produto parecido no cadastro.'; i.caract = []; }
+      if (!i.veredito || !i.ia) { i.produto_id = (i.tipoOk || [])[0] || null; i.veredito = i.produto_id ? 'conferir' : 'nao_atende'; i.fator = i.fator || 1; i.motivo = i.produto_id ? 'Sugestão da busca do sistema (sem a IA): mesmo tipo de produto, confira as especificações.' : 'Nenhum produto do mesmo tipo no cadastro.'; i.caract = []; }
       // Trava do sistema: teor (%) e metragem menores que o pedido não passam como igual/superior.
       const p = P.get(i.produto_id);
       if (p && ['igual', 'superior'].includes(i.veredito)) {
@@ -12421,7 +12435,7 @@ async function telaPropostaLic() {
       i.preco = precoDe(i); i.usar = !!i.produto_id && ['igual', 'superior'].includes(i.veredito);
     }
     passo(''); S.sujo = true; desenharItens();
-    aviso(semIA ? 'A IA ainda não está ligada: o sistema sugeriu pelo nome e marcou tudo como "conferir".' : falhas ? `Parte dos itens não foi analisada pela IA (${falhas} ${falhas === 1 ? 'lote' : 'lotes'}): ficaram com a sugestão do sistema.` : 'Pronto. Confira cada item antes de enviar a proposta.', semIA || !!falhas);
+    aviso(semIA ? 'A IA ainda não está ligada: o sistema sugeriu pelo nome e marcou tudo como "conferir".' : falhas ? `A IA não analisou ${falhas} ${falhas === 1 ? 'lote' : 'lotes'} de até 12 itens (${erro}); esses ficaram com a sugestão do sistema. Pode tocar em 🔎 de novo.` : 'Pronto. Confira cada item antes de enviar a proposta.', semIA || !!falhas);
   };
   const salvar = async (silencioso) => {
     lerLic();

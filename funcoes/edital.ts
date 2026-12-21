@@ -76,7 +76,7 @@ const REGRAS_PECA = `Regras obrigatórias:
 - Só aponte problema real e comprovável pelos documentos. Se não houver, devolva a lista vazia.
 - Português do Brasil, linguagem formal, objetiva e respeitosa.`;
 const CIT = { type: "OBJECT", properties: { doc: { type: "STRING" }, pagina: { type: "INTEGER" }, trecho: { type: "STRING" } }, required: ["trecho"] };
-const PECAS: Record<string, { instrucao: string; esquema: unknown }> = {
+const PECAS: Record<string, { instrucao: string; esquema: unknown; pensar?: number }> = {
   pontos: {
     instrucao: `Você é especialista em licitações públicas (Lei 14.133/2021) e assessora uma microempresa (MEI) distribuidora de produtos de limpeza e higiene.
 Leia o EDITAL e aponte as cláusulas que restringem a competição, contrariam a lei ou estão obscuras/contraditórias, que justifiquem IMPUGNAÇÃO ou PEDIDO DE ESCLARECIMENTO.
@@ -107,6 +107,7 @@ Para cada característica: o que o edital exige (ou vazio), o valor da referênc
     esquema: { type: "OBJECT", properties: { linhas: { type: "ARRAY", items: { type: "OBJECT", properties: { caracteristica: { type: "STRING" }, exigido: { type: "STRING" }, referencia: { type: "OBJECT", properties: { valor: { type: "STRING" }, trecho: { type: "STRING" } } }, nosso: { type: "OBJECT", properties: { valor: { type: "STRING" }, trecho: { type: "STRING" } } }, situacao: { type: "STRING" } }, required: ["caracteristica", "situacao"] } }, conclusao: { type: "STRING" } }, required: ["linhas"] },
   },
   itens: {
+    pensar: 0, // só transcrever: sem raciocínio fica rápido
     instrucao: `Você transcreve a LISTA DE ITENS que o órgão público quer comprar, a partir do edital, do termo de referência ou da planilha fornecidos (documentos públicos).
 Para cada item, na ordem do documento: número do item, lote/grupo (se houver), a descrição COMPLETA copiada literalmente (juntando as linhas quebradas da mesma célula, sem resumir), unidade de fornecimento, quantidade total e valor unitário estimado (se o documento trouxer; senão 0), mais a página onde está (marcação [doc · página N]).
 Regras obrigatórias:
@@ -116,6 +117,7 @@ Regras obrigatórias:
     esquema: { type: "OBJECT", properties: { itens: { type: "ARRAY", items: { type: "OBJECT", properties: { item: { type: "STRING" }, lote: { type: "STRING" }, descricao: { type: "STRING" }, unidade: { type: "STRING" }, quantidade: { type: "NUMBER" }, valor_unitario: { type: "NUMBER" }, doc: { type: "STRING" }, pagina: { type: "INTEGER" } }, required: ["item", "descricao"] } } }, required: ["itens"] },
   },
   atende: {
+    pensar: 1024, // raciocínio curto: lotes de 12 itens cabem no tempo da função
     instrucao: `Você é técnico em produtos de limpeza, higiene e descartáveis e ajuda uma distribuidora a decidir em quais itens de uma licitação ela pode entrar.
 Recebe, para cada ITEM DO EDITAL, a lista de NOSSOS PRODUTOS candidatos (código, descrição, marca e unidade). Para cada item:
 1. Escolha o candidato que atende ao item (o mesmo tipo de produto e todas as exigências escritas no item), ou nenhum.
@@ -159,7 +161,7 @@ async function geminiPeca(chave: string, acao: string, partes: unknown[]) {
       r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
         method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": chave },
         body: JSON.stringify({ systemInstruction: { parts: [{ text: cfg.instrucao }] }, contents: [{ role: "user", parts: partes }],
-          generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: cfg.esquema } }),
+          generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: cfg.esquema, ...(cfg.pensar !== undefined ? { thinkingConfig: { thinkingBudget: cfg.pensar } } : {}) } }),
         signal: AbortSignal.timeout(resta),
       });
     } catch (e) { if ((e as Error)?.name === "TimeoutError") return { ok: false, motivo: "google", texto: "O Google demorou demais (mais de 2 minutos). Tente com menos documentos." }; continue; }
