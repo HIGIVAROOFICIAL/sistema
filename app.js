@@ -4291,7 +4291,7 @@ function edBuscar(L, q) {
 async function edLerPdf(bytes) {
   await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  const pdf = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise, pags = [];
+  const pdf = await pdfjsLib.getDocument({ data: bytes.slice(0), isEvalSupported: false }).promise, pags = [];
   for (let p = 1; p <= Math.min(pdf.numPages, 400); p++) {
     const tc = await (await pdf.getPage(p)).getTextContent();
     const its = tc.items.filter((i) => String(i.str || '').trim()).map((i) => ({ x: i.transform[4], y: i.transform[5], s: i.str, w: i.width || 0, f: Math.abs(i.transform[0]) || 10 }));
@@ -4324,7 +4324,7 @@ const edRtf = (r) => edRtfGrupos(String(r)).replace(/\\u(-?\d+) ?(\\'[0-9a-f]{2}
   .replace(/\\(par|line|row)\b ?/g, '\n').replace(/\\cell\b ?/g, ' | ').replace(/\\tab\b ?/g, ' ').replace(/\{\\\*[^{}]*\}/g, '').replace(/\\[a-z]+-?\d* ?/gi, '').replace(/[{}]/g, '');
 // .doc antigo (Word 97-2003): lê a tabela de peças do arquivo; .xls antigo: SheetJS. Se der errado, edBinario pega os trechos legíveis.
 async function edOle(b, ext) {
-  await carregarScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+  await carregarScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js');
   const cfb = XLSX.CFB.read(b, { type: 'array' }), wd = XLSX.CFB.find(cfb, 'WordDocument');
   if (!wd) { const wb = XLSX.read(b, { type: 'array' }); return wb.SheetNames.map((n) => XLSX.utils.sheet_to_csv(wb.Sheets[n], { FS: ' | ' }).replace(/( \| )+$/gm, '')).join('\n'); }
   const w = Uint8Array.from(wd.content), dv = new DataView(w.buffer), tb = XLSX.CFB.find(cfb, (dv.getUint16(0x0a, true) & 0x0200) ? '1Table' : '0Table');
@@ -5490,7 +5490,7 @@ const numBR = (s) => { s = String(s || '').trim(); if (!s) return 0; return s.in
 async function lerPdfDanfe(arq) {
   await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await arq.arrayBuffer()) }).promise;
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await arq.arrayBuffer()), isEvalSupported: false }).promise;
   return lerTextoDanfe(await pedacosDoPdf(pdf));
 }
 async function pedacosDoPdf(pdf) {
@@ -7998,7 +7998,7 @@ function ctPedacos(c) {
 async function ctLinhasPdf(bytes) {
   await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  const pdf = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise, linhas = []; let chars = 0;
+  const pdf = await pdfjsLib.getDocument({ data: bytes.slice(0), isEvalSupported: false }).promise, linhas = []; let chars = 0;
   for (let p = 1; p <= Math.min(pdf.numPages, 200); p++) {
     const pg = await pdf.getPage(p), alt = pg.getViewport({ scale: 1 }).height || 842, tc = await pg.getTextContent();
     const its = tc.items.filter((i) => String(i.str || '').trim()).map((i) => ({ x: i.transform[4], y: i.transform[5], s: i.str, w: i.width || 0, f: Math.abs(i.transform[3]) || Math.abs(i.transform[0]) || 10 }));
@@ -8029,7 +8029,7 @@ async function ctLinhasOcr(bytes, so) {
   await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   await carregarScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
-  const pdf = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise, n = Math.min(pdf.numPages, CT_OCR_MAX), linhas = [];
+  const pdf = await pdfjsLib.getDocument({ data: bytes.slice(0), isEvalSupported: false }).promise, n = Math.min(pdf.numPages, CT_OCR_MAX), linhas = [];
   const w = await Tesseract.createWorker('por', 1, { workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js', corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1', langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/por/4.0.0_best_int' });
   try {
     await w.setParameters({ preserve_interword_spaces: '1' });
@@ -8408,7 +8408,7 @@ async function ctLeituraLimpa(a, bytes, ehPdf) {
 async function ctPaginasImg(bytes, pags) {
   await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  const pdf = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise, out = [];
+  const pdf = await pdfjsLib.getDocument({ data: bytes.slice(0), isEvalSupported: false }).promise, out = [];
   for (const p of pags.filter((p) => p >= 1 && p <= pdf.numPages).slice(0, 8)) {
     const pg = await pdf.getPage(p), v1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 1100 / v1.width });
     const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height); const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);

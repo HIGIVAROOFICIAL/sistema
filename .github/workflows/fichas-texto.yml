@@ -37,6 +37,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Instalar leitor de PDF
-        run: pip install --quiet pypdf==5.1.0
+        run: pip install --quiet pypdf==6.21.4
       - name: Ler as fichas e gravar o texto
         run: python3 .github/scripts/fichas_texto.py

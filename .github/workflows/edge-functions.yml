@@ -34,9 +34,12 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: supabase/setup-cli@v1
-        with:
-          version: 2.122.1
+      # CLI do Supabase pela versão fixa do npm (sem ação de terceiros com acesso à chave do banco; teste de segurança 21/12/2026).
+      - name: Instalar a CLI do Supabase 2.122.1
+        shell: bash
+        run: |
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/sb" supabase@2.122.1 > /dev/null
+          echo "$RUNNER_TEMP/sb/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Publicar funções
         shell: bash

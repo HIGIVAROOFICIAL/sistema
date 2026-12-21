@@ -66,7 +66,12 @@ const dataBR = (iso: string | null | undefined) => { const m = String(iso || "")
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
 export function plataformaChat(url: string): { id: string; nome: string; ok: boolean } {
-  const u = String(url || "");
+  // Confere o domínio de verdade (não só o texto): a função só busca páginas das plataformas conhecidas, por https.
+  let host = "", caminho = "";
+  try { const x = new URL(String(url || "")); if (x.protocol === "https:") { host = x.hostname.toLowerCase(); caminho = x.pathname + x.search; } } catch { /* link inválido */ }
+  const de = (d: string) => host === d || host.endsWith("." + d);
+  const u = host ? host + caminho : "";
+  if (host && !["portaldecompraspublicas.com.br", "bllcompras.com", "bnccompras.com", "licitanet.com.br", "comprasnet.gov.br", "compras.gov.br", "serpro.gov.br"].some(de)) return { id: "", nome: "", ok: false };
   if (/portaldecompraspublicas\.com\.br\/processos\//i.test(u)) return { id: "pcp", nome: "Portal de Compras Públicas", ok: true };
   // BLL e BNC: página do processo (Process/ProcessView) ou sala de disputa com os lotes (BatchList).
   if (/bllcompras\.com\/(Process\/ProcessView|BatchList)/i.test(u)) return { id: "bll", nome: "BLL", ok: true };
