@@ -1,10 +1,11 @@
 // Vigia fiscal que LÊ e APLICA (script 97, 21/12/2026, pedido do dono: "precisa ser lida pelo sistema e aplicada o que é necessário").
 // Chamada pelo banco (vigia_gravar, quando o workflow grava novidade, e o cron "vigia-ia" de hora em hora), sem login.
-// Para cada novidade ainda não lida (no máximo 6 por chamada): baixa a fonte oficial (só gov.br e o Portal da NF-e), manda o texto
+// Para cada novidade ainda não lida (no máximo 3 por chamada): baixa a fonte oficial (só gov.br e o Portal da NF-e), manda o texto
 // público para a IA (Gemini) e recebe o que muda para a HIGIVARO: parâmetros (salário mínimo do ano e teto do MEI), prazos e tarefas
 // da T.I. Cada valor só vale com o trecho conferido no texto da fonte; as travas finais estão em vigia_aplicar (script 97).
 // Nada da empresa vai para o Google além dos valores que o sistema já usa (salário mínimo e teto), para a IA comparar.
 import { createClient } from "jsr:@supabase/supabase-js@2.120.1";
+import { encodeBase64 } from "jsr:@std/encoding@1/base64";
 
 // Modelos do Gemini: o Google aposenta os antigos (em 21/12/2026 o 2.5 já não valia para a nossa chave: erro 404). A função pergunta à
 // API quais existem (guarda 6 h) e usa o flash mais novo, depois o flash-lite; o segredo GEMINI_MODELO, se houver, vem primeiro.
@@ -52,9 +53,11 @@ const ESQUEMA = {
 };
 
 const nrm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
+// Só o miolo da notícia (indexOf, sem regex pesada: a função tem pouco tempo de CPU).
 const textoHtml = (h: string) => {
-  const corpo = h.match(/<div[^>]+id="parent-fieldname-text"[\s\S]*?<\/div>\s*<\/div>/i)?.[0] || h.match(/<article[\s\S]*?<\/article>/i)?.[0] || h.match(/<main[\s\S]*?<\/main>/i)?.[0] || h;
-  return corpo.replace(/<(script|style|nav|header|footer)[\s\S]*?<\/\1>/gi, " ").replace(/<br\s*\/?>|<\/p>|<\/li>|<\/h\d>/gi, "\n").replace(/<[^>]+>/g, " ")
+  let k = h.indexOf('id="parent-fieldname-text"'); if (k < 0) k = h.indexOf("<article"); if (k < 0) k = h.indexOf("<main");
+  const corpo = h.slice(Math.max(0, k), Math.max(0, k) + 120000);
+  return corpo.replace(/<(script|style)[^>]*>[^<]*<\/\1>/gi, " ").replace(/<br\s*\/?>|<\/p>|<\/li>|<\/h\d>/gi, "\n").replace(/<[^>]*>/g, " ")
     .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/[ \t]+/g, " ").replace(/\n\s+/g, "\n").trim();
 };
 
@@ -68,9 +71,8 @@ async function baixar(link: string | null): Promise<Fonte | null> {
     if (!r.ok) return { texto: "", erro: "fonte " + r.status };
     const tipo = r.headers.get("content-type") || "", b = new Uint8Array(await r.arrayBuffer());
     if (tipo.includes("pdf") || (b[0] === 0x25 && b[1] === 0x50)) {
-      if (b.length > 15_000_000) return null;
-      let s = ""; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768));
-      return { texto: "", pdf: btoa(s) };
+      if (b.length > 6_000_000) return { texto: "", erro: "PDF grande demais" };
+      return { texto: "", pdf: encodeBase64(b) };
     }
     return { texto: textoHtml(new TextDecoder().decode(b)).slice(0, 60000) };
   } catch (e) { return { texto: "", erro: "fonte " + String((e as Error)?.name || e).slice(0, 60) }; }
@@ -99,7 +101,7 @@ Deno.serve(async (req) => {
   try {
     const a = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const chave = Deno.env.get("GEMINI_API_KEY");
-    const { data, error } = await a.from("vigia_fiscal").select("chave,fonte,titulo,resumo,link,data").is("analisado_em", null).neq("relevancia", "baixa").order("criado_em").limit(6);
+    const { data, error } = await a.from("vigia_fiscal").select("chave,fonte,titulo,resumo,link,data").is("analisado_em", null).neq("relevancia", "baixa").order("criado_em").limit(3);
     if (error) throw new Error(error.message);
     const ls = (data || []) as Item[];
     if (!ls.length) return resp({ ok: true, lidos: 0 });
@@ -109,7 +111,7 @@ Deno.serve(async (req) => {
     const atuais = `VALORES QUE O SISTEMA USA HOJE: salário mínimo por ano ${JSON.stringify(cfg.salario_minimo || {})} (sem o ano, o sistema usa 2025 = 1518 e 2026 = 1621); teto anual do MEI R$ ${cfg.teto_anual || 81000}.`;
     const inicio = Date.now(), saida: unknown[] = [];
     for (const it of ls) {
-      if (Date.now() - inicio > 100000) break;
+      if (Date.now() - inicio > 90000) break;
       const f = await baixar(it.link);
       const cab = `NOVIDADE (${it.fonte === "nfe" ? "Portal da NF-e" : it.fonte === "nfse" ? "NFS-e nacional" : "Receita Federal"}): ${it.titulo}${it.data ? ` · ${it.data}` : ""}${it.resumo ? `\nResumo: ${it.resumo}` : ""}`;
       const partes: unknown[] = [{ text: cab }];
