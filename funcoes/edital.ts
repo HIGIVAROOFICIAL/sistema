@@ -23,7 +23,7 @@
 // "atende" diz, item por item, qual dos NOSSOS produtos candidatos é igual ou superior ao pedido. Do lado da empresa vão só nome,
 // marca e unidade dos produtos (os mesmos do site público): nada de custo, preço, estoque ou cliente.
 // A IA só pode citar artigos da lista que a tela manda (base_legal); a tela confere cada trecho nos documentos e descarta o resto.
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import { createClient } from "jsr:@supabase/supabase-js@2.120.1";
 
 const cors = {
   "Access-Control-Allow-Origin": "https://higivarooficial.github.io",
