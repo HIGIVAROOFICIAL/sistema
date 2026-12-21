@@ -6,6 +6,25 @@
 // Nada da empresa vai para o Google além dos valores que o sistema já usa (salário mínimo e teto), para a IA comparar.
 import { createClient } from "jsr:@supabase/supabase-js@2.120.1";
 
+// Modelos do Gemini: o Google aposenta os antigos (em 21/12/2026 o 2.5 já não valia para a nossa chave: erro 404). A função pergunta à
+// API quais existem (guarda 6 h) e usa o flash mais novo, depois o flash-lite; o segredo GEMINI_MODELO, se houver, vem primeiro.
+let MODELOS_G: { t: number; flash: string[]; pro: string[] } | null = null;
+async function modelosGemini(chave: string) {
+  if (MODELOS_G && Date.now() - MODELOS_G.t < 6 * 3600e3) return MODELOS_G;
+  try {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000", { headers: { "x-goog-api-key": chave }, signal: AbortSignal.timeout(8000) });
+    const j = await r.json();
+    const ns = ((j?.models || []) as { name?: string; supportedGenerationMethods?: string[] }[]).filter((m) => (m.supportedGenerationMethods || []).includes("generateContent")).map((m) => String(m.name || "").replace(/^models\//, ""));
+    const ver = (n: string) => Number(n.match(/^gemini-(\d+(?:\.\d+)?)/)?.[1] || 0) - (/preview/.test(n) ? 0.01 : 0), ord = (a: string, b: string) => ver(b) - ver(a);
+    const de = (re: RegExp) => ns.filter((n) => re.test(n)).sort(ord);
+    const flash = de(/^gemini-\d+(\.\d+)?-flash(-preview[\w-]*)?$/), lite = de(/^gemini-\d+(\.\d+)?-flash-lite(-preview[\w-]*)?$/), pro = de(/^gemini-\d+(\.\d+)?-pro(-preview[\w-]*)?$/);
+    if (flash.length || lite.length) MODELOS_G = { t: Date.now(), flash: [...new Set([...flash.slice(0, 2), ...lite.slice(0, 1), "gemini-flash-latest"])], pro: [...new Set([...pro.slice(0, 2), "gemini-pro-latest"])] };
+  } catch { /* usa a lista fixa */ }
+  return MODELOS_G || { t: 0, flash: ["gemini-flash-latest", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"], pro: ["gemini-pro-latest", "gemini-3.5-pro"] };
+}
+// Raciocínio: só os modelos 2.x recebem o orçamento (os 3.x e os "latest" usam o padrão deles).
+const pensarCfg = (m: string, budget?: number): Record<string, unknown> => (budget === undefined || /latest/.test(m) || Number(m.match(/^gemini-(\d+)/)?.[1] || 3) >= 3 ? {} : { thinkingConfig: { thinkingBudget: budget } });
+
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 const resp = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
 const HOSTS = ["www.gov.br", "gov.br", "www.nfe.fazenda.gov.br"];
@@ -39,14 +58,14 @@ const textoHtml = (h: string) => {
     .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/[ \t]+/g, " ").replace(/\n\s+/g, "\n").trim();
 };
 
-type Fonte = { texto: string; pdf?: string };
+type Fonte = { texto: string; pdf?: string; erro?: string };
 async function baixar(link: string | null): Promise<Fonte | null> {
   if (!link) return null;
   let u: URL; try { u = new URL(link); } catch { return null; }
   if (u.protocol !== "https:" || !HOSTS.includes(u.hostname)) return null;
   try {
     const r = await fetch(u, { headers: { "User-Agent": UA, "Accept-Language": "pt-BR" }, signal: AbortSignal.timeout(25000), redirect: "follow" });
-    if (!r.ok) return null;
+    if (!r.ok) return { texto: "", erro: "fonte " + r.status };
     const tipo = r.headers.get("content-type") || "", b = new Uint8Array(await r.arrayBuffer());
     if (tipo.includes("pdf") || (b[0] === 0x25 && b[1] === 0x50)) {
       if (b.length > 15_000_000) return null;
@@ -54,17 +73,17 @@ async function baixar(link: string | null): Promise<Fonte | null> {
       return { texto: "", pdf: btoa(s) };
     }
     return { texto: textoHtml(new TextDecoder().decode(b)).slice(0, 60000) };
-  } catch { return null; }
+  } catch (e) { return { texto: "", erro: "fonte " + String((e as Error)?.name || e).slice(0, 60) }; }
 }
 
 async function gemini(chave: string, partes: unknown[]) {
-  const modelos = [...new Set([Deno.env.get("GEMINI_MODELO"), "gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite"].filter(Boolean) as string[])];
+  const modelos = [...new Set([Deno.env.get("GEMINI_MODELO"), ...(await modelosGemini(chave)).flash].filter(Boolean) as string[])];
   let ultimo = "";
   for (const m of modelos) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
       method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": chave }, signal: AbortSignal.timeout(60000),
       body: JSON.stringify({ systemInstruction: { parts: [{ text: INSTRUCAO }] }, contents: [{ role: "user", parts: partes }],
-        generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: ESQUEMA, thinkingConfig: { thinkingBudget: 1024 } } }),
+        generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: ESQUEMA, ...pensarCfg(m, 1024) } }),
     }).catch((e) => { ultimo = String(e?.name || e); return null; });
     if (!r) continue;
     if (r.ok) { const j = await r.json(); const t = j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") || ""; return { r: JSON.parse(t), modelo: j?.modelVersion || m }; }
@@ -107,13 +126,13 @@ Deno.serve(async (req) => {
         const parametros = (r.parametros || []).filter((x) => achou(x.trecho) && ["salario_minimo", "teto_mei"].includes(String(x.nome))
           && nrm(String(x.trecho)).replace(/\s/g, "").includes(String(Math.round(Number(x.valor))).slice(0, 3)));
         const res = await a.rpc("vigia_aplicar", { p: { chave: it.chave, para_nos: String(r.para_nos || "").slice(0, 600), relevancia: r.relevancia, modelo: g.modelo,
-          parametros, prazos: (r.prazos || []).filter(conferido), tarefas_ti: (r.tarefas_ti || []).filter(conferido), fonte_lida: !!f } });
+          parametros, prazos: (r.prazos || []).filter(conferido), tarefas_ti: (r.tarefas_ti || []).filter(conferido), fonte_lida: !!(f?.texto || f?.pdf) } });
         if (res.error) throw new Error(res.error.message);
-        saida.push({ ok: true, ...(res.data as Record<string, unknown>) });
+        saida.push({ ok: true, fonte_lida: !!(f?.texto || f?.pdf), fonte_erro: f?.erro, ...(res.data as Record<string, unknown>) });
       } catch (e) {
         const m = String((e as Error).message || e).slice(0, 200);
         await a.rpc("vigia_tentou", { p_chave: it.chave, p_motivo: m });
-        saida.push({ ok: false, erro: m, fonte_lida: !!f });
+        saida.push({ ok: false, erro: m, fonte_lida: !!(f?.texto || f?.pdf), fonte_erro: f?.erro });
       }
     }
     return resp({ ok: true, lidos: saida.length, saida });

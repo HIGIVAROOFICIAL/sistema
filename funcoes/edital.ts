@@ -25,6 +25,25 @@
 // A IA só pode citar artigos da lista que a tela manda (base_legal); a tela confere cada trecho nos documentos e descarta o resto.
 import { createClient } from "jsr:@supabase/supabase-js@2.120.1";
 
+// Modelos do Gemini: o Google aposenta os antigos (em 21/12/2026 o 2.5 já não valia para a nossa chave: erro 404). A função pergunta à
+// API quais existem (guarda 6 h) e usa o flash mais novo, depois o flash-lite; o segredo GEMINI_MODELO, se houver, vem primeiro.
+let MODELOS_G: { t: number; flash: string[]; pro: string[] } | null = null;
+async function modelosGemini(chave: string) {
+  if (MODELOS_G && Date.now() - MODELOS_G.t < 6 * 3600e3) return MODELOS_G;
+  try {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000", { headers: { "x-goog-api-key": chave }, signal: AbortSignal.timeout(8000) });
+    const j = await r.json();
+    const ns = ((j?.models || []) as { name?: string; supportedGenerationMethods?: string[] }[]).filter((m) => (m.supportedGenerationMethods || []).includes("generateContent")).map((m) => String(m.name || "").replace(/^models\//, ""));
+    const ver = (n: string) => Number(n.match(/^gemini-(\d+(?:\.\d+)?)/)?.[1] || 0) - (/preview/.test(n) ? 0.01 : 0), ord = (a: string, b: string) => ver(b) - ver(a);
+    const de = (re: RegExp) => ns.filter((n) => re.test(n)).sort(ord);
+    const flash = de(/^gemini-\d+(\.\d+)?-flash(-preview[\w-]*)?$/), lite = de(/^gemini-\d+(\.\d+)?-flash-lite(-preview[\w-]*)?$/), pro = de(/^gemini-\d+(\.\d+)?-pro(-preview[\w-]*)?$/);
+    if (flash.length || lite.length) MODELOS_G = { t: Date.now(), flash: [...new Set([...flash.slice(0, 2), ...lite.slice(0, 1), "gemini-flash-latest"])], pro: [...new Set([...pro.slice(0, 2), "gemini-pro-latest"])] };
+  } catch { /* usa a lista fixa */ }
+  return MODELOS_G || { t: 0, flash: ["gemini-flash-latest", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"], pro: ["gemini-pro-latest", "gemini-3.5-pro"] };
+}
+// Raciocínio: só os modelos 2.x recebem o orçamento (os 3.x e os "latest" usam o padrão deles).
+const pensarCfg = (m: string, budget?: number): Record<string, unknown> => (budget === undefined || /latest/.test(m) || Number(m.match(/^gemini-(\d+)/)?.[1] || 3) >= 3 ? {} : { thinkingConfig: { thinkingBudget: budget } });
+
 const cors = {
   "Access-Control-Allow-Origin": "https://higivarooficial.github.io",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -152,7 +171,7 @@ function blocoDocs(titulo: string, fontes: unknown, lim: number) {
 
 async function geminiPeca(chave: string, acao: string, partes: unknown[]) {
   const cfg = PECAS[acao];
-  const modelos = [...new Set([Deno.env.get("GEMINI_MODELO"), "gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite"].filter(Boolean) as string[])];
+  const modelos = [...new Set([Deno.env.get("GEMINI_MODELO"), ...(await modelosGemini(chave)).flash].filter(Boolean) as string[])];
   const inicio = Date.now(); let ultimo = 0, limite = false;
   for (const m of modelos) {
     const resta = 140000 - (Date.now() - inicio); if (resta < 15000) break;
@@ -161,7 +180,7 @@ async function geminiPeca(chave: string, acao: string, partes: unknown[]) {
       r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
         method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": chave },
         body: JSON.stringify({ systemInstruction: { parts: [{ text: cfg.instrucao }] }, contents: [{ role: "user", parts: partes }],
-          generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: cfg.esquema, ...(cfg.pensar !== undefined ? { thinkingConfig: { thinkingBudget: cfg.pensar } } : {}) } }),
+          generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: cfg.esquema, ...pensarCfg(m, cfg.pensar) } }),
         signal: AbortSignal.timeout(resta),
       });
     } catch (e) { if ((e as Error)?.name === "TimeoutError") return { ok: false, motivo: "google", texto: "O Google demorou demais (mais de 2 minutos). Tente com menos documentos." }; continue; }
@@ -209,7 +228,7 @@ async function gemini(chave: string, modelo: string, partes: unknown[], ms: numb
       systemInstruction: { parts: [{ text: contrato ? INSTRUCAO_CONTRATO : INSTRUCAO }] },
       contents: [{ role: "user", parts: partes }],
       // Sem "raciocínio" longo: com o edital inteiro ele passava de 1 minuto (o 2º teste do dono deu tempo esgotado).
-      generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: contrato ? ESQUEMA_CONTRATO : ESQUEMA, ...(pensar ? {} : { thinkingConfig: { thinkingBudget: 0 } }) },
+      generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: contrato ? ESQUEMA_CONTRATO : ESQUEMA, ...(pensar ? {} : pensarCfg(modelo, 0)) },
     }),
     signal: AbortSignal.timeout(ms),
   });
@@ -292,7 +311,7 @@ Deno.serve(async (req) => {
 
     // Google ocupado (503/500), modelo inexistente (404) ou limite do modelo (429, que é por modelo): tenta o próximo modelo.
     // A função tem até 150 s no total: cada tentativa usa só o tempo que sobra.
-    const modelos = contrato && b.ia === "gemini-pro" ? ["gemini-2.5-pro", "gemini-pro-latest"] : [...new Set([Deno.env.get("GEMINI_MODELO"), "gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite"].filter(Boolean) as string[])];
+    const mg = await modelosGemini(chave), modelos = contrato && b.ia === "gemini-pro" ? mg.pro : [...new Set([Deno.env.get("GEMINI_MODELO"), ...mg.flash].filter(Boolean) as string[])];
     const inicio = Date.now(); let r: Response | null = null, modelo = modelos[0], limite = false, estourou = false;
     for (const m of modelos) {
       const resta = 135000 - (Date.now() - inicio); if (resta < 15000) break;

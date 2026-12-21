@@ -7,7 +7,26 @@
 //      e pela FDS do produto (item 133), com um trecho copiado da ficha que esta função confere antes de devolver. Vai ao Google
 //      só o texto da ficha do produto e a pergunta. Limite de 40 perguntas por dia em cada link (public.pedido_duvida_pode).
 // Não guarda a foto. A pergunta e a resposta ficam em public.produto_duvidas (para a HIGIVARO ver o que os clientes perguntam).
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import { createClient } from "jsr:@supabase/supabase-js@2.120.1";
+
+// Modelos do Gemini: o Google aposenta os antigos (em 21/12/2026 o 2.5 já não valia para a nossa chave: erro 404). A função pergunta à
+// API quais existem (guarda 6 h) e usa o flash mais novo, depois o flash-lite; o segredo GEMINI_MODELO, se houver, vem primeiro.
+let MODELOS_G: { t: number; flash: string[]; pro: string[] } | null = null;
+async function modelosGemini(chave: string) {
+  if (MODELOS_G && Date.now() - MODELOS_G.t < 6 * 3600e3) return MODELOS_G;
+  try {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000", { headers: { "x-goog-api-key": chave }, signal: AbortSignal.timeout(8000) });
+    const j = await r.json();
+    const ns = ((j?.models || []) as { name?: string; supportedGenerationMethods?: string[] }[]).filter((m) => (m.supportedGenerationMethods || []).includes("generateContent")).map((m) => String(m.name || "").replace(/^models\//, ""));
+    const ver = (n: string) => Number(n.match(/^gemini-(\d+(?:\.\d+)?)/)?.[1] || 0) - (/preview/.test(n) ? 0.01 : 0), ord = (a: string, b: string) => ver(b) - ver(a);
+    const de = (re: RegExp) => ns.filter((n) => re.test(n)).sort(ord);
+    const flash = de(/^gemini-\d+(\.\d+)?-flash(-preview[\w-]*)?$/), lite = de(/^gemini-\d+(\.\d+)?-flash-lite(-preview[\w-]*)?$/), pro = de(/^gemini-\d+(\.\d+)?-pro(-preview[\w-]*)?$/);
+    if (flash.length || lite.length) MODELOS_G = { t: Date.now(), flash: [...new Set([...flash.slice(0, 2), ...lite.slice(0, 1), "gemini-flash-latest"])], pro: [...new Set([...pro.slice(0, 2), "gemini-pro-latest"])] };
+  } catch { /* usa a lista fixa */ }
+  return MODELOS_G || { t: 0, flash: ["gemini-flash-latest", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"], pro: ["gemini-pro-latest", "gemini-3.5-pro"] };
+}
+// Raciocínio: só os modelos 2.x recebem o orçamento (os 3.x e os "latest" usam o padrão deles).
+const pensarCfg = (m: string, budget?: number): Record<string, unknown> => (budget === undefined || /latest/.test(m) || Number(m.match(/^gemini-(\d+)/)?.[1] || 3) >= 3 ? {} : { thinkingConfig: { thinkingBudget: budget } });
 
 const cors = {
   "Access-Control-Allow-Origin": "https://higivarooficial.github.io",
@@ -52,7 +71,7 @@ const ESQUEMA_DUVIDA = {
 const norm = (t: string) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
 
 async function gemini(chave: string, instrucao: string, esquema: unknown, partes: unknown[]) {
-  const modelos = [...new Set([Deno.env.get("GEMINI_MODELO"), "gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite"].filter(Boolean) as string[])];
+  const modelos = [...new Set([Deno.env.get("GEMINI_MODELO"), ...(await modelosGemini(chave)).flash].filter(Boolean) as string[])];
   const inicio = Date.now(); let limite = false;
   for (const m of modelos) {
     const resta = 55000 - (Date.now() - inicio); if (resta < 8000) break;
@@ -61,7 +80,7 @@ async function gemini(chave: string, instrucao: string, esquema: unknown, partes
       r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
         method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": chave },
         body: JSON.stringify({ systemInstruction: { parts: [{ text: instrucao }] }, contents: [{ role: "user", parts: partes }],
-          generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: esquema, thinkingConfig: { thinkingBudget: 0 } } }),
+          generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: esquema, ...pensarCfg(m, 0) } }),
         signal: AbortSignal.timeout(resta),
       });
     } catch { return { ok: false, motivo: "google", texto: "O Google demorou demais. Tente de novo." }; }
