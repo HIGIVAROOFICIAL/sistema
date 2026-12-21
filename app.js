@@ -7366,8 +7366,9 @@ async function telaProspeccao(sub) {
     $('#prRamoBox').innerHTML = multiSel('prRamo', 'Todos os ramos', 'ramos', (resumo.ramos || []).map((r) => [r.ramo, `${r.prioridade === 1 ? '⭐ ' : ''}${esc(r.ramo)} · ${r.n.toLocaleString('pt-BR')}`]), ramoSel);
     multiLigar('prCid', buscar); multiLigar('prRamo', buscar);
   };
-  let pagina = 0, lista = [];
-  const consulta = () => {
+  let lista = [];
+  // ini/fim: faixa de linhas. Depois de uma ação (e-mail, contato, remover) recarrega tudo o que já estava aberto, não só as 50 primeiras.
+  const consulta = (ini = 0, fim = 49) => {
     const ets = rem ? ['removida'] : multiValores('prEtapa'), km = Number($('#prKm').value) || null, cids = multiValores('prCid'), ramos = multiValores('prRamo'), portes = multiValores('prPorte');
     const aspas = (v) => '"' + String(v).replace(/"/g, '') + '"';
     let q = sb.from('prospeccao_empresas').select('*', { count: 'exact' });
@@ -7384,7 +7385,7 @@ async function telaProspeccao(sub) {
     if (ets.length === 1 && ets[0] === 'retorno') q = q.order('proximo_contato').order('km');
     else if (ets.includes('fila')) q = q.order('km').order('prioridade').order('nova', { ascending: false }).order('cnpj');
     else q = q.order('etapa_em', { ascending: false, nullsFirst: false }).order('cnpj');
-    return q.range(pagina * 50, pagina * 50 + 49);
+    return q.range(ini, fim);
   };
   const cartao = (e, k) => {
     const nome = e.fantasia || e.razao || 'Sem nome', [rot, cls] = ETAPAS_PROSP[e.etapa] || [e.etapa, ''], fones = [e.fone1, e.fone2].filter(Boolean);
@@ -7403,7 +7404,7 @@ async function telaProspeccao(sub) {
   };
   const desenhar = (total) => {
     $('#prLista').innerHTML = `<p class="dica">${total.toLocaleString('pt-BR')} empresa(s)${total > lista.length ? ' · mostrando ' + lista.length : ''}</p>${lista.map(cartao).join('') || '<p class="vazio">Nenhuma empresa com esses filtros.</p>'}${total > lista.length ? '<div class="acoes"><button class="btn" id="prMais">Mostrar mais 50</button></div>' : ''}`;
-    if ($('#prMais')) $('#prMais').onclick = async () => { pagina++; try { const r = await consulta(); if (r.error) throw r.error; lista = lista.concat(r.data || []); desenhar(r.count ?? total); } catch (e) { falhou(e); } };
+    if ($('#prMais')) $('#prMais').onclick = async () => { try { const r = await consulta(lista.length, lista.length + 49); if (r.error) throw r.error; lista = lista.concat(r.data || []); desenhar(r.count ?? total); } catch (e) { falhou(e); } };
     $$('[data-reg]').forEach((b) => (b.onclick = () => registrarProsp(lista[b.dataset.reg], () => { carregarResumo(); buscar(true); }).catch(falhou)));
     $$('[data-cli]').forEach((b) => (b.onclick = () => clienteDaProsp(lista[b.dataset.cli]).catch(falhou)));
     $$('[data-hist]').forEach((b) => (b.onclick = () => historicoProsp(lista[b.dataset.hist]).catch(falhou)));
@@ -7413,9 +7414,9 @@ async function telaProspeccao(sub) {
     $$('[data-volta]').forEach((b) => (b.onclick = async () => { try { await ok(sb.rpc('prospeccao_registrar', { p_cnpj: lista[b.dataset.volta].cnpj, p_resultado: 'novo', p_nota: null, p_proximo: null })); aviso('A empresa voltou para a fila.'); buscar(true); } catch (e) { falhou(e); } }));
   };
   const buscar = async (manter) => {
-    const y = window.scrollY; pagina = 0;
+    const y = window.scrollY, n = manter ? Math.max(lista.length, 50) : 50;
     if (!manter) $('#prLista').innerHTML = '<p class="vazio">Buscando…</p>';
-    try { const r = await consulta(); if (r.error) throw r.error; lista = r.data || []; desenhar(r.count ?? lista.length); if (manter) window.scrollTo(0, y); } catch (e) { $('#prLista').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; }
+    try { const r = await consulta(0, n - 1); if (r.error) throw r.error; lista = r.data || []; desenhar(r.count ?? lista.length); if (manter) window.scrollTo(0, y); } catch (e) { $('#prLista').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; }
   };
   let tb; $('#prBusca').oninput = () => { clearTimeout(tb); tb = setTimeout(() => buscar(), 300); };
   ['#prNova', '#prFone'].forEach((s) => ($(s).onchange = () => buscar()));
