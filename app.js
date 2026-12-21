@@ -4570,10 +4570,36 @@ async function pncpJSON(url, quieto) {
 let DIST_BARREIRAS = null;
 async function carregarDistancias() {
   if (!DIST_BARREIRAS) { try { DIST_BARREIRAS = await (await window.fetchQuieto('dados/distancias-barreiras.json?v=20261213')).json(); } catch { DIST_BARREIRAS = {}; } }
+  if (!IBGE_NOMES) { try { IBGE_NOMES = await (await window.fetchQuieto('dados/municipios-ibge.json?v=20261221')).json(); } catch { IBGE_NOMES = {}; } }
   return DIST_BARREIRAS;
 }
-const kmLic = (l) => { const v = DIST_BARREIRAS?.[String(l.codigo_ibge || '')]; return v === undefined || v === null ? null : Math.abs(v); };
-const kmTxt = (l) => { const v = DIST_BARREIRAS?.[String(l.codigo_ibge || '')]; return v === undefined || v === null ? '' : v < 0 ? `~${(-v).toLocaleString('pt-BR')} km` : `${v.toLocaleString('pt-BR')} km`; };
+// Licitação de outros portais (BLL, BNC, Licitanet…) chega sem o código IBGE: acha pelo nome do município e a UF
+// (dados/municipios-ibge.json, lista do IBGE de 21/12/2026: "UF|NOME SEM ACENTO" → código).
+let IBGE_NOMES = null;
+const nomeMunicipio = (s) => semAcento(String(s || '')).toUpperCase().replace(/\s*[-/]\s*[A-Z]{2}$/, '').replace(/[^A-Z0-9]+/g, ' ').trim();
+// Sem o município (ou com nome que não bate), tenta o nome do órgão ou da unidade ("Prefeitura Municipal de Seabra", "Fundo
+// Municipal de Saúde de Brumado"): testa o texto depois de cada "de/do/da" e fica com o maior nome de município da UF que achar.
+// Órgão estadual ("…do Estado da Bahia") não tem município.
+const codLic = (l) => {
+  if (l.codigo_ibge) return String(l.codigo_ibge);
+  if (!IBGE_NOMES || !l.uf) return '';
+  const uf = String(l.uf).toUpperCase().trim(), achar = (n) => IBGE_NOMES[`${uf}|${n}`] || '';
+  const c = l.municipio ? achar(nomeMunicipio(l.municipio)) : '';
+  if (c) return c;
+  let melhor = null;
+  for (const t of [l.orgao, l.unidade]) {
+    const p = nomeMunicipio(t).split(' ');
+    if (!p[0] || p.includes('ESTADO')) continue;
+    p.forEach((w, i) => {
+      if (!['DE', 'DO', 'DA', 'DOS', 'DAS'].includes(w)) return;
+      for (let k = Math.min(p.length, i + 7); k > i + 1; k--) { const n = p.slice(i + 1, k).join(' '), x = achar(n); if (x) { if (!melhor || n.length >= melhor.n.length) melhor = { n, x }; break; } }
+    });
+    if (melhor) break;
+  }
+  return melhor ? melhor.x : '';
+};
+const kmLic = (l) => { const v = DIST_BARREIRAS?.[codLic(l)]; return v === undefined || v === null ? null : Math.abs(v); };
+const kmTxt = (l) => { const v = DIST_BARREIRAS?.[codLic(l)]; return v === undefined || v === null ? '' : v < 0 ? `~${(-v).toLocaleString('pt-BR')} km` : `${v.toLocaleString('pt-BR')} km`; };
 const FILTRO_LIC_VAZIO = { kmMax: '', texto: '', id: '', unidade: '', numero: '', ufs: [], municipio: '', modalidades: [], esferas: [], status: [], situacoes: SIT_PADRAO, portais: [], vmin: '', vmax: '', pubDe: '', pubAte: '', semRP: false, servicos: false };
 
 async function telaLicitacoes(modo) {
