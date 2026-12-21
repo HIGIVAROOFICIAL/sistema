@@ -12,7 +12,7 @@
 // Desde 20/12/2026 também aceita a chave do "Login unificado" (apps novos da Meta): chave de usuário do sistema do portfólio
 // empresarial (começa com EAA, não vence), usada em graph.facebook.com. A conta é achada pelas páginas ligadas ou pelo segredo
 // opcional IG_USER_ID (o ID da conta do Instagram, que aparece nas configurações do portfólio; não é senha).
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import { createClient } from "jsr:@supabase/supabase-js@2.120.1";
 import * as webpush from "jsr:@negrel/webpush@0.5";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
 
@@ -320,11 +320,27 @@ async function rotina() {
   return resp({ ok: true, log });
 }
 
+// Rotinas do agendador (pg_cron): só valem com o segredo que o banco manda no cabeçalho x-rotina (script 99).
+let segredoRotina: string | null = null;
+async function rotinaOk(req: Request): Promise<boolean> {
+  const h = req.headers.get("x-rotina") || "";
+  if (h.length < 32) return false;
+  if (!segredoRotina) {
+    const { data } = await createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).from("segredo_rotina").select("valor").eq("id", 1).maybeSingle();
+    segredoRotina = (data as { valor?: string } | null)?.valor || null;
+  }
+  if (!segredoRotina || h.length !== segredoRotina.length) return false;
+  let d = 0;
+  for (let i = 0; i < h.length; i++) d |= h.charCodeAt(i) ^ segredoRotina.charCodeAt(i);
+  return d === 0;
+}
+const semSegredo = () => new Response(JSON.stringify({ ok: false, motivo: "rotina sem o segredo do agendador" }), { status: 403, headers: { "Content-Type": "application/json" } });
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     const b: Post = await req.json().catch(() => ({}));
-    if (b.acao === "rotina") return await rotina();
+    if (b.acao === "rotina") return (await rotinaOk(req)) ? await rotina() : semSegredo();
     if (b.acao === "receber" || b.acao === "pronto") {
       try { await doGitHub(req); } catch (e) { return resp({ ok: false, motivo: "GitHub: " + (e as Error).message }, 401); }
       return b.acao === "receber" ? await receber(b) : await prontoGitHub(b);

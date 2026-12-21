@@ -158,6 +158,15 @@ async function rotear() {
   location.hash = '#/';
 }
 window.addEventListener('hashchange', rotear);
+// Cliques e erros de imagem tratados aqui, sem código dentro do HTML (a política de segurança da página bloqueia onclick="…").
+document.addEventListener('click', (e) => {
+  const t = e.target.closest && e.target.closest('[data-ir],[data-recarregar],[data-buscar]');
+  if (!t) return;
+  if (t.hasAttribute('data-recarregar')) { location.reload(); return; }
+  if (t.dataset.buscar != null) { const cod = t.dataset.buscar; setTimeout(() => { const b = document.querySelector('#busca'); if (b) { b.value = cod; if (b.oninput) b.oninput(); } }, 300); return; }
+  if (t.dataset.ir) location.hash = t.dataset.ir;
+});
+document.addEventListener('error', (e) => { const im = e.target; if (im && im.tagName === 'IMG' && im.hasAttribute('data-sem-foto') && im.parentNode) im.parentNode.classList.add('sem'); }, true);
 
 // ---------- permissões por usuário ----------
 // Áreas que o administrador libera para cada usuário (Admin › Usuários e acessos). Sem lista definida = todas liberadas.
@@ -343,7 +352,7 @@ async function garantirAcesso() {
   }
   if (!S.perfil || !S.perfil.active || S.perfil.access_status !== 'liberado') {
     $('#topo').hidden = false; $('#menu').innerHTML = '';
-    app.innerHTML = `<div class="card auth"><h1>Aguardando liberação</h1><p>Seu cadastro (${esc(S.user.email)}) foi recebido. O administrador da HIGIVARO precisa liberar o seu acesso.</p><div class="acoes"><button class="btn" onclick="location.reload()">Já fui liberado</button><button class="btn perigo" id="sairEspera">Sair</button></div></div>`;
+    app.innerHTML = `<div class="card auth"><h1>Aguardando liberação</h1><p>Seu cadastro (${esc(S.user.email)}) foi recebido. O administrador da HIGIVARO precisa liberar o seu acesso.</p><div class="acoes"><button class="btn" data-recarregar>Já fui liberado</button><button class="btn perigo" id="sairEspera">Sair</button></div></div>`;
     $('#sairEspera').onclick = async () => { await sb.auth.signOut(); location.reload(); };
     return false;
   }
@@ -372,7 +381,8 @@ function telaLogin(modo = 'entrar') {
       if (modo === 'entrar') {
         // Número de usuário (definido pelo administrador) vira o e-mail de login.
         let login = String(f.email).trim();
-        if (/^[0-9]{1,5}$/.test(login)) { const em = await ok(sb.rpc('email_do_login', { p_num: Number(login) })); if (!em) throw new Error('usuário nº ' + login + ' não encontrado'); login = em; }
+        // O e-mail só vem com a senha certa (script 99): ninguém descobre o e-mail de um usuário só pelo número.
+        if (/^[0-9]{1,5}$/.test(login)) { const em = await ok(sb.rpc('email_do_login', { p_num: Number(login), p_senha: String(f.senha || '') })); if (!em) throw new Error('número ou senha incorretos'); login = em; }
         await ok(sb.auth.signInWithPassword({ email: login, password: f.senha })); S.avisosPendentes = true; rotear();
       }
       if (modo === 'cadastro') {
@@ -2468,7 +2478,7 @@ async function telaCreditoClientes() {
     </tbody></table></div>`;
   $$('.cr-tab tr[data-i]').forEach((tr) => (tr.onclick = async () => {
     const x = ls[Number(tr.dataset.i)];
-    try { const a = await analiseCredito({ id: x.client_id, doc: x.doc, name: x.nome }); await dialogo(`<h2 style="margin-top:0">${esc(x.nome)}</h2>${caixaCredito(a, 'Venda a prazo para este cliente')}<p><a href="#/clientes/lista" onclick="setTimeout(()=>{const b=document.querySelector('#busca');if(b){b.value='${esc(String(x.codigo))}';b.oninput();}},300)">Abrir o cadastro do cliente</a></p>`, 'Fechar', null, () => $('#dCancela')?.remove()); } catch (e) { falhou(e); }
+    try { const a = await analiseCredito({ id: x.client_id, doc: x.doc, name: x.nome }); await dialogo(`<h2 style="margin-top:0">${esc(x.nome)}</h2>${caixaCredito(a, 'Venda a prazo para este cliente')}<p><a href="#/clientes/lista" data-buscar="${esc(String(x.codigo))}">Abrir o cadastro do cliente</a></p>`, 'Fechar', null, () => $('#dCancela')?.remove()); } catch (e) { falhou(e); }
   }));
 }
 // Sugestões de limpeza para o cliente (PDF de cortesia, sem logo, sem marcas e sem citar a HIGIVARO): regras gerais, passo a passo por área com os produtos que o cliente compra da
@@ -3109,7 +3119,7 @@ async function telaOrcamentos(modo) {
     else if ($('#st').value) { qy = qy.eq('status', $('#st').value); if ($('#st').value !== 'vendido') qy = qy.gte('date', limVal); }
     else if (modo === 'abertos') qy = qy.neq('status', 'vendido');
     const qs = await ok(qy);
-    $('#lista').innerHTML = qs.map((q) => `<tr class="clica" onclick="location.hash='#/orcamento/${q.id}'"><td>${esc(q.number)}${q.origem === 'cliente' ? ' <span title="Pedido feito pelo cliente no link">🛒</span>' : q.origem === 'recorrente' ? ' <span title="Pedido recorrente gerado pelo sistema">🔁</span>' : q.origem === 'site' ? ' <span title="Pedido de orçamento feito no site">🌐</span>' : q.origem === 'offline' ? ' <span title="Pedido feito sem internet">📴</span>' : ''}</td><td>${q.client_code ? `<small style="color:var(--muted)">${q.client_code}</small> ` : ""}${esc(q.client_name)}</td><td class="esconde-cel">${dataBR(q.date)}</td><td class="esconde-cel">${esc(q.employee_name || '')}</td><td class="num">${brl(q.total)}</td><td>${seloOrc(q)}${q.status !== 'vendido' ? `<br><small style="color:var(--muted)">até ${dataBR(validadeOrc(q))}</small>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhum orçamento.</td></tr>';
+    $('#lista').innerHTML = qs.map((q) => `<tr class="clica" data-ir="#/orcamento/${q.id}"><td>${esc(q.number)}${q.origem === 'cliente' ? ' <span title="Pedido feito pelo cliente no link">🛒</span>' : q.origem === 'recorrente' ? ' <span title="Pedido recorrente gerado pelo sistema">🔁</span>' : q.origem === 'site' ? ' <span title="Pedido de orçamento feito no site">🌐</span>' : q.origem === 'offline' ? ' <span title="Pedido feito sem internet">📴</span>' : ''}</td><td>${q.client_code ? `<small style="color:var(--muted)">${q.client_code}</small> ` : ""}${esc(q.client_name)}</td><td class="esconde-cel">${dataBR(q.date)}</td><td class="esconde-cel">${esc(q.employee_name || '')}</td><td class="num">${brl(q.total)}</td><td>${seloOrc(q)}${q.status !== 'vendido' ? `<br><small style="color:var(--muted)">até ${dataBR(validadeOrc(q))}</small>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhum orçamento.</td></tr>';
   };
   let t; $('#busca').oninput = () => { clearTimeout(t); t = setTimeout(carregar, 300); }; $('#st').onchange = carregar; carregar();
 }
@@ -3664,7 +3674,7 @@ async function telaVendas(modo) {
     if (m) { const [y, mm] = m.split('-').map(Number); qy = qy.gte('date', m + '-01').lte('date', m + '-' + new Date(y, mm, 0).getDate()); }
     const t = limpaBusca($('#busca').value); if (t) qy = qy.or(`client_name.ilike.%${t}%,number.ilike.%${t}%` + (/^[0-9]{1,4}$/.test(t) ? `,client_code.eq.${t}` : ""));
     const vs = await ok(qy);
-    $('#lista').innerHTML = vs.map((v) => `<tr class="clica" onclick="location.hash='#/venda/${v.id}'"><td>${esc(v.number)}</td><td>${v.client_code ? `<small style="color:var(--muted)">${v.client_code}</small> ` : ""}${esc(v.client_name)}</td><td class="esconde-cel">${dataBR(v.date)}</td><td class="esconde-cel">${esc(v.employee_name || '')}</td><td class="num">${brl(v.total)}</td><td>${statusSelo(v.status)} ${seloPagamento(v)}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhuma venda.</td></tr>';
+    $('#lista').innerHTML = vs.map((v) => `<tr class="clica" data-ir="#/venda/${v.id}"><td>${esc(v.number)}</td><td>${v.client_code ? `<small style="color:var(--muted)">${v.client_code}</small> ` : ""}${esc(v.client_name)}</td><td class="esconde-cel">${dataBR(v.date)}</td><td class="esconde-cel">${esc(v.employee_name || '')}</td><td class="num">${brl(v.total)}</td><td>${statusSelo(v.status)} ${seloPagamento(v)}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhuma venda.</td></tr>';
     $('#soma').textContent = 'Total confirmado (sem bonificações): ' + brl(vs.filter((v) => v.status === 'confirmada' && !v.bonificacao).reduce((s, v) => s + Number(v.total), 0));
   };
   let t; $('#busca').oninput = () => { clearTimeout(t); t = setTimeout(carregar, 300); }; $('#mes').onchange = carregar; carregar();
@@ -3780,7 +3790,7 @@ async function telaDevolucoes(origem) {
     const t = limpaBusca($('#busca').value); if (t) q = q.or(`client_name.ilike.%${t}%,number.ilike.%${t}%,return_reason.ilike.%${t}%`);
     vs = await ok(q);
     $('#kpis').innerHTML = `<div class="kpi"><small>Devoluções</small><strong>${vs.length}</strong></div><div class="kpi"><small>Valor devolvido</small><strong style="color:var(--red)">${brl(soma())}</strong></div>`;
-    $('#lista').innerHTML = vs.map((v) => `<tr class="clica" onclick="location.hash='#/venda/${v.id}'"><td>${dataBR(v.returned_date)}</td><td>${esc(v.number)}<br><small style="color:var(--muted)">de ${dataBR(v.date)}</small></td><td>${v.client_code ? `<small style="color:var(--muted)">${v.client_code}</small> ` : ''}${esc(v.client_name)}</td><td class="num">${brl(v.total)}</td><td>${v.return_reason ? esc(v.return_reason) : '<small style="color:var(--muted)">não informado</small>'}</td><td class="esconde-cel">${esc(v.returned_by_name || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhuma devolução.</td></tr>';
+    $('#lista').innerHTML = vs.map((v) => `<tr class="clica" data-ir="#/venda/${v.id}"><td>${dataBR(v.returned_date)}</td><td>${esc(v.number)}<br><small style="color:var(--muted)">de ${dataBR(v.date)}</small></td><td>${v.client_code ? `<small style="color:var(--muted)">${v.client_code}</small> ` : ''}${esc(v.client_name)}</td><td class="num">${brl(v.total)}</td><td>${v.return_reason ? esc(v.return_reason) : '<small style="color:var(--muted)">não informado</small>'}</td><td class="esconde-cel">${esc(v.returned_by_name || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhuma devolução.</td></tr>';
   };
   let tt; $('#busca').oninput = () => { clearTimeout(tt); tt = setTimeout(carregar, 300); }; $('#mes').onchange = carregar;
   $('#relatorio').onclick = () => pdfTabela('DEVOLUÇÕES', $('#mes').value ? 'Mês: ' + $('#mes').value.split('-').reverse().join('/') : 'Todos os meses', [['Devoluções', String(vs.length)], ['Valor devolvido', brl(soma())]],
@@ -3896,7 +3906,7 @@ async function telaAReceber() {
       <div class="kpi"><small>Vencido</small><strong style="color:var(--red)">${brl(soma(venc))}</strong></div>
       <div class="kpi"><small>A vencer</small><strong>${brl(soma(vs) - soma(venc))}</strong></div>
       <div class="kpi"><small>Vendas / clientes</small><strong>${vs.length} / ${clientes}</strong></div>`;
-    $('#lista').innerHTML = vs.map((v) => `<tr class="clica" onclick="location.hash='#/venda/${v.id}'"><td>${esc(v.number)}</td><td>${v.client_code ? `<small style="color:var(--muted)">${v.client_code}</small> ` : ''}${esc(v.client_name)}</td><td class="esconde-cel">${dataBR(v.date)}</td><td>${dataBR(v.due_date)}</td><td class="esconde-cel">${esc(v.payment_method || '')}</td><td class="num"><b>${brl(v.total)}</b></td><td>${seloPagamento(v)}${v.payment_method === 'Pix' ? ` <button class="btn pix-mini" data-pix="${v.id}" title="QR Code e copia e cola do Pix">💠 Pix</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="vazio">Nada em aberto. 🎉</td></tr>';
+    $('#lista').innerHTML = vs.map((v) => `<tr class="clica" data-ir="#/venda/${v.id}"><td>${esc(v.number)}</td><td>${v.client_code ? `<small style="color:var(--muted)">${v.client_code}</small> ` : ''}${esc(v.client_name)}</td><td class="esconde-cel">${dataBR(v.date)}</td><td>${dataBR(v.due_date)}</td><td class="esconde-cel">${esc(v.payment_method || '')}</td><td class="num"><b>${brl(v.total)}</b></td><td>${seloPagamento(v)}${v.payment_method === 'Pix' ? ` <button class="btn pix-mini" data-pix="${v.id}" title="QR Code e copia e cola do Pix">💠 Pix</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="vazio">Nada em aberto. 🎉</td></tr>';
     $$('[data-pix]').forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); const v = vs.find((x) => x.id === b.dataset.pix);
       dialogoPix(v, async () => { try { await ok(sb.from('sales').update({ payment_status: 'recebido', payment_method: 'Pix', received_at: hoje(), received_by: S.perfil.full_name }).eq('id', v.id)); aviso('Pix recebido: venda quitada.'); carregar(); } catch (e) { falhou(e); } }).catch(falhou); }));
   };
@@ -4340,10 +4350,23 @@ const edTipo = (b) => b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] ==
   : b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0 ? 'ole' : b[0] === 0x37 && b[1] === 0x7a && b[2] === 0xbc ? '7z' : (b[0] === 0xff && b[1] === 0xd8) || (b[0] === 0x89 && b[1] === 0x50) || (b[0] === 0x49 && b[1] === 0x49) || (b[0] === 0x4d && b[1] === 0x4d) ? 'img'
   : b[0] === 0x7b && b[1] === 0x5c && b[2] === 0x72 ? 'rtf' : 'texto';
 let ED_UNRAR = null;
+// O RAR é aberto em unrar.html, numa janela isolada (a biblioteca precisa de "eval", bloqueado aqui pela política de segurança).
+function edUnrarJanela() {
+  if (!ED_UNRAR) ED_UNRAR = new Promise((ok, falha) => {
+    const f = document.createElement('iframe'); f.hidden = true; f.setAttribute('sandbox', 'allow-scripts'); f.src = 'unrar.html?v=1';
+    const t = setTimeout(() => { removeEventListener('message', pr); f.remove(); ED_UNRAR = null; falha(new Error('o leitor de RAR não abriu')); }, 30000);
+    function pr(e) { if (e.source === f.contentWindow && e.data && e.data.pronto) { clearTimeout(t); removeEventListener('message', pr); ok(f); } }
+    addEventListener('message', pr); document.body.appendChild(f);
+  });
+  return ED_UNRAR;
+}
 async function edAbrirRar(bytes) {
-  if (!ED_UNRAR) ED_UNRAR = (async () => { const mod = await import('https://cdn.jsdelivr.net/npm/node-unrar-js@2.0.2/+esm'); const w = await (await fetch('https://cdn.jsdelivr.net/npm/node-unrar-js@2.0.2/esm/js/unrar.wasm')).arrayBuffer(); return { mod, w }; })();
-  const { mod, w } = await ED_UNRAR, ex = await mod.createExtractorFromData({ wasmBinary: w.slice(0), data: bytes.slice().buffer });
-  return [...ex.extract().files].filter((f) => !f.fileHeader.flags.directory && f.extraction).map((f) => ({ nome: f.fileHeader.name, bytes: f.extraction }));
+  const f = await edUnrarJanela(), id = Date.now() + Math.random();
+  return new Promise((ok, falha) => {
+    const t = setTimeout(() => { removeEventListener('message', h); falha(new Error('o RAR demorou demais para abrir')); }, 120000);
+    function h(e) { if (e.source !== f.contentWindow || !e.data || e.data.id !== id) return; clearTimeout(t); removeEventListener('message', h); if (e.data.erro) falha(new Error(e.data.erro)); else ok(e.data.arqs); }
+    addEventListener('message', h); f.contentWindow.postMessage({ id, dados: bytes.slice().buffer }, '*');
+  });
 }
 // Devolve { docs, pulados }: cada doc tem nome, rot, data, tipo e bytes (PDF) ou paginas (o resto).
 async function edAbrir(nome, bytes, meta, passo, nivel = 0, acc = { docs: [], pulados: [] }) {
@@ -5561,7 +5584,7 @@ async function telaNotas(modo) {
   if (modo === 'lista') {
     const ns = await ok(sb.from('purchase_invoices').select('id,number,series,issue_date,supplier_name,supplier_cnpj,total,items_count,source,created_at').order('created_at', { ascending: false }).limit(300));
     app.innerHTML = `${topo}<div class="tabela"><table><thead><tr><th>Emissão</th><th>NF</th><th>Fornecedor</th><th class="esconde-cel">Itens</th><th class="esconde-cel">Origem</th><th class="num">Total</th></tr></thead><tbody>
-      ${ns.map((n) => `<tr class="clica" onclick="location.hash='#/nota/${n.id}'"><td>${dataBR(n.issue_date)}</td><td>${esc(n.number || '')}${n.series ? '/' + esc(n.series) : ''}</td><td>${esc(n.supplier_name || '')}<br><small style="color:var(--muted)">${esc(n.supplier_cnpj || '')}</small></td><td class="esconde-cel">${n.items_count}</td><td class="esconde-cel">${esc(n.source.toUpperCase())}</td><td class="num"><b>${brl(n.total)}</b></td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhuma nota de entrada lançada ainda.</td></tr>'}</tbody></table></div>`;
+      ${ns.map((n) => `<tr class="clica" data-ir="#/nota/${n.id}"><td>${dataBR(n.issue_date)}</td><td>${esc(n.number || '')}${n.series ? '/' + esc(n.series) : ''}</td><td>${esc(n.supplier_name || '')}<br><small style="color:var(--muted)">${esc(n.supplier_cnpj || '')}</small></td><td class="esconde-cel">${n.items_count}</td><td class="esconde-cel">${esc(n.source.toUpperCase())}</td><td class="num"><b>${brl(n.total)}</b></td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhuma nota de entrada lançada ainda.</td></tr>'}</tbody></table></div>`;
     return;
   }
   if (modo === 'xml') {
@@ -10480,7 +10503,7 @@ async function telaPedidoCliente(token) {
     $('#pcBarra').hidden = !ids.length; $('#pcResumo').innerHTML = `<b>${ids.length} ${ids.length === 1 ? 'item' : 'itens'}</b> · ${brl(tot)}`;
   };
   const linha = (p) => { const q = car[p.id] || 0, at = q >= MIN && p.atacado > 0;
-    return `<div class="pc-prod${q ? ' tem' : ''}" data-id="${p.id}"><button type="button" class="pc-foto" data-foto="${esc(p.codigo)}" aria-label="Ver foto"><img src="fotos/${encodeURIComponent(p.codigo)}.jpg" alt="" loading="lazy" onerror="this.parentNode.classList.add('sem')"></button><div class="pc-info"><b>${esc(p.descricao)}</b><small>${esc([p.marca, p.unidade, p.caixa].filter(Boolean).join(' · '))}</small>
+    return `<div class="pc-prod${q ? ' tem' : ''}" data-id="${p.id}"><button type="button" class="pc-foto" data-foto="${esc(p.codigo)}" aria-label="Ver foto"><img src="fotos/${encodeURIComponent(p.codigo)}.jpg" alt="" loading="lazy" data-sem-foto></button><div class="pc-info"><b>${esc(p.descricao)}</b><small>${esc([p.marca, p.unidade, p.caixa].filter(Boolean).join(' · '))}</small>
       <span class="pc-preco">${brl(p.varejo)}${p.atacado > 0 ? ` <small class="${at ? 'pc-atac on' : 'pc-atac'}">${MIN}+ un.: ${brl(p.atacado)}</small>` : ''}</span>${p.ficha ? '<button type="button" class="pc-duv" data-duv>❓ Tirar dúvida</button>' : ''}</div>
       <div class="pc-qtd"><button type="button" data-m="-1" aria-label="Menos">−</button><input inputmode="numeric" value="${q || ''}" placeholder="0" aria-label="Quantidade"><button type="button" data-m="1" aria-label="Mais">+</button></div></div>`; };
   const ligar = () => $$('#pcLista .pc-prod').forEach((el) => { if (el._muda) return; const p = porId[el.dataset.id], inp = $('input', el);
@@ -10533,7 +10556,7 @@ async function telaPedidoCliente(token) {
       if (rv.ent) { args.p_entrega_data = rv.ent.data; args.p_entrega_periodo = rv.ent.per; }
       const r = await ok(sb.rpc('pedido_enviar', args));
       car = {}; guardar();
-      app.innerHTML = `<div class="card pc-fim"><img src="logo.png" alt="HIGIVARO" style="width:120px"><h2>✅ Pedido enviado!</h2><p>Pedido nº <b>${esc(r.numero)}</b> · ${r.itens} ${r.itens === 1 ? 'item' : 'itens'} · ${brl(r.total)}</p>${rv.ent ? `<p>📅 Entrega desejada: <b>${textoEntrega(rv.ent.data, rv.ent.per)}</b></p>` : ''}<p>A HIGIVARO vai conferir e entrar em contato para confirmar a entrega e o pagamento.</p><button class="btn" onclick="location.reload()">Fazer outro pedido</button></div>`;
+      app.innerHTML = `<div class="card pc-fim"><img src="logo.png" alt="HIGIVARO" style="width:120px"><h2>✅ Pedido enviado!</h2><p>Pedido nº <b>${esc(r.numero)}</b> · ${r.itens} ${r.itens === 1 ? 'item' : 'itens'} · ${brl(r.total)}</p>${rv.ent ? `<p>📅 Entrega desejada: <b>${textoEntrega(rv.ent.data, rv.ent.per)}</b></p>` : ''}<p>A HIGIVARO vai conferir e entrar em contato para confirmar a entrega e o pagamento.</p><button class="btn" data-recarregar>Fazer outro pedido</button></div>`;
       window.scrollTo(0, 0);
     } catch (e) { b.disabled = false; aviso('Não foi possível enviar: ' + (e.message || e), true); if (rv.ent) carregarAgenda(); }
   };
@@ -11729,7 +11752,7 @@ async function telaMapa() {
         const el = e.popup.getElement();
         $$('[data-mp]', el).forEach((b) => (b.onclick = () => {
           if (b.dataset.mp === 'rota') { if (naRota(p)) rota = rota.filter((r) => !(r.tipo === p.tipo && r.ref === p.ref)); else rota.push({ tipo: p.tipo, ref: p.ref, nome: nomeDe(p), end: endDe(p), fone: p.tipo === 'cliente' ? p.c.phone : p.l.fone1, extra: p.tipo === 'cliente' ? (ult[p.c.id] ? 'última compra ' + dataBR(ult[p.c.id]) : 'ainda não comprou') : 'lead · ' + (p.l.ramo || ''), pos }); mapa.closePopup(); modoRota = true; desenhar(); painelRota(); }
-          if (b.dataset.mp === 'mover') { mover = p; mapa.closePopup(); $('#mpSt').innerHTML = `📍 Toque no mapa onde fica <b>${esc(nomeDe(p))}</b>. <a href="javascript:void 0" id="mpMovX">cancelar</a>`; $('#mpMovX').onclick = () => { mover = null; status(); }; }
+          if (b.dataset.mp === 'mover') { mover = p; mapa.closePopup(); $('#mpSt').innerHTML = `📍 Toque no mapa onde fica <b>${esc(nomeDe(p))}</b>. <a role="button" tabindex="0" id="mpMovX" style="cursor:pointer;text-decoration:underline">cancelar</a>`; $('#mpMovX').onclick = () => { mover = null; status(); }; }
           if (b.dataset.mp === 'abrir') { location.hash = '#/clientes/lista'; setTimeout(() => { const i = $('#busca'); if (i) { i.value = String(p.c.code); i.oninput && i.oninput(); } }, 300); }
         }));
       });
@@ -11752,7 +11775,7 @@ async function telaMapa() {
       ${bloco('Endereço não achado', 'O OpenStreetMap não achou nem a rua, nem o bairro, nem a cidade. Confira o endereço na ficha (cidade e bairro) ou marque no mapa.', nao, sem.length)}
       ${bloco('Posição aproximada', 'A rua não está no OpenStreetMap: o ponto foi pelo bairro ou pelo centro da cidade. Para ficar exato, marque no mapa.', apr, sem.length + nao.length)}`, 'Fechar', null, () => {
       const f = $('.fundo-dialogo:last-child'); $('.dialogo', f).classList.add('largo'); $('#dCancela', f)?.remove();
-      $$('[data-cmk]', f).forEach((b) => (b.onclick = () => { const p = todos[b.dataset.cmk]; $('#dOk', f)?.click(); mover = p; $('#mpSt').innerHTML = `📍 Toque no mapa onde fica <b>${esc(nomeDe(p))}</b>. <a href="javascript:void 0" id="mpMovX">cancelar</a>`; $('#mpMovX').onclick = () => { mover = null; status(); }; $('#mapa').scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
+      $$('[data-cmk]', f).forEach((b) => (b.onclick = () => { const p = todos[b.dataset.cmk]; $('#dOk', f)?.click(); mover = p; $('#mpSt').innerHTML = `📍 Toque no mapa onde fica <b>${esc(nomeDe(p))}</b>. <a role="button" tabindex="0" id="mpMovX" style="cursor:pointer;text-decoration:underline">cancelar</a>`; $('#mpMovX').onclick = () => { mover = null; status(); }; $('#mapa').scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
       $$('[data-cab]', f).forEach((b) => (b.onclick = () => { const p = todos[b.dataset.cab]; $('#dOk', f)?.click(); location.hash = '#/clientes/lista'; setTimeout(() => { const i = $('#busca'); if (i) { i.value = String(p.c.code); i.oninput && i.oninput(); } }, 300); }));
     });
   };

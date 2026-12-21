@@ -13,7 +13,7 @@
 // (o dono pede em portaldatransparencia.gov.br/api-de-dados/cadastrar-email e cadastra no painel do Supabase).
 // verify_jwt desligado (lista SEM_JWT do workflow): "vigiar" só mexe nos clientes vencidos de conferência; as outras ações
 // conferem o login aqui dentro.
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import { createClient } from "jsr:@supabase/supabase-js@2.120.1";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -241,12 +241,28 @@ async function vigiar() {
   return resp({ ok: true, ...log, teste, regiao: Deno.env.get("SB_REGION") || null });
 }
 
+// Rotinas do agendador (pg_cron): só valem com o segredo que o banco manda no cabeçalho x-rotina (script 99).
+let segredoRotina: string | null = null;
+async function rotinaOk(req: Request): Promise<boolean> {
+  const h = req.headers.get("x-rotina") || "";
+  if (h.length < 32) return false;
+  if (!segredoRotina) {
+    const { data } = await createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).from("segredo_rotina").select("valor").eq("id", 1).maybeSingle();
+    segredoRotina = (data as { valor?: string } | null)?.valor || null;
+  }
+  if (!segredoRotina || h.length !== segredoRotina.length) return false;
+  let d = 0;
+  for (let i = 0; i < h.length; i++) d |= h.charCodeAt(i) ^ segredoRotina.charCodeAt(i);
+  return d === 0;
+}
+const semSegredo = () => new Response(JSON.stringify({ ok: false, motivo: "rotina sem o segredo do agendador" }), { status: 403, headers: { "Content-Type": "application/json" } });
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     // deno-lint-ignore no-explicit-any
     const pedido: any = await req.json().catch(() => ({}));
-    if (pedido.acao === "vigiar") return await vigiar();
+    if (pedido.acao === "vigiar") return (await rotinaOk(req)) ? await vigiar() : semSegredo();
     const idFicha = Number(pedido.id);
     if (pedido.acao === "ficha" && !pedido.forcar) return resp(Number.isInteger(idFicha) && idFicha > 0 ? await conferirFicha(idFicha, false) : { ok: false, motivo: "id inválido" });
     // daqui em diante: só quem entrou no sistema

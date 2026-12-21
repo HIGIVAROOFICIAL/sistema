@@ -555,11 +555,27 @@ async function remarcou(id: unknown) {
   return resp({ ok: true, enviados, log });
 }
 
+// Rotinas do agendador (pg_cron): só valem com o segredo que o banco manda no cabeçalho x-rotina (script 99).
+let segredoRotina: string | null = null;
+async function rotinaOk(req: Request): Promise<boolean> {
+  const h = req.headers.get("x-rotina") || "";
+  if (h.length < 32) return false;
+  if (!segredoRotina) {
+    const { data } = await createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).from("segredo_rotina").select("valor").eq("id", 1).maybeSingle();
+    segredoRotina = (data as { valor?: string } | null)?.valor || null;
+  }
+  if (!segredoRotina || h.length !== segredoRotina.length) return false;
+  let d = 0;
+  for (let i = 0; i < h.length; i++) d |= h.charCodeAt(i) ^ segredoRotina.charCodeAt(i);
+  return d === 0;
+}
+const semSegredo = () => new Response(JSON.stringify({ ok: false, motivo: "rotina sem o segredo do agendador" }), { status: 403, headers: { "Content-Type": "application/json" } });
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     const pedido = await req.json().catch(() => ({}));
-    if (pedido.acao === "rotina") return await rotina();
+    if (pedido.acao === "rotina") return (await rotinaOk(req)) ? await rotina() : semSegredo();
     if (pedido.acao === "pedido") return await pedidoNovo(pedido.id);
     if (pedido.acao === "remarcou") return await remarcou(pedido.id);
     return resp({ ok: false, motivo: "ação desconhecida" }, 400);

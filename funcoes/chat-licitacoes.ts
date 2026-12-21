@@ -14,7 +14,7 @@
 //   { acao: "teste_push" } -> botão "Enviar teste" (usuário logado): manda uma notificação para os aparelhos dele.
 // E-mail pelo Gmail da HIGIVARO (segredos GMAIL_USER e GMAIL_APP_PASSWORD, os mesmos da função boas-vindas).
 // Notificação no navegador e no celular (Web Push, script 53): segredo VAPID_KEYS, criado pelo workflow "Chaves de notificação".
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import { createClient } from "jsr:@supabase/supabase-js@2.120.1";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import * as webpush from "jsr:@negrel/webpush@0.5";
 
@@ -389,11 +389,27 @@ async function testeAviso() {
   return resp({ ok: r.startsWith("push: ") && !r.startsWith("push: 0"), motivo: r, processo: l.id, titulo: avisos[0]?.titulo });
 }
 
+// Rotinas do agendador (pg_cron): só valem com o segredo que o banco manda no cabeçalho x-rotina (script 99).
+let segredoRotina: string | null = null;
+async function rotinaOk(req: Request): Promise<boolean> {
+  const h = req.headers.get("x-rotina") || "";
+  if (h.length < 32) return false;
+  if (!segredoRotina) {
+    const { data } = await createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).from("segredo_rotina").select("valor").eq("id", 1).maybeSingle();
+    segredoRotina = (data as { valor?: string } | null)?.valor || null;
+  }
+  if (!segredoRotina || h.length !== segredoRotina.length) return false;
+  let d = 0;
+  for (let i = 0; i < h.length; i++) d |= h.charCodeAt(i) ^ segredoRotina.charCodeAt(i);
+  return d === 0;
+}
+const semSegredo = () => new Response(JSON.stringify({ ok: false, motivo: "rotina sem o segredo do agendador" }), { status: 403, headers: { "Content-Type": "application/json" } });
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     const pedido = await req.json().catch(() => ({}));
-    if (pedido.acao === "rotina") return await rotina();
+    if (pedido.acao === "rotina") return (await rotinaOk(req)) ? await rotina() : semSegredo();
     if (pedido.acao === "teste_push") {
       const usuario = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") || "" } } });
       const { data: u } = await usuario.auth.getUser();

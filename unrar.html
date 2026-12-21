@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<!-- Leitor de RAR dos editais. Fica numa janela isolada (sandbox, sem acesso ao sistema) porque a biblioteca precisa de "eval",
+     que a página principal bloqueia pela política de segurança. Recebe o arquivo por mensagem e devolve os arquivos de dentro. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BXyJPzPLA3yfJH9a6vAYhVV4ptecdvDkr7wzr5y6HV4=' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; connect-src https://cdn.jsdelivr.net">
+<title>Leitor de RAR</title></head><body>
+<script type="module">
+const U = 'https://cdn.jsdelivr.net/npm/node-unrar-js@2.0.2/';
+let pronto = null;
+addEventListener('message', async (e) => {
+  if (e.source !== parent || !e.data || e.data.id == null) return;
+  const { id, dados } = e.data;
+  try {
+    if (!pronto) pronto = (async () => ({ mod: await import(U + '+esm'), w: await (await fetch(U + 'esm/js/unrar.wasm')).arrayBuffer() }))();
+    let r; try { r = await pronto; } catch (err) { pronto = null; throw err; }
+    const ex = await r.mod.createExtractorFromData({ wasmBinary: r.w.slice(0), data: dados });
+    const arqs = [...ex.extract().files].filter((f) => !f.fileHeader.flags.directory && f.extraction).map((f) => ({ nome: f.fileHeader.name, bytes: new Uint8Array(f.extraction) }));
+    parent.postMessage({ id, arqs }, '*');
+  } catch (err) { parent.postMessage({ id, erro: String((err && err.message) || err) }, '*'); }
+});
+parent.postMessage({ pronto: true }, '*');
+</script>
+</body></html>

@@ -5,17 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sistema HIGIVARO</title>
 <meta name="theme-color" content="#032344">
+<!-- Política de segurança (teste de 21/12/2026): só roda código do próprio sistema e das bibliotecas, e só conversa com os endereços que o sistema usa. Endereço novo no app.js precisa entrar aqui. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-oUACq8/1W+58lVxMsYU6EWsT255BTFmLlcVK67Ft88w=' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: blob: https://mhwilrexiplamaziufmm.supabase.co https://*.tile.openstreetmap.org https://cdnjs.cloudflare.com; media-src 'self' blob: https://mhwilrexiplamaziufmm.supabase.co; font-src 'self' data:; connect-src 'self' https://mhwilrexiplamaziufmm.supabase.co wss://mhwilrexiplamaziufmm.supabase.co https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://brasilapi.com.br https://publica.cnpj.ws https://comunicaapi.pje.jus.br https://nominatim.openstreetmap.org https://router.project-osrm.org https://servicodados.ibge.gov.br https://pncp.gov.br https://api.open-meteo.com http://localhost:8765; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <script>try{var t=localStorage.getItem('tema');if(t?t==='escuro':matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.classList.add('escuro')}catch(e){}</script>
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icone-192.png">
 <link rel="apple-touch-icon" href="icone-180.png">
-<link rel="stylesheet" href="style.css?v=202612260400">
-<link rel="stylesheet" href="escuro.css?v=202612260400">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="style.css?v=202612260500">
+<link rel="stylesheet" href="escuro.css?v=202612260500">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" integrity="sha384-fCAW/rDWORTbQXSiB7mOg0QtQ5c+r0f544y6XoKjuVva0nMBlCpNUjiFeG5iMdS3" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" integrity="sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1" crossorigin="anonymous"></script>
 </head>
 <body>
 <header id="topo" hidden>
@@ -25,7 +28,7 @@
 <main id="app"><p class="carregando"></p></main>
 <div id="aviso" hidden></div>
 <div id="carregando" hidden role="status" aria-live="polite"><span class="roda"></span><span id="carregandoMsg">Buscando informações…</span></div>
-<script src="config.js?v=202612260400"></script>
-<script src="app.js?v=202612260400"></script>
+<script src="config.js?v=202612260500"></script>
+<script src="app.js?v=202612260500"></script>
 </body>
 </html>
