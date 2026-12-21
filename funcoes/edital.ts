@@ -19,6 +19,9 @@
 //   "contrarrazoes": argumentos do recurso do concorrente e a resposta com base no edital;
 //   "equivalencia": compara o item do edital, a ficha da marca de referência e a nossa ficha;
 //   "redigir": melhora a redação do corpo da peça (sem nome, CNPJ nem assinatura: a tela monta isso).
+// 21/12/2026 (pedido do dono): proposta de licitação. "itens" transcreve a lista de itens do edital/termo de referência/planilha;
+// "atende" diz, item por item, qual dos NOSSOS produtos candidatos é igual ou superior ao pedido. Do lado da empresa vão só nome,
+// marca e unidade dos produtos (os mesmos do site público): nada de custo, preço, estoque ou cliente.
 // A IA só pode citar artigos da lista que a tela manda (base_legal); a tela confere cada trecho nos documentos e descarta o resto.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -102,6 +105,28 @@ Características: princípio ativo e teor, composição, pH, concentração/dilu
 Para cada característica: o que o edital exige (ou vazio), o valor da referência com o trecho literal da ficha dela, o valor do nosso com o trecho literal da nossa ficha, e a situação: "igual", "equivalente", "superior", "inferior", "diferente" ou "sem_info". Não presuma: sem trecho, a situação é "sem_info".
 ` + "${REGRAS}",
     esquema: { type: "OBJECT", properties: { linhas: { type: "ARRAY", items: { type: "OBJECT", properties: { caracteristica: { type: "STRING" }, exigido: { type: "STRING" }, referencia: { type: "OBJECT", properties: { valor: { type: "STRING" }, trecho: { type: "STRING" } } }, nosso: { type: "OBJECT", properties: { valor: { type: "STRING" }, trecho: { type: "STRING" } } }, situacao: { type: "STRING" } }, required: ["caracteristica", "situacao"] } }, conclusao: { type: "STRING" } }, required: ["linhas"] },
+  },
+  itens: {
+    instrucao: `Você transcreve a LISTA DE ITENS que o órgão público quer comprar, a partir do edital, do termo de referência ou da planilha fornecidos (documentos públicos).
+Para cada item, na ordem do documento: número do item, lote/grupo (se houver), a descrição COMPLETA copiada literalmente (juntando as linhas quebradas da mesma célula, sem resumir), unidade de fornecimento, quantidade total e valor unitário estimado (se o documento trouxer; senão 0), mais a página onde está (marcação [doc · página N]).
+Regras obrigatórias:
+- Não invente itens, números nem valores. Se o mesmo item aparecer em mais de uma tabela (ex.: TR e anexo), traga uma vez só, com a descrição mais completa.
+- Números: no Brasil o ponto separa milhar e a vírgula separa centavos; converta para número.
+- Se não houver lista de itens nos documentos, devolva a lista vazia.`,
+    esquema: { type: "OBJECT", properties: { itens: { type: "ARRAY", items: { type: "OBJECT", properties: { item: { type: "STRING" }, lote: { type: "STRING" }, descricao: { type: "STRING" }, unidade: { type: "STRING" }, quantidade: { type: "NUMBER" }, valor_unitario: { type: "NUMBER" }, doc: { type: "STRING" }, pagina: { type: "INTEGER" } }, required: ["item", "descricao"] } } }, required: ["itens"] },
+  },
+  atende: {
+    instrucao: `Você é técnico em produtos de limpeza, higiene e descartáveis e ajuda uma distribuidora a decidir em quais itens de uma licitação ela pode entrar.
+Recebe, para cada ITEM DO EDITAL, a lista de NOSSOS PRODUTOS candidatos (código, descrição, marca e unidade). Para cada item:
+1. Escolha o candidato que atende ao item (o mesmo tipo de produto e todas as exigências escritas no item), ou nenhum.
+2. Compare característica por característica o que o item exige (tipo, princípio ativo e teor/concentração, volume/peso/metragem, quantidade por embalagem, folha simples/dupla, gramatura, dimensões, material, cor, fragrância, registro/notificação na Anvisa etc.) com o que está escrito no nome do nosso produto.
+3. Veredito: "igual" (atende tudo, mesmas medidas); "superior" (atende tudo e é melhor em algo mensurável: concentração maior, folha dupla no lugar de simples, metragem/gramatura maior, embalagem maior que pode ser convertida); "inferior" (é o mesmo tipo de produto, mas fica abaixo de alguma exigência); "nao_atende" (nenhum candidato é o produto pedido); "conferir" (parece atender, mas o nome do nosso produto não informa alguma exigência do item: diga qual).
+4. fator: quantas unidades NOSSAS equivalem a 1 unidade do edital (ex.: edital pede pacote com 4 rolos e nós vendemos o rolo: fator 4; edital pede litro e nós vendemos frasco de 5 L: fator 0.2). Use 1 quando a unidade é a mesma e 0 quando não der para saber.
+Regras obrigatórias:
+- Só escolha códigos da lista de candidatos daquele item. Nunca invente produto, característica ou medida que não esteja escrita.
+- O que o nome do nosso produto não diz é "sem_informacao" (nunca presuma que atende).
+- motivo: uma frase curta em português do Brasil.`,
+    esquema: { type: "OBJECT", properties: { itens: { type: "ARRAY", items: { type: "OBJECT", properties: { item: { type: "STRING" }, codigo: { type: "STRING" }, veredito: { type: "STRING" }, fator: { type: "NUMBER" }, motivo: { type: "STRING" }, caracteristicas: { type: "ARRAY", items: { type: "OBJECT", properties: { nome: { type: "STRING" }, exigido: { type: "STRING" }, nosso: { type: "STRING" }, situacao: { type: "STRING" } }, required: ["nome", "situacao"] } } }, required: ["item", "veredito"] } } }, required: ["itens"] },
   },
   redigir: {
     instrucao: `Você revisa peças de licitação (impugnação, pedido de esclarecimento, recurso, contrarrazões, declaração de equivalência).
@@ -214,6 +239,14 @@ Deno.serve(async (req) => {
         if (b.acao === "recurso") add(blocoDocs("DOCUMENTOS DO CONCORRENTE", b.concorrente, 1_200_000));
         if (b.acao === "contrarrazoes") add(blocoDocs("RECURSO DA CONCORRENTE", b.recurso, 600_000));
         if (b.acao === "equivalencia") { add("ITEM DO EDITAL:\n" + String(b.item || "").slice(0, 6000)); add(blocoDocs("FICHA DA MARCA DE REFERÊNCIA", b.referencia, 300_000)); add(blocoDocs("FICHA DO NOSSO PRODUTO", b.nosso, 300_000)); }
+        if (b.acao === "atende") {
+          // Só nome, marca e unidade dos candidatos (o que já está no site); a tela manda no máximo 40 itens por vez.
+          const its = (Array.isArray(b.itens) ? b.itens.slice(0, 40) : []).map((i: { item?: unknown; descricao?: unknown; unidade?: unknown; candidatos?: unknown[] }) => ({
+            item: String(i?.item ?? "").slice(0, 20), descricao: String(i?.descricao ?? "").slice(0, 1500), unidade: String(i?.unidade ?? "").slice(0, 40),
+            candidatos: (Array.isArray(i?.candidatos) ? i.candidatos.slice(0, 8) : []).map((c) => { const x = c as Record<string, unknown>; return { codigo: String(x?.codigo ?? "").slice(0, 20), descricao: String(x?.descricao ?? "").slice(0, 200), marca: String(x?.marca ?? "").slice(0, 60), unidade: String(x?.unidade ?? "").slice(0, 20) }; }),
+          }));
+          if (its.length) add("ITENS DO EDITAL COM OS NOSSOS PRODUTOS CANDIDATOS (JSON):\n" + JSON.stringify(its));
+        }
         if (b.contexto) add("CONTEXTO (dados públicos do processo):\n" + String(b.contexto).slice(0, 8000));
         if (!partes.length) return resp({ ok: false, motivo: "faltam os documentos" });
       }

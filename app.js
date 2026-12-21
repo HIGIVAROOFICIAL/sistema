@@ -130,6 +130,7 @@ const ROTAS = [
   [/^#\/licitacoes\/concorrentes$/, telaConcorrentes],
   [/^#\/licitacoes\/concorrente\/(\d{14})$/, telaConcorrente],
   [/^#\/licitacoes\/pecas(?:\?.*)?$/, telaPecas],
+  [/^#\/licitacoes\/proposta(?:\?.*)?$/, telaPropostaLic],
   [/^#\/licitacoes\/peca\/(\w+)(?:\?.*)?$/, telaPeca],
   [/^#\/admin\/(empresa|usuarios|precos|nfe)$/, (m) => telaAdmin(m)],
   [/^#\/admin\/historico$/, telaHistorico],
@@ -311,7 +312,7 @@ const SECOES = {
   financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/lucro', 'grafico', 'Lucro real', 1], ['#/financeiro/segmentos', 'grafico', 'Vendas por segmento', 1], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/caixa', 'grafico', 'Fluxo de caixa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/sair-mei', 'grafico', 'Sair do MEI (simulador)'], ['#/financeiro/vigia', 'nota', 'Regras fiscais (vigia)'], ['#/financeiro/contabil', 'pasta', 'Contador e impostos (MEI)', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
   admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1], ['#/admin/historico', 'historico', 'Histórico de alterações', 1], ['#/admin/lixeira', 'lixeira', 'Lixeira', 1], ['#/admin/aparelhos', 'celular', 'Aparelhos conectados', 1]]],
   logistica: ['Logística', [['#/logistica/painel', 'grafico', 'Painel de entregas'], ['#/logistica/entregas', 'caminhao', 'Entregas'], ['#/logistica/separacao', 'lista', 'Separação do dia'], ['#/logistica/saidas', 'calendario', 'Saídas do carro'], ['#/admin/frete', 'preco', 'Frete e entregas (parâmetros)', 1]]],
-  licitacoes: ['Licitações', [['#/licitacoes/abertas', 'licitacao', 'Oportunidades em aberto'], ['#/licitacoes/acompanhando', 'quitada', 'Interesse e participando'], ['#/licitacoes/chat', 'chat', 'Monitoramento de chat'], ['#/licitacoes/contratos', 'pasta', 'Contratos e empenhos'], ['#/licitacoes/pecas', 'nota', 'Impugnação, recurso e equivalência'], ['#/licitacoes/concorrentes', 'grafico', 'Concorrentes'], ['#/licitacoes/config', 'admin', 'Configurar busca', 1]]],
+  licitacoes: ['Licitações', [['#/licitacoes/abertas', 'licitacao', 'Oportunidades em aberto'], ['#/licitacoes/acompanhando', 'quitada', 'Interesse e participando'], ['#/licitacoes/chat', 'chat', 'Monitoramento de chat'], ['#/licitacoes/contratos', 'pasta', 'Contratos e empenhos'], ['#/licitacoes/proposta', 'preco', 'Proposta: o que atendemos'], ['#/licitacoes/pecas', 'nota', 'Impugnação, recurso e equivalência'], ['#/licitacoes/concorrentes', 'grafico', 'Concorrentes'], ['#/licitacoes/config', 'admin', 'Configurar busca', 1]]],
   notas: ['Notas fiscais', [['#/notas/emitidas', 'nota', 'NF emitidas (produtos)', 'nfe'], ['#/notas/servico', 'nota', 'NF emitidas (serviços)', 'nfe'], ['#/notas/canceladas', 'cancelada', 'NF canceladas', 'nfe'], ['#/notas/espelhos', 'espelho', 'Espelhos', 'nfe'], ['#/notas/avulsa', 'novo', 'Emitir NF-e avulsa', 'emit'], ['#/notas/servico/emitir', 'novo', 'Emitir NFS-e (serviço)', 'emit'], ['#/notas/xml', 'importar', 'Entrada por XML', 1], ['#/notas/pdf', 'foto', 'Entrada por PDF ou foto', 1], ['#/notas/lista', 'lista', 'Notas de entrada', 1]]],
 };
 // Com uma opção escolhida, mostra só o título + "← Voltar" (os outros botões somem); sem opção, mostra os botões.
@@ -4856,13 +4857,14 @@ async function telaLicitacoes(modo) {
       ${kmTxt(l) ? `<p style="margin:0 0 8px">🚚 <b>${kmTxt(l)}</b> de Barreiras até ${esc(l.municipio || '')}${String(kmTxt(l)).startsWith('~') ? ' (estimativa)' : ' por estrada'}</p>` : ''}
       <p style="white-space:pre-wrap">${esc(l.objeto || '')}</p>
       <div class="lic-info">${l.abertura_proposta || l.encerramento_proposta ? `<div><b>Proposta:</b> ${l.abertura_proposta ? dataHoraBR(l.abertura_proposta) : '—'} - ${l.encerramento_proposta ? dataHoraBR(l.encerramento_proposta) : '—'}</div>` : ''}${l.valor_estimado ? `<div><b>Valor estimado:</b> ${brl(l.valor_estimado)}</div>` : ''}<div><b>Portal:</b> ${esc(l._portal)}</div>${l.situacao ? `<div><b>Situação:</b> ${esc(l.situacao)}</div>` : ''}${l.palavras?.length ? `<div class="lic-info-sec">Achada pelas palavras: ${esc(l.palavras.join(', '))}</div>` : ''}${l.status_por ? `<div class="lic-info-sec">Marcada por ${esc(l.status_por)} em ${new Date(l.status_em).toLocaleString('pt-BR')}</div>` : ''}</div>
-      <div class="acoes" style="margin-top:0">${l.link_origem ? `<a class="btn" href="${esc(l.link_origem)}" target="_blank" rel="noopener">Abrir na plataforma ↗</a>` : ''}${l.link_pncp ? `<a class="btn azul" href="${esc(l.link_pncp)}" target="_blank" rel="noopener">Edital no PNCP ↗</a>` : ''}<button type="button" class="btn pri" id="dLerEdital">📑 Ler o edital</button><button type="button" class="btn" id="dPeca">⚖️ Impugnar, recorrer…</button></div>
+      <div class="acoes" style="margin-top:0">${l.link_origem ? `<a class="btn" href="${esc(l.link_origem)}" target="_blank" rel="noopener">Abrir na plataforma ↗</a>` : ''}${l.link_pncp ? `<a class="btn azul" href="${esc(l.link_pncp)}" target="_blank" rel="noopener">Edital no PNCP ↗</a>` : ''}<button type="button" class="btn pri" id="dLerEdital">📑 Ler o edital</button><button type="button" class="btn" id="dProp">🧾 O que atendemos</button><button type="button" class="btn" id="dPeca">⚖️ Impugnar, recorrer…</button></div>
       <h3 style="margin:14px 0 6px">💬 Chat do pregão</h3><div id="dChat"></div>
       ${m ? '<h3 style="margin:14px 0 6px">Itens do edital</h3><div id="dItens"><p class="carregando"></p></div><h3 style="margin:14px 0 6px">Arquivos</h3><div id="dArq"><p class="carregando"></p></div>' : ''}
       <label>Anotações da equipe</label><textarea id="dObs" rows="3" placeholder="Ex.: pedir catálogo, conferir habilitação, itens que atendemos">${esc(l.observacao || '')}</textarea>`, 'Salvar anotação', () => $('#dObs').value, () => {
       $('.fundo-dialogo:last-child .dialogo').classList.add('largo');
       if (m) carregarItens(m[1], m[2], m[3], termo);
       $('#dLerEdital').onclick = () => dialogoEdital(l, m).catch(falhou);
+      $('#dProp').onclick = () => { S.licProp = l; const f = $('#dProp').closest('.fundo-dialogo'); f?._fechar?.(); location.hash = '#/licitacoes/proposta?chave=' + encodeURIComponent(l.chave); };
       $('#dPeca').onclick = () => { S.licPeca = l; const f = $('#dPeca').closest('.fundo-dialogo'); f?._fechar?.(); location.hash = '#/licitacoes/pecas?chave=' + encodeURIComponent(l.chave); };
       painelChat(l);
     });
@@ -12237,6 +12239,315 @@ function abrirModoOffline() {
   $('#topo').hidden = false; $('#menu').innerHTML = '<span class="dica" style="margin:0;padding:4px 10px">📴 Sem internet</span>';
   if (location.hash !== '#/pedido-offline') history.replaceState(null, '', '#/pedido-offline');
   telaPedidoOffline().catch(falhou); return true;
+}
+
+// ---------- Proposta de licitação (script 96, 21/12/2026, pedido do dono) ----------
+// Lê os itens do edital (PNCP, arquivo ou lista colada), acha os NOSSOS produtos iguais ou superiores a cada item e monta a
+// proposta de preços em PDF. Para a IA vão só a descrição do item (pública) e nome, marca e unidade dos candidatos (o que já está
+// no site): nada de custo, preço, estoque ou cliente. Sem a IA, fica a busca do sistema com tudo marcado "conferir".
+const PL_VER = { igual: ['🟢', 'igual'], superior: ['🟢', 'superior'], conferir: ['🟡', 'conferir'], inferior: ['🔴', 'inferior'], nao_atende: ['⚫', 'não atende'] };
+const PL_PARE = new Set('com para por sem tipo cor das dos nas nos uma unidade und pct caixa embalagem produto produtos contendo contem minimo maximo aproximadamente ser deve devera marca referencia similar qualidade igual superior conforme item itens apresentar possuir composicao aplicacao uso sendo cada mesmo quando'.split(' '));
+const plTok = (s) => semAcento(s).replace(/[^a-z0-9]+/g, ' ').split(' ').filter((w) => w.length > 2 && !PL_PARE.has(w) && !/^\d/.test(w)).map((w) => w.slice(0, 6));
+const plR2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+const plPrecoBase = (p) => (Number(p?.price_wholesale) > 0 ? Number(p.price_wholesale) : Number(p?.cost) > 0 ? plR2(Number(p.cost) * 1.05 / 0.75) : Number(p?.price) || 0);
+const plDescPncp = (i) => String(i.descricao || '').replace(/^C[oó]digo[^\n]*\n/i, '').replace(/^Especifica[cç][aã]o:\s*/i, '').replace(/\nUnidade:[^\n]*$/i, '').replace(/\s+/g, ' ').trim().slice(0, 1500);
+// Medidas que o sistema confere sozinho: teor (%) e metragem (m). Volume e peso dependem da embalagem (fator), então não entram.
+const plMedidas = (s) => {
+  const t = semAcento(s).replace(/(\d),(\d)/g, '$1.$2'), o = {};
+  for (const m of t.matchAll(/(\d+(?:\.\d+)?)\s*(%|metros?|mts?|m)(?![a-z0-9])/g)) (o[m[2] === '%' ? 'pct' : 'metro'] ||= []).push(Number(m[1]));
+  return o;
+};
+// Candidatos: palavras em comum (as raras valem mais; as do começo do item, que dizem o tipo do produto, valem o dobro).
+function plCandidatos(item, prods, idx) {
+  const toks = plTok(item.descricao), peso = new Map();
+  toks.forEach((w, k) => { const v = Math.log(1 + idx.n / (idx.df.get(w) || idx.n)) * (k < 4 ? 2 : 1); if (v > (peso.get(w) || 0)) peso.set(w, v); });
+  const ini = new Set(toks.slice(0, 6));
+  return prods.map((p) => { const pt = idx.tok.get(p.id) || []; let sc = 0; new Set(pt).forEach((w) => (sc += peso.get(w) || 0)); if (pt[0] && ini.has(pt[0])) sc *= 1.5; return [p, sc]; })
+    .filter(([, sc]) => sc > 0.8).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([p]) => p.id);
+}
+function plIndice(prods) {
+  const tok = new Map(), df = new Map();
+  prods.forEach((p) => { const t = plTok(`${p.description} ${p.brand || ''}`); tok.set(p.id, t); new Set(t).forEach((w) => df.set(w, (df.get(w) || 0) + 1)); });
+  return { tok, df, n: prods.length };
+}
+async function plIA(body) {
+  const { data: x, error } = await sb.functions.invoke('edital', { body });
+  if (error) throw new Error('a IA não respondeu agora');
+  if (!x?.ok) { const e = new Error(x?.motivo === 'sem_chave' ? 'a IA ainda não foi ligada (falta a chave do Google)' : x?.texto || x?.motivo || 'não deu certo'); e.semChave = x?.motivo === 'sem_chave'; throw e; }
+  return x;
+}
+// Lista colada (do Excel ou digitada): uma linha por item. Com colunas (tab ou ;), acha número, descrição, unidade, quantidade e valor.
+function plLerLista(txt) {
+  const out = [];
+  String(txt || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).forEach((l) => {
+    const cs = l.split(/\t|;/).map((c) => c.trim()).filter(Boolean);
+    if (cs.length < 2) { const m = l.match(/^(\d{1,4})\s*[-–.)]\s*(.+)$/); out.push({ item: m ? m[1] : String(out.length + 1), descricao: m ? m[2] : l }); return; }
+    const it = { item: '', descricao: '', unidade: '', quantidade: 0, valor_estimado: 0 }, nums = [];
+    cs.forEach((c, k) => {
+      const ehNum = /^(r\$\s*)?\d{1,3}(\.\d{3})*(,\d+)?$|^(r\$\s*)?\d+([.,]\d+)?$/i.test(c);
+      if (k === 0 && /^\d{1,4}$/.test(c)) it.item = c;
+      else if (ehNum) nums.push(num(c.replace(/r\$\s*/i, '')));
+      else if (c.length <= 8 && !it.unidade && it.descricao) it.unidade = c.toUpperCase();
+      else if (c.length > it.descricao.length) it.descricao = c;
+    });
+    it.quantidade = nums[0] || 0; it.valor_estimado = nums[1] || 0; it.item = it.item || String(out.length + 1);
+    if (it.descricao) out.push(it);
+  });
+  return out;
+}
+const plExtenso = (v) => {
+  const U = ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'];
+  const D = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'];
+  const C = ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos'];
+  const ate999 = (n) => { if (n === 100) return 'cem'; const p = []; if (n >= 100) p.push(C[Math.floor(n / 100)]); const r = n % 100; if (r) p.push(r < 20 ? U[r] : D[Math.floor(r / 10)] + (r % 10 ? ' e ' + U[r % 10] : '')); return p.join(' e '); };
+  const inteiro = (n) => { if (!n) return 'zero'; const g = [[1e9, 'bilhão', 'bilhões'], [1e6, 'milhão', 'milhões'], [1e3, 'mil', 'mil']], p = []; let r = n;
+    for (const [d, s1, sN] of g) { const q = Math.floor(r / d); if (q) { p.push(d === 1e3 && q === 1 ? 'mil' : ate999(q) + ' ' + (q === 1 ? s1 : sN)); r %= d; } }
+    if (r) p.push(ate999(r)); return p.length > 1 && (r < 100 || r % 100 === 0) && r ? p.slice(0, -1).join(' ') + ' e ' + p[p.length - 1] : p.join(' '); };
+  const t = Math.round((Number(v) || 0) * 100), re = Math.floor(t / 100), ce = t % 100;
+  const sRe = re ? inteiro(re) + (re % 1e6 === 0 ? ' de' : '') + (re === 1 ? ' real' : ' reais') : '', sCe = ce ? ate999(ce) + (ce === 1 ? ' centavo' : ' centavos') : '';
+  return [sRe, sCe].filter(Boolean).join(' e ') || 'zero real';
+};
+async function telaPropostaLic() {
+  const pr = pcParams(); let st = null;
+  const prods = await ok(sb.from('products').select('id,code,description,brand,unit,price,price_wholesale,cost,active').or('active.is.null,active.eq.true').limit(10000));
+  const P = new Map(prods.map((p) => [p.id, p])), porCod = new Map(prods.map((p) => [String(p.code), p]));
+  const cfgEmp = S.empresa?.licitacoes_config || {};
+  const doBanco = (r) => ({ id: r.id, lic: { chave: r.licitacao_chave, orgao: r.orgao, numero: r.numero, objeto: r.objeto }, itens: r.itens || [], config: r.config || {}, situacao: r.situacao });
+  if (pr.get('id')) st = doBanco(await ok(sb.from('licitacao_propostas').select('*').eq('id', pr.get('id')).single()));
+  else if (pr.get('chave')) { const r = await ok(sb.from('licitacao_propostas').select('*').eq('licitacao_chave', pr.get('chave')).order('atualizado_em', { ascending: false }).limit(1)).catch(() => []); if (r[0]) st = doBanco(r[0]); }
+  if (!st) st = { lic: null, itens: [], config: {}, situacao: 'rascunho' };
+  st.config = { validade_dias: 60, prazo_entrega: 'Conforme o edital', observacoes: '', ...st.config };
+  st.config.rep = st.config.rep || { ...(cfgEmp.representante || {}) };
+  const ch = pr.get('chave') || st.lic?.chave;
+  if (ch && !st.lic?.orgao) st.lic = (S.licProp?.chave === ch ? S.licProp : await pcCarregarLic(ch)) || { chave: ch };
+  else if (ch && !st.lic.link_pncp) { const l = S.licProp?.chave === ch ? S.licProp : await pcCarregarLic(ch); if (l) st.lic = { ...l, ...Object.fromEntries(Object.entries(st.lic).filter(([, v]) => v)) }; }
+  const lics = await ok(sb.from('licitacoes').select('id,chave,orgao,orgao_cnpj,unidade,municipio,uf,modalidade,numero,objeto,encerramento_proposta,link_pncp,status').in('status', ['interesse', 'participando']).order('encerramento_proposta', { ascending: false, nullsFirst: false }).limit(80)).catch(() => []);
+  if (st.lic?.chave && !lics.some((l) => l.chave === st.lic.chave)) lics.unshift(st.lic);
+  const salvas = await ok(sb.from('licitacao_propostas').select('id,orgao,numero,situacao,itens,atualizado_em').order('atualizado_em', { ascending: false }).limit(50)).catch(() => []);
+  const idx = plIndice(prods);
+  let soAtende = false;
+  const passo = (t) => { const e = $('#plMsg'); if (e) e.innerHTML = t ? `<p class="carregando">${esc(t)}</p>` : ''; };
+  const precoDe = (i) => { const p = P.get(i.produto_id); return p ? plR2(plPrecoBase(p) * (Number(i.fator) > 0 ? Number(i.fator) : 1)) : 0; };
+  const custoDe = (i) => { const p = P.get(i.produto_id); return p && Number(p.cost) > 0 ? Number(p.cost) * (Number(i.fator) > 0 ? Number(i.fator) : 1) : 0; };
+  const juntar = (novos, rot) => {
+    const tem = new Set(st.itens.map((i) => `${i.lote || ''}|${i.item}|${semAcento(i.descricao).slice(0, 60)}`)); let n = 0;
+    for (const x of novos) { const k = `${x.lote || ''}|${x.item}|${semAcento(x.descricao).slice(0, 60)}`; if (tem.has(k)) continue; tem.add(k); st.itens.push({ usar: false, quantidade: 0, valor_estimado: 0, unidade: '', ...x, veredito: null }); n++; }
+    aviso(n ? `${n} ${n === 1 ? 'item' : 'itens'} ${rot}. Agora use 🔎 Ver o que atendemos.` : `Nenhum item novo ${rot}.`, !n); desenhar();
+  };
+  const resumo = () => {
+    const c = {}; st.itens.forEach((i) => { const v = i.veredito || 'pendente'; c[v] = (c[v] || 0) + 1; });
+    const us = st.itens.filter((i) => i.usar && i.produto_id), tot = us.reduce((s, i) => s + Number(i.preco || 0) * Number(i.quantidade || 0), 0), cus = us.reduce((s, i) => s + custoDe(i) * Number(i.quantidade || 0), 0);
+    const acima = us.filter((i) => Number(i.valor_estimado) > 0 && Number(i.preco) > Number(i.valor_estimado)).length;
+    return `<div class="pl-resumo">${Object.keys(PL_VER).filter((k) => c[k]).map((k) => `<span class="pl-ver ${k}">${PL_VER[k][0]} ${c[k]} ${PL_VER[k][1]}</span>`).join('')}${c.pendente ? `<span class="pl-ver">⏳ ${c.pendente} sem análise</span>` : ''}</div>
+      <p style="margin:8px 0 0"><b>${us.length}</b> ${us.length === 1 ? 'item marcado' : 'itens marcados'} na proposta · total <b>${brl(tot)}</b>${cus > 0 ? ` · lucro bruto estimado <b>${brl(tot - cus)}</b> (${nf6(tot ? (tot - cus) / tot * 100 : 0, 1)}%)` : ''}${acima ? ` · <span class="pl-acima">⚠️ ${acima} acima do valor estimado</span>` : ''}</p>`;
+  };
+  const cartao = (i, k) => {
+    const p = P.get(i.produto_id), v = i.veredito, cands = (i.cands || []).map((id) => P.get(id)).filter(Boolean);
+    if (p && !cands.includes(p)) cands.unshift(p);
+    const tot = Number(i.preco || 0) * Number(i.quantidade || 0), cu = custoDe(i), mg = Number(i.preco) > 0 && cu > 0 ? (Number(i.preco) - cu) / Number(i.preco) * 100 : null;
+    const acima = Number(i.valor_estimado) > 0 && Number(i.preco) > Number(i.valor_estimado);
+    const desc = String(i.descricao || '');
+    return `<div class="pl-item${i.usar ? '' : ' off'}" data-k="${k}">
+      <div class="pl-topo"><label class="pc-usar"><input type="checkbox" data-u ${i.usar ? 'checked' : ''} ${p ? '' : 'disabled'}> usar</label><b>Item ${esc(i.item)}</b>${i.lote ? `<small>lote ${esc(i.lote)}</small>` : ''}
+        ${v ? `<select data-v class="pl-ver ${v}">${Object.entries(PL_VER).map(([kk, x]) => `<option value="${kk}" ${kk === v ? 'selected' : ''}>${x[0]} ${x[1]}</option>`).join('')}</select>` : '<span class="pl-ver">⏳ sem análise</span>'}
+        ${i.ia ? '<small title="Analisado pela IA: confira">🤖</small>' : v ? '<small title="Busca do sistema, sem a IA">🔎</small>' : ''}${i.descConferir ? '<span class="selo devolvida" title="O texto deste item não foi achado no arquivo: confira">conferir texto</span>' : ''}<button type="button" class="btn pc-x" data-x title="Tirar o item">✖</button></div>
+      <div class="pl-desc">${esc(desc.length > 320 ? desc.slice(0, 320) + '…' : desc)}${desc.length > 320 ? ` <a href="#" data-mais>ver tudo</a>` : ''}</div>
+      <small class="pl-ped">Pedido: <b>${nf6(i.quantidade, Number(i.quantidade) % 1 ? 2 : 0)} ${esc(i.unidade || 'un')}</b>${Number(i.valor_estimado) > 0 ? ` · estimado ${brl(i.valor_estimado)} cada (${brl(i.valor_estimado * i.quantidade)})` : ''}</small>
+      ${i.motivo ? `<p class="pl-mot">${esc(i.motivo)}</p>` : ''}
+      ${(i.caract || []).length ? `<details class="pl-car"><summary>Características comparadas (${i.caract.length})</summary><table><tbody>${i.caract.map((c) => `<tr><td>${esc(c.nome)}</td><td>${esc(c.exigido || '—')}</td><td>${esc(c.nosso || '—')}</td><td>${esc(String(c.situacao || '').replace('_', ' '))}</td></tr>`).join('')}</tbody></table></details>` : ''}
+      <div class="pl-grade">
+        <div><label>Nosso produto</label><select data-p><option value="">— nenhum —</option>${cands.map((c) => `<option value="${c.id}" ${c.id === i.produto_id ? 'selected' : ''}>${esc(c.code)} · ${esc(c.description)}${c.brand ? ' · ' + esc(c.brand) : ''} (${esc(c.unit || '')})</option>`).join('')}<option value="outro">Outro código…</option></select></div>
+        <div><label title="Quantas unidades nossas fazem 1 unidade do edital">Fator</label><input data-f inputmode="decimal" value="${String(Number(i.fator) > 0 ? i.fator : 1).replace('.', ',')}"></div>
+        <div><label>Preço unit. R$</label><input data-pr inputmode="decimal" value="${Number(i.preco) > 0 ? String(plR2(i.preco).toFixed(2)).replace('.', ',') : ''}"></div>
+        <div class="pl-tot"><b>${brl(tot)}</b>${mg !== null ? `<br><small style="color:${mg < 10 ? 'var(--red)' : 'var(--muted)'}">margem ${nf6(mg, 1)}%</small>` : ''}${acima ? '<br><span class="pl-acima">⚠️ acima do estimado</span>' : ''}</div>
+      </div></div>`;
+  };
+  const desenharItens = () => {
+    const box = $('#plItens'); if (!box) return;
+    const lista = st.itens.map((i, k) => [i, k]).filter(([i]) => !soAtende || ['igual', 'superior', 'conferir'].includes(i.veredito));
+    box.innerHTML = st.itens.length ? `<div class="card" style="margin:0 0 10px">${resumo()}<label class="pc-usar" style="margin-top:8px"><input type="checkbox" id="plSo" ${soAtende ? 'checked' : ''}> mostrar só os que atendemos ou para conferir</label></div>${lista.map(([i, k]) => cartao(i, k)).join('') || '<p class="vazio">Nenhum item com esse filtro.</p>'}` : '<p class="vazio">Traga os itens: do PNCP, do arquivo do edital ou colando a lista.</p>';
+    if ($('#plSo')) $('#plSo').onchange = (e) => { soAtende = e.target.checked; desenharItens(); };
+    $$('.pl-item', box).forEach((el) => {
+      const i = st.itens[el.dataset.k];
+      $('[data-u]', el).onchange = (e) => { i.usar = e.target.checked; S.sujo = true; desenharItens(); };
+      if ($('[data-v]', el)) $('[data-v]', el).onchange = (e) => { i.veredito = e.target.value; i.usar = ['igual', 'superior'].includes(i.veredito) && !!i.produto_id; S.sujo = true; desenharItens(); };
+      $('[data-x]', el).onclick = () => { st.itens.splice(el.dataset.k, 1); S.sujo = true; desenharItens(); };
+      if ($('[data-mais]', el)) $('[data-mais]', el).onclick = (e) => { e.preventDefault(); $('.pl-desc', el).textContent = i.descricao; };
+      $('[data-p]', el).onchange = async (e) => {
+        let id = e.target.value;
+        if (id === 'outro') { const c = await dialogo('<h2 style="margin-top:0">Outro produto</h2><label>Código do produto</label><input id="plCod" inputmode="numeric">', 'Usar', () => { const p = porCod.get($('#plCod').value.trim()); if (!p) { aviso('Código não encontrado entre os produtos ativos.', true); return undefined; } return p; }); id = c ? c.id : i.produto_id || ''; if (c) i.cands = [...new Set([c.id, ...(i.cands || [])])]; }
+        i.produto_id = id ? Number(id) || id : null; i.preco = precoDe(i); if (!i.produto_id) i.usar = false; else if (!i.veredito || i.veredito === 'nao_atende') i.veredito = 'conferir';
+        S.sujo = true; desenharItens();
+      };
+      $('[data-f]', el).onchange = (e) => { i.fator = num(e.target.value) || 1; i.preco = precoDe(i); S.sujo = true; desenharItens(); };
+      $('[data-pr]', el).onchange = (e) => { i.preco = num(e.target.value); S.sujo = true; desenharItens(); };
+    });
+  };
+  const lerLic = () => {
+    const sel = $('#plLic')?.value; if (sel && sel !== (st.lic?.chave || '')) st.lic = lics.find((l) => l.chave === sel) || st.lic;
+    st.lic = { ...(st.lic || {}), orgao: $('#plOrg').value.trim(), numero: $('#plNum').value.trim(), objeto: $('#plObj').value.trim() };
+    st.config.validade_dias = Math.max(1, Math.round(num($('#plVal').value)) || 60); st.config.prazo_entrega = $('#plPrazo').value.trim(); st.config.observacoes = $('#plObs').value;
+    st.config.rep = { ...st.config.rep, nome: $('#plRepN').value.trim(), cargo: $('#plRepC').value.trim() };
+  };
+  const analisar = async () => {
+    if (!st.itens.length) return aviso('Traga os itens primeiro.', true);
+    const alvo = st.itens.map((i, k) => [i, k]).filter(([i]) => !i.manual);
+    alvo.forEach(([i]) => { i.cands = plCandidatos(i, prods, idx); });
+    let semIA = false, falhas = 0;
+    for (let a = 0; a < alvo.length && !semIA; a += 40) {
+      const lote = alvo.slice(a, a + 40); passo(`Comparando os itens ${a + 1} a ${a + lote.length} de ${alvo.length} com os nossos produtos…`);
+      try {
+        const x = await plIA({ acao: 'atende', itens: lote.map(([i, k]) => ({ item: String(k), descricao: i.descricao, unidade: i.unidade, candidatos: (i.cands || []).map((id) => { const p = P.get(id); return { codigo: String(p.code), descricao: p.description, marca: p.brand || '', unidade: p.unit || '' }; }) })) });
+        for (const r of x.itens || []) {
+          const i = st.itens[Number(r.item)]; if (!i || !lote.some(([, k]) => k === Number(r.item))) continue;
+          const p = r.codigo ? porCod.get(String(r.codigo)) : null, okCand = p && (i.cands || []).includes(p.id);
+          let v = PL_VER[r.veredito] ? r.veredito : 'conferir';
+          i.produto_id = okCand ? p.id : null; if (!okCand && v !== 'nao_atende') v = r.codigo ? 'conferir' : 'nao_atende';
+          i.fator = Number(r.fator) > 0 ? plR2(Number(r.fator) * 1e4) / 1e4 : 1; i.motivo = String(r.motivo || '').slice(0, 300) + (Number(r.fator) > 0 ? '' : i.produto_id ? ' (fator não definido: confira a embalagem)' : '');
+          i.caract = (r.caracteristicas || []).slice(0, 15).map((c) => ({ nome: String(c.nome || '').slice(0, 60), exigido: String(c.exigido || '').slice(0, 120), nosso: String(c.nosso || '').slice(0, 120), situacao: String(c.situacao || '').slice(0, 20) }));
+          i.veredito = v; i.ia = true;
+        }
+      } catch (er) { if (er.semChave) semIA = true; else falhas++; }
+    }
+    for (const [i] of alvo) {
+      if (!i.veredito || (!i.ia && semIA)) { i.produto_id = (i.cands || [])[0] || null; i.veredito = i.produto_id ? 'conferir' : 'nao_atende'; i.fator = i.fator || 1; i.motivo = i.produto_id ? 'Sugestão da busca do sistema (sem a IA): confira as especificações.' : 'Nenhum produto parecido no cadastro.'; i.caract = []; }
+      // Trava do sistema: teor (%) e metragem menores que o pedido não passam como igual/superior.
+      const p = P.get(i.produto_id);
+      if (p && ['igual', 'superior'].includes(i.veredito)) {
+        const me = plMedidas(i.descricao), mn = plMedidas(p.description);
+        for (const [kk, rot] of [['pct', 'teor'], ['metro', 'metragem']]) if (me[kk] && mn[kk] && Math.max(...mn[kk]) < Math.min(...me[kk])) { i.veredito = 'conferir'; i.motivo = `⚠️ O sistema viu ${rot} menor no nosso produto (${nf6(Math.max(...mn[kk]), 1)} contra ${nf6(Math.min(...me[kk]), 1)}). ` + (i.motivo || ''); }
+      }
+      i.preco = precoDe(i); i.usar = !!i.produto_id && ['igual', 'superior'].includes(i.veredito);
+    }
+    passo(''); S.sujo = true; desenharItens();
+    aviso(semIA ? 'A IA ainda não está ligada: o sistema sugeriu pelo nome e marcou tudo como "conferir".' : falhas ? `Parte dos itens não foi analisada pela IA (${falhas} ${falhas === 1 ? 'lote' : 'lotes'}): ficaram com a sugestão do sistema.` : 'Pronto. Confira cada item antes de enviar a proposta.', semIA || !!falhas);
+  };
+  const salvar = async (silencioso) => {
+    lerLic();
+    const row = { licitacao_chave: st.lic?.chave || null, orgao: st.lic?.orgao || null, numero: st.lic?.numero || null, objeto: st.lic?.objeto || null, itens: st.itens, config: st.config, situacao: st.situacao, atualizado_em: new Date().toISOString() };
+    const r = st.id ? await ok(sb.from('licitacao_propostas').update(row).eq('id', st.id).select('id').single()) : await ok(sb.from('licitacao_propostas').insert(row).select('id').single());
+    st.id = r.id; S.sujo = false; history.replaceState(null, '', '#/licitacoes/proposta?id=' + st.id);
+    if (!silencioso) aviso('Proposta guardada.');
+  };
+  const desenhar = () => {
+    const l = st.lic || {}, pn = pncpDaLicitacao(l);
+    app.innerHTML = `${secao('licitacoes', '#/licitacoes/proposta')}
+      <div class="card"><h2 style="margin-top:0">🧾 O que atendemos e proposta de preços</h2><p class="dica" style="margin-top:0">Traga os itens do edital e o sistema mostra, item por item, qual produto nosso é <b>igual ou superior</b> ao pedido, com o preço de atacado. Para a IA vão só o texto do edital e o nome, a marca e a unidade dos nossos produtos (o mesmo do site): nunca custo nem preço. Confira tudo antes de enviar.</p></div>
+      <div class="card pc-sec"><h3>1. Licitação</h3>
+        <label>Licitação acompanhada (opcional)</label><select id="plLic"><option value="">— nenhuma / digitar —</option>${lics.map((x) => `<option value="${esc(x.chave)}" ${x.chave === l.chave ? 'selected' : ''}>${esc(x.orgao || '')}${x.numero ? ' · nº ' + esc(x.numero) : ''}${x.encerramento_proposta ? ' · ' + dataBR(x.encerramento_proposta) : ''}</option>`).join('')}</select>
+        <div class="linha"><div style="flex:2 1 260px"><label>Órgão</label><input id="plOrg" value="${esc(l.orgao || '')}"></div><div style="flex:1 1 160px"><label>Processo / pregão nº</label><input id="plNum" value="${esc(l.numero || '')}"></div></div>
+        <label>Objeto</label><input id="plObj" value="${esc(l.objeto || '')}"></div>
+      <div class="card pc-sec"><h3>2. Itens do edital</h3>
+        <div class="acoes" style="justify-content:flex-start;flex-wrap:wrap">${pn ? '<button type="button" class="btn azul" id="plPncp">⬇ Itens do PNCP</button>' : ''}<label class="btn" style="cursor:pointer">📑 Ler do arquivo (edital, TR ou planilha)<input type="file" id="plArq" accept=".pdf,.zip,.rar,.7z,image/*" multiple hidden></label><button type="button" class="btn" id="plColar">📋 Colar a lista</button>${st.itens.length ? '<button type="button" class="btn" id="plLimpar">Limpar itens</button>' : ''}</div>
+        <p class="dica" style="margin:6px 0 0">${st.itens.length ? `<b>${st.itens.length}</b> ${st.itens.length === 1 ? 'item' : 'itens'} na lista.` : pn ? 'O PNCP costuma ter a lista pronta, com a quantidade e o valor estimado.' : 'Sem link do PNCP: leia o arquivo ou cole a lista (uma linha por item; pode colar do Excel).'}</p>
+        <div id="plMsg"></div>
+        ${st.itens.length ? '<div class="acoes" style="justify-content:flex-start"><button type="button" class="btn pri" id="plAnalisar">🔎 Ver o que atendemos</button></div>' : ''}</div>
+      <div id="plItens"></div>
+      <div class="card pc-sec"><h3>3. Condições e quem assina</h3>
+        <div class="linha"><div style="flex:0 1 160px"><label>Validade (dias)</label><input id="plVal" inputmode="numeric" value="${esc(st.config.validade_dias)}"></div><div style="flex:2 1 260px"><label>Prazo de entrega</label><input id="plPrazo" value="${esc(st.config.prazo_entrega || '')}"></div></div>
+        <label>Observações (vão no PDF, uma por linha)</label><textarea id="plObs" rows="2" placeholder="ex.: Dados bancários para pagamento">${esc(st.config.observacoes || '')}</textarea>
+        <div class="linha"><div style="flex:2 1 220px"><label>Representante legal</label><input id="plRepN" value="${esc(st.config.rep.nome || '')}"></div><div style="flex:1 1 180px"><label>Cargo</label><input id="plRepC" value="${esc(st.config.rep.cargo || '')}" placeholder="ex.: Titular (MEI)"></div></div>
+        <div class="acoes" style="justify-content:flex-start;flex-wrap:wrap"><button type="button" class="btn pri" id="plSalvar">💾 Guardar</button><button type="button" class="btn azul" id="plPdf">📄 PDF da proposta</button><button type="button" class="btn" id="plCopiar">📋 Copiar tabela</button>${st.id ? `<label class="pc-usar"><input type="checkbox" id="plEnv" ${st.situacao === 'enviada' ? 'checked' : ''}> proposta enviada</label>` : ''}</div></div>
+      <div class="card"><h2 style="margin-top:0">Propostas guardadas</h2>${salvas.length ? `<div class="tabela"><table><thead><tr><th>Licitação</th><th class="num">Itens</th><th>Situação</th></tr></thead><tbody>${salvas.map((x) => `<tr data-id="${x.id}" style="cursor:pointer"><td>${esc(x.orgao || '—')}${x.numero ? `<br><small>nº ${esc(x.numero)}</small>` : ''}</td><td class="num">${(x.itens || []).filter((i) => i.usar).length} de ${(x.itens || []).length}</td><td><span class="selo ${x.situacao === 'enviada' ? 'pago' : ''}">${x.situacao}</span><br><small>${dataHoraBR(x.atualizado_em)}</small></td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Nenhuma proposta ainda.</p>'}</div>`;
+    desenharItens();
+    $('#plLic').onchange = (e) => { const x = lics.find((y) => y.chave === e.target.value); st.lic = x ? { ...x } : { orgao: $('#plOrg').value, numero: $('#plNum').value, objeto: $('#plObj').value }; desenhar(); };
+    if ($('#plPncp')) $('#plPncp').onclick = async () => {
+      try { passo('Buscando os itens no PNCP…'); const its = await pncpItensResultado(pncpDaLicitacao(st.lic)); passo('');
+        if (!its.length) return aviso('O PNCP não tem itens publicados para esta compra. Leia o arquivo ou cole a lista.', true);
+        juntar(its.map((i) => ({ item: String(i.numeroItem), descricao: plDescPncp(i) || 'Item ' + i.numeroItem, unidade: String(i.unidadeMedida || '').toUpperCase().slice(0, 20), quantidade: Number(i.quantidade) || 0, valor_estimado: Number(i.valorUnitarioEstimado) || 0 })), 'trazidos do PNCP');
+      } catch (er) { passo(''); falhou(er); }
+    };
+    $('#plArq').onchange = async (e) => {
+      const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return;
+      try {
+        const acc = await pcLerArquivos(fs, 'edital', passo); if (!acc.docs.length) throw new Error('não deu para ler o arquivo');
+        passo('Separando a lista de itens do documento…');
+        const x = await plIA({ acao: 'itens', edital: pcFontes(acc.docs) });
+        const txt = semAcento(acc.docs.map((d) => d.paginas.map((ls) => ls.join(' ')).join(' ')).join(' ')).replace(/[^a-z0-9]+/g, ' ');
+        const novos = (x.itens || []).filter((i) => String(i.descricao || '').trim()).map((i) => {
+          const d = String(i.descricao).replace(/\s+/g, ' ').trim().slice(0, 1500), trecho = semAcento(d).replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 40);
+          return { item: String(i.item || '').slice(0, 20), lote: String(i.lote || '').slice(0, 20), descricao: d, unidade: String(i.unidade || '').toUpperCase().slice(0, 20), quantidade: Number(i.quantidade) || 0, valor_estimado: Number(i.valor_unitario) || 0, descConferir: !!trecho && !txt.includes(trecho) };
+        });
+        passo(''); if (!novos.length) return aviso('Não achei a lista de itens nesse arquivo. Tente o termo de referência ou cole a lista.', true);
+        juntar(novos, 'lidos do arquivo');
+      } catch (er) { passo(''); falhou(er.semChave ? new Error('a IA ainda não foi ligada: cole a lista de itens (pode copiar do PDF ou do Excel)') : er); }
+    };
+    $('#plColar').onclick = async () => {
+      const t = await dialogo('<h2 style="margin-top:0">📋 Colar a lista de itens</h2><p class="dica" style="margin-top:0">Uma linha por item. Pode colar direto do Excel (colunas item, descrição, unidade, quantidade e valor) ou só a descrição.</p><textarea id="plTxt" rows="12" placeholder="1;Água sanitária 2,5% frasco 1 litro;UN;200;3,50"></textarea>', 'Incluir', () => $('#plTxt').value);
+      if (t) juntar(plLerLista(t), 'incluídos');
+    };
+    if ($('#plLimpar')) $('#plLimpar').onclick = async () => { if (await confirmar('Tirar todos os itens da lista?')) { st.itens = []; S.sujo = true; desenhar(); } };
+    if ($('#plAnalisar')) $('#plAnalisar').onclick = () => analisar().catch((er) => { passo(''); falhou(er); });
+    $('#plSalvar').onclick = () => salvar().catch(falhou);
+    $('#plPdf').onclick = async () => { lerLic(); const its = st.itens.filter((i) => i.usar && P.get(i.produto_id)); if (!its.length) return aviso('Marque pelo menos um item com produto para a proposta.', true); if (its.some((i) => !(Number(i.preco) > 0))) return aviso('Há item marcado sem preço.', true); try { await plPdf(st, its, P); } catch (er) { falhou(er); } };
+    $('#plCopiar').onclick = async () => {
+      const its = st.itens.filter((i) => i.usar && P.get(i.produto_id)); if (!its.length) return aviso('Marque pelo menos um item.', true);
+      const cel = (v) => String(v ?? '').replace(/[\t\n]+/g, ' '), dec = (v) => String(plR2(v).toFixed(2)).replace('.', ',');
+      const tsv = [['Item', 'Descrição do edital', 'Produto ofertado', 'Marca', 'Unidade', 'Quantidade', 'Valor unitário', 'Valor total'].join('\t'), ...its.map((i) => { const p = P.get(i.produto_id); return [i.item, i.descricao, p.description, p.brand || '', i.unidade, String(i.quantidade).replace('.', ','), dec(i.preco), dec(i.preco * i.quantidade)].map(cel).join('\t'); })].join('\n');
+      try { await navigator.clipboard.writeText(tsv); aviso('Tabela copiada: cole na planilha da plataforma ou no Excel.'); } catch { aviso('Não deu para copiar neste aparelho.', true); }
+    };
+    if ($('#plEnv')) $('#plEnv').onchange = (e) => { st.situacao = e.target.checked ? 'enviada' : 'rascunho'; salvar(true).catch(falhou); };
+    $$('tr[data-id]').forEach((tr) => (tr.onclick = () => { location.hash = '#/licitacoes/proposta?id=' + tr.dataset.id; }));
+    ['#plOrg', '#plNum', '#plObj', '#plVal', '#plPrazo', '#plObs', '#plRepN', '#plRepC'].forEach((s) => ($(s).oninput = () => (S.sujo = true)));
+  };
+  desenhar();
+}
+async function plPdf(st, its, P) {
+  const c = S.empresa || {}, l = st.lic || {}, rep = st.config.rep || {};
+  const { jsPDF } = window.jspdf; const pdf = new jsPDF({ unit: 'mm', format: 'a4' }); const logo = await carregarLogo();
+  const NAVY = [3, 35, 68], VERDE = [108, 197, 49], TINTA = [13, 42, 74], CINZA = [96, 114, 138], LINHA = [223, 231, 240], FUNDO = [244, 247, 251];
+  const M = 12, L = 210 - M * 2;
+  const txt = (t, x, y, o = {}) => { pdf.setFont('helvetica', o.b ? 'bold' : 'normal'); pdf.setFontSize(o.s || 9); pdf.setTextColor(...(o.c || TINTA)); pdf.text(t, x, y, o.a ? { align: o.a } : undefined); };
+  const bloco = (t, x, y, w, o = {}) => { pdf.setFont('helvetica', o.b ? 'bold' : 'normal'); pdf.setFontSize(o.s || 9.5); const ls = pdf.splitTextToSize(String(t || ''), w); pdf.setTextColor(...(o.c || TINTA)); pdf.text(ls, x, y, { lineHeightFactor: 1.35 }); return y + ls.length * (o.s || 9.5) * 0.3528 * 1.35; };
+  const titulo = (t, y) => { pdf.setFillColor(...VERDE); pdf.rect(M, y - 4, 1.6, 5.5, 'F'); txt(t, M + 4, y, { s: 12, b: true, c: NAVY }); return y + 6; };
+  const emissao = hoje(), total = its.reduce((s, i) => s + plR2(i.preco) * Number(i.quantidade || 0), 0);
+  cabecalhoPdf(pdf, c, logo, 'PROPOSTA DE PREÇOS', l.numero ? 'Nº ' + l.numero : '', `Emissão: ${dataBR(emissao)} · Validade: ${st.config.validade_dias} dias`);
+  let y = 50;
+  pdf.setFillColor(...FUNDO); pdf.setDrawColor(...LINHA); pdf.setLineWidth(0.3);
+  const ob = l.objeto ? pdf.splitTextToSize('Objeto: ' + l.objeto, L - 10).slice(0, 3) : [];
+  pdf.roundedRect(M, y, L, 24 + ob.length * 4.2, 2.5, 2.5, 'FD');
+  txt('AO ÓRGÃO', M + 5, y + 6, { s: 6.5, b: true, c: CINZA });
+  txt(pdf.splitTextToSize(l.orgao || '—', L - 10)[0], M + 5, y + 12, { s: 12, b: true });
+  txt([l.numero && 'Processo/pregão nº ' + l.numero, 'Proponente: ' + (c.name || 'HIGIVARO') + (c.cnpj ? ' · CNPJ ' + c.cnpj : '')].filter(Boolean).join('   •   '), M + 5, y + 18, { s: 8.5, c: CINZA });
+  if (ob.length) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5); pdf.setTextColor(...TINTA); pdf.text(ob, M + 5, y + 23.5); }
+  y += 30 + ob.length * 4.2;
+  y = titulo('Itens ofertados', y);
+  const nq = (v) => nf6(v, Number(v) % 1 ? 2 : 0);
+  pdf.autoTable({
+    startY: y, margin: { left: M, right: M, top: 22, bottom: 22 },
+    head: [['Item', 'Descrição', 'Marca', 'Unid.', 'Qtd', 'Valor unit.', 'Valor total']], rowPageBreak: 'avoid',
+    body: its.map((i) => { const p = P.get(i.produto_id); const d = String(i.descricao || ''); return [String(i.item) + (i.lote ? `\nlote ${i.lote}` : ''), (d.length > 420 ? d.slice(0, 420) + '…' : d) + '\nProduto ofertado: ' + p.description, p.brand || '—', i.unidade || 'UN', nq(i.quantidade), brl(i.preco), brl(plR2(i.preco) * Number(i.quantidade || 0))]; }),
+    theme: 'plain',
+    styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.8, textColor: TINTA, lineColor: LINHA, lineWidth: { bottom: 0.2 }, valign: 'top' },
+    headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 7.6, lineWidth: 0 },
+    columnStyles: { 0: { cellWidth: 12, fontStyle: 'bold' }, 2: { cellWidth: 22 }, 3: { cellWidth: 18, fontSize: 7 }, 4: { cellWidth: 14, halign: 'right' }, 5: { cellWidth: 22, halign: 'right' }, 6: { cellWidth: 24, halign: 'right', fontStyle: 'bold' } },
+    didParseCell: (d) => { if (d.section === 'head' && d.column.index >= 4) d.cell.styles.halign = 'right'; },
+    didDrawPage: (d) => { if (d.pageNumber > 1) { pdf.setFillColor(...NAVY); pdf.rect(0, 0, 210, 14, 'F'); txt(`${c.name || 'HIGIVARO'}  •  Proposta de preços${l.numero ? ' nº ' + l.numero : ''}`, M, 9, { s: 9, b: true, c: [255, 255, 255] }); txt(String(l.orgao || '').slice(0, 60), 210 - M, 9, { s: 8, c: [220, 232, 245], a: 'right' }); } },
+  });
+  y = pdf.lastAutoTable.finalY + 6;
+  if (y + 30 > 275) { pdf.addPage(); y = 22; }
+  pdf.setFillColor(...NAVY); pdf.roundedRect(M, y, L, 14, 2.5, 2.5, 'F');
+  txt(`VALOR TOTAL DA PROPOSTA (${its.length} ${its.length === 1 ? 'item' : 'itens'})`, M + 4, y + 8.8, { s: 9.5, b: true, c: [255, 255, 255] }); txt(brl(total), 210 - M - 4, y + 9.2, { s: 14, b: true, c: VERDE, a: 'right' });
+  y = bloco(`(${plExtenso(total)})`, M, y + 19, L, { s: 8.5, c: CINZA }) + 3;
+  if (y + 40 > 275) { pdf.addPage(); y = 22; }
+  y = titulo('Condições', y);
+  const cond = [
+    `Validade da proposta: ${st.config.validade_dias} dias a contar da data da sessão.`,
+    `Prazo de entrega: ${st.config.prazo_entrega || 'conforme o edital'}.`,
+    'Nos preços estão incluídas todas as despesas com tributos, fretes, carga e descarga, seguros e demais encargos.',
+    'Declaramos que os produtos ofertados atendem às especificações do edital e do termo de referência.',
+    ...String(st.config.observacoes || '').split('\n').map((s) => s.trim()).filter(Boolean),
+  ];
+  cond.forEach((t) => { if (y > 268) { pdf.addPage(); y = 22; } pdf.setFillColor(...VERDE); pdf.circle(M + 1.6, y - 1.2, 1.1, 'F'); y = bloco(t, M + 5, y, L - 6, { s: 9 }) + 1.5; });
+  if (y + 34 > 278) { pdf.addPage(); y = 30; } else y += 10;
+  const dt = new Date(emissao + 'T12:00:00').toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });
+  txt(`Barreiras-BA, ${dt}.`, M, y, { s: 9.5 }); y += 16;
+  pdf.setDrawColor(...TINTA); pdf.setLineWidth(0.3); pdf.line(105 - 40, y, 105 + 40, y);
+  txt(rep.nome || '______________________________', 105, y + 5, { s: 9.5, b: true, a: 'center' });
+  txt([rep.cargo, c.name].filter(Boolean).join(' · ') || ' ', 105, y + 10, { s: 8.5, c: CINZA, a: 'center' });
+  if (c.cnpj) txt('CNPJ ' + c.cnpj, 105, y + 14.5, { s: 8.5, c: CINZA, a: 'center' });
+  rodapePdf(pdf, c);
+  pdf.save(`Proposta de precos - ${String(l.orgao || 'licitacao').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 60)}${l.numero ? ' ' + String(l.numero).replace(/[\\/]/g, '-') : ''}.pdf`);
 }
 
 rotear();

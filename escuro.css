@@ -367,3 +367,8 @@ html.escuro .selo.vg-media{background:rgba(227,160,8,.18);color:#f3c860}
 /* Imposto por produto (script 95) */
 html.escuro .ip-st{background:#1d3a28;color:#9fe0b2}
 html.escuro .ip-mono{background:#1c2d4a;color:#a9c6f5}
+html.escuro .pl-ver{background:#1f2c3d;color:#a9bbd1}
+html.escuro .pl-ver.igual,html.escuro .pl-ver.superior{background:#1d3a14;color:#9fdc78}
+html.escuro .pl-ver.conferir{background:#3d3112;color:#f1cf6b}
+html.escuro .pl-ver.inferior{background:#431c1c;color:#f3a1a1}
+html.escuro .pl-ver.nao_atende{background:#263241;color:#a9b6c6}

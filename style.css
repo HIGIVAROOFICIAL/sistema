@@ -819,3 +819,26 @@ a.org-linha:hover { background: #f7f9fc; }
 .ip-tab .selo{font-size:.72rem;padding:1px 7px;border-radius:99px;white-space:nowrap}
 .ip-st{background:#e3f4e8;color:#1d6b35}
 .ip-mono{background:#e6eefb;color:#1f4f99}
+/* Proposta de licitação (script 96) */
+.pl-item{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 10px;background:var(--card)}
+.pl-item.off{opacity:.6}
+.pl-topo{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pl-topo .pc-x{margin-left:auto}
+.pl-desc{font-size:.88rem;color:var(--muted);margin:6px 0 4px;white-space:pre-line}
+.pl-ped{display:block;color:var(--ink)}
+.pl-mot{margin:6px 0;font-size:.88rem}
+.pl-car{margin:4px 0 6px;font-size:.84rem}
+.pl-car table{width:100%;border-collapse:collapse;margin-top:4px}
+.pl-car td{border-bottom:1px solid var(--line);padding:3px 4px;vertical-align:top}
+.pl-grade{display:grid;grid-template-columns:minmax(0,3fr) 70px 110px minmax(110px,1fr);gap:8px;align-items:end;margin-top:6px}
+.pl-grade select,.pl-grade input{width:100%}
+.pl-tot{text-align:right;padding-bottom:6px}
+@media (max-width:640px){.pl-grade{grid-template-columns:1fr 1fr}.pl-grade>div:first-child{grid-column:1/-1}.pl-tot{grid-column:1/-1}}
+.pl-resumo{display:flex;gap:6px;flex-wrap:wrap}
+.pl-ver{display:inline-block;padding:2px 9px;border-radius:999px;font-size:.8rem;font-weight:600;background:#eef2f7;color:var(--muted);border:0;width:auto}
+select.pl-ver{padding:3px 8px;cursor:pointer}
+.pl-ver.igual,.pl-ver.superior{background:#e5f5da;color:#2f6b12}
+.pl-ver.conferir{background:#fff3d1;color:#7a5800}
+.pl-ver.inferior{background:#fde2e2;color:#a32020}
+.pl-ver.nao_atende{background:#e9edf2;color:#46566b}
+.pl-acima{color:var(--red);font-size:.82rem;font-weight:600}
