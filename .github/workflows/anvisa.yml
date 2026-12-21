@@ -1,12 +1,14 @@
-# ANVISA (script 92, lote 6): toda segunda às 5h (Brasília) confere nos dados abertos da ANVISA a situação do registro/notificação
+# ANVISA (script 92, lote 6): toda segunda e quinta às 5h (Brasília) confere nos dados abertos da ANVISA a situação do registro/notificação
 # de cada produto (Produtos › Documentos, tipo ANVISA) e grava os alertas (Produtos › Alertas ANVISA). O aviso no celular sai pela
 # função "avisos". Também roda à mão em Actions › ANVISA › Run workflow e depois de cada script novo do banco.
+# Site da ANVISA fora do ar: só aviso no log (sem falha), tenta de novo na rodada seguinte (21/12/2026).
 # Segredo: SUPABASE_ACCESS_TOKEN. Repositório público: o log mostra só contagens.
 name: ANVISA
 
 on:
   schedule:
     - cron: '17 8 * * 1'
+    - cron: '17 8 * * 4'
   workflow_dispatch:
   workflow_run:
     workflows: ['Banco (Supabase)']

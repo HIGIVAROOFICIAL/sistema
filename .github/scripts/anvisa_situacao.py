@@ -89,7 +89,12 @@ def main():
         print('Nada a conferir.')
         return
 
-    bruto = baixar()
+    try:
+        bruto = baixar()
+    except RuntimeError as e:
+        # Site da ANVISA fora do ar ou lento: não é erro do sistema. Avisa no log e tenta de novo na próxima rodada (segunda e quinta).
+        print(f'::warning::{e}: o site de dados abertos não respondeu agora; a conferência fica para a próxima rodada.')
+        return
     texto = bruto.decode('latin1')
     leitor = csv.reader(io.StringIO(texto), delimiter=';')
     cab = [c.strip().upper() for c in next(leitor)]
