@@ -68,7 +68,8 @@ async function gemini(chave: string, partes: unknown[]) {
     }).catch((e) => { ultimo = String(e?.name || e); return null; });
     if (!r) continue;
     if (r.ok) { const j = await r.json(); const t = j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") || ""; return { r: JSON.parse(t), modelo: j?.modelVersion || m }; }
-    ultimo = "google " + r.status; if (![404, 429, 500, 502, 503, 504].includes(r.status)) break;
+    const det = await r.json().catch(() => ({}));
+    ultimo = `google ${r.status} (${m}): ${String(det?.error?.message || "").slice(0, 140)}`; if (![404, 429, 500, 502, 503, 504].includes(r.status)) break;
   }
   throw new Error(ultimo || "a IA não respondeu");
 }
@@ -110,8 +111,9 @@ Deno.serve(async (req) => {
         if (res.error) throw new Error(res.error.message);
         saida.push({ ok: true, ...(res.data as Record<string, unknown>) });
       } catch (e) {
-        await a.rpc("vigia_tentou", { p_chave: it.chave, p_motivo: String((e as Error).message || e) });
-        saida.push({ ok: false });
+        const m = String((e as Error).message || e).slice(0, 200);
+        await a.rpc("vigia_tentou", { p_chave: it.chave, p_motivo: m });
+        saida.push({ ok: false, erro: m, fonte_lida: !!f });
       }
     }
     return resp({ ok: true, lidos: saida.length, saida });
