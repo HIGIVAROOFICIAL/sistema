@@ -9,7 +9,9 @@ function cargaIni(msg) { if (msg) carga.msgs.push(msg); if (carga.n++ === 0) car
 function mostrarCargaSeAberta() { const el = document.getElementById('carregando'); if (el && !el.hidden) mostrarCarga(); }
 function cargaFim(msg) { if (msg) { const i = carga.msgs.lastIndexOf(msg); if (i >= 0) carga.msgs.splice(i, 1); } if (--carga.n <= 0) { carga.n = 0; carga.msgs = []; clearTimeout(carga.t); const el = document.getElementById('carregando'); if (el) el.hidden = true; } else mostrarCargaSeAberta(); }
 async function carregando(msg, fn) { cargaIni(msg); try { return await (typeof fn === 'function' ? fn() : fn); } finally { cargaFim(msg); } }
-{ const f0 = window.fetch.bind(window); window.fetchQuieto = f0; window.fetch = (...a) => { const m = msgDaUrl(a[0]); cargaIni(m); return f0(...a).finally(() => cargaFim(m)); }; }
+// Consulta em segundo plano (sem o aviso no meio da tela): mande o cabeçalho QUIETO; ele sai aqui e não vai para o servidor.
+const QUIETO = { 'x-hgv-quieto': '1' }, opQuieto = (q) => (q ? { headers: QUIETO } : undefined);
+{ const f0 = window.fetch.bind(window); window.fetchQuieto = f0; window.fetch = (...a) => { const h = a[1]?.headers; if (h && (h instanceof Headers ? h.has('x-hgv-quieto') : h['x-hgv-quieto'])) { const hh = new Headers(h); hh.delete('x-hgv-quieto'); return f0(a[0], { ...a[1], headers: hh }); } const m = msgDaUrl(a[0]); cargaIni(m); return f0(...a).finally(() => cargaFim(m)); }; }
 
 const sb = supabase.createClient(HGV.url, HGV.chave);
 const $ = (s, el = document) => el.querySelector(s);
@@ -2052,18 +2054,18 @@ async function clientePorDoc(dig) {
 // Dados públicos do CNPJ: BrasilAPI (nome e situação) + CNPJ.ws (e-mail e telefone, que a BrasilAPI quase nunca traz).
 // Porte do CNPJ (script 66): MEI, ME (código 1), EPP (3) ou DEMAIS (5); natureza jurídica 1xxx = órgão público.
 const porteCnpj = (mei, cod) => (mei ? 'MEI' : ({ 1: 'ME', 3: 'EPP', 5: 'DEMAIS' })[Number(cod)] || '');
-async function buscarCnpj(c) {
+async function buscarCnpj(c, quieto = false) {
   try {
-    const r = await fetch('https://brasilapi.com.br/api/cnpj/v1/' + c).catch(() => null);
+    const r = await fetch('https://brasilapi.com.br/api/cnpj/v1/' + c, opQuieto(quieto)).catch(() => null);
     if (!r || !r.ok) { // reserva: cnpj.ws (quando a BrasilAPI falha ou ainda não tem o CNPJ)
-      const w = await fetch('https://publica.cnpj.ws/cnpj/' + c).catch(() => null); if (!w || !w.ok) return null;
+      const w = await fetch('https://publica.cnpj.ws/cnpj/' + c, opQuieto(quieto)).catch(() => null); if (!w || !w.ok) return null;
       const d = await w.json(), e = d.estabelecimento || {};
       return { cnae: String(e.atividade_principal?.id || '').replace(/\D/g, ''), porte: porteCnpj(d.simples?.mei === 'Sim', d.porte?.id), natureza_cod: String(d.natureza_juridica?.id || '').replace(/\D/g, ''), natureza: d.natureza_juridica?.descricao || '', nome: d.razao_social || e.nome_fantasia || '', email: e.email ? String(e.email).toLowerCase() : '', fone: e.telefone1 ? String((e.ddd1 || '') + e.telefone1).replace(/\D/g, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '', situacao: String(e.situacao_cadastral || 'encontrado').toLowerCase(), abertura: e.data_inicio_atividade || '', endereco: [e.tipo_logradouro && e.logradouro ? e.tipo_logradouro + ' ' + e.logradouro : e.logradouro, e.numero, e.bairro, e.cidade?.nome && e.cidade.nome + '-' + (e.estado?.sigla || '')].filter(Boolean).join(', ') };
     }
     const d = await r.json();
     let email = d.email, fone = d.ddd_telefone_1;
     if (!email || !fone) {
-      try { const e = (await (await fetch('https://publica.cnpj.ws/cnpj/' + c)).json()).estabelecimento || {}; email = email || e.email; fone = fone || (e.telefone1 ? (e.ddd1 || '') + e.telefone1 : ''); } catch { /* segue */ }
+      try { const e = (await (await fetch('https://publica.cnpj.ws/cnpj/' + c, opQuieto(quieto))).json()).estabelecimento || {}; email = email || e.email; fone = fone || (e.telefone1 ? (e.ddd1 || '') + e.telefone1 : ''); } catch { /* segue */ }
     }
     return { cnae: String(d.cnae_fiscal || ''), porte: porteCnpj(d.opcao_pelo_mei === true, d.codigo_porte), natureza_cod: String(d.codigo_natureza_juridica || ''), natureza: d.natureza_juridica || '', nome: d.razao_social || d.nome_fantasia || '', email: email ? String(email).toLowerCase() : '', fone: fone ? String(fone).replace(/\D/g, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '', situacao: (d.descricao_situacao_cadastral || 'encontrado').toLowerCase(), abertura: d.data_inicio_atividade || '', endereco: [d.logradouro, d.numero, d.bairro, d.municipio && d.municipio + '-' + d.uf].filter(Boolean).join(', ') };
   } catch { return null; }
@@ -2104,11 +2106,11 @@ const LINKS_CREDITO = [['https://www.pesquisaprotesto.com.br/', 'Protestos em ca
 const CLASSE_COBRANCA = /EXECU|MONIT|CUMPRIMENTO DE SENTEN|COBRAN|FAL[EÊ]NCIA|INSOLV|RECUPERA[CÇ][AÃ]O JUDICIAL|BUSCA E APREENS|DESPEJO/i;
 const normNome = (t) => ' ' + semAcento(t).toUpperCase().replace(/[^A-Z0-9 ]/g, ' ') + ' ';
 const nomeChave = (t) => normNome(t).replace(/ (LTDA|ME|EPP|EIRELI|S ?A|MEI|SS|SOCIEDADE EMPRESARIA LIMITADA) /g, ' ').replace(/ (LTDA|ME|EPP|EIRELI|S ?A|MEI) /g, ' ').replace(/\s+/g, '');
-async function consultaJudicial(nome) {
+async function consultaJudicial(nome, quieto = false) {
   const alvo = nomeChave(nome); if (alvo.length < 6) return null;
   const desde = new Date(Date.now() - 3 * 365 * 864e5).toISOString().slice(0, 10), procs = new Map();
   for (let pg = 1; pg <= 5; pg++) {
-    const r = await fetch(`https://comunicaapi.pje.jus.br/api/v1/comunicacao?nomeParte=${encodeURIComponent(String(nome).trim())}&itensPorPagina=100&pagina=${pg}`);
+    const r = await fetch(`https://comunicaapi.pje.jus.br/api/v1/comunicacao?nomeParte=${encodeURIComponent(String(nome).trim())}&itensPorPagina=100&pagina=${pg}`, opQuieto(quieto));
     if (!r.ok) throw new Error('consulta da Justiça (CNJ) indisponível: ' + r.status);
     const its = (await r.json()).items || [];
     its.forEach((i) => {
@@ -2126,8 +2128,8 @@ async function consultaJudicial(nome) {
 // rodam na região de São Paulo (sem isso o Supabase escolhe a região, às vezes nos EUA, e a consulta fica pendurada).
 const REGIAO_BR = '?forceFunctionRegion=sa-east-1';
 // Certidão de débitos tributários da SEFAZ-BA (script 43), emitida pela função cnd-ba no servidor (o site da SEFAZ não aceita chamada direta do navegador).
-async function consultaCndBA(doc) {
-  const { data, error } = await sb.functions.invoke('cnd-ba' + REGIAO_BR, { body: { doc: soDig(doc) } });
+async function consultaCndBA(doc, quieto = false) {
+  const { data, error } = await sb.functions.invoke('cnd-ba' + REGIAO_BR, { body: { doc: soDig(doc) }, ...opQuieto(quieto) });
   if (error || !data?.ok) throw new Error('certidão da SEFAZ-BA indisponível agora' + (data?.motivo ? ' (' + data.motivo + ')' : ''));
   return data;
 }
@@ -2136,14 +2138,14 @@ const CND_TXT = { negativa: 'NEGATIVA (sem débitos)', positiva_efeito_negativa:
 // "forcar" = consulta agora (cada orçamento/venda); sem forcar, reaproveita se a Receita tem menos de 30 dias e as outras menos de 1 dia.
 // Cliente ainda sem cadastro (só o CPF/CNPJ digitado): consulta tudo e analisa aqui mesmo, sem gravar.
 let CEIS_SEM_CHAVE = false; // a função credito avisa quando a chave do Portal da Transparência ainda não foi cadastrada
-async function analiseCredito(cli, valor = 0, forcar = false) {
+async function analiseCredito(cli, valor = 0, forcar = false, quieto = false) {
   const pedir = () => ok(sb.rpc('credito_analise', { p_client: cli.id || null, p_doc: cli.doc || null, p_valor: Number(valor) || 0 }));
   let a = await pedir(), nomeRF = '', mudou = false; const falhas = [];
   const doc = String(a.doc || ''), novo = !a.cliente_id, rg = a.regras || {}, dia = 864e5;
   if (doc.length !== 11 && doc.length !== 14) return a;
   const velho = (t, d) => forcar || novo || !t || Date.now() - new Date(t).getTime() > d * dia;
   if (doc.length === 14 && (velho(a.consultado_em, Number(rg.consulta_dias) || 30) || !a.porte)) {
-    const r = await buscarCnpj(doc);
+    const r = await buscarCnpj(doc, quieto);
     if (r) {
       nomeRF = r.nome || ''; const sit = r.situacao === 'encontrado' ? '' : r.situacao;
       if (novo) Object.assign(a, { situacao: sit, abertura: r.abertura || null, consultado_em: new Date().toISOString(), porte: r.porte || null, natureza: r.natureza || null, publico: String(r.natureza_cod || '').startsWith('1') });
@@ -2159,14 +2161,14 @@ async function analiseCredito(cli, valor = 0, forcar = false) {
   await Promise.all([
     velho(a.jud_consultado_em, 1) && (async () => {
       try {
-        const j = await consultaJudicial(nome); if (!j) return;
+        const j = await consultaJudicial(nome, quieto); if (!j) return;
         if (novo) Object.assign(a, { jud_cobrancas: j.cobrancas, jud_outros: j.outros, jud_processos: j.processos, jud_consultado_em: new Date().toISOString() });
         else { await ok(sb.rpc('credito_registrar_judicial', { p_client: a.cliente_id, p_cobrancas: j.cobrancas, p_outros: j.outros, p_processos: j.processos })); mudou = true; }
       } catch (e) { falhas.push('Justiça (CNJ): ' + e.message + '. Vale a última consulta' + (a.jud_consultado_em ? ' de ' + new Date(a.jud_consultado_em).toLocaleDateString('pt-BR') : ' (nenhuma)')); }
     })(),
     !CEIS_SEM_CHAVE && velho(a.ceis_consultado_em, 7) && (async () => {
       try {
-        const { data, error } = await sb.functions.invoke('credito' + REGIAO_BR, { body: { acao: 'ceis', doc, client_id: novo ? null : a.cliente_id } });
+        const { data, error } = await sb.functions.invoke('credito' + REGIAO_BR, { body: { acao: 'ceis', doc, client_id: novo ? null : a.cliente_id }, ...opQuieto(quieto) });
         if (data?.motivo === 'sem_chave') { CEIS_SEM_CHAVE = true; return; }
         if (error || !data?.ok) throw new Error(data?.motivo || 'consulta indisponível agora');
         if (novo) Object.assign(a, { ceis_qtd: data.qtd, ceis_detalhes: data.detalhes, ceis_consultado_em: new Date().toISOString() });
@@ -2176,7 +2178,7 @@ async function analiseCredito(cli, valor = 0, forcar = false) {
     // Sócios (script 67): Justiça e CEIS/CNEP de cada sócio pessoa física, a cada 30 dias.
     doc.length === 14 && velho(a.socios_consultado_em, 30) && (async () => {
       try {
-        const { data, error } = await sb.functions.invoke('credito' + REGIAO_BR, { body: { acao: 'socios', doc, client_id: novo ? null : a.cliente_id } });
+        const { data, error } = await sb.functions.invoke('credito' + REGIAO_BR, { body: { acao: 'socios', doc, client_id: novo ? null : a.cliente_id }, ...opQuieto(quieto) });
         if (error || !data?.ok) throw new Error(data?.motivo || 'consulta indisponível agora');
         if (novo) Object.assign(a, { socios: data.socios, socios_consultado_em: new Date().toISOString() });
         else mudou = true;
@@ -2190,7 +2192,7 @@ async function analiseCredito(cli, valor = 0, forcar = false) {
       let pronto = false, terminou = false;
       const emitir = (async () => {
         try {
-          const c = await consultaCndBA(doc);
+          const c = await consultaCndBA(doc, quieto);
           if (novo) { if (!pronto) Object.assign(a, { cnd_situacao: c.situacao, cnd_numero: c.numero || '', cnd_emissao: c.emissao || '', cnd_consultado_em: new Date().toISOString() }); }
           else { await ok(sb.rpc('credito_registrar_cnd', { p_client: a.cliente_id, p_situacao: c.situacao, p_numero: c.numero || '', p_emissao: c.emissao || '' })); if (!pronto) mudou = true; }
         } catch (e) { if (!pronto) falhas.push('SEFAZ-BA: ' + e.message + ultima); }
@@ -2726,7 +2728,7 @@ async function telaEditorOrcamento(id, codCliente) {
   <div class="card"><h2 style="margin-top:0">Produtos</h2>
     <div class="linha" style="margin-bottom:8px"><div style="flex:0 1 300px"><label>Tabela de preço</label><div class="dica" style="margin:0">💲 <b>Automática</b>: até ${ATACADO_MIN - 1} un. = varejo · a partir de ${ATACADO_MIN} un. = atacado</div></div>
       <div style="flex:0 1 340px"><label>Frete *</label><select id="frete"><option value="">— escolha CIF ou FOB —</option>${Object.entries(FRETES).map(([k, r]) => `<option value="${k}" ${q.freight_type === k ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
-      <div style="flex:0 1 260px"><label>Forma de pagamento *</label><select id="pagto"><option value="">— escolha com o cliente —</option>${FORMAS.map((f) => `<option ${q.payment_method === f ? 'selected' : ''}>${f}</option>`).join('')}</select></div></div>
+      <div style="flex:0 1 260px"><label>Forma de pagamento *</label><select id="pagto"><option value="">— escolha com o cliente —</option>${FORMAS_ORC.map((f) => `<option ${q.payment_method === f ? 'selected' : ''}>${f}</option>`).join('')}</select></div></div>
     <div id="credPag"></div>
     <div class="l4-bpvoz"><input id="bp" placeholder="Palavras-chave do produto (ex.: detergente 5l) • do mais barato ao mais caro"><button type="button" class="btn" id="vozBtn" title="Ditar os produtos (orçamento por voz)">🎤 Ditar</button></div><div id="sug"></div>
     <div class="tabela" style="margin-top:12px"><table><thead><tr><th>Produto</th><th>Qtd</th><th>Preço un.</th><th class="num">Total</th><th class="num" title="Só no sistema, não sai no PDF">🔒 Custo</th><th></th></tr></thead><tbody id="carrinho"></tbody></table></div>
@@ -2848,7 +2850,7 @@ async function telaEditorOrcamento(id, codCliente) {
     const chave = clienteId || d, forcar = S.credForcado !== chave; S.credForcado = chave; const n = ++S.credSeq;
     if (S.credPend) await S.credPend.catch(() => {}); // espera a consulta completa em andamento
     if (forcar) box.innerHTML = '<p class="dica" style="margin:0">🔎 Analisando o cliente: Receita Federal, Justiça (CNJ) e certidão da SEFAZ-BA…</p>';
-    const pr = analiseCredito({ id: clienteId, doc: $('#doc').value, name: $('#nome').value }, prazo() ? S.credValor || 0 : 0, forcar);
+    const pr = analiseCredito({ id: clienteId, doc: $('#doc').value, name: $('#nome').value }, prazo() ? S.credValor || 0 : 0, forcar, true); // em segundo plano: o quadro acima já avisa
     if (forcar) S.credPend = pr;
     try { const a = await pr; if (n !== S.credSeq) return; const f = $('#pagto')?.value; box.innerHTML = caixaCredito(a, f === 'Boleto' ? 'Pagamento no boleto' : 'Venda a prazo (fiado)', !prazo()); marca(!a.ok); linha(a); }
     catch (e) { if (n === S.credSeq) box.innerHTML = '<p class="dica">Não consegui analisar o crédito: ' + esc(e.message) + '</p>'; }
@@ -3035,12 +3037,13 @@ async function confirmarVenda(q, itens) {
   const r = await dialogo(`<h2 style="margin-top:0">Confirmar venda do orçamento nº ${esc(q.number)}</h2>
     <p><b>${esc(q.client_name)}</b> · total <b>${brl(q.total)}</b><br><small style="color:var(--muted)">O estoque será baixado.</small></p>
     ${falta.length ? `<p style="color:var(--red)"><b>Atenção, estoque insuficiente:</b><br>${falta.map((i) => '• ' + esc(i.description)).join('<br>')}</p>` : ''}
-    <label>Forma de pagamento</label><select id="dForma">${FORMAS.map((f) => `<option ${f === q.payment_method ? 'selected' : ''}>${f}</option>`).join('')}</select>
+    <label>Forma de pagamento</label><select id="dForma">${FORMAS.includes(q.payment_method) ? '' : '<option value="" selected>— escolha com o cliente —</option>'}${FORMAS.map((f) => `<option ${f === q.payment_method ? 'selected' : ''}>${f}</option>`).join('')}</select>
     <label style="display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--ink)"><input type="checkbox" id="dPago" style="width:auto"> Já foi recebido (pago agora)</label>
     <div id="dVencBox"><label>Vencimento (fica em "a receber" até ser pago)</label><input type="date" id="dVenc" value="${venc30}"></div>
     <p class="dica" id="dPixDica" hidden style="margin:8px 0 0">💠 <b>Pix:</b> a venda fica em "a receber" até alguém confirmar que o Pix caiu no Cora (botão <b>✅ Já recebi</b> na venda). O QR Code do Pix sai no PDF da venda. Se o Pix já caiu, marque "Já foi recebido".</p><div id="dCred"></div>`,
     'Confirmar venda', () => {
       const v = { forma: $('#dForma').value, pago: $('#dPago').checked, venc: $('#dVenc').value };
+      if (!v.forma) { $('#dForma').focus(); aviso('Escolha a forma de pagamento da venda.', true); return; }
       if (ehAPrazo(v.forma, v.pago, v.venc)) { if (!cred) { aviso('Aguarde a análise de crédito…', true); return; } if (!cred.ok && !ehAdmin()) { aviso('Venda a prazo bloqueada pela análise de crédito. Receba à vista ou peça ao administrador.', true); return; } }
       return v;
     },
@@ -3066,6 +3069,8 @@ async function confirmarBonificacao(q, itens) {
   try { const vid = await ok(sb.rpc('registrar_bonificacao', { p_quote: q.id })); aviso('Bonificação registrada.'); location.hash = '#/venda/' + vid; } catch (e) { falhou(e); }
 }
 const FORMAS = ['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Boleto', 'A prazo (fiado)', 'Transferência'];
+// Orçamento sem compromisso (pedido do dono, 21/12/2026): "A combinar" só existe no orçamento; ao confirmar a venda a forma é escolhida.
+const FORMAS_ORC = [...FORMAS, 'A combinar'];
 // Janela simples sobre a tela; devolve o que `ler()` retornar, ou null se cancelar.
 // Confirmação no próprio site (pedido do dono, 05/12/2026): substitui a janela confirm() do navegador.
 // Devolve true só se clicar no botão de confirmar; Cancelar, Esc ou clique fora = false. Excluir/apagar/cancelar sai em vermelho.
