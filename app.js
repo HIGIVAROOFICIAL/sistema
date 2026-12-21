@@ -7458,7 +7458,8 @@ async function emailProsp(e, depois) {
   const { data: p, error } = await sb.functions.invoke('prospeccao-email', { body: { acao: 'previa', cnpj: e.cnpj } });
   if (error || !p?.ok) throw new Error(p?.motivo || error?.message || 'Não consegui preparar o e-mail.');
   const corpo = `<h2 style="margin-top:0">Enviar e-mail de apresentação?</h2>
-    <p style="margin-top:0"><b>${esc(p.nome)}</b><br><small>Para: ${esc(p.para || '—')}</small></p>
+    <p style="margin-top:0"><b>${esc(p.nome)}</b><br><small>Para: ${esc(p.para || '—')}${p.para && p.para !== p.email_receita ? ' (contato da empresa)' : p.para ? ' (e-mail da Receita)' : ''}${p.contato ? ' · aos cuidados de ' + esc(p.contato) : ''}</small>
+      <br><button class="btn" id="prTroca" type="button" style="margin-top:6px">✏️ Trocar destinatário</button></p>
     ${p.pode ? '' : `<p class="dica" style="margin:0 0 10px;color:var(--red)">${esc(p.motivo || 'Não dá para enviar.')}</p>`}
     ${p.pode && p.aviso ? `<p class="dica" style="margin:0 0 10px">⚠️ ${esc(p.aviso)}</p>` : ''}
     <div class="pr-mail"><b>${esc(p.assunto)}</b><div>${esc(p.texto)}</div></div>
@@ -7483,10 +7484,24 @@ async function emailProsp(e, depois) {
     }
   };
   // ler() devolve undefined para a janela continuar aberta durante o envio e mostrar a confirmação até o OK.
+  let trocar = false;
   await dialogo(corpo, p.pode ? '✉️ Enviar agora' : 'Fechar', () => { if (!p.pode) return true; enviar(); return undefined; }, () => {
     fundo = $('.fundo-dialogo:last-child'); if (!p.pode) $('#dCancela', fundo)?.remove();
+    $('#prTroca', fundo).onclick = () => { if (enviando) return; trocar = true; fundo._fechar(); };
   });
+  if (trocar) { if (await trocarDestinoProsp(e, p)) return emailProsp(e, depois); return; }
   if (enviado) depois();
+}
+// Outro destinatário para o e-mail de parceria (script 103): fica gravado na empresa da prospecção; o nome vai no assunto
+// ("aos cuidados de") e na saudação.
+async function trocarDestinoProsp(e, p) {
+  const r = await dialogo(`<h2 style="margin-top:0">✏️ Destinatário do e-mail</h2><p style="margin-top:0"><b>${esc(p.nome)}</b></p>
+    <label>Enviar para (e-mail)</label><input id="prPara" type="email" value="${esc(p.para && p.para !== p.email_receita ? p.para : '')}" placeholder="${esc(p.email_receita || 'compras@empresa.com.br')}">
+    <label>Aos cuidados de <small>(opcional: vai no assunto e na saudação)</small></label><input id="prAc" value="${esc(p.contato || '')}" maxlength="80" placeholder="Nome da pessoa">
+    <p class="dica" style="margin:6px 0 0">${p.email_receita ? 'E-mail da Receita: <b>' + esc(p.email_receita) + '</b>. Deixe "Enviar para" em branco para voltar a ele.' : 'A empresa não tem e-mail na Receita.'} Cada endereço recebe no máximo 1 e-mail a cada 90 dias.</p>`, 'Salvar',
+    () => { const para = $('#prPara').value.trim(); if (para && !/^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/i.test(para)) { aviso('Confira o e-mail.', true); return undefined; } return { para, ac: $('#prAc').value.trim() }; });
+  if (!r) return false;
+  try { await ok(sb.rpc('prospeccao_email_contato', { p_cnpj: e.cnpj, p_email: r.para, p_nome: r.ac })); return true; } catch (er) { falhou(er); return false; }
 }
 async function removerProsp(e, depois) {
   const r = await dialogo(`<h2 style="margin-top:0">Remover da lista</h2><p><b>${esc(e.fantasia || e.razao || '')}</b><br><small>${esc(e.cidade)}-${esc(e.uf)}</small></p>
