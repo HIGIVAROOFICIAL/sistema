@@ -7332,12 +7332,50 @@ function nomeProsp(e) {
   while (ps.length > 1 && /^(LTDA|ME|EPP|EIRELI|S\/?A|SS|MEI|SLU)\.?$/i.test(ps[ps.length - 1])) ps.pop();
   return ps.map((p, i) => { const l = p.toLocaleLowerCase('pt-BR'); if (i > 0 && ['de', 'da', 'do', 'das', 'dos', 'e', 'em'].includes(l)) return l; if (/^[A-Z0-9&]{2,4}$/.test(p) && !/[AEIOU]/.test(p)) return p; return l.charAt(0).toLocaleUpperCase('pt-BR') + l.slice(1); }).join(' ') || 'sua empresa';
 }
-// Mensagem de WhatsApp (texto aprovado pelo dono em 17/12): depois do e-mail, cita a proposta enviada; antes, apresenta a parceria.
+// Nome com artigo ("o Hotel Oeste", "a Padaria Bom Pão"), igual ao da função whatsapp.
+const MASC_PROSP = new Set(['abrigo', 'acougue', 'armazem', 'armazém', 'asilo', 'atacadao', 'atacadão', 'atelie', 'ateliê', 'açougue', 'bar', 'bercario', 'berçario', 'berçário', 'bistro', 'bistrô', 'boteco', 'buffet', 'cafe', 'café', 'camping', 'centro', 'clube', 'colegio', 'colégio', 'condominio', 'condomínio', 'consultorio', 'consultório', 'deposito', 'depósito', 'edificio', 'edifício', 'educandario', 'educandário', 'emporio', 'empório', 'escritorio', 'escritório', 'estacionamento', 'estudio', 'estúdio', 'frigorifico', 'frigorífico', 'galpao', 'galpão', 'grupo', 'hospital', 'hostel', 'hotel', 'instituto', 'laboratorio', 'laboratório', 'lar', 'lava-jato', 'mercadinho', 'mercado', 'minimercado', 'motel', 'parque', 'pet', 'posto', 'pub', 'quiosque', 'residencial', 'restaurante', 'salao', 'salão', 'shopping', 'sindicato', 'spa', 'studio', 'supermercado']);
+const comArtigoProsp = (n) => n === 'sua empresa' ? 'a sua empresa' : (MASC_PROSP.has(n.split(' ')[0].toLocaleLowerCase('pt-BR')) ? 'o ' : 'a ') + n;
+// Mensagem de WhatsApp: o mesmo texto dos modelos da função whatsapp (reescrito a pedido do dono em 22/12, mais humano).
 function textoZapProsp(e, jaMandouEmail) {
-  const n = nomeProsp(e);
+  const n = comArtigoProsp(nomeProsp(e));
   return jaMandouEmail
-    ? `Olá, tudo bem? Aqui é da *HIGIVARO*, distribuidora de produtos de limpeza e higiene de Barreiras-BA.\n\nEnviamos para o e-mail da *${n}* uma proposta de parceria comercial, com a nossa apresentação em anexo. Conseguiram ver?\n\nTrabalhamos com mais de 1.500 itens, preço de atacado a partir de 6 unidades do mesmo item e entrega em Barreiras e região.\n\nSe quiserem, me passem os produtos que vocês mais usam que preparo um orçamento sem compromisso. 😊\n\nCatálogo: https://higivarooficial.github.io/catalogo.html`
-    : `Olá, tudo bem? Aqui é da *HIGIVARO*, distribuidora de produtos de limpeza e higiene de Barreiras-BA. Gostaríamos de propor uma parceria comercial com a *${n}*: preço de atacado a partir de 6 unidades, entrega em Barreiras e região e reposição programada todo mês. Posso enviar nossa apresentação por aqui?`;
+    ? `Oi, tudo bem? Aqui é da HIGIVARO, distribuidora de produtos de limpeza e higiene de Barreiras-BA. Mandei por e-mail uma proposta de parceria para ${n}, com a nossa apresentação. Conseguiu dar uma olhada? Se quiser, me passa os produtos que vocês mais usam que eu monto um orçamento sem compromisso.`
+    : `Oi, tudo bem? Aqui é da HIGIVARO, distribuidora de produtos de limpeza e higiene de Barreiras-BA. Estou conversando com algumas empresas da região e acredito que a gente pode ajudar ${n} no dia a dia, com preço de atacado e entrega direto aí. Posso te mandar nosso catálogo para você dar uma olhada, sem compromisso?`;
+}
+// Botão WhatsApp (script 105, pedido do dono em 22/12): manda pelo próprio sistema, pela API oficial do WhatsApp (função
+// "whatsapp"), para o número do cadastro. Enquanto a conta da Meta não estiver ligada, oferece abrir o WhatsApp do aparelho.
+async function zapProsp2(e, fone, depois) {
+  aviso('Preparando a mensagem…');
+  const { data: p, error } = await sb.functions.invoke('whatsapp', { body: { acao: 'previa', cnpj: e.cnpj, fone } });
+  if (error || !p?.ok) throw new Error(p?.motivo || error?.message || 'Não consegui preparar a mensagem.');
+  const pode = p.configurado && p.pode;
+  const corpo = `<h2 style="margin-top:0">Enviar WhatsApp pelo sistema?</h2>
+    <p style="margin-top:0"><b>${esc(p.nome)}</b><br><small>Para: ${esc(fone)} (número do cadastro)</small></p>
+    ${!p.configurado ? '<p class="dica" style="margin:0 0 10px">⚠️ O WhatsApp da empresa ainda não está ligado ao sistema (falta concluir a conta na Meta). Por enquanto, use <b>Abrir no meu WhatsApp</b>.</p>'
+      : p.pode ? '' : `<p class="dica" style="margin:0 0 10px;color:var(--red)">${esc(p.motivo || 'Não dá para enviar.')}</p>`}
+    <div class="pr-mail"><div>${esc(p.texto)}</div></div>
+    <p class="dica" style="margin:8px 0 0">Sai do número da HIGIVARO, com o texto aprovado na Meta. Se a empresa responder, a resposta aparece no <b>Histórico</b> e o retorno fica para o mesmo dia. <b>Sem resposta em 2 h</b>, o sistema manda sozinho 1 lembrete para o mesmo número (das 8h às 18h, de segunda a sábado). Hoje já foram ${p.enviados_hoje} de ${p.limite}.</p>
+    <p style="margin:8px 0 0"><button class="btn" id="zapApp" type="button">📱 Abrir no meu WhatsApp</button></p>`;
+  let fundo, enviando = false, enviado = null;
+  const enviar = async () => {
+    if (enviando) return; enviando = true; const bOk = $('#dOk', fundo);
+    fundo.onclick = null; bOk.disabled = true; bOk.textContent = 'Enviando…'; const bC = $('#dCancela', fundo); if (bC) bC.disabled = true;
+    const { data: x, error: e2 } = await sb.functions.invoke('whatsapp', { body: { acao: 'enviar', cnpj: e.cnpj, fone } });
+    const dlg = $('.dialogo', fundo);
+    if (e2 || !x?.ok) dlg.innerHTML = `<h2 style="margin-top:0">❌ A mensagem não foi enviada</h2><p>${esc(x?.motivo || e2?.message || 'Tente de novo.')}</p><div class="acoes"><button class="btn pri" id="dFim">OK</button></div>`;
+    else {
+      enviado = x;
+      dlg.innerHTML = `<h2 style="margin-top:0">✅ WhatsApp enviado</h2><p><b>${esc(p.nome)}</b><br><small>Para: ${esc(fone)}</small></p>
+        <p>A empresa ficou como <b>Contatado</b>${x.proximo ? `, com retorno em <b>${dataBR(x.proximo)}</b>` : ''}. Se responder, aparece no Histórico.</p>${x.aviso ? `<p class="dica">${esc(x.aviso)}</p>` : ''}
+        <div class="acoes"><button class="btn pri" id="dFim">OK</button></div>`;
+    }
+    $('#dFim', dlg).onclick = () => fundo._fechar();
+  };
+  await dialogo(corpo, pode ? '💬 Enviar agora' : 'Fechar', () => { if (!pode) return true; enviar(); return undefined; }, () => {
+    fundo = $('.fundo-dialogo:last-child'); if (!pode) $('#dCancela', fundo)?.remove();
+    $('#zapApp', fundo).onclick = () => { if (enviando) return; abrirZapProsp(e, fone).catch(falhou); fundo._fechar(); };
+  });
+  if (enviado) depois();
 }
 async function abrirZapProsp(e, fone) {
   const janela = window.open('', '_blank'); // abre já no toque (o celular bloqueia janela aberta depois de esperar o banco)
@@ -7436,7 +7474,7 @@ async function telaProspeccao(sub) {
     $$('[data-reg]').forEach((b) => (b.onclick = () => registrarProsp(lista[b.dataset.reg], () => { carregarResumo(); buscar(true); }).catch(falhou)));
     $$('[data-cli]').forEach((b) => (b.onclick = () => clienteDaProsp(lista[b.dataset.cli]).catch(falhou)));
     $$('[data-hist]').forEach((b) => (b.onclick = () => historicoProsp(lista[b.dataset.hist]).catch(falhou)));
-    $$('[data-zap]').forEach((b) => (b.onclick = () => abrirZapProsp(lista[b.dataset.zap], b.dataset.fone).catch(falhou)));
+    $$('[data-zap]').forEach((b) => (b.onclick = () => zapProsp2(lista[b.dataset.zap], b.dataset.fone, () => { carregarResumo(); buscar(true); }).catch(falhou)));
     $$('[data-mail]').forEach((b) => (b.onclick = () => emailProsp(lista[b.dataset.mail], () => { carregarResumo(); buscar(true); }).catch(falhou)));
     $$('[data-rem]').forEach((b) => (b.onclick = () => removerProsp(lista[b.dataset.rem], () => { carregarResumo(); buscar(true); }).catch(falhou)));
     $$('[data-volta]').forEach((b) => (b.onclick = async () => { try { await ok(sb.rpc('prospeccao_registrar', { p_cnpj: lista[b.dataset.volta].cnpj, p_resultado: 'novo', p_nota: null, p_proximo: null })); aviso('A empresa voltou para a fila.'); buscar(true); } catch (e) { falhou(e); } }));
@@ -7538,7 +7576,7 @@ async function clienteDaProsp(e) {
 }
 async function historicoProsp(e) {
   const hs = await ok(sb.from('prospeccao_historico').select('*').eq('cnpj', e.cnpj).order('feito_em', { ascending: false }).limit(50));
-  const rot = { ...Object.fromEntries(RESULTADOS_PROSP.map(([v, t]) => [v, t])), email: '✉️ E-mail de apresentação' };
+  const rot = { ...Object.fromEntries(RESULTADOS_PROSP.map(([v, t]) => [v, t])), email: '✉️ E-mail de apresentação', whatsapp: '💬 WhatsApp pelo sistema', whatsapp_resposta: '📩 Resposta no WhatsApp', whatsapp_lembrete: '🔔 Lembrete no WhatsApp (2 h sem resposta)' };
   await dialogo(`<h2 style="margin-top:0">Histórico</h2><p><b>${esc(e.fantasia || e.razao || '')}</b></p>${hs.length ? `<div class="tabela"><table><tbody>${hs.map((h) => `<tr><td style="white-space:nowrap"><small>${new Date(h.feito_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</small></td><td>${esc(rot[h.resultado] || h.resultado)}${h.nota ? `<br><small>${esc(h.nota)}</small>` : ''}<br><small style="color:var(--muted)">${esc(h.feito_por || '')}${h.proximo ? ' · retorno ' + dataBR(h.proximo) : ''}</small></td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Nenhum contato registrado ainda.</p>'}`, 'Fechar', null, () => { const b = $('.fundo-dialogo:last-child #dCancela'); if (b) b.remove(); });
 }
 const SIT_RECOMPRA = { sumido: ['👋 Sumido', 'vencido'], atencao: ['⏳ Passou do dia', 'devolvida'], em_dia: ['✅ Em dia', 'recebido'], novo: ['🆕 Comprou 1 vez', 'aberto'] };
