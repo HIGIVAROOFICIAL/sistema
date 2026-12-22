@@ -7,14 +7,14 @@ name: Edge Functions (Supabase)
 on:
   push:
     branches: [main]
-    paths: ['funcoes/boas-vindas.ts', 'funcoes/frete.ts', 'funcoes/envio.ts', 'funcoes/cnd-ba.ts', 'funcoes/chat-licitacoes.ts', 'funcoes/avisos.ts', 'funcoes/credito.ts', 'funcoes/edital.ts', 'funcoes/prospeccao-email.ts', 'funcoes/instagram.ts', 'funcoes/produto-ia.ts', 'funcoes/site.ts', 'funcoes/nf-email.ts', 'funcoes/vigia.ts']
+    paths: ['funcoes/boas-vindas.ts', 'funcoes/frete.ts', 'funcoes/envio.ts', 'funcoes/cnd-ba.ts', 'funcoes/chat-licitacoes.ts', 'funcoes/avisos.ts', 'funcoes/credito.ts', 'funcoes/edital.ts', 'funcoes/prospeccao-email.ts', 'funcoes/instagram.ts', 'funcoes/produto-ia.ts', 'funcoes/site.ts', 'funcoes/nf-email.ts', 'funcoes/vigia.ts', 'funcoes/whatsapp.ts']
   workflow_dispatch:
     inputs:
       funcao:
         description: 'Qual função publicar'
         required: true
         type: choice
-        options: [boas-vindas, frete, envio, cnd-ba, chat-licitacoes, avisos, credito, edital, prospeccao-email, instagram]
+        options: [boas-vindas, frete, envio, cnd-ba, chat-licitacoes, avisos, credito, edital, prospeccao-email, instagram, whatsapp]
 
 concurrency:
   group: edge-functions
