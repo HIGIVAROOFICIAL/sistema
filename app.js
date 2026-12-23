@@ -12535,22 +12535,32 @@ async function telaPropostaLic() {
     const alvo = st.itens.map((i, k) => [i, k]).filter(([i]) => !i.manual);
     alvo.forEach(([i]) => { i.cands = plCandidatos(i, prods, idx); });
     alvo.forEach(([i]) => { i.ia = false; });
-    let semIA = false, falhas = 0, erro = '';
-    for (let a = 0; a < alvo.length && !semIA; a += 12) {
-      const lote = alvo.slice(a, a + 12); passo(`Comparando os itens ${a + 1} a ${a + lote.length} de ${alvo.length} com os nossos produtos…`);
-      try {
-        const x = await plIA({ acao: 'atende', itens: lote.map(([i, k]) => ({ item: String(k), descricao: i.descricao, unidade: i.unidade, candidatos: (i.cands || []).map((id) => { const p = P.get(id); return { codigo: String(p.code), descricao: p.description, marca: p.brand || '', unidade: p.unit || '' }; }) })) });
-        for (const r of x.itens || []) {
-          const i = st.itens[Number(r.item)]; if (!i || !lote.some(([, k]) => k === Number(r.item))) continue;
-          const p = r.codigo ? porCod.get(String(r.codigo)) : null, okCand = p && (i.cands || []).includes(p.id);
-          let v = PL_VER[r.veredito] ? r.veredito : 'conferir';
-          i.produto_id = okCand ? p.id : null; if (!okCand && v !== 'nao_atende') v = r.codigo ? 'conferir' : 'nao_atende';
-          i.fator = Number(r.fator) > 0 ? plR2(Number(r.fator) * 1e4) / 1e4 : 1; i.motivo = String(r.motivo || '').slice(0, 300) + (Number(r.fator) > 0 ? '' : i.produto_id ? ' (fator não definido: confira a embalagem)' : '');
-          i.caract = (r.caracteristicas || []).slice(0, 15).map((c) => ({ nome: String(c.nome || '').slice(0, 60), exigido: String(c.exigido || '').slice(0, 120), nosso: String(c.nosso || '').slice(0, 120), situacao: String(c.situacao || '').slice(0, 20) }));
-          i.veredito = v; i.ia = true;
-        }
-      } catch (er) { if (er.semChave) semIA = true; else { falhas++; erro = erro || String(er.message || er); } }
-    }
+    let semIA = false, falhas = 0, erro = '', prontos = 0;
+    // Item sem nenhum produto parecido no cadastro (comida, água etc.) não vai para a IA: já é "não atende".
+    const paraIA = alvo.filter(([i]) => (i.cands || []).length), semCand = alvo.length - paraIA.length;
+    const lotes = []; for (let a = 0; a < paraIA.length; a += 12) lotes.push(paraIA.slice(a, a + 12));
+    const msg = () => passo(`Comparando com os nossos produtos: ${prontos} de ${paraIA.length} itens prontos${semCand ? ` (${semCand} sem produto parecido no cadastro, nem precisam da IA)` : ''}…`);
+    msg();
+    // 3 lotes ao mesmo tempo (o limite grátis do Google aguenta); se um lote falhar, tenta mais uma vez.
+    const rodar = async (lote) => {
+      for (let t = 0; t < 2 && !semIA; t++) {
+        try {
+          const x = await plIA({ acao: 'atende', itens: lote.map(([i, k]) => ({ item: String(k), descricao: i.descricao, unidade: i.unidade, candidatos: (i.cands || []).map((id) => { const p = P.get(id); return { codigo: String(p.code), descricao: p.description, marca: p.brand || '', unidade: p.unit || '' }; }) })) });
+          for (const r of x.itens || []) {
+            const i = st.itens[Number(r.item)]; if (!i || !lote.some(([, k]) => k === Number(r.item))) continue;
+            const p = r.codigo ? porCod.get(String(r.codigo)) : null, okCand = p && (i.cands || []).includes(p.id);
+            let v = PL_VER[r.veredito] ? r.veredito : 'conferir';
+            i.produto_id = okCand ? p.id : null; if (!okCand && v !== 'nao_atende') v = r.codigo ? 'conferir' : 'nao_atende';
+            i.fator = Number(r.fator) > 0 ? plR2(Number(r.fator) * 1e4) / 1e4 : 1; i.motivo = String(r.motivo || '').slice(0, 300) + (Number(r.fator) > 0 ? '' : i.produto_id ? ' (fator não definido: confira a embalagem)' : '');
+            i.caract = (r.caracteristicas || []).slice(0, 15).map((c) => ({ nome: String(c.nome || '').slice(0, 60), exigido: String(c.exigido || '').slice(0, 120), nosso: String(c.nosso || '').slice(0, 120), situacao: String(c.situacao || '').slice(0, 20) }));
+            i.veredito = v; i.ia = true;
+          }
+          return;
+        } catch (er) { if (er.semChave) { semIA = true; return; } if (t === 1 || /limite/i.test(String(er.message))) { falhas++; erro = erro || String(er.message || er); return; } await new Promise((r) => setTimeout(r, 2000)); }
+      }
+    };
+    let prox = 0;
+    await Promise.all(Array.from({ length: Math.min(3, lotes.length) }, async () => { while (prox < lotes.length && !semIA) { const l = lotes[prox++]; await rodar(l); prontos += l.length; msg(); } }));
     for (const [i] of alvo) {
       if (!i.veredito || !i.ia) { i.produto_id = (i.tipoOk || [])[0] || null; i.veredito = i.produto_id ? 'conferir' : 'nao_atende'; i.fator = i.fator || 1; i.motivo = i.produto_id ? 'Sugestão da busca do sistema (sem a IA): mesmo tipo de produto, confira as especificações.' : 'Nenhum produto do mesmo tipo no cadastro.'; i.caract = []; }
       // Trava do sistema: teor (%) e metragem menores que o pedido não passam como igual/superior.
