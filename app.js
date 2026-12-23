@@ -7356,7 +7356,7 @@ async function zapProsp2(e, fone, depois) {
     <div class="pr-mail"><div>${esc(p.texto)}</div></div>
     <p class="dica" style="margin:8px 0 0">Sai do número da HIGIVARO, com o texto aprovado na Meta. Se a empresa responder, a resposta aparece no <b>Histórico</b> e o retorno fica para o mesmo dia. <b>Sem resposta em 2 h</b>, o sistema manda sozinho 1 lembrete para o mesmo número (das 8h às 18h, de segunda a sábado). Hoje já foram ${p.enviados_hoje} de ${p.limite}.</p>
     <p style="margin:8px 0 0"><button class="btn" id="zapApp" type="button">📱 Abrir no meu WhatsApp</button></p>`;
-  let fundo, enviando = false, enviado = null;
+  let fundo, enviando = false, enviado = null, aberto = false;
   const enviar = async () => {
     if (enviando) return; enviando = true; const bOk = $('#dOk', fundo);
     fundo.onclick = null; bOk.disabled = true; bOk.textContent = 'Enviando…'; const bC = $('#dCancela', fundo); if (bC) bC.disabled = true;
@@ -7373,8 +7373,10 @@ async function zapProsp2(e, fone, depois) {
   };
   await dialogo(corpo, pode ? '💬 Enviar agora' : 'Fechar', () => { if (!pode) return true; enviar(); return undefined; }, () => {
     fundo = $('.fundo-dialogo:last-child'); if (!pode) $('#dCancela', fundo)?.remove();
-    $('#zapApp', fundo).onclick = () => { if (enviando) return; abrirZapProsp(e, fone).catch(falhou); fundo._fechar(); };
+    // Abriu no WhatsApp do aparelho: o card passa para Contatado sozinho (script 106, pedido do dono em 23/12).
+    $('#zapApp', fundo).onclick = () => { if (enviando) return; aberto = abrirZapProsp(e, fone).then(() => ok(sb.rpc('prospeccao_zap_aberto', { p_cnpj: e.cnpj, p_fone: fone }))); fundo._fechar(); };
   });
+  if (aberto) { const r = await aberto; aviso(r?.etapa === 'contatado' && e.etapa !== 'contatado' ? 'A empresa passou para Contatado, com retorno em ' + dataBR(r.proximo) + '.' : 'Contato registrado no histórico.'); depois(); return; }
   if (enviado) depois();
 }
 async function abrirZapProsp(e, fone) {
@@ -7576,7 +7578,7 @@ async function clienteDaProsp(e) {
 }
 async function historicoProsp(e) {
   const hs = await ok(sb.from('prospeccao_historico').select('*').eq('cnpj', e.cnpj).order('feito_em', { ascending: false }).limit(50));
-  const rot = { ...Object.fromEntries(RESULTADOS_PROSP.map(([v, t]) => [v, t])), email: '✉️ E-mail de apresentação', whatsapp: '💬 WhatsApp pelo sistema', whatsapp_resposta: '📩 Resposta no WhatsApp', whatsapp_lembrete: '🔔 Lembrete no WhatsApp (2 h sem resposta)' };
+  const rot = { ...Object.fromEntries(RESULTADOS_PROSP.map(([v, t]) => [v, t])), email: '✉️ E-mail de apresentação', whatsapp: '💬 WhatsApp pelo sistema', whatsapp_app: '📱 WhatsApp aberto no aparelho', whatsapp_resposta: '📩 Resposta no WhatsApp', whatsapp_lembrete: '🔔 Lembrete no WhatsApp (2 h sem resposta)' };
   await dialogo(`<h2 style="margin-top:0">Histórico</h2><p><b>${esc(e.fantasia || e.razao || '')}</b></p>${hs.length ? `<div class="tabela"><table><tbody>${hs.map((h) => `<tr><td style="white-space:nowrap"><small>${new Date(h.feito_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</small></td><td>${esc(rot[h.resultado] || h.resultado)}${h.nota ? `<br><small>${esc(h.nota)}</small>` : ''}<br><small style="color:var(--muted)">${esc(h.feito_por || '')}${h.proximo ? ' · retorno ' + dataBR(h.proximo) : ''}</small></td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Nenhum contato registrado ainda.</p>'}`, 'Fechar', null, () => { const b = $('.fundo-dialogo:last-child #dCancela'); if (b) b.remove(); });
 }
 const SIT_RECOMPRA = { sumido: ['👋 Sumido', 'vencido'], atencao: ['⏳ Passou do dia', 'devolvida'], em_dia: ['✅ Em dia', 'recebido'], novo: ['🆕 Comprou 1 vez', 'aberto'] };
