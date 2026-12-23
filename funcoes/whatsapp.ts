@@ -50,7 +50,7 @@ export function comArtigo(nome: string) {
 export const MODELOS = {
   apresentacao: {
     nome: () => env("WHATSAPP_MODELO_APRESENTACAO") || "prospeccao_apresentacao",
-    texto: (n: string) => `Oi, tudo bem? Aqui é da HIGIVARO, distribuidora de produtos de limpeza e higiene de Barreiras-BA. Estamos atendendo empresas da região e seria um prazer ter ${n} entre os nossos clientes. São mais de 1.500 itens, com entrega direto aí e condições facilitadas no boleto. Posso te mandar nosso catálogo para você dar uma olhada, sem compromisso?`,
+    texto: (n: string) => `Oi, tudo bem? Aqui é da HIGIVARO, distribuidora de produtos de limpeza e higiene de Barreiras-BA. Estamos atendendo empresas da região e seria um prazer ter ${n} entre os nossos clientes. São mais de 1.500 itens, com entrega direto aí e condições facilitadas no boleto. Posso te mandar nosso catálogo para você dar uma olhada? Se preferir, é só me passar a lista do que vocês mais usam que eu monto um orçamento sem compromisso.`,
   },
   pos_email: {
     nome: () => env("WHATSAPP_MODELO_POS_EMAIL") || "prospeccao_pos_email",

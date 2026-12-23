@@ -7340,7 +7340,7 @@ function textoZapProsp(e, jaMandouEmail) {
   const n = comArtigoProsp(nomeProsp(e));
   return jaMandouEmail
     ? `Oi, tudo bem? Aqui é da HIGIVARO, distribuidora de produtos de limpeza e higiene de Barreiras-BA. Mandei por e-mail uma proposta de parceria para ${n}, com a nossa apresentação. Conseguiu dar uma olhada? Se quiser, me passa os produtos que vocês mais usam que eu monto um orçamento sem compromisso.`
-    : `Oi, tudo bem? Aqui é da HIGIVARO, distribuidora de produtos de limpeza e higiene de Barreiras-BA. Estamos atendendo empresas da região e seria um prazer ter ${n} entre os nossos clientes. São mais de 1.500 itens, com entrega direto aí e condições facilitadas no boleto. Posso te mandar nosso catálogo para você dar uma olhada, sem compromisso?`;
+    : `Oi, tudo bem? Aqui é da HIGIVARO, distribuidora de produtos de limpeza e higiene de Barreiras-BA. Estamos atendendo empresas da região e seria um prazer ter ${n} entre os nossos clientes. São mais de 1.500 itens, com entrega direto aí e condições facilitadas no boleto. Posso te mandar nosso catálogo para você dar uma olhada? Se preferir, é só me passar a lista do que vocês mais usam que eu monto um orçamento sem compromisso.`;
 }
 // Botão WhatsApp (script 105, pedido do dono em 22/12): manda pelo próprio sistema, pela API oficial do WhatsApp (função
 // "whatsapp"), para o número do cadastro. Enquanto a conta da Meta não estiver ligada, oferece abrir o WhatsApp do aparelho.
