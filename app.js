@@ -160,6 +160,25 @@ async function rotear() {
   location.hash = '#/';
 }
 window.addEventListener('hashchange', rotear);
+// Sai sozinho depois de 30 min sem uso (pedido do dono, 23/12/2026), sem aviso nem janela: volta direto para a tela de login.
+// A última atividade fica no localStorage, então vale entre abas e quando o celular volta do fundo. Sai só deste aparelho
+// (scope local). Com pedido sem internet ainda na fila, não sai (perderia o pedido).
+const INATIVO_MS = 30 * 60e3, INATIVO_CHAVE = 'hgv_ativo';
+let inatT = 0;
+const inatMarcar = () => { try { localStorage.setItem(INATIVO_CHAVE, String(Date.now())); } catch { /* modo privado */ } };
+const inatUltimo = () => { const v = Number(localStorage.getItem(INATIVO_CHAVE) || 0); if (!v) inatMarcar(); return v || Date.now(); };
+async function inatSair() {
+  try { await sb.auth.signOut({ scope: 'local' }); } catch { /* sem internet: a sessão local some do mesmo jeito */ }
+  offLimpar(); S.user = S.perfil = S.empresa = null; S.sujo = false;
+  location.hash = '#/'; await rotear();
+}
+function inatConferir() { if (S.user && !offFila().length && Date.now() - inatUltimo() >= INATIVO_MS) inatSair(); }
+['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach((ev) => addEventListener(ev, () => {
+  if (!S.user) return;
+  const a = Date.now(); if (a - inatT > 5000) { inatT = a; inatMarcar(); }
+}, { passive: true, capture: true }));
+setInterval(inatConferir, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) inatConferir(); });
 // Cliques e erros de imagem tratados aqui, sem código dentro do HTML (a política de segurança da página bloqueia onclick="…").
 document.addEventListener('click', (e) => {
   const t = e.target.closest && e.target.closest('[data-ir],[data-recarregar],[data-buscar]');
@@ -348,6 +367,8 @@ function montarMenu(h) {
 async function garantirAcesso() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { telaLogin(); return false; }
+  // Voltou depois de 30 min ou mais sem uso (aba fechada, celular parado): pede o login de novo.
+  if (Date.now() - inatUltimo() >= INATIVO_MS && !offFila().length) { try { await sb.auth.signOut({ scope: 'local' }); } catch { /* sem internet */ } offLimpar(); S.user = S.perfil = S.empresa = null; telaLogin(); return false; }
   S.user = session.user;
   if (!S.perfil || S.perfil.id !== S.user.id) {
     S.perfil = await ok(sb.from('profiles').select('*').eq('id', S.user.id).maybeSingle());
@@ -385,7 +406,7 @@ function telaLogin(modo = 'entrar') {
         let login = String(f.email).trim();
         // O e-mail só vem com a senha certa (script 99): ninguém descobre o e-mail de um usuário só pelo número.
         if (/^[0-9]{1,5}$/.test(login)) { const em = await ok(sb.rpc('email_do_login', { p_num: Number(login), p_senha: String(f.senha || '') })); if (!em) throw new Error('número ou senha incorretos'); login = em; }
-        await ok(sb.auth.signInWithPassword({ email: login, password: f.senha })); S.avisosPendentes = true; rotear();
+        await ok(sb.auth.signInWithPassword({ email: login, password: f.senha })); inatMarcar(); S.avisosPendentes = true; rotear();
       }
       if (modo === 'cadastro') {
         const r = await ok(sb.auth.signUp({ email: f.email, password: f.senha, options: { data: { full_name: f.nome }, emailRedirectTo: location.origin + location.pathname } }));
