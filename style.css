@@ -852,3 +852,6 @@ select.pl-ver{padding:3px 8px;cursor:pointer}
 .vg-ap.desfeito,.vg-ap.feito{background:#eceff3;color:var(--muted);text-decoration:line-through}
 .vg-ap.prazo{background:#e3effc;color:#1d5fa8}
 .vg-ap.ti{background:#fff3d1;color:#7a5800}
+/* Pacote 8 */
+.p8-destaque{text-align:center;padding:18px}.p8-destaque small{display:block;color:var(--muted)}.p8-destaque strong{display:block;font-size:2rem;margin:4px 0}
+.p8-prazo,.p8-faixa{font-weight:400;font-size:12.5px}.p8-cert{border-left:4px solid #b26a00;margin:0 0 10px}

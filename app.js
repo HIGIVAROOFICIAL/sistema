@@ -57,6 +57,22 @@ const textoValidadeOrc = (q) => { if (q.status === 'vendido') return ''; const v
 
 // ---------- rotas ----------
 const ROTAS = [
+  [/^#\/financeiro\/retirada$/, telaRetirada],
+  [/^#\/financeiro\/giro$/, telaGiro],
+  [/^#\/financeiro\/estoque$/, telaValorEstoque],
+  [/^#\/financeiro\/dre$/, telaDre],
+  [/^#\/financeiro\/declaracao$/, telaDeclaracao],
+  [/^#\/financeiro\/orgaos$/, telaOrgaosDevem],
+  [/^#\/financeiro\/condicoes$/, telaCondicoes],
+  [/^#\/produtos\/compra$/, telaPedidoCompra],
+  [/^#\/produtos\/tabela-fornecedor$/, telaTabelaFornecedor],
+  [/^#\/produtos\/concorrencia$/, telaPrecosMercado],
+  [/^#\/produtos\/diluicao$/, telaDiluicao],
+  [/^#\/produtos\/descricao$/, telaDescricaoTecnica],
+  [/^#\/licitacoes\/lance$/, telaLance],
+  [/^#\/licitacoes\/sucesso$/, telaSucessoLic],
+  [/^#\/clientes\/aniversarios$/, telaAniversarios],
+  [/^#\/clientes\/comodato$/, telaComodato],
   [/^#\/o\/([\w-]+)$/, telaOrcamentoPublico, true],
   [/^#\/p\/([\w-]+)$/, telaPedidoCliente, true],
   [/^#\/f\/([\w-]+)$/, telaFichaCredito, true],
@@ -337,12 +353,12 @@ const icone = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 const SECOES = {
   orcamentos: ['Orçamentos', [['#/orcamento/novo', 'novo', 'Novo orçamento'], ['#/orcamentos/abertos', 'orcamentos', 'Orçamentos em aberto'], ['#/orcamentos/todos', 'lista', 'Todos os orçamentos'], ['#/orcamentos/recorrentes', 'calendario', 'Pedidos recorrentes'], ['#/orcamentos/ordem-compra', 'importar', 'Ler ordem de compra'], ['#/orcamentos/concorrente', 'grafico', 'Cobrir oferta do concorrente'], ['#/pedido-offline', 'nota', 'Pedido sem internet']]],
   vendas: ['Vendas', [['#/vendas/lista', 'vendas', 'Vendas do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/vendas/recompra', 'clientes', 'Clientes sumidos'], ['#/vendas/previsao', 'grafico', 'Previsão de vendas'], ['#/vendas/oportunidades', 'calendario', 'Oportunidades da semana (clima e eventos)'], ['#/vendas/devolvidas', 'devolucao', 'Devoluções']]],
-  clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados'], ['#/clientes/prospeccao', 'grafico', 'Prospecção (novos clientes)'], ['#/clientes/prospeccao/removidas', 'cancelada', 'Removidas da prospecção'], ['#/clientes/mapa', 'mapa', 'Mapa e visitas'], ['#/clientes/sac', 'sac', 'Reclamações (SAC)'], ['#/clientes/credito', 'alerta', 'Crédito dos clientes', 1], ['#/clientes/receita', 'importar', 'Atualizar cadastros pelo CNPJ', 1]]],
-  produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/contagem', 'lista', 'Contagem de estoque'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/guia', 'lista', 'Guia de venda'], ['#/produtos/catalogo-segmento', 'nota', 'Catálogo por segmento'], ['#/produtos/anvisa', 'alerta', 'Alertas da ANVISA'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/rastreio', 'lista', 'Rastreio de lote'], ['#/produtos/reservas', 'calendario', 'Reservas de estoque'], ['#/produtos/perdas', 'devolucao', 'Perdas de estoque', 'ep'], ['#/produtos/saude', 'alerta', 'Saúde do cadastro', 'ep'], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
-  financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/lucro', 'grafico', 'Lucro real', 1], ['#/financeiro/segmentos', 'grafico', 'Vendas por segmento', 1], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/caixa', 'grafico', 'Fluxo de caixa', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/sair-mei', 'grafico', 'Sair do MEI (simulador)'], ['#/financeiro/vigia', 'nota', 'Regras fiscais (vigia)'], ['#/financeiro/contabil', 'pasta', 'Contador e impostos (MEI)', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
+  clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados'], ['#/clientes/prospeccao', 'grafico', 'Prospecção (novos clientes)'], ['#/clientes/prospeccao/removidas', 'cancelada', 'Removidas da prospecção'], ['#/clientes/mapa', 'mapa', 'Mapa e visitas'], ['#/clientes/aniversarios', 'calendario', 'Aniversário do CNPJ'], ['#/clientes/comodato', 'pasta', 'Comodato de equipamentos'], ['#/clientes/sac', 'sac', 'Reclamações (SAC)'], ['#/clientes/credito', 'alerta', 'Crédito dos clientes', 1], ['#/clientes/receita', 'importar', 'Atualizar cadastros pelo CNPJ', 1]]],
+  produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/compra', 'lista', 'Pedido de compra'], ['#/produtos/concorrencia', 'preco', 'Preço nos atacarejos'], ['#/produtos/diluicao', 'nota', 'Etiqueta de diluição'], ['#/produtos/descricao', 'nota', 'Descrição técnica'], ['#/produtos/tabela-fornecedor', 'importar', 'Ler tabela do fornecedor', 'ep'], ['#/produtos/contagem', 'lista', 'Contagem de estoque'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/guia', 'lista', 'Guia de venda'], ['#/produtos/catalogo-segmento', 'nota', 'Catálogo por segmento'], ['#/produtos/anvisa', 'alerta', 'Alertas da ANVISA'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/rastreio', 'lista', 'Rastreio de lote'], ['#/produtos/reservas', 'calendario', 'Reservas de estoque'], ['#/produtos/perdas', 'devolucao', 'Perdas de estoque', 'ep'], ['#/produtos/saude', 'alerta', 'Saúde do cadastro', 'ep'], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
+  financeiro: ['Financeiro', [['#/financeiro/resumo', 'grafico', 'Resumo do mês'], ['#/financeiro/lucro', 'grafico', 'Lucro real', 1], ['#/financeiro/segmentos', 'grafico', 'Vendas por segmento', 1], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/financeiro/despesas', 'despesas', 'Despesas (a pagar)', 1], ['#/financeiro/despesas/nova', 'novo', 'Lançar despesa', 1], ['#/financeiro/caixa', 'grafico', 'Fluxo de caixa', 1], ['#/financeiro/retirada', 'receber', 'Quanto posso retirar', 1], ['#/financeiro/dre', 'grafico', 'DRE do mês', 1], ['#/financeiro/estoque', 'produtos', 'Valor do estoque', 1], ['#/financeiro/giro', 'grafico', 'Capital de giro (simulador)', 1], ['#/financeiro/orgaos', 'licitacao', 'Quanto cada órgão deve'], ['#/financeiro/declaracao', 'nota', 'Declaração de faturamento'], ['#/financeiro/condicoes', 'preco', 'Prazo, desconto e cupons', 1], ['#/financeiro/comissoes', 'grafico', 'Comissões dos vendedores', 1], ['#/financeiro/mei', 'alerta', 'Teto do MEI'], ['#/financeiro/sair-mei', 'grafico', 'Sair do MEI (simulador)'], ['#/financeiro/vigia', 'nota', 'Regras fiscais (vigia)'], ['#/financeiro/contabil', 'pasta', 'Contador e impostos (MEI)', 1], ['#/financeiro/quitadas', 'quitada', 'Quitadas'], ['#/financeiro/devolucoes', 'devolucao', 'Devoluções']]],
   admin: ['Administração', [['#/admin/empresa', 'empresa', 'Dados da empresa', 1], ['#/admin/usuarios', 'usuarios', 'Usuários e acessos', 1], ['#/admin/precos', 'preco', 'Formação de preços', 1], ['#/admin/nfe', 'nota', 'NF-e (certificado e dados fiscais)', 1], ['#/admin/frete', 'vendas', 'Frete e entregas', 1], ['#/admin/historico', 'historico', 'Histórico de alterações', 1], ['#/admin/lixeira', 'lixeira', 'Lixeira', 1], ['#/admin/aparelhos', 'celular', 'Aparelhos conectados', 1]]],
   logistica: ['Logística', [['#/logistica/painel', 'grafico', 'Painel de entregas'], ['#/logistica/entregas', 'caminhao', 'Entregas'], ['#/logistica/separacao', 'lista', 'Separação do dia'], ['#/logistica/saidas', 'calendario', 'Saídas do carro'], ['#/admin/frete', 'preco', 'Frete e entregas (parâmetros)', 1]]],
-  licitacoes: ['Licitações', [['#/licitacoes/abertas', 'licitacao', 'Oportunidades em aberto'], ['#/licitacoes/acompanhando', 'quitada', 'Interesse e participando'], ['#/licitacoes/chat', 'chat', 'Monitoramento de chat'], ['#/licitacoes/contratos', 'pasta', 'Contratos e empenhos'], ['#/licitacoes/proposta', 'preco', 'Proposta: o que atendemos'], ['#/licitacoes/pecas', 'nota', 'Impugnação, recurso e equivalência'], ['#/licitacoes/concorrentes', 'grafico', 'Concorrentes'], ['#/licitacoes/config', 'admin', 'Configurar busca', 1]]],
+  licitacoes: ['Licitações', [['#/licitacoes/abertas', 'licitacao', 'Oportunidades em aberto'], ['#/licitacoes/acompanhando', 'quitada', 'Interesse e participando'], ['#/licitacoes/chat', 'chat', 'Monitoramento de chat'], ['#/licitacoes/contratos', 'pasta', 'Contratos e empenhos'], ['#/licitacoes/proposta', 'preco', 'Proposta: o que atendemos'], ['#/licitacoes/lance', 'preco', 'Simulador de lance'], ['#/licitacoes/sucesso', 'grafico', 'Taxa de sucesso'], ['#/licitacoes/pecas', 'nota', 'Impugnação, recurso e equivalência'], ['#/licitacoes/concorrentes', 'grafico', 'Concorrentes'], ['#/licitacoes/config', 'admin', 'Configurar busca', 1]]],
   notas: ['Notas fiscais', [['#/notas/emitidas', 'nota', 'NF emitidas (produtos)', 'nfe'], ['#/notas/servico', 'nota', 'NF emitidas (serviços)', 'nfe'], ['#/notas/canceladas', 'cancelada', 'NF canceladas', 'nfe'], ['#/notas/espelhos', 'espelho', 'Espelhos', 'nfe'], ['#/notas/avulsa', 'novo', 'Emitir NF-e avulsa', 'emit'], ['#/notas/servico/emitir', 'novo', 'Emitir NFS-e (serviço)', 'emit'], ['#/notas/xml', 'importar', 'Entrada por XML', 1], ['#/notas/pdf', 'foto', 'Entrada por PDF ou foto', 1], ['#/notas/lista', 'lista', 'Notas de entrada', 1]]],
 };
 // Com uma opção escolhida, mostra só o título + "← Voltar" (os outros botões somem); sem opção, mostra os botões.
@@ -448,6 +464,7 @@ sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') telaTrocarSe
 async function telaInicio() {
   app.innerHTML = `<div id="inicioPush" class="inicio-push"></div><div class="inicio-logo"><img class="so-claro" src="logo-inicio.webp" alt="HIGIVARO - Distribuidora de produtos de limpeza"><img class="so-escuro" src="logo-inicio-escuro.webp" alt="HIGIVARO - Distribuidora de produtos de limpeza"></div>`;
   // Notificações (14/12): a caixa de ativar aparece no Início enquanto o aparelho não recebe os avisos.
+  { const cert = document.createElement('div'); app.prepend(cert); p8AvisoCertificado(cert); }
   estadoPush().then((e) => { if (!['ligado', 'sem'].includes(e.st) && $('#inicioPush')) caixaPush($('#inicioPush'), 'inicio'); }).catch(() => {});
   // Avisos do dia: abrem toda vez que o usuário entra no sistema (login ou abrir o sistema); não repetem ao só voltar ao Início.
   if (S.avisosPendentes === true) { S.avisosPendentes = false; mostrarAvisos(); } // só logo depois de fazer o login
@@ -750,7 +767,7 @@ async function telaDocumentacao() {
   const cab = '<thead><tr><th>Documento</th><th>Situação</th><th class="esconde-cel">Emissão</th><th>Validade</th><th></th></tr></thead>';
   app.innerHTML = `<h1>📁 Documentação</h1>
   <p class="dica" style="margin-top:0">Certidões e documentos da HIGIVARO e do titular, para baixar quando precisar (licitação, cadastro em fornecedor, banco…). O sistema avisa no início e por e-mail <b>10 dias antes</b> de vencer. Os marcados com 🤖 <b>renovam sozinhos 10 dias antes de vencer</b> (CND estadual e as consultas do TCU, CNJ e CGU da empresa), pelo app do Claude no PC da empresa, que precisa estar aberto; os outros têm captcha: peça à T.I. no Claude ("renova as certidões") ou emita no site oficial e envie o PDF aqui.</p>
-  <div class="acoes"><button class="btn pri" id="novoDoc">📤 Enviar documento</button><button class="btn azul" id="baixarTodos">🗜️ Baixar todas em ZIP</button><button class="btn" id="guiaExt" title="Extensão do Chrome que preenche os sites oficiais">🧩 Extensão</button></div>
+  <div class="acoes"><button class="btn pri" id="novoDoc">📤 Enviar documento</button><button class="btn azul" id="baixarTodos">🗜️ Baixar todas em ZIP</button><button class="btn" id="guiaExt" title="Extensão do Chrome que preenche os sites oficiais">🧩 Extensão</button><button class="btn" id="kitForn" title="ZIP com ficha cadastral, apresentação e documentos válidos">🧰 Kit de cadastro de fornecedor</button><button class="btn" id="apresEmp">🏢 Apresentação da empresa</button></div>
   ${['pj', 'pf'].map((tit) => `<h2 style="margin:18px 0 6px">${TITULAR[tit]}${tit === 'pf' ? ' <button class="btn pri" id="emitirTodasPf" style="font-size:14px;margin-left:8px" hidden title="Abre de uma vez os sites das certidões que vencem em até 10 dias (ou faltam), já preenchidos; você só resolve a verificação de cada um">🧾 Emitir todas</button>' : ''}</h2><div class="tabela"><table>${cab}<tbody id="lista_${tit}"><tr><td colspan="5" class="carregando"></td></tr></tbody></table></div>`).join('')}`;
   let atuais = [], linhas = [];
   const carregar = async () => {
@@ -792,6 +809,8 @@ async function telaDocumentacao() {
   };
   $('#novoDoc').onclick = () => enviarDocumento('cnd_federal', '', 'pj', carregar);
   $('#guiaExt').onclick = guiaExtensao;
+  $('#kitForn').onclick = () => kitCadastroFornecedor().catch(falhou);
+  $('#apresEmp').onclick = () => apresentacaoEmpresa().catch(falhou);
   // Um ZIP com o documento atual de cada tipo que está válido (vencidos ficam de fora), em pastas Empresa e Pessoa física.
   $('#baixarTodos').onclick = async () => {
     const validos = atuais.filter((d) => !d.validade || diasAte(d.validade) >= 0), vencidos = atuais.length - validos.length;
@@ -2647,7 +2666,7 @@ function formCliente(c, depois, aoCancelar) {
     <div id="credNovo"></div>
     <div class="linha"><div style="flex:3 1 300px"><label>Endereço</label><input name="address" id="cend" value="${esc(c.address)}"></div><div style="flex:1 1 220px"><label>Segmento</label><select name="segmento" id="cseg">${opcoesSegmento(c.segmento)}</select></div></div>
     <label>Observações</label><textarea name="notes">${esc(c.notes)}</textarea>
-    <div class="acoes"><button class="btn pri">Salvar</button>${c.id ? `<a class="btn" href="#/orcamento/novo?cliente=${c.code}">Novo orçamento para este cliente</a>` : ''}${c.id && pode('orcamentos') ? '<button type="button" class="btn" id="linkPed">🔗 Link de pedido</button>' : ''}${c.id ? '<button type="button" class="btn" id="popLimp">🎁 Sugestões de limpeza</button>' : ''}${c.id && pode('vendas') ? '<button type="button" class="btn" id="extCli">📄 Extrato</button>' : ''}${c.id && c.segmento === 'Órgãos públicos' ? '<button type="button" class="btn" id="orgCli">🏛️ Ficha do órgão</button>' : ''}${c.id ? '<button type="button" class="btn" id="sacCli">📣 Reclamação</button>' : ''}<button type="button" class="btn" id="cancela">Cancelar</button>${c.id && ehAdmin() ? botaoHistorico('histCli') + '<button type="button" class="btn perigo" id="apaga">Excluir</button>' : ''}</div></form></div>${c.id ? '<div class="card"><h2 style="margin-top:0">💳 Crédito (venda a prazo)</h2><div id="credCli"></div></div><div id="sacCliBox"></div><div id="anexosCli"></div>' : ''}`;
+    <div class="acoes"><button class="btn pri">Salvar</button>${c.id ? `<a class="btn" href="#/orcamento/novo?cliente=${c.code}">Novo orçamento para este cliente</a>` : ''}${c.id && pode('orcamentos') ? '<button type="button" class="btn" id="linkPed">🔗 Link de pedido</button>' : ''}${c.id ? '<button type="button" class="btn" id="popLimp">🎁 Sugestões de limpeza</button>' : ''}${c.id && pode('vendas') ? '<button type="button" class="btn" id="extCli">📄 Extrato</button><button type="button" class="btn" id="atestCli">📜 Atestado de capacidade</button>' : ''}${c.id && c.segmento === 'Órgãos públicos' ? '<button type="button" class="btn" id="orgCli">🏛️ Ficha do órgão</button>' : ''}${c.id ? '<button type="button" class="btn" id="sacCli">📣 Reclamação</button>' : ''}<button type="button" class="btn" id="cancela">Cancelar</button>${c.id && ehAdmin() ? botaoHistorico('histCli') + '<button type="button" class="btn perigo" id="apaga">Excluir</button>' : ''}</div></form></div>${c.id ? '<div class="card"><h2 style="margin-top:0">💳 Crédito (venda a prazo)</h2><div id="credCli"></div></div><div id="sacCliBox"></div><div id="anexosCli"></div>' : ''}`;
   $('#form').scrollIntoView({ behavior: 'smooth' });
   if (c.id) quadroCredito(c);
   if (c.id && pode('clientes')) quadroAnexos('cliente', c.id, $('#anexosCli'));
@@ -2655,6 +2674,7 @@ function formCliente(c, depois, aoCancelar) {
   if ($('#linkPed')) $('#linkPed').onclick = () => dialogoLinkPedido(c).catch(falhou);
   if ($('#popLimp')) $('#popLimp').onclick = () => dialogoPop(c).catch(falhou);
   if ($('#extCli')) $('#extCli').onclick = () => dialogoExtrato(c).catch(falhou);
+  if ($('#atestCli')) $('#atestCli').onclick = () => atestadoCapacidade(c).catch(falhou);
   if ($('#orgCli')) $('#orgCli').onclick = () => dialogoOrgao(c).catch(falhou);
   if ($('#sacCli')) $('#sacCli').onclick = () => dialogoReclamacao(null, { client_id: c.id, cliente: c.name, cliente_fone: c.phone || '' }).then((id) => id && quadroReclamacoesCliente(c, $('#sacCliBox'))).catch(falhou);
   if (c.id) quadroReclamacoesCliente(c, $('#sacCliBox')).catch(() => {});
@@ -2792,7 +2812,8 @@ async function telaEditorOrcamento(id, codCliente) {
     const custo = itens.reduce((s, i) => s + (precosDoItem(i).c || 0) * i.quantity, 0);
     S.credValor = liq; clearTimeout(S.credT); S.credT = setTimeout(() => S.credOrc && S.credOrc(), 700); // análise de crédito acompanha o total
     $('#tot').innerHTML = `<small style="font-weight:400;color:var(--muted)">${itens.length} itens · bruto ${brl(bruto)}${pct ? ' · desconto ' + pct + '%' : ''}</small><br>Total ${brl(liq)}
-      <br><small class="custo-interno-linha" title="Só no sistema, não sai no PDF">🔒 Custo ${brl(custo)} · lucro <b style="color:${liq - custo >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(liq - custo)}</b>${liq ? ' (' + (((liq - custo) / liq) * 100).toFixed(1).replace('.', ',') + '%)' : ''}</small>`;
+      <br><small class="custo-interno-linha" title="Só no sistema, não sai no PDF">🔒 Custo ${brl(custo)} · lucro <b style="color:${liq - custo >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(liq - custo)}</b>${liq ? ' (' + (((liq - custo) / liq) * 100).toFixed(1).replace('.', ',') + '%)' : ''}</small>${p8PrazoHtml(liq)}${p8FaixaHtml(bruto, pct)}`;
+    $$('#tot [data-p8faixa]').forEach((b) => (b.onclick = () => { $('#desc').value = String(b.dataset.p8faixa).replace('.', ','); desenhar(); }));
     tambemLeva();
   };
   let tambemLeva = () => {};
@@ -2964,6 +2985,8 @@ async function telaOrcamento(id) {
   <div class="acoes topo">
     <button class="btn azul" id="pdf">PDF do orçamento</button>
     <button class="btn" id="proposta" title="PDF de apresentação: quem somos, produtos com foto, condições e fichas">📑 Proposta comercial</button>
+    <button class="btn" id="duasOp" title="Um PDF com este orçamento e outro, lado a lado">🅰️🅱️ Duas opções</button>
+    <button class="btn" id="fornFixo" title="Proposta de entrega mensal com preço fixo, com minuta de contrato">📆 Fornecimento fixo</button>
     <a class="btn" target="_blank" href="https://wa.me/${soDig(q.client_phone).length >= 10 ? '55' + soDig(q.client_phone).replace(/^55/, '') : ''}?text=${encodeURIComponent('Olá! Segue o orçamento nº ' + q.number + ' da HIGIVARO: ' + link)}">Enviar no WhatsApp</a>
     <button class="btn" id="copiar">Copiar link</button>
     ${q.status !== 'vendido' ? '<a class="btn" href="#/orcamento/' + id + '/editar">Editar</a><button class="btn pri" id="vender">Confirmar venda</button><button class="btn" id="bonificar" title="Produto sai para o cliente sem cobrança (estoque baixa e a NF-e sai como remessa em bonificação)">🎁 Bonificação</button>' : venda ? `<a class="btn" href="#/venda/${venda.id}">Ver venda nº ${esc(venda.number)}</a>` : ''}
@@ -2979,6 +3002,8 @@ async function telaOrcamento(id) {
   ${logs.length ? `<h2>Histórico de edições</h2><div class="card">${logs.map((l) => `${new Date(l.created_at).toLocaleString('pt-BR')} · ${esc(l.editor_name)} · ${brl(l.total)}`).join('<br>')}</div>` : ''}`;
   $('#pdf').onclick = () => pdfDocumento('ORÇAMENTO', q, itens).catch(falhou);
   $('#proposta').onclick = () => pdfProposta(q, itens).catch(falhou);
+  $('#duasOp').onclick = () => orcamentoDuasOpcoes(q, itens).catch(falhou);
+  $('#fornFixo').onclick = () => propostaFornecimentoFixo(q, itens).catch(falhou);
   $('#recorrente').onclick = () => tornarRecorrente(q, itens).catch(falhou);
   if ($('#reservar')) $('#reservar').onclick = () => dialogoReserva({ tipo: 'orcamento', id, titulo: `Orçamento nº ${q.number} · ${q.client_name || ''}`, itens: itens.map((i) => ({ product_id: i.product_id, description: i.description, qtd: Number(i.quantity) })), ateSug: validadeOrc(q) }).then((m) => m && telaOrcamento(id)).catch(falhou);
   extraOrcamento(q, itens).catch(() => {});
@@ -3449,12 +3474,57 @@ const bairroDe = (end) => {
   const b = i > 0 ? ps[i - 1] : ps.length >= 3 ? ps[ps.length - 1] : '';
   return b && !/^\d+\w?$|^s\/?n$/i.test(b) ? b : '';
 };
+// Rota das entregas próprias do dia (pedido do dono, 24/12/2026): usa a posição do cliente guardada no Mapa (ou procura pelo
+// endereço, 1 por segundo, e guarda), arruma a melhor ordem saindo da HIGIVARO e abre no Google Maps (em partes, até 9 paradas
+// por link) ou no Waze. Só lê endereço e grava a posição achada; não muda a entrega.
+async function rotaEntregas(ents, dia) {
+  const prop = ents.filter((e) => e.modo === 'propria');
+  if (!prop.length) return aviso('Nenhuma entrega própria (com o nosso carro) até este dia.', true);
+  const ids = [...new Set(prop.map((e) => e.cliId).filter(Boolean).map(String))];
+  const [gE, gC] = await Promise.all([ok(sb.from('geo_pontos').select('*').eq('tipo', 'empresa').eq('ref', 'higivaro')), ids.length ? ok(sb.from('geo_pontos').select('*').eq('tipo', 'cliente').in('ref', ids)) : []]), geo = [...gE, ...gC];
+  const G = Object.fromEntries(geo.map((g) => [g.tipo + ':' + g.ref, g]));
+  const usa = (g, end) => g && g.lat != null && (g.manual || (g.endereco === end && String(g.atualizado_em || '') >= GEO_VERSAO));
+  let base = BARREIRAS; const gb = G['empresa:higivaro'], endEmp = S.empresa?.address || '';
+  if (usa(gb, endEmp)) base = [gb.lat, gb.lng];
+  else if (endEmp) { try { const pb = await acharPosicao(endEmp); if (pb) { base = [pb.lat, pb.lng]; sb.from('geo_pontos').upsert({ tipo: 'empresa', ref: 'higivaro', lat: pb.lat, lng: pb.lng, endereco: endEmp, precisao: pb.precisao, atualizado_em: new Date().toISOString() }).then(() => {}, () => {}); } } catch { /* fica Barreiras */ } }
+  // Uma parada por cliente (2 vendas do mesmo cliente = 1 parada).
+  const porCli = new Map();
+  prop.forEach((e) => { const k = e.cliId ? 'c' + e.cliId : 'v' + e.id; const x = porCli.get(k) || { cliId: e.cliId, nome: e.sales.client_name || 'Cliente', end: e.endereco, fone: e.fone, vendas: [], periodo: '' }; x.vendas.push('#' + e.sales.number); if (e.periodo && e.periodo !== 'qualquer') x.periodo = e.periodo; porCli.set(k, x); });
+  const paradas = [...porCli.values()], sem = [], achar = [];
+  paradas.forEach((x) => { const g = x.cliId ? G['cliente:' + x.cliId] : null; if (usa(g, x.end)) { x.pos = [g.lat, g.lng]; x.aprox = ['cidade', 'bairro'].includes(g.precisao); } else if (x.end && x.cliId) achar.push(x); else sem.push(x); });
+  if (achar.length) {
+    for (let k = 0; k < achar.length; k++) {
+      const x = achar[k]; aviso(`Procurando o endereço ${k + 1} de ${achar.length} no mapa…`);
+      try { const pos = await acharPosicao(x.end); if (pos) { x.pos = [pos.lat, pos.lng]; x.aprox = ['cidade', 'bairro'].includes(pos.precisao); await sb.from('geo_pontos').upsert({ tipo: 'cliente', ref: String(x.cliId), lat: pos.lat, lng: pos.lng, endereco: x.end, precisao: pos.precisao, manual: false, atualizado_em: new Date().toISOString() }).then(() => {}, () => {}); } else sem.push(x); } catch { sem.push(x); }
+    }
+  }
+  const comPos = paradas.filter((x) => x.pos);
+  if (!comPos.length) return dialogo(`<h2 style="margin-top:0">🗺️ Rota das entregas</h2><p>Nenhuma entrega com endereço achado no mapa. Confira o endereço no cadastro dos clientes ou marque a posição em Clientes › Mapa e visitas.</p>`, 'Fechar');
+  // Manhã primeiro, depois quem não tem período, tarde no fim; dentro de cada grupo, a melhor ordem.
+  let atual = base; const ordem = [], kmTot = [];
+  for (const per of ['manha', '', 'tarde']) { const g = comPos.filter((x) => (x.periodo || '') === per); if (!g.length) continue; const o = ordenarRota(atual, g, false); o.rota.forEach((x) => { kmTot.push(distKm(atual, x.pos)); atual = x.pos; ordem.push(x); }); }
+  const km = (kmTot.reduce((a, b) => a + b, 0) + distKm(atual, base)) * 1.3, horas = km / 35 + ordem.length * 15 / 60;
+  const ll = (p) => p[0].toFixed(6) + ',' + p[1].toFixed(6), pts = [base, ...ordem.map((x) => x.pos), base], links = [];
+  for (let i = 0; i < pts.length - 1; i += 10) { const parte = pts.slice(i, i + 11); links.push(`https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${ll(parte[0])}&destination=${ll(parte[parte.length - 1])}${parte.length > 2 ? '&waypoints=' + parte.slice(1, -1).map(ll).join('|') : ''}`); }
+  const waze = (x) => `https://waze.com/ul?ll=${ll(x.pos)}&navigate=yes`;
+  const tempo = `${Math.floor(horas)}h${String(Math.round((horas % 1) * 60)).padStart(2, '0')}`;
+  await dialogo(`<h2 style="margin-top:0">🗺️ Rota das entregas <small style="font-weight:400">até ${dataBR(dia)}</small></h2>
+    <p class="dica" style="margin:0 0 8px">${ordem.length} ${ordem.length === 1 ? 'parada' : 'paradas'} · ≈ <b>${km.toFixed(0)} km</b> · ≈ <b>${tempo}</b> com 15 min por entrega, saindo e voltando para a HIGIVARO (estimativa). Manhã primeiro, tarde no fim.</p>
+    <ol class="mp-rota">${ordem.map((x, i) => `<li><span><b>${i + 1}. ${esc(x.nome)}</b> <small>${x.vendas.map(esc).join(' ')}</small>${x.periodo ? ` <small>${x.periodo === 'manha' ? '☀️ manhã' : '🌇 tarde'}</small>` : ''}<br><small>${esc(x.end || '')}${x.aprox ? ' · <span style="color:#b26a00">posição aproximada</span>' : ''}${x.fone ? ' · 📞 ' + esc(x.fone) : ''}</small></span><a class="btn mini" href="${waze(x)}" target="_blank" rel="noopener" title="Abrir esta parada no Waze">Waze</a></li>`).join('')}</ol>
+    ${sem.length ? `<p class="dica" style="color:var(--red)">📍 Fora da rota (endereço não achado ou sem endereço): ${sem.map((x) => esc(x.nome)).join(', ')}.</p>` : ''}
+    <div class="acoes">${links.map((u, i) => `<a class="btn pri" href="${u}" target="_blank" rel="noopener">🗺️ Google Maps${links.length > 1 ? ` (parte ${i + 1} de ${links.length})` : ''}</a>`).join('')}<button type="button" class="btn azul" id="rePdf">📄 Roteiro (PDF)</button></div>`, 'Fechar', null, () => {
+    const f = $('.fundo-dialogo:last-child'); $('.dialogo', f).classList.add('largo'); $('#dCancela', f)?.remove();
+    $('#rePdf', f).onclick = () => pdfTabela('ROTEIRO DE ENTREGAS', 'Entregas até ' + dataBR(dia), [['Paradas', String(ordem.length)], ['Distância (estimada)', km.toFixed(0) + ' km'], ['Tempo (estimado)', tempo]],
+      ['#', 'Cliente', 'Endereço', 'Telefone', 'Vendas', 'Recebido por'], ordem.map((x, i) => [String(i + 1), x.nome + (x.periodo ? (x.periodo === 'manha' ? ' (manhã)' : ' (tarde)') : ''), x.end || '—', x.fone || '—', x.vendas.join(' '), '']),
+      { 0: { cellWidth: 7 }, 1: { cellWidth: 40, fontStyle: 'bold' }, 3: { cellWidth: 24 }, 4: { cellWidth: 22 }, 5: { cellWidth: 34 } }, 'Roteiro-entregas').catch(falhou);
+  });
+}
 async function telaSeparacao() {
   if (!pode('vendas')) { app.innerHTML = '<p class="vazio">Sem acesso à logística.</p>'; return; }
   app.innerHTML = `${secao('logistica', '#/logistica/separacao')}
   <div class="linha"><div style="flex:0 1 200px"><label>Entregas até o dia</label><input id="dia" data-nao-suja type="date" value="${hoje()}"></div>
     <div style="flex:0 1 220px"><label>Mostrar</label><select id="mostrar" data-nao-suja><option value="">Todas a entregar</option><option value="falta">Só as que faltam separar</option></select></div></div>
-  <div class="acoes"><button class="btn azul" id="pdf">🖨 Folhas de separação (PDF)</button></div>
+  <div class="acoes"><button class="btn azul" id="pdf">🖨 Folhas de separação (PDF)</button><button class="btn pri" id="rotaEnt">🗺️ Rota das entregas</button></div>
   <div id="sep" data-nao-suja><p class="carregando"></p></div>`;
   let D = null;
   const carregar = async () => {
@@ -3465,14 +3535,14 @@ async function telaSeparacao() {
     const ids = ents.map((e) => e.sale_id), cods = [...new Set(ents.map((e) => e.sales.client_code).filter((x) => x != null))];
     const [its, clis] = await Promise.all([
       ids.length ? ok(sb.from('sale_items').select('sale_id,product_id,code,description,brand,unit,quantity').in('sale_id', ids)) : [],
-      cods.length ? ok(sb.from('clients').select('code,phone,address').in('code', cods)) : [],
+      cods.length ? ok(sb.from('clients').select('id,code,phone,address').in('code', cods)) : [],
     ]);
     const pids = [...new Set(its.map((i) => i.product_id).filter(Boolean))];
     const prods = pids.length ? await ok(sb.from('products').select('id,location,shelf,description,unit,weight_kg,volume_l').in('id', pids)) : [];
     const pmap = Object.fromEntries(prods.map((p) => [p.id, p])), cmap = Object.fromEntries(clis.map((c) => [String(c.code), c]));
     ents.forEach((e) => {
       const cl = cmap[String(e.sales.client_code)] || {};
-      e.itens = its.filter((i) => i.sale_id === e.sale_id); e.endereco = cl.address || ''; e.fone = e.sales.client_phone || cl.phone || '';
+      e.itens = its.filter((i) => i.sale_id === e.sale_id); e.endereco = cl.address || ''; e.fone = e.sales.client_phone || cl.phone || ''; e.cliId = cl.id || null;
       e.bairro = bairroDe(e.endereco);
       e.grupo = e.modo === 'propria' ? '🚐 ' + (e.bairro || 'Bairro não informado') : e.modo === 'retirada' ? '🏪 Cliente retira na loja' : '🚛 Transportadora';
       e.atrasada = e.prevista && e.prevista < hoje();
@@ -3521,6 +3591,7 @@ async function telaSeparacao() {
     $$('#sep [data-rota]').forEach((b) => (b.onclick = () => mudarEntrega(b.dataset.rota, 'em rota', () => carregar().catch(falhou))));
     $$('#sep [data-venda]').forEach((b) => (b.onclick = () => { location.hash = '#/venda/' + b.dataset.venda; }));
   };
+  $('#rotaEnt').onclick = () => { if (D) rotaEntregas(D.ents, D.dia).catch(falhou); };
   const pdf = async () => {
     if (!D || !D.ents.length) return aviso('Nenhuma entrega a separar.', true);
     const c = S.empresa || {}; const { jsPDF } = window.jspdf; const doc = new jsPDF({ unit: 'mm', format: 'a4' }); const logo = await carregarLogo();
@@ -3708,7 +3779,7 @@ async function telaVendas(modo) {
 async function telaVenda(id) {
   const [v, itens] = await Promise.all([ok(sb.from('sales').select('*').eq('id', id).single()), ok(sb.from('sale_items').select('*').eq('sale_id', id).order('description'))]);
   app.innerHTML = `${barraVoltar('Venda nº ' + esc(v.number) + ' ' + statusSelo(v.status), '#/vendas')}
-  <div class="acoes topo"><button class="btn azul" id="pdf">PDF da venda</button><button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button><button class="btn" id="clonarVenda" title="Cria um orçamento novo com os mesmos itens, para outro cliente">📋 Clonar para outro cliente</button>${v.status === 'confirmada' && pode('emitir_nfe') ? '<button class="btn azul" id="emitirNfe">🧾 Emitir NF-e</button><button class="btn azul" id="enviarME">📦 Enviar pelo Melhor Envio</button>' : ''}${v.status === 'confirmada' ? '<button class="btn perigo" id="devolver">Registrar devolução</button>' : ''}<button class="btn" id="sacVenda">📣 Reclamação</button>${botaoHistorico('histVenda')}</div>
+  <div class="acoes topo"><button class="btn azul" id="pdf">PDF da venda</button><button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button><button class="btn" id="clonarVenda" title="Cria um orçamento novo com os mesmos itens, para outro cliente">📋 Clonar para outro cliente</button>${v.status === 'confirmada' ? '<button class="btn" id="reciboVenda">🧾 Recibo</button><button class="btn" id="etqVenda">🏷️ Etiqueta de envio</button>' : ''}${v.status === 'confirmada' && pode('emitir_nfe') ? '<button class="btn azul" id="emitirNfe">🧾 Emitir NF-e</button><button class="btn azul" id="enviarME">📦 Enviar pelo Melhor Envio</button>' : ''}${v.status === 'confirmada' ? '<button class="btn perigo" id="devolver">Registrar devolução</button>' : ''}<button class="btn" id="sacVenda">📣 Reclamação</button>${botaoHistorico('histVenda')}</div>
   <div id="nfesVenda"></div><div id="enviosVenda"></div>
   <div class="card">${v.client_code ? `<span class="selo">cliente ${v.client_code}</span> ` : ""}${v.freight_type ? `<span class="selo" title="${esc(FRETES[v.freight_type] || '')}">frete ${v.freight_type}</span> ` : ''}<b>${esc(v.client_name)}</b> ${v.client_doc ? '· ' + esc(v.client_doc) : ''}<br>${esc(v.client_phone || '')} ${esc(v.client_email || '')}<br><small style="color:var(--muted)">${dataBR(v.date)} ${esc(v.time)} · por ${esc(v.employee_name || '')} · orçamento nº <a href="#/orcamento/${v.quote_id}">${esc(v.quote_number)}</a></small>
   ${v.status === 'devolvida' ? `<p style="color:#9a6700">Devolvida em ${dataBR(v.returned_date)} por ${esc(v.returned_by_name || '')}${v.return_reason ? `<br>Motivo: <b>${esc(v.return_reason)}</b>` : ''}<br>💸 ${v.received_at ? `Recebimento de <b>${brl(v.total)}</b> (recebido em ${dataBR(v.received_at)}) <b>devolvido ao cliente</b> automaticamente.` : 'A venda não tinha sido recebida: o valor saiu do "a receber" automaticamente.'}</p>` : ''}</div>
@@ -3724,6 +3795,8 @@ async function telaVenda(id) {
   if ($('#histVenda')) $('#histVenda').onclick = () => dialogoHistorico('sales', v.id, 'Venda nº ' + v.number).catch(falhou);
   $('#sacVenda').onclick = async () => { try { const c = v.client_code != null ? await ok(sb.from('clients').select('id').eq('code', v.client_code).maybeSingle()).catch(() => null) : null; await dialogoReclamacao(null, { client_id: c?.id || null, cliente: v.client_name || '', cliente_fone: v.client_phone || '', sale_id: v.id, venda_numero: String(v.number) }); } catch (e) { falhou(e); } };
   custosDosItens(itens, v.id).then((pm) => { if ($('#custoInterno')) $('#custoInterno').innerHTML = quadroCustoInterno(itens, v.discount_percent, pm); }).catch(() => {});
+  if ($('#reciboVenda')) $('#reciboVenda').onclick = () => reciboVenda(v).catch(falhou);
+  if ($('#etqVenda')) $('#etqVenda').onclick = () => etiquetaEnvio(v, itens).catch(falhou);
   if ($('#clonarVenda')) $('#clonarVenda').onclick = () => { S.clonar = { itens: itens.map((i) => ({ product_id: i.product_id, code: i.code, description: i.description, brand: i.brand, unit: i.unit, quantity: Number(i.quantity), unit_price: Number(i.unit_price) })), origem: v.number, desconto: v.discount_percent, frete: v.freight_type, pagto: v.payment_method, obs: v.observations }; location.hash = '#/orcamento/novo'; };
   enviosDaVenda(v, itens);
   if ($('#enviarME')) $('#enviarME').onclick = () => prepararEnvio(v, itens, () => enviosDaVenda(v, itens));
@@ -4055,9 +4128,10 @@ async function telaComissoes() {
   app.innerHTML = `${abasFinanceiro('comissoes')}<div class="linha"><div style="flex:0 1 200px"><label>Mês</label><input id="mes" type="month" value="${mesAtual}"></div>
     <div style="flex:0 1 200px"><label>Vencimento das comissões</label><input id="venc" type="date" value="${venc0(mesAtual)}"></div></div>
     <p class="dica" style="margin-top:6px">Comissão = total das vendas <b>pagas</b> no mês (data do recebimento) × percentual do vendedor (definido em <a href="#/admin/usuarios">Admin › Usuários e acessos</a>). Vendas a receber e de bonificação não entram. <b>Lançar em despesas</b> cria uma conta em aberto em <a href="#/financeiro/despesas">Despesas (a pagar)</a>.</p>
-    <div id="com"></div>`;
+    <div id="com"></div><div id="desemp"></div>`;
   const carregar = async () => {
     const m = $('#mes').value || mesAtual; const [a, b] = mesRange(m);
+    desempenhoVendedores($('#desemp'), m).catch(() => {});
     const nomeMes = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
     $('#venc').value = venc0(m);
     const [vs, ps, lanc] = await Promise.all([
@@ -5181,7 +5255,7 @@ async function telaLicitacoesConfig() {
 async function telaDespesas(modo) {
   if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Despesas: acesso restrito ao administrador.</p>'; return; }
   const topo = secao('financeiro', modo === 'nova' ? '#/financeiro/despesas/nova' : '#/financeiro/despesas');
-  if (modo === 'nova') { app.innerHTML = `${topo}<div id="form"></div>`; formDespesa(null, () => (location.hash = '#/financeiro/despesas'), () => (location.hash = '#/financeiro')); return; }
+  if (modo === 'nova') { app.innerHTML = `${topo}<div class="acoes" style="margin-top:0"><button class="btn azul" id="lerBoleto">📷 Ler boleto (foto ou código)</button></div><div id="form"></div>`; formDespesa(null, () => (location.hash = '#/financeiro/despesas'), () => (location.hash = '#/financeiro')); $('#lerBoleto').onclick = () => lerBoletoDespesa().catch(falhou); return; }
   app.innerHTML = `${topo}
   <div class="linha"><div style="flex:0 1 210px"><label>Mês de vencimento</label><input id="mes" type="month" value="" title="Deixe vazio para ver todos os meses"></div>
     <div style="flex:0 1 210px"><label>Situação</label><select id="sit"><option value="aberto" selected>Em aberto (a pagar)</option><option value="vencidas">Vencidas</option><option value="pago">Pagas</option><option value="">Todas</option></select></div>
@@ -5698,6 +5772,17 @@ const sugeridoAtac = (it) => precoAtacadoFormado((it.unit_cost || 0) / (it.facto
 const custoFinalDoItem = (it) => calcPreco((it.unit_cost || 0) / (it.factor || 1), formacaoDoItem(it)).custoFinal;
 const dec = (x) => (x == null || x === '' ? '' : String(x).replace('.', ','));
 // Linha de lote/validade e formação de preço de cada item da nota.
+// Custo da nota diferente do custo atual do produto: mostra quanto subiu (ou caiu) e o preço novo do lote, já pela fórmula.
+function variacaoCusto(it) {
+  const p = it.produto; if (it.acao !== 'ligar' || !p || !(Number(p.cost) > 0)) return null;
+  const novo = (Number(it.unit_cost) || 0) / (Number(it.factor) || 1); if (!(novo > 0)) return null;
+  const pct = (novo / Number(p.cost) - 1) * 100; return Math.abs(pct) < 0.5 ? null : { pct, antes: Number(p.cost), novo };
+}
+function avisoCustoMudou(it) {
+  const v = variacaoCusto(it); if (!v) return '';
+  const p = it.produto, sobe = v.pct > 0;
+  return `<div class="dica" style="margin:6px 0;${sobe ? 'border-color:#e3a008' : ''}">${sobe ? '⬆️' : '⬇️'} <b>Custo ${sobe ? 'subiu' : 'caiu'} ${nf6(Math.abs(v.pct), 1)}%</b> (de ${brl(v.antes)} para ${brl(v.novo)} por unidade). Preço novo do lote: varejo <b>${brl(it.sale_price)}</b>${it.sale_price_wholesale ? ` · atacado <b>${brl(it.sale_price_wholesale)}</b>` : ''} <small>(hoje ${brl(p.price)}${Number(p.price_wholesale) > 0 ? ' · ' + brl(p.price_wholesale) : ''})</small>.${sobe ? ' Ao dar entrada, o produto passa a ser vendido pelo preço novo.' : ' O preço do produto só cai quando os lotes mais caros acabarem.'}</div>`;
+}
 function linhaPreco(it) {
   const sug = sugerido(it), ligado = it.acao === 'ligar' && it.produto;
   return `<div class="linha preco-item">
@@ -5744,7 +5829,8 @@ async function revisarNota(dados) {
   S.sujo = true; // nota carregada e ainda não lançada: sair pede confirmação
   const fonte = { xml: 'XML', pdf: 'PDF', foto: 'foto', manual: 'chave digitada' }[n.source] || n.source;
   const icone_ = { ok: '✅', erro: '❌', aviso: '⚠️', info: 'ℹ️' };
-  $('#rev').innerHTML = `<div class="card conferencia"><h2 style="margin-top:0">Conferência da nota</h2>${conferencia.map((c) => `<div class="conf-${c.st}">${icone_[c.st]} ${esc(c.txt)}</div>`).join('')}</div>
+  const subiram = itens.map((it) => [it, variacaoCusto(it)]).filter(([, v]) => v && v.pct > 0);
+  $('#rev').innerHTML = `<div class="card conferencia"><h2 style="margin-top:0">Conferência da nota</h2>${conferencia.map((c) => `<div class="conf-${c.st}">${icone_[c.st]} ${esc(c.txt)}</div>`).join('')}${subiram.length ? `<div class="conf-aviso">⬆️ <b>O fornecedor aumentou ${subiram.length} ${subiram.length === 1 ? 'produto' : 'produtos'}</b> em relação ao custo atual: ${subiram.slice(0, 8).map(([it, v]) => `${esc(it.produto.code)} ${esc(it.produto.description)} (+${nf6(v.pct, 1)}%)`).join('; ')}${subiram.length > 8 ? ` e mais ${subiram.length - 8}` : ''}. O preço de venda já vem recalculado em cada item.</div>` : ''}</div>
   <div class="card"><h2 style="margin-top:0">Conferir nota antes de dar entrada <small style="color:var(--muted);font-weight:400">(lida do ${fonte})</small></h2>
     <div class="linha"><div style="flex:2 1 260px"><label>Fornecedor</label><input id="nForn" value="${esc(n.supplier_name)}"></div><div><label>CNPJ</label><input id="nCnpj" value="${esc(n.supplier_cnpj)}"></div></div>
     <div class="linha"><div><label>Nº da NF</label><input id="nNum" value="${esc(n.number)}"></div><div><label>Série</label><input id="nSerie" value="${esc(n.series)}"></div><div><label>Emissão${!n.issue_date && n.access_key ? ` <small style="color:var(--muted)">(pela chave: ${n.access_key.slice(4, 6)}/20${n.access_key.slice(2, 4)})</small>` : ''}</label><input type="date" id="nData" value="${esc(n.issue_date)}" ${!n.issue_date && n.access_key ? `min="20${n.access_key.slice(2, 4)}-${n.access_key.slice(4, 6)}-01" max="20${n.access_key.slice(2, 4)}-${n.access_key.slice(4, 6)}-31"` : ''}></div><div><label>Valor total (R$)</label><input id="nTotal" inputmode="decimal" value="${String(n.total || '').replace('.', ',')}"></div></div>
@@ -5781,7 +5867,7 @@ async function revisarNota(dados) {
       ${it.acao === 'novo' && !it.produto && it.sugestoes && !it.sugestoes.length ? '<p class="dica">Nenhum produto parecido no seu estoque: provavelmente é <b>produto novo</b>. Confira a descrição e o preço abaixo.</p>' : ''}
       ${it.acao === 'escolher' ? `<div style="position:relative"><input class="buscaProd" placeholder="${it.sugestoes?.length ? 'Não é nenhum destes? Busque por palavras-chave' : 'Palavras-chave do seu produto'}" value="${esc(it.busca || '')}"><div class="sugProd"></div></div>` : ''}
       ${it.acao === 'novo' ? `<div class="linha"><div style="flex:2 1 240px"><label>Descrição do produto novo *</label><input data-c="novoDesc" class="${(it.novoDesc ?? it.description) ? '' : 'falta'}" value="${esc(it.novoDesc ?? it.description)}"></div><div><label>Marca *</label><input data-c="novoMarca" class="${it.novoMarca ? '' : 'falta'}" value="${esc(it.novoMarca || '')}"></div><div style="flex:0 1 110px"><label>Unidade *</label><input data-c="novoUnid" class="${it.novoUnid ? '' : 'falta'}" value="${esc(it.novoUnid ?? '')}" placeholder="UND"></div></div>` : ''}
-      ${it.acao !== 'ignorar' ? linhaPreco(it) : ''}
+      ${it.acao !== 'ignorar' ? avisoCustoMudou(it) + linhaPreco(it) : ''}
       <small style="color:var(--muted)">Entra no estoque: <b>${(num(String(it.quantity).replace('.', ',')) * (it.factor || 1)).toLocaleString('pt-BR')}</b> ${it.acao === 'ignorar' ? '(ignorado)' : ''} · custo por unidade de estoque: <b>${brl(it.unit_cost / (it.factor || 1))}</b></small>
       <button class="btn perigo" data-x="${k}" style="float:right;padding:4px 10px">✕</button></div>`).join('') : '<p class="vazio">Nenhum item ainda. Use “Adicionar item” abaixo.</p>';
     $$('#itens [data-c]').forEach((el) => (el.onchange = () => {
@@ -7167,7 +7253,7 @@ function formNFeAdmin(e) {
   return `<div class="card"><h2 style="margin-top:0">1. Certificado digital neste computador</h2>
     <p style="color:var(--muted);margin-top:0">A NF-e é assinada pelo programa <b>HIGIVARO-NFe</b>, que roda neste computador e usa o certificado A1 da HIGIVARO instalado no Windows. O certificado não sai do computador. Cada PC que for emitir precisa ter o certificado instalado e o programa aberto.</p>
     <div class="acoes"><button class="btn azul" id="vCert">Verificar certificado e programa</button></div><p id="rCert" class="dica" hidden></p></div>
-  <div class="card"><h2 style="margin-top:0">2. Conexão com a SEFAZ-BA</h2>
+  ${p8CampoCertificado()}<div class="card"><h2 style="margin-top:0">2. Conexão com a SEFAZ-BA</h2>
     <div class="acoes"><button class="btn" id="tHom">Testar ambiente de TESTE</button><button class="btn" id="tProd">Testar PRODUÇÃO</button></div><p id="rSefaz" class="dica" hidden></p></div>
   <div class="card"><h2 style="margin-top:0">3. Dados fiscais da HIGIVARO (saem na NF-e)</h2>
     <div class="acoes" style="margin-top:0"><button class="btn azul" id="bCad">🔎 Buscar meus dados na SEFAZ-BA</button></div><p id="rCad" class="dica" hidden></p>
@@ -7188,7 +7274,8 @@ function formNFeAdmin(e) {
 function ligarNFeAdmin(e) {
   const mostra = (id, html, erro) => { const p = $(id); p.hidden = false; p.innerHTML = html; p.style.background = erro ? '#fdecea' : ''; p.style.color = erro ? 'var(--red)' : ''; };
   const ocupado = async (b, fn) => { b.disabled = true; const t = b.textContent; b.textContent = 'Aguarde…'; try { await fn(); } finally { b.disabled = false; b.textContent = t; } };
-  $('#vCert').onclick = (ev) => ocupado(ev.target, async () => { try { const r = await assinadorNFe('/status', {}); mostra('#rCert', `✅ Programa aberto e certificado encontrado: <b>${esc(r.titular)}</b> · válido até <b>${dataBR(r.validade)}</b>`); } catch (er) { mostra('#rCert', '❌ ' + esc(er.message), true); } });
+  p8LigarCertificado();
+  $('#vCert').onclick = (ev) => ocupado(ev.target, async () => { try { const r = await assinadorNFe('/status', {}); mostra('#rCert', `✅ Programa aberto e certificado encontrado: <b>${esc(r.titular)}</b> · válido até <b>${dataBR(r.validade)}</b>`); if ($('#certV') && /^\d{4}-\d{2}-\d{2}/.test(String(r.validade || '')) && !$('#certV').value) $('#certV').value = String(r.validade).slice(0, 10); } catch (er) { mostra('#rCert', '❌ ' + esc(er.message), true); } });
   const testar = (amb, b) => ocupado(b, async () => { try { const r = await assinadorNFe('/sefaz/status', { amb }); mostra('#rSefaz', `${r.cStat === '107' ? '✅' : '⚠️'} ${amb === '1' ? 'PRODUÇÃO' : 'TESTE'}: ${esc(r.cStat)} – ${esc(r.xMotivo)}`, r.cStat !== '107'); } catch (er) { mostra('#rSefaz', '❌ ' + esc(er.message), true); } });
   $('#tHom').onclick = (ev) => testar('2', ev.target); $('#tProd').onclick = (ev) => testar('1', ev.target);
   $('#bCad').onclick = (ev) => ocupado(ev.target, async () => {
@@ -7737,7 +7824,7 @@ async function telaContrato(id) {
   <div class="card"><b>${esc(ct.orgao)}</b>${ct.orgao_cnpj ? ` <small style="color:var(--muted)">CNPJ ${esc(ct.orgao_cnpj)}</small>` : ''}<br>
     <small>Vigência ${ct.inicio ? 'de ' + dataBR(ct.inicio) + ' ' : ''}${textoVigencia(ct.fim)} · entrega em ${ct.prazo_entrega_dias} ${ct.prazo_entrega_dias === 1 ? 'dia' : 'dias'} do empenho${ct.processo ? ' · processo ' + esc(ct.processo) : ''}${lic ? ` · <a href="#/licitacoes/acompanhando">licitação #${lic.id}</a>` : ''}</small>
     ${ct.objeto ? `<p style="margin:8px 0 0">${esc(ct.objeto)}</p>` : ''}${ct.observacao ? `<p class="dica" style="margin:8px 0 0">📝 ${esc(ct.observacao)}</p>` : ''}
-    <div class="acoes"><button class="btn" id="ctEdit">✎ Editar</button><button class="btn" id="ctSit">${ct.situacao === 'vigente' ? '🏁 Encerrar' : '↩ Reabrir'}</button>${pn ? `<a class="btn" target="_blank" rel="noopener" href="https://pncp.gov.br/app/editais/${pn.cnpj}/${pn.ano}/${pn.seq}">↗ Edital no PNCP</a>` : ''}${ehAdmin() ? '<button class="btn perigo" id="ctDel">Excluir</button>' : ''}</div></div>
+    <div class="acoes"><button class="btn" id="ctEdit">✎ Editar</button><button class="btn" id="ctReeq">⚖️ Pedido de reequilíbrio</button><button class="btn" id="ctSit">${ct.situacao === 'vigente' ? '🏁 Encerrar' : '↩ Reabrir'}</button>${pn ? `<a class="btn" target="_blank" rel="noopener" href="https://pncp.gov.br/app/editais/${pn.cnpj}/${pn.ano}/${pn.seq}">↗ Edital no PNCP</a>` : ''}${ehAdmin() ? '<button class="btn perigo" id="ctDel">Excluir</button>' : ''}</div></div>
   <div class="ct-resumo"><div class="card"><small>Valor do ${ct.tipo === 'ata' ? 'registro' : 'contrato'}</small><strong>${brl(u.total)}</strong></div><div class="card"><small>Empenhado</small><strong>${brl(u.empenhado)}</strong></div><div class="card"><small>Faturado (NF-e)</small><strong>${brl(u.faturado)}</strong></div><div class="card"><small>Saldo a faturar</small><strong style="color:var(--green-d)">${brl(u.total - u.faturado)}</strong><small>a empenhar: ${brl(u.total - u.empenhado)}</small></div></div>
   <h2>Itens ganhos</h2>
   <div class="acoes topo"><button class="btn" id="itNovo">+ Item</button>${pn ? '<button class="btn" id="itPncp">⬇ Buscar itens ganhos no PNCP</button>' : ''}</div>
@@ -7766,6 +7853,7 @@ async function telaContrato(id) {
   $('#nfMais').onclick = () => nfAvulsaContrato(ct, itens, fat, emps).then((r) => r && recarregar()).catch(falhou);
   $$('[data-delav]').forEach((b) => (b.onclick = async () => { if (!(await confirmar('Tirar esta nota do contrato?\nAs quantidades dela voltam para o saldo dos itens.', 'Tirar a nota'))) return; try { await ok(sb.from('contrato_nf_avulsa').delete().eq('id', b.dataset.delav)); recarregar(); } catch (e) { falhou(e); } }));
   $$('[data-desv]').forEach((b) => (b.onclick = async () => { if (!(await confirmar('Tirar esta nota do contrato?\nOs itens dela voltam para o saldo.', 'Tirar a nota'))) return; try { await ok(sb.from('contrato_nfe').delete().eq('id', b.dataset.desv)); recarregar(); } catch (e) { falhou(e); } }));
+  $('#ctReeq').onclick = () => pedidoReequilibrio(ct, itens).catch(falhou);
   $('#ctEdit').onclick = () => dialogoContrato(ct).then((r) => r && recarregar()).catch(falhou);
   $('#ctSit').onclick = async () => { const nova = ct.situacao === 'vigente' ? 'encerrado' : 'vigente'; if (nova === 'encerrado' && !(await confirmar('Encerrar este contrato?\nEle sai da lista de vigentes e para de avisar.', '🏁 Sim, encerrar'))) return; try { await ok(sb.from('contratos').update({ situacao: nova }).eq('id', id)); recarregar(); } catch (e) { falhou(e); } };
   if ($('#ctDel')) $('#ctDel').onclick = async () => { if (!(await confirmar('Excluir este contrato?\nOs itens e os empenhos dele também saem. Os orçamentos e as vendas gerados continuam. Dá para restaurar tudo em até 30 dias pela Lixeira (Admin).'))) return; try { await ok(sb.from('contratos').delete().eq('id', id)); location.hash = '#/licitacoes/contratos'; } catch (e) { falhou(e); } };
@@ -10317,7 +10405,7 @@ const climaDia = (d) => climaTemas(d)[0] || '';
 async function telaOportunidades() {
   app.innerHTML = `${secao('vendas', '#/vendas/oportunidades')}
     <p class="dica" style="margin-top:0">O que oferecer nesta semana pela previsão do tempo em Barreiras (Open-Meteo) e pelos eventos da região, com os clientes que costumam comprar esses produtos.</p>
-    <div id="opClima"><p class="carregando">Lendo a previsão do tempo…</p></div><div id="opEv"></div>`;
+    <div id="opClima"><p class="carregando">Lendo a previsão do tempo…</p></div><div id="opEv"></div><div id="opDs"></div>`;
   const prods = ok(sb.from('products').select('id,code,description,brand,stock,price').eq('active', true).gt('stock', 0).limit(5000)).catch(() => []);
   const quem = async (alvo, ids, segs) => {
     alvo.innerHTML = '<p class="carregando">Procurando clientes…</p>';
@@ -10358,6 +10446,7 @@ async function telaOportunidades() {
     $$('#opEv [data-eved]').forEach((b) => (b.onclick = () => dialogoEvento(ls.find((x) => String(x.id) === b.dataset.eved)).then((m) => m && evs()).catch(falhou)));
     if ($('#evNovo')) $('#evNovo').onclick = () => dialogoEvento(null).then((m) => m && evs()).catch(falhou);
   };
+  p8DatasSegmento($('#opDs'), quem);
   await evs();
 }
 async function dialogoEvento(e) {
@@ -10495,7 +10584,7 @@ async function telaCaixa() {
       return { saldo: num($('#sValor').value), data: $('#sData').value || hoje() };
     });
     if (!r) return;
-    try { await ok(sb.from('company_settings').update({ caixa_config: r }).eq('id', 1)); S.empresa = { ...(S.empresa || {}), caixa_config: r }; aviso('Saldo salvo.'); carregar(); } catch (e) { falhou(e); }
+    try { const n = { ...atual, ...r }; await ok(sb.from('company_settings').update({ caixa_config: n }).eq('id', 1)); S.empresa = { ...(S.empresa || {}), caixa_config: n }; aviso('Saldo salvo.'); carregar(); } catch (e) { falhou(e); }
   };
   await carregar();
 }
@@ -10628,7 +10717,11 @@ async function telaPedidoCliente(token) {
       <div id="pcRevLista" class="pc-rev-lista"></div><p class="total" id="pcRevTot" style="margin:8px 0"></p>
       ${ag && ag.ligada ? `<label>📅 Quando quer receber? (opcional)</label><div id="pcAgenda">${htmlAgenda(ag.dias || [])}</div>` : ''}
       <label>Observação (opcional)</label><textarea id="pcObs" rows="2" maxlength="500" placeholder="Ex.: falar com a Maria, pagar no boleto…"></textarea>
-      <p style="color:var(--muted);font-size:13px;margin:6px 0 0">Os preços podem ser confirmados pela HIGIVARO. Frete e forma de pagamento são combinados depois.${ag && ag.ligada ? ` A entrega com o carro da HIGIVARO é feita a partir de ${Math.round(ag.antecedencia_h || 48)} horas depois da confirmação do pagamento (${Math.round(ag.antecedencia_h || 48) + 24} horas se for confirmado depois das ${ag.corte_h ?? 15}h). Se o pagamento for confirmado depois do dia escolhido, a data muda.` : ''}</p>`, '✅ Enviar pedido', () => (Object.keys(car).length ? { obs: $('#pcObs').value.trim(), ent: lerAg() } : undefined), () => { montarRev(); if ($('#pcAgenda')) lerAg = ligarAgenda($('#pcAgenda')); });
+      <label>Cupom de desconto (opcional)</label><input id="pcCupom" maxlength="20" autocomplete="off" style="text-transform:uppercase" placeholder="Se recebeu um código, digite aqui"><p id="pcCupomR" style="font-size:13px;margin:4px 0 0"></p>
+      <p style="color:var(--muted);font-size:13px;margin:6px 0 0">Os preços podem ser confirmados pela HIGIVARO. Frete e forma de pagamento são combinados depois.${ag && ag.ligada ? ` A entrega com o carro da HIGIVARO é feita a partir de ${Math.round(ag.antecedencia_h || 48)} horas depois da confirmação do pagamento (${Math.round(ag.antecedencia_h || 48) + 24} horas se for confirmado depois das ${ag.corte_h ?? 15}h). Se o pagamento for confirmado depois do dia escolhido, a data muda.` : ''}</p>`, '✅ Enviar pedido', () => (Object.keys(car).length ? { obs: $('#pcObs').value.trim(), ent: lerAg(), cupom: $('#pcCupom').value.trim().toUpperCase() } : undefined), () => { montarRev(); if ($('#pcAgenda')) lerAg = ligarAgenda($('#pcAgenda'));
+      let tc; $('#pcCupom').oninput = () => { clearTimeout(tc); const v = $('#pcCupom').value.trim(); if (v.length < 3) { $('#pcCupomR').textContent = ''; return; }
+        tc = setTimeout(async () => { try { const c = await ok(sb.rpc('cupom_conferir', { p_token: token, p_codigo: v })); const tot = Object.keys(car).reduce((s, k) => s + car[k] * preco(porId[k], car[k]), 0);
+          $('#pcCupomR').innerHTML = c.ok ? `✅ Cupom de <b>${String(c.pct).replace('.', ',')}% de desconto</b>${c.pedido_minimo && tot < c.pedido_minimo ? ` (vale a partir de ${brl(c.pedido_minimo)})` : `: total com desconto ${brl(tot * (1 - c.pct / 100))}`}` : '⚠️ ' + esc(c.motivo || 'cupom inválido'); } catch { $('#pcCupomR').textContent = ''; } }, 400); }; });
     desenhar();
     const ids = Object.keys(car);
     if (!rv) return;
@@ -10636,9 +10729,10 @@ async function telaPedidoCliente(token) {
     try {
       const args = { p_token: token, p_itens: ids.map((k) => ({ id: k, qtd: car[k] })), p_obs: rv.obs || null };
       if (rv.ent) { args.p_entrega_data = rv.ent.data; args.p_entrega_periodo = rv.ent.per; }
+      if (rv.cupom) args.p_cupom = rv.cupom;
       const r = await ok(sb.rpc('pedido_enviar', args));
       car = {}; guardar();
-      app.innerHTML = `<div class="card pc-fim"><img src="logo.png" alt="HIGIVARO" style="width:120px"><h2>✅ Pedido enviado!</h2><p>Pedido nº <b>${esc(r.numero)}</b> · ${r.itens} ${r.itens === 1 ? 'item' : 'itens'} · ${brl(r.total)}</p>${rv.ent ? `<p>📅 Entrega desejada: <b>${textoEntrega(rv.ent.data, rv.ent.per)}</b></p>` : ''}<p>A HIGIVARO vai conferir e entrar em contato para confirmar a entrega e o pagamento.</p><button class="btn" data-recarregar>Fazer outro pedido</button></div>`;
+      app.innerHTML = `<div class="card pc-fim"><img src="logo.png" alt="HIGIVARO" style="width:120px"><h2>✅ Pedido enviado!</h2><p>Pedido nº <b>${esc(r.numero)}</b> · ${r.itens} ${r.itens === 1 ? 'item' : 'itens'} · ${brl(r.total)}${Number(r.desconto) ? ` (com ${String(r.desconto).replace('.', ',')}% de desconto do cupom)` : ''}</p>${rv.ent ? `<p>📅 Entrega desejada: <b>${textoEntrega(rv.ent.data, rv.ent.per)}</b></p>` : ''}<p>A HIGIVARO vai conferir e entrar em contato para confirmar a entrega e o pagamento.</p><button class="btn" data-recarregar>Fazer outro pedido</button></div>`;
       window.scrollTo(0, 0);
     } catch (e) { b.disabled = false; aviso('Não foi possível enviar: ' + (e.message || e), true); if (rv.ent) carregarAgenda(); }
   };
@@ -12701,6 +12795,943 @@ async function plPdf(st, its, P) {
   if (c.cnpj) txt('CNPJ ' + c.cnpj, 105, y + 14.5, { s: 8.5, c: CINZA, a: 'center' });
   rodapePdf(pdf, c);
   pdf.save(`Proposta de precos - ${String(l.orgao || 'licitacao').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 60)}${l.numero ? ' ' + String(l.numero).replace(/[\\/]/g, '-') : ''}.pdf`);
+}
+
+// ===================== Pacote 8 (24/12/2026) =====================
+const p8Agora = () => new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahia' }).slice(0, 17).replace(',', ' às');
+const p8Arq = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+const p8Pct = (v, d = 1) => (Number(v) || 0).toFixed(d).replace('.', ',') + '%';
+const p8DataExt = (d = hoje()) => new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });
+const p8Mes = (m) => new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+const p8MesSoma = (m, n) => { const d = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+const p8Dias = (a, b) => Math.round((new Date(String(b).slice(0, 10) + 'T12:00:00') - new Date(String(a).slice(0, 10) + 'T12:00:00')) / 864e5);
+const p8Custo = (it) => (Number(it.unit_cost) || 0) / (Number(it.factor) || 1);
+// Valor por extenso (recibo, declaração).
+function p8Extenso(v) {
+  const u = ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'];
+  const dz = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'];
+  const ct = ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos'];
+  const ate999 = (n) => { if (n === 100) return 'cem'; const p = []; if (n >= 100) { p.push(ct[Math.floor(n / 100)]); n %= 100; } if (n >= 20) p.push(dz[Math.floor(n / 10)] + (n % 10 ? ' e ' + u[n % 10] : '')); else if (n) p.push(u[n]); return p.join(' e '); };
+  const inteiro = (n) => {
+    if (!n) return 'zero';
+    const g = [[Math.floor(n / 1e6), 'um milhão', ' milhões'], [Math.floor((n % 1e6) / 1000), 'mil', ' mil'], [n % 1000, null, '']].filter((x) => x[0]);
+    return g.map(([q, um, suf], k) => { const t = q === 1 && um ? um : ate999(q) + suf; return (k && k === g.length - 1 && (q < 100 || q % 100 === 0) ? 'e ' : '') + t; }).join(' ');
+  };
+  const c = Math.round((Number(v) || 0) * 100), r = Math.floor(c / 100), cv = c % 100;
+  const reais = r ? `${inteiro(r)}${r % 1e6 === 0 && r >= 1e6 ? ' de' : ''} ${r === 1 ? 'real' : 'reais'}` : '';
+  const cents = cv ? `${ate999(cv)} ${cv === 1 ? 'centavo' : 'centavos'}` : '';
+  return [reais, cents].filter(Boolean).join(' e ') || 'zero real';
+}
+// Documento em texto (recibo, declaração, ofício, contrato): cabeçalho padrão, parágrafos, tabelas e assinatura.
+// semCabecalho: documento que o CLIENTE assina (atestado), sem a marca da HIGIVARO no topo.
+async function pdfDoc(titulo, sub, blocos, arquivo, opcoes = {}) {
+  const c = S.empresa || {}; const { jsPDF } = window.jspdf; const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+  const M = 18, L = 210 - 2 * M, TINTA = [13, 42, 74], CINZA = [96, 114, 138], NAVY = [3, 35, 68], LINHA = [223, 231, 240];
+  let y;
+  if (opcoes.semCabecalho) { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(14); pdf.setTextColor(...NAVY); pdf.text(titulo, 105, 26, { align: 'center' }); y = 38; }
+  else { cabecalhoPdf(pdf, c, await carregarLogo(), titulo, sub, 'Gerado em ' + p8Agora()); y = 52; }
+  const fim = opcoes.semCabecalho ? 285 : 278;
+  const cabe = (h) => { if (y + h > fim) { pdf.addPage(); y = 20; } };
+  for (const b of blocos) {
+    if (b.t === 'h') { cabe(14); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(b.s || 11); pdf.setTextColor(...NAVY); pdf.text(String(b.x), b.a === 'center' ? 105 : M, y, b.a === 'center' ? { align: 'center' } : undefined); y += 6.5; }
+    else if (b.t === 'p') {
+      const s = b.s || 10; pdf.setFont('helvetica', b.b ? 'bold' : 'normal'); pdf.setFontSize(s); pdf.setTextColor(...(b.c || TINTA));
+      for (const l of pdf.splitTextToSize(String(b.x), L)) { cabe(s * 0.5); pdf.text(l, b.a === 'center' ? 105 : b.a === 'right' ? 210 - M : M, y, b.a ? { align: b.a } : undefined); y += s * 0.5; }
+      y += b.dep ?? 2.5;
+    } else if (b.t === 'tab') {
+      cabe(16);
+      pdf.autoTable({ startY: y, margin: { left: M, right: M, top: 20, bottom: 22 }, head: [b.cab], body: b.corpo, foot: b.rodape ? [b.rodape] : undefined, theme: 'plain',
+        styles: { font: 'helvetica', fontSize: b.s || 8.5, cellPadding: { top: 1.6, bottom: 1.6, left: 1.5, right: 1.5 }, textColor: TINTA, lineColor: LINHA, lineWidth: { bottom: 0.2 }, valign: 'middle' },
+        headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold', lineWidth: 0 }, footStyles: { fillColor: [244, 247, 251], textColor: NAVY, fontStyle: 'bold' },
+        alternateRowStyles: { fillColor: [248, 250, 253] }, columnStyles: b.colunas || {} });
+      y = pdf.lastAutoTable.finalY + 6;
+    } else if (b.t === 'ass') {
+      cabe(32); y += 16; pdf.setDrawColor(...CINZA); pdf.setLineWidth(0.3); pdf.line(105 - 48, y, 105 + 48, y);
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9.5); pdf.setTextColor(...TINTA); pdf.text(String(b.x), 105, y + 5, { align: 'center' });
+      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5); pdf.setTextColor(...CINZA); (Array.isArray(b.y) ? b.y : b.y ? [b.y] : []).forEach((l, k) => pdf.text(String(l), 105, y + 9.5 + k * 4.2, { align: 'center' }));
+      y += 18;
+    } else if (b.t === 'ass2') {
+      cabe(34); y += 18; pdf.setDrawColor(...CINZA); pdf.setLineWidth(0.3);
+      [[M, b.a], [110, b.b]].forEach(([x, t]) => { pdf.line(x, y, x + 82, y); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(...TINTA); pdf.text(String(t[0]), x + 41, y + 5, { align: 'center' }); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(...CINZA); t.slice(1).forEach((l, k) => pdf.text(String(l), x + 41, y + 9.5 + k * 4, { align: 'center' })); });
+      y += 22;
+    } else if (b.t === 'esp') y += b.h || 6;
+    else if (b.t === 'kpis') {
+      cabe(22); const w = (L - 3 * (b.x.length - 1)) / b.x.length;
+      b.x.forEach(([r, v], k) => { const x = M + k * (w + 3); pdf.setFillColor(244, 247, 251); pdf.setDrawColor(...LINHA); pdf.roundedRect(x, y, w, 16, 2, 2, 'FD'); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(6.5); pdf.setTextColor(...CINZA); pdf.text(String(r).toUpperCase(), x + 3, y + 5.5); pdf.setFontSize(11); pdf.setTextColor(...NAVY); pdf.text(String(v), x + 3, y + 12); });
+      y += 22;
+    }
+  }
+  if (!opcoes.semCabecalho) rodapePdf(pdf, c);
+  if (opcoes.blob) return pdf.output('blob');
+  pdf.save(p8Arq(arquivo) + '.pdf');
+}
+const p8Assinatura = () => { const c = S.empresa || {}; return { t: 'ass', x: c.name || 'HIGIVARO', y: ['CNPJ ' + (c.cnpj || ''), 'Representante legal'] }; };
+const p8Local = (d) => ({ t: 'p', x: 'Barreiras-BA, ' + p8DataExt(d) + '.', dep: 4 });
+
+// ---------- Recibo da venda ----------
+async function reciboVenda(v) {
+  const r = await dialogo(`<h2 style="margin-top:0">🧾 Recibo</h2><div class="linha"><div><label>Valor recebido (R$)</label><input id="rcV" inputmode="decimal" value="${String(v.total).replace('.', ',')}"></div><div><label>Data</label><input id="rcD" type="date" value="${String(v.received_at || hoje()).slice(0, 10)}"></div></div>
+    <label>Forma de pagamento</label><input id="rcF" value="${esc(v.payment_method || '')}"><label>Referente a</label><input id="rcR" value="pedido nº ${esc(v.number)}">`, 'Gerar PDF', () => {
+    const val = num($('#rcV').value); if (!(val > 0)) { aviso('Informe o valor.', true); return undefined; }
+    return { v: val, d: $('#rcD').value || hoje(), f: $('#rcF').value.trim(), r: $('#rcR').value.trim() };
+  });
+  if (!r) return;
+  await pdfDoc('RECIBO', brl(r.v), [
+    { t: 'esp', h: 6 },
+    { t: 'p', s: 11.5, x: `Recebemos de ${v.client_name}${v.client_doc ? ', CPF/CNPJ ' + v.client_doc : ''}, a importância de ${brl(r.v)} (${p8Extenso(r.v)}), referente a ${r.r}${r.f ? ', paga em ' + r.f : ''}.` },
+    { t: 'p', s: 11.5, x: 'Para clareza, firmamos o presente recibo, dando plena quitação do valor acima.', dep: 6 },
+    p8Local(r.d), p8Assinatura(),
+  ], `Recibo ${v.number} - ${v.client_name}`);
+}
+
+// ---------- Etiqueta de envio (transportadora) ----------
+async function etiquetaEnvio(v, itens) {
+  const ids = itens.map((i) => i.product_id).filter(Boolean);
+  const [cli, nfs, ps] = await Promise.all([
+    v.client_code ? ok(sb.from('clients').select('name,doc,phone,address').eq('code', v.client_code).limit(1)).then((l) => l[0] || null).catch(() => null) : null,
+    ok(sb.from('nfe').select('numero,serie,modelo,status').eq('sale_id', v.id).eq('status', 'autorizada')).catch(() => []),
+    ids.length ? ok(sb.from('products').select('id,weight_kg').in('id', ids)).catch(() => []) : [],
+  ]);
+  const pesoDe = Object.fromEntries(ps.map((p) => [p.id, Number(p.weight_kg) || 0]));
+  const peso = r2(itens.reduce((s, i) => s + Number(i.quantity) * (pesoDe[i.product_id] || 0), 0));
+  const nf = nfs.find((n) => n.modelo !== 'nfse');
+  const dest = [cli?.name || v.client_name, (cli?.doc || v.client_doc) ? 'CPF/CNPJ ' + (cli?.doc || v.client_doc) : '', cli?.address || '', (cli?.phone || v.client_phone) ? 'Tel. ' + (cli?.phone || v.client_phone) : ''].filter(Boolean).join('\n');
+  const r = await dialogo(`<h2 style="margin-top:0">🏷️ Etiqueta de envio</h2><p class="dica" style="margin-top:0">Uma etiqueta 10 × 15 cm por volume. Confira o endereço antes de imprimir.</p>
+    <label>Destinatário</label><textarea id="etD" rows="4">${esc(dest)}</textarea>
+    <div class="linha"><div><label>Volumes</label><input id="etV" inputmode="numeric" value="1"></div><div><label>Peso total (kg)</label><input id="etP" inputmode="decimal" value="${peso ? String(peso).replace('.', ',') : ''}"></div></div>
+    <div class="linha"><div><label>Transportadora</label><input id="etT" value="${esc(v.freight_carrier || '')}"></div><div><label>NF-e</label><input id="etN" value="${nf ? esc(nf.numero) : ''}"></div></div>`, 'Gerar etiquetas', () => {
+    const n = Math.floor(num($('#etV').value)); if (!(n >= 1 && n <= 200)) { aviso('Volumes: de 1 a 200.', true); return undefined; }
+    if (!$('#etD').value.trim()) { aviso('Informe o destinatário.', true); return undefined; }
+    return { d: $('#etD').value.trim(), n, p: $('#etP').value.trim(), t: $('#etT').value.trim(), nf: $('#etN').value.trim() };
+  });
+  if (!r) return;
+  const c = S.empresa || {}; const { jsPDF } = window.jspdf; const pdf = new jsPDF({ unit: 'mm', format: [100, 150] });
+  for (let k = 1; k <= r.n; k++) {
+    if (k > 1) pdf.addPage([100, 150]);
+    pdf.setDrawColor(0); pdf.setLineWidth(0.5); pdf.rect(4, 4, 92, 142);
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); pdf.setTextColor(0); pdf.text('REMETENTE', 7, 10);
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5);
+    pdf.text(pdf.splitTextToSize([c.name || 'HIGIVARO', c.cnpj ? 'CNPJ ' + c.cnpj : '', c.address || '', c.phone ? 'Tel. ' + c.phone : ''].filter(Boolean).join('\n'), 86), 7, 14.5);
+    pdf.line(4, 36, 96, 36);
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); pdf.text('DESTINATÁRIO', 7, 42);
+    pdf.setFontSize(13); const dl = pdf.splitTextToSize(r.d, 86); pdf.text(dl.slice(0, 9), 7, 48.5);
+    pdf.line(4, 104, 96, 104);
+    pdf.setFontSize(9); pdf.setFont('helvetica', 'normal');
+    [['Pedido', v.number], ['NF-e', r.nf || '—'], ['Transportadora', r.t || '—'], ['Peso total', r.p ? r.p + ' kg' : '—']].forEach(([a, b], i) => { pdf.setFont('helvetica', 'bold'); pdf.text(a + ':', 7, 110 + i * 5.5); pdf.setFont('helvetica', 'normal'); pdf.text(String(b), 34, 110 + i * 5.5); });
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.text('VOLUME', 70, 112, { align: 'center' }); pdf.setFontSize(22); pdf.text(`${k}/${r.n}`, 70, 124, { align: 'center' });
+    pdf.setFontSize(7); pdf.setFont('helvetica', 'normal'); pdf.text('Produtos de limpeza · manusear com cuidado', 50, 142, { align: 'center' });
+  }
+  pdf.save(p8Arq(`Etiquetas ${v.number} - ${v.client_name}`) + '.pdf');
+}
+
+// ---------- Orçamento com duas opções (A e B) ----------
+async function orcamentoDuasOpcoes(q, itens) {
+  const r = await dialogo(`<h2 style="margin-top:0">🅰️🅱️ Orçamento com duas opções</h2><p class="dica" style="margin-top:0">Este orçamento vira a <b>opção A</b>. Monte a opção B em outro orçamento (por exemplo, marcas mais em conta) e digite o número dele aqui: sai um PDF só, com as duas lado a lado.</p>
+    <div class="linha"><div><label>Nº do orçamento da opção B</label><input id="abN" inputmode="numeric"></div></div>
+    <div class="linha"><div><label>Nome da opção A</label><input id="abA" value="Opção A: linha premium"></div><div><label>Nome da opção B</label><input id="abB" value="Opção B: linha econômica"></div></div>`, 'Gerar PDF', () => {
+    if (!$('#abN').value.trim()) { aviso('Digite o número do orçamento da opção B.', true); return undefined; }
+    return { n: $('#abN').value.trim(), a: $('#abA').value.trim() || 'Opção A', b: $('#abB').value.trim() || 'Opção B' };
+  });
+  if (!r) return;
+  const qb = (await ok(sb.from('quotes').select('*').eq('number', r.n).limit(1)))[0];
+  if (!qb) return aviso('Orçamento nº ' + r.n + ' não encontrado.', true);
+  if (qb.id === q.id) return aviso('A opção B precisa ser outro orçamento.', true);
+  const ib = await ok(sb.from('quote_items').select('*').eq('quote_id', qb.id).order('description'));
+  const tot = (o, its) => { const b = its.reduce((s, i) => s + Number(i.quantity) * Number(i.unit_price), 0), p = Number(o.discount_percent) || 0; return { b, p, t: r2(b * (1 - p / 100)) }; };
+  const ta = tot(q, itens), tb = tot(qb, ib);
+  const tab = (its) => ({ t: 'tab', cab: ['Produto', 'Marca', 'Qtd', 'Unitário', 'Total'], corpo: its.map((i) => [i.description, i.brand || '', nf6(i.quantity) + ' ' + (i.unit || ''), brl(i.unit_price), brl(Number(i.quantity) * Number(i.unit_price))]), colunas: { 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right', fontStyle: 'bold' } } });
+  const linhaTot = (x) => `Total: ${brl(x.t)}${x.p ? ` (com ${p8Pct(x.p, 1)} de desconto sobre ${brl(x.b)})` : ''}`;
+  const dif = r2(ta.t - tb.t);
+  await pdfDoc('ORÇAMENTO', 'Duas opções', [
+    { t: 'p', b: true, x: q.client_name || '' }, { t: 'p', x: `Orçamentos nº ${q.number} e nº ${qb.number} · ${dataBR(hoje())}`, c: [96, 114, 138] },
+    { t: 'kpis', x: [[r.a, brl(ta.t)], [r.b, brl(tb.t)], ['Diferença', brl(Math.abs(dif))]] },
+    { t: 'h', x: r.a }, tab(itens), { t: 'p', b: true, a: 'right', x: linhaTot(ta) },
+    { t: 'h', x: r.b }, tab(ib), { t: 'p', b: true, a: 'right', x: linhaTot(tb) },
+    { t: 'p', x: dif ? `A ${dif > 0 ? r.b.toLowerCase() : r.a.toLowerCase()} sai ${brl(Math.abs(dif))} mais em conta. Escolha a que preferir e responda no WhatsApp para confirmarmos o pedido.` : 'As duas opções têm o mesmo valor.' },
+    { t: 'p', s: 8.5, c: [96, 114, 138], x: 'Preços válidos por ' + VALIDADE_ORC_DIAS + ' dias, sujeitos à disponibilidade de estoque.' },
+  ], `Orcamento ${q.number} e ${qb.number} - duas opcoes - ${q.client_name}`);
+}
+
+// ---------- Proposta de fornecimento fixo (6 ou 12 meses) com minuta de contrato ----------
+async function propostaFornecimentoFixo(q, itens) {
+  const r = await dialogo(`<h2 style="margin-top:0">📆 Fornecimento fixo</h2><p class="dica" style="margin-top:0">Os itens e quantidades deste orçamento viram a <b>entrega de cada mês</b>, com preço travado pelo período. Sai a proposta e uma minuta de contrato para o cliente assinar.</p>
+    <div class="linha"><div><label>Período</label><select id="ffM"><option value="6">6 meses</option><option value="12">12 meses</option></select></div><div><label>Início</label><input id="ffI" type="month" value="${p8MesSoma(hoje().slice(0, 7), 1)}"></div></div>
+    <div class="linha"><div><label>Desconto pelo compromisso (%)</label><input id="ffD" inputmode="decimal" value="0"></div><div><label>Dia da entrega no mês</label><input id="ffE" inputmode="numeric" value="5"></div></div>
+    <div class="linha"><div><label>Pagamento</label><input id="ffP" value="${esc(q.payment_method || 'Boleto em 14 dias')}"></div><div><label>Validade da proposta (dias)</label><input id="ffV" inputmode="numeric" value="10"></div></div>`, 'Gerar PDF', () => {
+    const d = num($('#ffD').value); if (!(d >= 0 && d < 30)) { aviso('Desconto entre 0 e 30%.', true); return undefined; }
+    const e = Math.floor(num($('#ffE').value)); if (!(e >= 1 && e <= 28)) { aviso('Dia da entrega de 1 a 28.', true); return undefined; }
+    return { m: Number($('#ffM').value), i: $('#ffI').value || p8MesSoma(hoje().slice(0, 7), 1), d, e, p: $('#ffP').value.trim(), v: Math.floor(num($('#ffV').value)) || 10 };
+  });
+  if (!r) return;
+  const c = S.empresa || {}, pq = Number(q.discount_percent) || 0, fator = (1 - pq / 100) * (1 - r.d / 100);
+  const linhas = itens.map((i) => { const u = r2(Number(i.unit_price) * fator); return [i.description, i.brand || '', nf6(i.quantity) + ' ' + (i.unit || ''), brl(u), brl(r2(u * Number(i.quantity)))]; });
+  const mensal = r2(itens.reduce((s, i) => s + r2(Number(i.unit_price) * fator) * Number(i.quantity), 0)), total = r2(mensal * r.m);
+  const fimM = p8MesSoma(r.i, r.m - 1);
+  const cli = q.client_id ? await ok(sb.from('clients').select('name,doc,address').eq('id', q.client_id).limit(1)).then((l) => l[0]).catch(() => null) : null;
+  const contratante = `${cli?.name || q.client_name}${(cli?.doc || q.client_doc) ? ', CPF/CNPJ ' + (cli?.doc || q.client_doc) : ''}${cli?.address ? ', com endereço em ' + cli.address : ''}`;
+  await pdfDoc('PROPOSTA', `Fornecimento por ${r.m} meses`, [
+    { t: 'p', b: true, x: q.client_name || '' }, { t: 'p', c: [96, 114, 138], x: `Com base no orçamento nº ${q.number} · ${dataBR(hoje())} · válida por ${r.v} dias` },
+    { t: 'kpis', x: [['Entrega mensal', brl(mensal)], ['Período', `${r.m} meses`], ['Total do período', brl(total)]] },
+    { t: 'p', x: `Propomos o fornecimento mensal dos produtos abaixo de ${p8Mes(r.i)} a ${p8Mes(fimM)}, com entrega até o dia ${r.e} de cada mês e preço fixo durante todo o período${r.d ? `, já com ${p8Pct(r.d, 1)} de desconto pelo compromisso` : ''}.` },
+    { t: 'tab', cab: ['Produto', 'Marca', 'Qtd/mês', 'Unitário', 'Total/mês'], corpo: linhas, rodape: ['', '', '', 'Por mês', brl(mensal)], colunas: { 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right', fontStyle: 'bold' } } },
+    { t: 'h', x: 'Condições' },
+    { t: 'p', x: `• Preço fixo por ${r.m} meses, sem reajuste no período.\n• Entrega mensal até o dia ${r.e}, em Barreiras-BA, sem custo de frete.\n• Pagamento: ${r.p || 'a combinar'}, a cada entrega.\n• Quantidades podem ser ajustadas em até 20% de um mês para o outro, avisando com 5 dias de antecedência.\n• Troca de produto com defeito de fabricação sem custo.` },
+    { t: 'h', x: 'Minuta de contrato de fornecimento' },
+    { t: 'p', x: `CONTRATADA: ${c.name || 'HIGIVARO'}, CNPJ ${c.cnpj || ''}${c.address ? ', ' + c.address : ''}.\nCONTRATANTE: ${contratante}.` },
+    { t: 'p', x: `Cláusula 1ª (objeto): fornecimento mensal dos produtos e quantidades da tabela acima.\nCláusula 2ª (prazo): de ${p8Mes(r.i)} a ${p8Mes(fimM)}, podendo ser renovado por acordo entre as partes.\nCláusula 3ª (preço): ${brl(mensal)} por mês, fixo durante o prazo, total estimado de ${brl(total)} (${p8Extenso(total)}).\nCláusula 4ª (entrega): até o dia ${r.e} de cada mês, no endereço da CONTRATANTE.\nCláusula 5ª (pagamento): ${r.p || 'a combinar'}, contra a nota fiscal de cada entrega.\nCláusula 6ª (rescisão): qualquer das partes pode encerrar o contrato avisando por escrito com 30 dias de antecedência; os pedidos já entregues serão pagos normalmente.\nCláusula 7ª (foro): fica eleito o foro da comarca de Barreiras-BA.` },
+    p8Local(), { t: 'ass2', a: [c.name || 'HIGIVARO', 'CONTRATADA', 'CNPJ ' + (c.cnpj || '')], b: [cli?.name || q.client_name || 'CONTRATANTE', 'CONTRATANTE', (cli?.doc || q.client_doc) ? 'CPF/CNPJ ' + (cli?.doc || q.client_doc) : ''] },
+  ], `Proposta fornecimento ${r.m} meses - ${q.client_name}`);
+}
+
+// ---------- Quanto posso retirar este mês (com reserva de caixa) ----------
+async function telaRetirada() {
+  if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
+  app.innerHTML = `${secao('financeiro', '#/financeiro/retirada')}<div class="acoes" style="margin-top:0"><button class="btn" id="rtRes">✎ Reserva de caixa</button><a class="btn" href="#/financeiro/caixa">Ver fluxo de caixa</a></div><div id="rt"><p class="vazio">Calculando…</p></div>`;
+  const carregar = async () => {
+    const m = hoje().slice(0, 7), [a, b] = mesRange(m), cx = S.empresa?.caixa_config || {};
+    let d, its = [], desp = [];
+    try { [d, its, desp] = await Promise.all([ok(sb.rpc('fluxo_caixa', { p_dias: 30 })), ok(sb.rpc('lucro_itens', { p_ini: a, p_fim: b })).catch(() => []), ok(sb.from('expenses').select('category,amount,status,purchase_invoice_id').gte('due_date', a).lte('due_date', b).limit(5000)).catch(() => [])]); }
+    catch (e) { $('#rt').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; return; }
+    const h = d.hoje, movs = d.movimentos.map((x) => ({ ...x, valor: Number(x.valor) }));
+    let saldo = d.saldo_hoje != null ? Number(d.saldo_hoje) : 0, menor = saldo, diaMenor = h;
+    for (let i = 0; somaDias(h, i) <= d.ate; i++) {
+      const dia = somaDias(h, i);
+      movs.filter((x) => (x.data < h ? i === 0 && x.tipo === 'saida' : x.data === dia)).forEach((x) => (saldo += x.tipo === 'entrada' ? x.valor : -x.valor));
+      if (saldo < menor) { menor = saldo; diaMenor = dia; }
+    }
+    const pagar = movs.filter((x) => x.tipo === 'saida').reduce((s, x) => s + x.valor, 0), receber = movs.filter((x) => x.tipo === 'entrada' && x.data >= h).reduce((s, x) => s + x.valor, 0);
+    const reserva = Number(cx.reserva) || 0, pode = Math.max(0, r2(menor - reserva));
+    const lucroBruto = its.reduce((s, i) => s + Number(i.receita) - Number(i.custo), 0);
+    const despMes = desp.filter((x) => x.category !== RETIRADA && x.category !== 'Compra de mercadoria' && !x.purchase_invoice_id).reduce((s, x) => s + Number(x.amount), 0);
+    const jaRetirou = desp.filter((x) => x.category === RETIRADA).reduce((s, x) => s + Number(x.amount), 0);
+    const lucroMes = r2(lucroBruto - despMes);
+    $('#rt').innerHTML = `${d.saldo_hoje == null ? '<p class="dica">💡 Informe o saldo do banco em <a href="#/financeiro/caixa">Fluxo de caixa</a> (✎ Informar saldo). Sem ele a conta começa do zero.</p>' : ''}
+      <div class="card p8-destaque"><small>Pode retirar hoje sem faltar dinheiro nos próximos 30 dias</small><strong style="color:${pode > 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(pode)}</strong>
+        <small>Menor saldo previsto: <b>${brl(menor)}</b> em ${dataBR(diaMenor)}${reserva ? ` · menos a reserva de ${brl(reserva)}` : ' · sem reserva de caixa definida'}</small></div>
+      <div class="grade" style="margin-top:10px">
+        <div class="kpi"><small>Saldo hoje (estimado)</small><strong>${brl(d.saldo_hoje || 0)}</strong></div>
+        <div class="kpi"><small>Vai entrar em 30 dias</small><strong style="color:var(--green-d)">${brl(receber)}</strong></div>
+        <div class="kpi"><small>Vai sair em 30 dias</small><strong style="color:var(--red)">${brl(pagar)}</strong></div>
+        <div class="kpi"><small>Lucro do mês até agora</small><strong>${brl(lucroMes)}</strong></div>
+        <div class="kpi"><small>Já retirado neste mês</small><strong>${brl(jaRetirou)}</strong></div></div>
+      <p class="dica">Como a conta é feita: o sistema simula o saldo dia a dia pelos próximos 30 dias (vendas a receber e contas a pagar, com as atrasadas) e pega o <b>dia mais apertado</b>. O que dá para tirar é esse saldo menos a reserva. O lucro do mês (vendas menos o custo do que saiu e as despesas do mês, sem compras de mercadoria) é só referência: dinheiro de lucro pode estar parado em estoque ou a receber.${lucroMes > 0 && pode > lucroMes ? ' Hoje o caixa permite mais do que o lucro do mês: tirar acima do lucro consome o capital da empresa.' : ''}</p>
+      <p class="dica">Ao retirar, lance em <a href="#/financeiro/despesas/nova">Lançar despesa</a> com a categoria <b>${RETIRADA}</b>.</p>`;
+  };
+  $('#rtRes').onclick = async () => {
+    const cx = S.empresa?.caixa_config || {};
+    const r = await dialogo(`<h2 style="margin-top:0">Reserva de caixa</h2><p class="dica" style="margin-top:0">Quanto deve ficar sempre na conta, para imprevistos e para não atrasar fornecedor. Uma boa medida é <b>um mês de despesas fixas</b>.</p>
+      <label>Reserva (R$)</label><input id="rsV" inputmode="decimal" value="${cx.reserva != null ? String(cx.reserva).replace('.', ',') : ''}" placeholder="0,00">`, 'Salvar', () => ({ v: num($('#rsV').value) || 0 }));
+    if (!r) return;
+    try { const atual = (await ok(sb.from('company_settings').select('caixa_config').eq('id', 1).single())).caixa_config || {}; const n = { ...atual, reserva: r.v };
+      await ok(sb.from('company_settings').update({ caixa_config: n }).eq('id', 1)); S.empresa = { ...(S.empresa || {}), caixa_config: n }; aviso('Reserva salva.'); carregar(); } catch (e) { falhou(e); }
+  };
+  await carregar();
+}
+
+// ---------- Simulador de capital de giro ----------
+async function telaGiro() {
+  if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
+  app.innerHTML = `${secao('financeiro', '#/financeiro/giro')}<div id="gi"><p class="vazio">Lendo os últimos 90 dias…</p></div>`;
+  const ini = somaDias(hoje(), -90);
+  const [its, vs, ps, ex] = await Promise.all([
+    ok(sb.rpc('lucro_itens', { p_ini: ini, p_fim: hoje() })).catch(() => []),
+    ok(sb.from('sales').select('date,due_date,total').eq('status', 'confirmada').eq('bonificacao', false).gte('date', ini).limit(10000)).catch(() => []),
+    ok(sb.from('products').select('stock,cost').eq('active', true).gt('stock', 0).limit(10000)).catch(() => []),
+    ok(sb.from('expenses').select('amount,due_date,purchase_invoice_id,created_at').not('purchase_invoice_id', 'is', null).gte('due_date', somaDias(hoje(), -180)).limit(5000)).catch(() => []),
+  ]);
+  let pmp = 0;
+  const invIds = [...new Set(ex.map((x) => x.purchase_invoice_id))], emissao = {};
+  for (let k = 0; k < invIds.length; k += 150) (await ok(sb.from('purchase_invoices').select('id,issue_date').in('id', invIds.slice(k, k + 150))).catch(() => [])).forEach((n) => (emissao[n.id] = n.issue_date));
+  const exOk = ex.filter((x) => emissao[x.purchase_invoice_id] && x.due_date); const somaEx = exOk.reduce((s, x) => s + Number(x.amount), 0);
+  if (somaEx) pmp = Math.max(0, Math.round(exOk.reduce((s, x) => s + Number(x.amount) * Math.max(0, p8Dias(emissao[x.purchase_invoice_id], x.due_date)), 0) / somaEx));
+  const somaV = vs.reduce((s, v) => s + Number(v.total), 0);
+  const pmr = somaV ? Math.round(vs.reduce((s, v) => s + Number(v.total) * (v.due_date ? Math.max(0, p8Dias(v.date, v.due_date)) : 0), 0) / somaV) : 0;
+  const receita = its.reduce((s, i) => s + Number(i.receita), 0), custo = its.reduce((s, i) => s + Number(i.custo), 0);
+  const estoque = ps.reduce((s, p) => s + Number(p.stock) * (Number(p.cost) || 0), 0);
+  const pme = custo > 0 ? Math.round(estoque / (custo / 90)) : 0;
+  const v0 = { fat: r2(receita / 3), cmv: receita ? r2(custo / receita * 100) : 60, pmr, pme, pmp };
+  $('#gi').innerHTML = `<p class="dica" style="margin-top:0">Capital de giro é o dinheiro que fica "preso" entre pagar o fornecedor e receber do cliente. Os números abaixo vêm dos <b>últimos 90 dias</b>; mude qualquer um para simular (ex.: "e se eu der 28 dias para o cliente?").</p>
+    <div class="card"><div class="linha">
+      <div><label>Vendas por mês (R$)</label><input id="gFat" inputmode="decimal" value="${String(v0.fat).replace('.', ',')}"></div>
+      <div><label>Custo da mercadoria (% da venda)</label><input id="gCmv" inputmode="decimal" value="${String(r2(v0.cmv)).replace('.', ',')}"></div></div>
+      <div class="linha"><div><label>Prazo médio para receber (dias)</label><input id="gPmr" inputmode="numeric" value="${v0.pmr}"></div>
+      <div><label>Dias de estoque</label><input id="gPme" inputmode="numeric" value="${v0.pme}"></div>
+      <div><label>Prazo médio do fornecedor (dias)</label><input id="gPmp" inputmode="numeric" value="${v0.pmp}"></div></div></div>
+    <div id="giR"></div>`;
+  const calc = () => {
+    const fat = num($('#gFat').value), cmv = num($('#gCmv').value) / 100, pmrX = num($('#gPmr').value), pmeX = num($('#gPme').value), pmpX = num($('#gPmp').value);
+    const vd = fat / 30, cd = fat * cmv / 30, ciclo = pmrX + pmeX - pmpX;
+    const rec = vd * pmrX, est = cd * pmeX, forn = cd * pmpX, ncg = r2(rec + est - forn);
+    $('#giR').innerHTML = `<div class="card p8-destaque"><small>Capital de giro necessário</small><strong>${brl(Math.max(0, ncg))}</strong><small>Ciclo financeiro: <b>${Math.round(ciclo)} dias</b> (${Math.round(pmrX)} para receber + ${Math.round(pmeX)} em estoque − ${Math.round(pmpX)} do fornecedor)</small></div>
+      <div class="grade" style="margin-top:10px"><div class="kpi"><small>A receber de clientes</small><strong>${brl(rec)}</strong></div><div class="kpi"><small>Em estoque (custo)</small><strong>${brl(est)}</strong></div><div class="kpi"><small>Financiado pelo fornecedor</small><strong style="color:var(--green-d)">− ${brl(forn)}</strong></div></div>
+      <p class="dica">Cada <b>dia a mais</b> de prazo para o cliente prende ${brl(vd)}; cada dia a mais de prazo do fornecedor libera ${brl(cd)}. Hoje (90 dias): estoque de ${brl(estoque)} pelo custo do cadastro.</p>`;
+  };
+  $$('#gi input').forEach((i) => (i.oninput = calc)); calc();
+}
+
+// ---------- Valor do estoque hoje (por grupo e por idade) ----------
+async function telaValorEstoque() {
+  if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
+  app.innerHTML = `${secao('financeiro', '#/financeiro/estoque')}<div class="acoes" style="margin-top:0"><button class="btn azul" id="veP">📄 Relatório (PDF)</button></div><div id="ve"><p class="vazio">Somando o estoque…</p></div>`;
+  const [ps, ls] = await Promise.all([
+    ok(sb.from('products').select('id,code,description,brand,group_name,stock,cost,price,sem_lote').eq('active', true).gt('stock', 0).limit(10000)),
+    ok(sb.from('lotes').select('product_id,saldo,custo,created_at').gt('saldo', 0).limit(20000)).catch(() => []),
+  ]);
+  const custoP = (p) => Number(p.cost) || 0;
+  const tot = ps.reduce((s, p) => s + Number(p.stock) * custoP(p), 0), venda = ps.reduce((s, p) => s + Number(p.stock) * (Number(p.price) || 0), 0), semCusto = ps.filter((p) => !custoP(p)).length;
+  const grupos = {}; ps.forEach((p) => { const g = p.group_name || 'Sem grupo'; grupos[g] = grupos[g] || { n: 0, c: 0, v: 0 }; grupos[g].n++; grupos[g].c += Number(p.stock) * custoP(p); grupos[g].v += Number(p.stock) * (Number(p.price) || 0); });
+  const faixas = [['Até 30 dias', 0, 30], ['31 a 90 dias', 31, 90], ['91 a 180 dias', 91, 180], ['Mais de 180 dias', 181, 1e9]], idade = faixas.map(() => 0), porProd = {};
+  const pid = Object.fromEntries(ps.map((p) => [p.id, p]));
+  ls.forEach((l) => { const p = pid[l.product_id]; if (!p) return; const d = p8Dias(l.created_at, hoje()), v = Number(l.saldo) * (Number(l.custo) || custoP(p)); const k = faixas.findIndex((f) => d >= f[1] && d <= f[2]); if (k >= 0) idade[k] += v; if (d > 90) { porProd[p.id] = porProd[p.id] || { p, v: 0, d: 0 }; porProd[p.id].v += v; porProd[p.id].d = Math.max(porProd[p.id].d, d); } });
+  const comLote = idade.reduce((s, x) => s + x, 0), parados = Object.values(porProd).sort((a, b) => b.v - a.v);
+  const gl = Object.entries(grupos).sort((a, b) => b[1].c - a[1].c);
+  $('#ve').innerHTML = `<div class="grade"><div class="kpi"><small>Estoque pelo custo</small><strong>${brl(tot)}</strong></div><div class="kpi"><small>Pelo preço de venda (varejo)</small><strong>${brl(venda)}</strong></div><div class="kpi"><small>Produtos com estoque</small><strong>${ps.length}</strong></div><div class="kpi"><small>Parado há mais de 90 dias</small><strong style="color:var(--red)">${brl(idade[2] + idade[3])}</strong></div></div>
+    ${semCusto ? `<p class="dica">⚠️ ${semCusto} produto(s) com estoque estão <b>sem custo</b> no cadastro e contam como zero.</p>` : ''}
+    <div class="card"><h2 style="margin-top:0">Por idade (lotes)</h2><div class="tabela"><table><thead><tr><th>Há quanto tempo entrou</th><th class="num">Valor (custo)</th><th class="num">%</th></tr></thead><tbody>${faixas.map((f, k) => `<tr><td>${f[0]}</td><td class="num">${brl(idade[k])}</td><td class="num">${comLote ? p8Pct(idade[k] / comLote * 100, 0) : '—'}</td></tr>`).join('')}</tbody></table></div><p class="dica">Pela data de entrada de cada lote com saldo. Produtos sem lote não entram nesta divisão${tot - comLote > 1 ? ` (${brl(Math.max(0, tot - comLote))})` : ''}.</p></div>
+    <div class="card"><h2 style="margin-top:0">Por grupo</h2><div class="tabela"><table><thead><tr><th>Grupo</th><th class="num">Produtos</th><th class="num">Custo</th><th class="num esconde-cel">Venda</th><th class="num">%</th></tr></thead><tbody>${gl.map(([g, x]) => `<tr><td>${esc(g)}</td><td class="num">${x.n}</td><td class="num">${brl(x.c)}</td><td class="num esconde-cel">${brl(x.v)}</td><td class="num">${tot ? p8Pct(x.c / tot * 100, 0) : '—'}</td></tr>`).join('')}</tbody></table></div></div>
+    <div class="card"><h2 style="margin-top:0">Parados há mais de 90 dias</h2>${parados.length ? `<div class="tabela"><table><thead><tr><th>Produto</th><th class="num">Valor</th><th class="num">Dias</th></tr></thead><tbody>${parados.slice(0, 30).map((x) => `<tr><td>${esc(x.p.description)} <small>${esc(x.p.brand || '')}</small></td><td class="num">${brl(x.v)}</td><td class="num">${x.d}</td></tr>`).join('')}</tbody></table></div><p class="dica">Ideia: ofereça estes em promoção ou no link dos clientes que compram o grupo.</p>` : '<p class="vazio">Nenhum lote parado há mais de 90 dias. 👏</p>'}</div>`;
+  $('#veP').onclick = () => pdfTabela('VALOR DO ESTOQUE', dataBR(hoje()), [['Pelo custo', brl(tot)], ['Pelo preço de venda', brl(venda)], ['Parado +90 dias', brl(idade[2] + idade[3])]],
+    ['Grupo', 'Produtos', 'Custo', 'Venda', '%'], gl.map(([g, x]) => [g, x.n, brl(x.c), brl(x.v), tot ? p8Pct(x.c / tot * 100, 0) : '—']), { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } }, 'Valor do estoque').catch(falhou);
+}
+
+// ---------- DRE do mês ----------
+async function telaDre() {
+  if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
+  app.innerHTML = `${secao('financeiro', '#/financeiro/dre')}<div class="linha"><div style="flex:0 1 200px"><label>Mês</label><input id="drM" type="month" value="${hoje().slice(0, 7)}"></div><div style="flex:0 0 auto;align-self:flex-end"><button class="btn azul" id="drP">📄 DRE em PDF</button></div></div><div id="dr"></div>`;
+  let L = [], m = '';
+  const carregar = async () => {
+    m = $('#drM').value || hoje().slice(0, 7); const [a, b] = mesRange(m); $('#dr').innerHTML = '<p class="vazio">Calculando…</p>';
+    let its, desp;
+    try { [its, desp] = await Promise.all([ok(sb.rpc('lucro_itens', { p_ini: a, p_fim: b })), ok(sb.from('expenses').select('category,amount,purchase_invoice_id,status').gte('due_date', a).lte('due_date', b).limit(5000))]); }
+    catch (e) { $('#dr').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; return; }
+    const rec = its.reduce((s, i) => s + Number(i.receita), 0), cmv = its.reduce((s, i) => s + Number(i.custo), 0), bon = its.filter((i) => i.bonificacao).reduce((s, i) => s + Number(i.custo), 0);
+    const op = {}; let ret = 0;
+    desp.forEach((x) => { if (x.purchase_invoice_id || x.category === 'Compra de mercadoria') return; if (x.category === RETIRADA) { ret += Number(x.amount); return; } const k = x.category || 'Outros'; op[k] = (op[k] || 0) + Number(x.amount); });
+    const totOp = Object.values(op).reduce((s, v) => s + v, 0), bruto = rec - cmv, liq = bruto - totOp, mg = (v) => (rec ? p8Pct(v / rec * 100, 1) : '—');
+    L = [['(=) Receita de vendas', rec, 1], ['(−) Custo da mercadoria vendida', -cmv, 0], ...(bon ? [['    sendo bonificações (só o custo)', -bon, 2]] : []), ['(=) Lucro bruto', bruto, 1],
+      ...Object.entries(op).sort((x, y) => y[1] - x[1]).map(([k, v]) => ['(−) ' + k, -v, 0]), ['(=) Resultado do mês', liq, 1], ['Retiradas do dono (fora do resultado)', -ret, 2]];
+    $('#dr').innerHTML = `<div class="grade"><div class="kpi"><small>Receita</small><strong>${brl(rec)}</strong></div><div class="kpi"><small>Lucro bruto</small><strong>${brl(bruto)}</strong><small>${mg(bruto)}</small></div><div class="kpi"><small>Resultado</small><strong style="color:${liq >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(liq)}</strong><small>${mg(liq)}</small></div></div>
+      <div class="tabela" style="margin-top:12px"><table><tbody>${L.map(([r, v, t]) => `<tr${t === 1 ? ' style="font-weight:700;background:var(--soft,#f4f7fb)"' : t === 2 ? ' style="color:var(--muted)"' : ''}><td>${esc(r)}</td><td class="num">${brl(v)}</td><td class="num">${mg(Math.abs(v))}</td></tr>`).join('')}</tbody></table></div>
+      <p class="dica">Vendas pela data da venda (sem frete), custo pelos lotes que saíram (ou pelo cadastro, quando não há lote) e despesas pelo vencimento. Compras de mercadoria não entram como despesa: entram pelo custo do que foi vendido.</p>`;
+  };
+  $('#drM').onchange = carregar;
+  $('#drP').onclick = () => L.length && pdfTabela('DRE DO MÊS', p8Mes(m), [['Receita', brl(L[0][1])], ['Resultado', brl(L.find((x) => x[0].startsWith('(=) Resultado'))[1])]], ['Conta', 'Valor', '% da receita'],
+    L.map(([r, v]) => [r, brl(v), L[0][1] ? p8Pct(Math.abs(v) / L[0][1] * 100, 1) : '—']), { 1: { halign: 'right' }, 2: { halign: 'right' } }, 'DRE ' + m).catch(falhou);
+  await carregar();
+}
+
+// ---------- Declaração de faturamento dos últimos 12 meses ----------
+async function telaDeclaracao() {
+  if (!pode('financeiro')) { app.innerHTML = '<p class="vazio">Acesso restrito ao Financeiro.</p>'; return; }
+  const ult = p8MesSoma(hoje().slice(0, 7), -1);
+  app.innerHTML = `${secao('financeiro', '#/financeiro/declaracao')}<p class="dica" style="margin-top:0">Para banco, fornecedor (cadastro e crédito) ou licitação: o faturamento bruto mês a mês dos 12 meses que terminam no mês escolhido, com os números do sistema (vendas confirmadas e notas de serviço).</p>
+    <div class="linha"><div style="flex:0 1 200px"><label>Último mês</label><input id="dcM" type="month" value="${ult}"></div><div style="flex:0 0 auto;align-self:flex-end"><button class="btn azul" id="dcP">📄 Declaração em PDF</button></div></div><div id="dc"></div>`;
+  let meses = [];
+  const carregar = async () => {
+    const fim = $('#dcM').value || ult, ini = p8MesSoma(fim, -11), anos = [...new Set([ini.slice(0, 4), fim.slice(0, 4)])];
+    $('#dc').innerHTML = '<p class="vazio">Calculando…</p>';
+    let ds; try { ds = await Promise.all(anos.map((a) => ok(sb.rpc('mei_faturamento', { p_ano: Number(a) })))); } catch (e) { $('#dc').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; return; }
+    meses = [];
+    for (let k = 0; k < 12; k++) { const mm = p8MesSoma(ini, k), d = ds[anos.indexOf(mm.slice(0, 4))], x = (d.meses || []).find((y) => Number(y.mes) === Number(mm.slice(5, 7))) || {};
+      meses.push({ m: mm, com: Number(x.com_nf) || 0, sem: Number(x.sem_nf) || 0, serv: Number(x.servicos) || 0 }); }
+    const tot = meses.reduce((s, x) => s + x.com + x.sem + x.serv, 0);
+    $('#dc').innerHTML = `<div class="grade"><div class="kpi"><small>Total em 12 meses</small><strong>${brl(tot)}</strong></div><div class="kpi"><small>Média por mês</small><strong>${brl(tot / 12)}</strong></div></div>
+      <div class="tabela" style="margin-top:12px"><table><thead><tr><th>Mês</th><th class="num">Vendas com NF</th><th class="num">Vendas sem NF</th><th class="num">Serviços</th><th class="num">Total</th></tr></thead><tbody>${meses.map((x) => `<tr><td>${p8Mes(x.m)}</td><td class="num">${brl(x.com)}</td><td class="num">${brl(x.sem)}</td><td class="num">${brl(x.serv)}</td><td class="num"><b>${brl(x.com + x.sem + x.serv)}</b></td></tr>`).join('')}</tbody></table></div>`;
+  };
+  $('#dcM').onchange = carregar;
+  $('#dcP').onclick = () => {
+    if (!meses.length) return; const c = S.empresa || {}, tot = meses.reduce((s, x) => s + x.com + x.sem + x.serv, 0);
+    pdfDoc('DECLARAÇÃO', 'Faturamento 12 meses', [
+      { t: 'p', s: 11, x: `Declaramos, para os devidos fins, que a empresa ${c.name || 'HIGIVARO'}, inscrita no CNPJ sob o nº ${c.cnpj || ''}${c.address ? ', com sede em ' + c.address : ''}, obteve no período de ${p8Mes(meses[0].m)} a ${p8Mes(meses[11].m)} o faturamento bruto mensal abaixo, totalizando ${brl(tot)} (${p8Extenso(tot)}).` },
+      { t: 'tab', cab: ['Mês', 'Faturamento bruto'], corpo: meses.map((x) => [p8Mes(x.m), brl(x.com + x.sem + x.serv)]), rodape: ['Total', brl(tot)], colunas: { 1: { halign: 'right' } } },
+      { t: 'p', s: 10, x: `Média mensal: ${brl(tot / 12)}. Valores conforme os registros de vendas e notas fiscais da empresa.` },
+      p8Local(), p8Assinatura(), { t: 'ass', x: 'Contador(a) responsável', y: ['Nome, CRC e assinatura (quando exigido)'] },
+    ], `Declaracao de faturamento ${meses[0].m} a ${meses[11].m}`).catch(falhou);
+  };
+  await carregar();
+}
+
+// ---------- Quanto cada órgão deve (com ofício de cobrança) ----------
+const P8_PUBLICO = /\b(PREFEITURA|MUNIC[IÍ]PIO|SECRETARIA|FUNDO MUNICIPAL|C[AÂ]MARA MUNICIPAL|GOVERNO|ESTADO D|UNIVERSIDADE|INSTITUTO FEDERAL|TRIBUNAL|MINIST[EÉ]RIO|AUTARQUIA|CONS[OÓ]RCIO|SAAE|EMBASA|POL[IÍ]CIA|EX[EÉ]RCITO|DEFENSORIA)\b/i;
+async function telaOrgaosDevem() {
+  if (!pode('financeiro')) { app.innerHTML = '<p class="vazio">Acesso restrito ao Financeiro.</p>'; return; }
+  app.innerHTML = `${secao('financeiro', '#/financeiro/orgaos')}<p class="dica" style="margin-top:0">Vendas em aberto de clientes do segmento <b>Órgãos públicos</b> (ou com nome de prefeitura, secretaria, fundo, câmara…). Do mais atrasado para o mais recente.</p><div id="og"><p class="vazio">Somando…</p></div>`;
+  const [vs, cs] = await Promise.all([
+    ok(sb.from('sales').select('id,number,date,due_date,total,client_name,client_code,client_doc').eq('status', 'confirmada').eq('bonificacao', false).neq('payment_status', 'recebido').limit(5000)),
+    ok(sb.from('clients').select('code,name,doc,address,segmento').limit(10000)).catch(() => []),
+  ]);
+  const cli = Object.fromEntries(cs.map((c) => [String(c.code), c]));
+  const pub = vs.filter((v) => { const c = cli[String(v.client_code)]; return c?.segmento === 'Órgãos públicos' || P8_PUBLICO.test(v.client_name || ''); });
+  const g = {}; pub.forEach((v) => { const k = String(v.client_code || v.client_name); g[k] = g[k] || { nome: v.client_name, c: cli[String(v.client_code)], vs: [] }; g[k].vs.push(v); });
+  const atraso = (v) => (v.due_date ? p8Dias(v.due_date, hoje()) : 0);
+  const ls = Object.values(g).map((x) => ({ ...x, tot: x.vs.reduce((s, v) => s + Number(v.total), 0), venc: x.vs.filter((v) => atraso(v) > 0).reduce((s, v) => s + Number(v.total), 0), max: Math.max(0, ...x.vs.map(atraso)) })).sort((a, b) => b.max - a.max || b.tot - a.tot);
+  const tot = ls.reduce((s, x) => s + x.tot, 0), venc = ls.reduce((s, x) => s + x.venc, 0);
+  $('#og').innerHTML = `<div class="grade"><div class="kpi"><small>Órgãos devendo</small><strong>${ls.length}</strong></div><div class="kpi"><small>Total em aberto</small><strong>${brl(tot)}</strong></div><div class="kpi"><small>Já vencido</small><strong style="color:var(--red)">${brl(venc)}</strong></div></div>
+    ${ls.length ? `<div class="tabela" style="margin-top:12px"><table><thead><tr><th>Órgão</th><th class="num">Vendas</th><th class="num">Em aberto</th><th class="num">Vencido</th><th class="num">Maior atraso</th><th></th></tr></thead><tbody>${ls.map((x, k) => `<tr><td><b>${esc(x.nome)}</b></td><td class="num">${x.vs.length}</td><td class="num">${brl(x.tot)}</td><td class="num" style="color:${x.venc ? 'var(--red)' : 'inherit'}">${brl(x.venc)}</td><td class="num">${x.max ? x.max + ' dias' : '—'}</td><td><button class="btn" data-of="${k}" style="padding:5px 10px;font-size:13px">📄 Ofício de cobrança</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Nenhum órgão com venda em aberto. 🎉</p>'}`;
+  $$('[data-of]').forEach((b) => (b.onclick = () => oficioCobranca(ls[b.dataset.of]).catch(falhou)));
+}
+async function oficioCobranca(x) {
+  const ids = x.vs.map((v) => v.id);
+  const nfs = await ok(sb.from('nfe').select('sale_id,vendas,numero,modelo,status').eq('status', 'autorizada').limit(5000)).catch(() => []);
+  const nfDe = (v) => nfs.filter((n) => n.modelo !== 'nfse' && (n.sale_id === v.id || (n.vendas || []).includes(v.id))).map((n) => n.numero).join(', ');
+  const r = await dialogo(`<h2 style="margin-top:0">Ofício de cobrança</h2><p class="dica" style="margin-top:0">${esc(x.nome)} · ${x.vs.length} venda(s) · ${brl(x.tot)}</p>
+    <div class="linha"><div><label>Nº do ofício</label><input id="ofN" value="${String(Date.now()).slice(-4)}/${hoje().slice(0, 4)}"></div><div><label>A/C (setor ou pessoa)</label><input id="ofA" value="Setor Financeiro / Tesouraria"></div></div>
+    <label>Dados para pagamento (banco, agência, conta ou PIX)</label><input id="ofB" placeholder="Ex.: PIX CNPJ ${esc(S.empresa?.cnpj || '')}" value="${S.empresa?.cnpj ? 'PIX: CNPJ ' + esc(S.empresa.cnpj) : ''}">`, 'Gerar PDF', () => ({ n: $('#ofN').value.trim(), a: $('#ofA').value.trim(), b: $('#ofB').value.trim() }));
+  if (!r) return;
+  const c = S.empresa || {}, linhas = x.vs.sort((a, b) => String(a.due_date || a.date).localeCompare(String(b.due_date || b.date))).map((v) => [v.number, nfDe(v) || '—', dataBR(v.date), v.due_date ? dataBR(v.due_date) : '—', brl(v.total)]);
+  await pdfDoc('OFÍCIO ' + (r.n || ''), 'Cobrança', [
+    { t: 'p', x: `Ao(À) ${x.nome}${x.c?.doc ? ' (CNPJ ' + x.c.doc + ')' : ''}\nA/C: ${r.a || 'Setor Financeiro'}` },
+    { t: 'p', b: true, x: 'Assunto: pagamento de fornecimentos realizados' },
+    { t: 'p', x: `Prezados(as), a ${c.name || 'HIGIVARO'}, CNPJ ${c.cnpj || ''}, vem respeitosamente informar que constam em aberto os fornecimentos abaixo, entregues e com nota fiscal emitida, no total de ${brl(x.tot)} (${p8Extenso(x.tot)}).` },
+    { t: 'tab', cab: ['Pedido', 'NF-e', 'Data', 'Vencimento', 'Valor'], corpo: linhas, rodape: ['', '', '', 'Total', brl(x.tot)], colunas: { 4: { halign: 'right' } } },
+    { t: 'p', x: `Solicitamos a gentileza de programar o pagamento, observada a ordem cronológica de pagamentos prevista no art. 141 da Lei nº 14.133/2021. Caso já tenha sido feito, pedimos o envio do comprovante para baixa.${r.b ? '\n\nDados para pagamento: ' + r.b + '.' : ''}` },
+    { t: 'p', x: 'Ficamos à disposição pelo WhatsApp ' + (c.phone || '') + (c.email ? ' e pelo e-mail ' + c.email : '') + '.' },
+    { t: 'p', x: 'Atenciosamente,' }, p8Local(), p8Assinatura(),
+  ], `Oficio de cobranca - ${x.nome}`);
+}
+
+// ---------- Desempenho por vendedor (dentro de Comissões) ----------
+async function desempenhoVendedores(alvo, m) {
+  const [a, b] = mesRange(m); alvo.innerHTML = '<p class="carregando">Calculando o desempenho…</p>';
+  let its; try { its = await ok(sb.rpc('lucro_itens', { p_ini: a, p_fim: b })); } catch (e) { alvo.innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; return; }
+  const cods = [...new Set(its.map((i) => i.cliente_codigo).filter(Boolean))], antigos = new Set();
+  for (let k = 0; k < cods.length; k += 150) (await ok(sb.from('sales').select('client_code').eq('status', 'confirmada').lt('date', a).in('client_code', cods.slice(k, k + 150)).limit(10000)).catch(() => [])).forEach((s) => antigos.add(String(s.client_code)));
+  const g = {};
+  its.forEach((i) => { const k = i.vendedor || '—'; const x = (g[k] = g[k] || { v: new Set(), r: 0, c: 0, cl: new Set(), nv: new Set() }); x.v.add(i.sale_id); x.r += Number(i.receita); x.c += Number(i.custo); const ck = i.cliente_codigo || i.cliente; if (ck) { x.cl.add(ck); if (i.cliente_codigo && !antigos.has(String(i.cliente_codigo))) x.nv.add(ck); } });
+  const ls = Object.entries(g).map(([n, x]) => ({ n, vendas: x.v.size, r: x.r, l: x.r - x.c, cl: x.cl.size, nv: x.nv.size })).sort((a, b) => b.r - a.r);
+  alvo.innerHTML = `<div class="card"><h2 style="margin-top:0">📊 Desempenho por vendedor</h2><p class="dica" style="margin-top:0">Pelas vendas confirmadas no mês (data da venda). Lucro bruto = vendido menos o custo dos lotes que saíram. Cliente novo = primeira compra na HIGIVARO neste mês.</p>
+    ${ls.length ? `<div class="tabela"><table><thead><tr><th>Vendedor</th><th class="num">Vendas</th><th class="num">Vendido</th><th class="num esconde-cel">Ticket médio</th><th class="num">Lucro bruto</th><th class="num">Margem</th><th class="num esconde-cel">Clientes</th><th class="num">Novos</th></tr></thead><tbody>
+    ${ls.map((x) => `<tr><td>${esc(x.n)}</td><td class="num">${x.vendas}</td><td class="num">${brl(x.r)}</td><td class="num esconde-cel">${brl(x.vendas ? x.r / x.vendas : 0)}</td><td class="num">${brl(x.l)}</td><td class="num">${x.r ? p8Pct(x.l / x.r * 100, 1) : '—'}</td><td class="num esconde-cel">${x.cl}</td><td class="num">${x.nv ? '<b>' + x.nv + '</b>' : '0'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Sem vendas no mês.</p>'}</div>`;
+}
+
+// ---------- Condições de venda: juros a prazo, desconto por valor e cupons ----------
+const p8Juros = () => { const j = Number(cfgVendas().juros_mes); return Number.isFinite(j) ? j : 2; };
+const p8Faixas = () => (cfgVendas().faixas || []).filter((f) => Number(f.de) > 0 && Number(f.pct) > 0).map((f) => ({ de: Number(f.de), pct: Number(f.pct) })).sort((a, b) => a.de - b.de);
+const p8PrazoHtml = (v) => { const j = p8Juros(); if (!(v > 0) || !(j > 0)) return ''; const f = (d) => brl(r2(v * Math.pow(1 + j / 100, d / 30))); return `<br><small class="p8-prazo" title="Só no sistema, não sai no PDF">💳 À vista ${brl(v)} · 7 dias ${f(7)} · 14 dias ${f(14)} · 21 dias ${f(21)} <span style="color:var(--muted)">(${p8Pct(j, 1)} ao mês)</span></small>`; };
+function p8FaixaHtml(bruto, pct) {
+  const fs = p8Faixas(); if (!fs.length || !(bruto > 0)) return '';
+  const atual = fs.filter((f) => bruto >= f.de).pop(), prox = fs.find((f) => bruto < f.de); let h = '';
+  if (atual && pct < atual.pct) h += `🎁 Acima de ${brl(atual.de)}: ${p8Pct(atual.pct, 1)} de desconto <button type="button" class="btn" data-p8faixa="${atual.pct}" style="padding:2px 8px;font-size:12px">Aplicar</button>`;
+  if (prox) h += `${h ? ' · ' : '🎁 '}faltam ${brl(prox.de - bruto)} para ${p8Pct(prox.pct, 1)} de desconto`;
+  return h ? `<br><small class="p8-faixa">${h}</small>` : '';
+}
+async function telaCondicoes() {
+  if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
+  const vc = cfgVendas(), fs = [...p8Faixas(), {}, {}, {}].slice(0, 4);
+  app.innerHTML = `${secao('financeiro', '#/financeiro/condicoes')}
+    <div class="card"><h2 style="margin-top:0">💳 Preço a prazo</h2><p class="dica" style="margin-top:0">No orçamento aparece o valor à vista e para 7, 14 e 21 dias (só no sistema, não sai no PDF). Use 0 para não mostrar.</p>
+      <div class="linha"><div style="flex:0 1 220px"><label>Juros ao mês (%)</label><input id="cjJ" inputmode="decimal" value="${String(p8Juros()).replace('.', ',')}"></div></div></div>
+    <div class="card"><h2 style="margin-top:0">🎁 Desconto pelo total do pedido</h2><p class="dica" style="margin-top:0">No orçamento o sistema mostra quanto falta para a próxima faixa e um botão para aplicar o desconto. Deixe em branco as faixas que não usar.</p>
+      ${fs.map((f, k) => `<div class="linha"><div><label>Pedido a partir de (R$)</label><input data-fde="${k}" inputmode="decimal" value="${f.de ? String(f.de).replace('.', ',') : ''}"></div><div><label>Desconto (%)</label><input data-fpc="${k}" inputmode="decimal" value="${f.pct ? String(f.pct).replace('.', ',') : ''}"></div></div>`).join('')}
+      <div class="acoes"><button class="btn pri" id="cjS">Salvar prazo e faixas</button></div></div>
+    <div class="card"><div class="cf-topo"><h2 style="margin:0">🏷️ Cupons do link de pedido</h2><button class="btn" id="cpN">+ Cupom</button></div><p class="dica">O cliente digita o código no link de pedido e o desconto entra no pedido. Bom para aniversário do cliente, primeira compra ou campanha.</p><div id="cpL"></div></div>`;
+  $('#cjS').onclick = async () => {
+    const j = num($('#cjJ').value); if (!(j >= 0 && j <= 15)) return aviso('Juros entre 0 e 15% ao mês.', true);
+    const faixas = fs.map((_, k) => ({ de: num($(`[data-fde="${k}"]`).value), pct: num($(`[data-fpc="${k}"]`).value) })).filter((f) => f.de > 0 && f.pct > 0);
+    if (faixas.some((f) => f.pct > 30)) return aviso('Desconto de faixa até 30%.', true);
+    try { const atual = (await ok(sb.from('company_settings').select('vendas_config').eq('id', 1).single())).vendas_config || {}; const n = { ...atual, juros_mes: j, faixas };
+      await ok(sb.from('company_settings').update({ vendas_config: n }).eq('id', 1)); S.empresa = { ...S.empresa, vendas_config: n }; aviso('Condições salvas.'); } catch (e) { falhou(e); }
+  };
+  const cupons = async () => {
+    let cs = []; try { cs = await ok(sb.from('cupons').select('*').order('criado_em', { ascending: false }).limit(200)); } catch (e) { $('#cpL').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; return; }
+    const sit = (c) => !c.ativo ? ['desativado', 'vencido'] : c.validade && c.validade < hoje() ? ['vencido', 'vencido'] : c.usos_max && c.usos >= c.usos_max ? ['esgotado', 'vencido'] : ['ativo', 'recebido'];
+    $('#cpL').innerHTML = cs.length ? `<div class="tabela"><table><thead><tr><th>Código</th><th class="num">Desconto</th><th>Validade</th><th class="num">Usos</th><th>Situação</th><th></th></tr></thead><tbody>${cs.map((c) => `<tr><td><b>${esc(c.codigo)}</b>${c.obs ? `<br><small>${esc(c.obs)}</small>` : ''}</td><td class="num">${p8Pct(c.pct, 1)}${c.pedido_minimo ? `<br><small>a partir de ${brl(c.pedido_minimo)}</small>` : ''}</td><td>${c.validade ? dataBR(c.validade) : '—'}</td><td class="num">${c.usos}${c.usos_max ? ' de ' + c.usos_max : ''}</td><td><span class="selo ${sit(c)[1]}">${sit(c)[0]}</span></td><td>${c.ativo ? `<button class="btn" data-cpoff="${esc(c.codigo)}" style="padding:4px 8px;font-size:12px">Desativar</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Nenhum cupom criado.</p>';
+    $$('[data-cpoff]').forEach((b) => (b.onclick = async () => { try { await ok(sb.from('cupons').update({ ativo: false }).eq('codigo', b.dataset.cpoff)); cupons(); } catch (e) { falhou(e); } }));
+  };
+  $('#cpN').onclick = async () => {
+    const r = await dialogo(`<h2 style="margin-top:0">Novo cupom</h2><div class="linha"><div><label>Código (letras e números)</label><input id="cuC" maxlength="20" style="text-transform:uppercase" placeholder="NATAL10"></div><div><label>Desconto (%)</label><input id="cuP" inputmode="decimal" placeholder="5"></div></div>
+      <div class="linha"><div><label>Válido até (opcional)</label><input id="cuV" type="date"></div><div><label>Quantas vezes pode usar (opcional)</label><input id="cuU" inputmode="numeric"></div></div>
+      <div class="linha"><div><label>Pedido mínimo (R$, opcional)</label><input id="cuM" inputmode="decimal"></div><div><label>Anotação</label><input id="cuO" placeholder="Ex.: aniversário do cliente"></div></div>`, 'Criar', () => {
+      const c = $('#cuC').value.trim().toUpperCase(), p = num($('#cuP').value);
+      if (!/^[A-Z0-9]{3,20}$/.test(c)) { aviso('Código: de 3 a 20 letras ou números, sem espaço.', true); return undefined; }
+      if (!(p > 0 && p <= 30)) { aviso('Desconto de 0,1 a 30%.', true); return undefined; }
+      return { codigo: c, pct: p, validade: $('#cuV').value || null, usos_max: Math.floor(num($('#cuU').value)) || null, pedido_minimo: num($('#cuM').value) || null, obs: $('#cuO').value.trim() || null, criado_por: S.perfil?.full_name || null };
+    });
+    if (!r) return;
+    try { await ok(sb.from('cupons').insert(r)); aviso('Cupom ' + r.codigo + ' criado.'); cupons(); } catch (e) { falhou(e); }
+  };
+  await cupons();
+}
+
+// ---------- Histórico de compra por fornecedor (comparar) ----------
+async function p8HistCompras(ids) {
+  const its = [];
+  for (let k = 0; k < ids.length; k += 150) its.push(...await ok(sb.from('purchase_items').select('product_id,unit_cost,factor,quantity,invoice_id').in('product_id', ids.slice(k, k + 150)).limit(20000)).catch(() => []));
+  const inv = [...new Set(its.map((i) => i.invoice_id))], nf = {};
+  for (let k = 0; k < inv.length; k += 150) (await ok(sb.from('purchase_invoices').select('id,supplier_name,issue_date,number').in('id', inv.slice(k, k + 150))).catch(() => [])).forEach((n) => (nf[n.id] = n));
+  const porProd = {};
+  its.forEach((i) => { const n = nf[i.invoice_id]; if (!n) return; (porProd[i.product_id] = porProd[i.product_id] || []).push({ forn: n.supplier_name || '—', data: n.issue_date, nf: n.number, custo: p8Custo(i), qtd: Number(i.quantity) * (Number(i.factor) || 1) }); });
+  Object.values(porProd).forEach((l) => l.sort((a, b) => String(b.data).localeCompare(String(a.data))));
+  return porProd;
+}
+// Por fornecedor: último custo, menor custo e quantas compras. O mais barato no último preço fica em primeiro.
+const p8PorFornecedor = (hist) => { const g = {}; (hist || []).forEach((h) => { const x = (g[h.forn] = g[h.forn] || { forn: h.forn, ult: h, min: h.custo, n: 0 }); x.n++; x.min = Math.min(x.min, h.custo); }); return Object.values(g).sort((a, b) => a.ult.custo - b.ult.custo); };
+async function dialogoFornecedores(p) {
+  const hist = (await p8HistCompras([p.id]))[p.id] || [], fs = p8PorFornecedor(hist);
+  await dialogo(`<h2 style="margin-top:0">🔍 ${esc(p.description)}</h2><p class="dica" style="margin-top:0">Custo por unidade de venda em cada fornecedor, pelas notas de compra lançadas. Custo atual no cadastro: <b>${brl(p.cost || 0)}</b>.</p>
+    ${fs.length ? `<div class="tabela"><table><thead><tr><th>Fornecedor</th><th class="num">Último</th><th>Quando</th><th class="num">Menor</th><th class="num">Compras</th></tr></thead><tbody>${fs.map((f, k) => `<tr><td>${k === 0 && fs.length > 1 ? '🏆 ' : ''}${esc(f.forn)}</td><td class="num"><b>${brl(f.ult.custo)}</b></td><td>${dataBR(f.ult.data)}</td><td class="num">${brl(f.min)}</td><td class="num">${f.n}</td></tr>`).join('')}</tbody></table></div>
+    <h3>Últimas compras</h3><div class="tabela"><table><thead><tr><th>Data</th><th>Fornecedor</th><th class="num">Qtd</th><th class="num">Custo un.</th></tr></thead><tbody>${hist.slice(0, 12).map((h) => `<tr><td>${dataBR(h.data)}</td><td>${esc(h.forn)}</td><td class="num">${nf6(h.qtd)}</td><td class="num">${brl(h.custo)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Nenhuma nota de compra lançada com este produto.</p>'}`, 'Fechar', () => true);
+}
+
+// ---------- Pedido de compra (do estoque baixo), por fornecedor ----------
+async function telaPedidoCompra() {
+  app.innerHTML = `${secao('produtos', '#/produtos/compra')}<p class="dica" style="margin-top:0">O sistema sugere quanto comprar de cada produto pelo que saiu nos últimos 60 dias, para durar o número de dias escolhido, e agrupa pelo fornecedor da última compra. Confira, ajuste as quantidades e gere o pedido em PDF ou texto para o WhatsApp.</p>
+    <div class="linha"><div style="flex:0 1 200px"><label>Comprar para quantos dias</label><select id="pcD"><option>15</option><option selected>30</option><option>45</option><option>60</option></select></div><div style="flex:0 1 240px"><label>Mostrar</label><select id="pcF"><option value="sug">Só o que precisa comprar</option><option value="baixo">Estoque até 5</option></select></div></div><div id="pcL"><p class="vazio">Calculando…</p></div>`;
+  const ini = somaDias(hoje(), -60);
+  const [ps, its] = await Promise.all([ok(sb.from('products').select('id,code,description,brand,unit,stock,cost,last_supplier,last_purchase_price,units_per_box').eq('active', true).limit(10000)), ok(sb.rpc('lucro_itens', { p_ini: ini, p_fim: hoje() })).catch(() => [])]);
+  const saiu = {}; its.forEach((i) => { if (i.product_id) saiu[i.product_id] = (saiu[i.product_id] || 0) + Number(i.qtd); });
+  let hist = {}, linhas = [];
+  const montar = async () => {
+    const dias = Number($('#pcD').value), so = $('#pcF').value;
+    linhas = ps.map((p) => { const dia = (saiu[p.id] || 0) / 60, est = Number(p.stock) || 0, cx = Number(p.units_per_box) || 0; let q = Math.ceil(dia * dias - est); if (q > 0 && cx > 1) q = Math.ceil(q / cx) * cx; return { p, dia, q: Math.max(0, q), dura: dia > 0 ? Math.floor(est / dia) : null }; })
+      .filter((l) => (so === 'sug' ? l.q > 0 : Number(l.p.stock) <= 5)).sort((a, b) => (a.dura ?? 9999) - (b.dura ?? 9999));
+    const falta = linhas.map((l) => l.p.id).filter((id) => !hist[id]);
+    if (falta.length) Object.assign(hist, await p8HistCompras(falta));
+    linhas.forEach((l) => { const fs = p8PorFornecedor(hist[l.p.id]); l.forn = l.p.last_supplier || fs[0]?.forn || 'Sem fornecedor'; l.melhor = fs[0] || null; l.custo = (fs.find((f) => f.forn === l.forn)?.ult.custo) || Number(l.p.cost) || 0; });
+    const g = {}; linhas.forEach((l, k) => (g[l.forn] = g[l.forn] || []).push(k));
+    $('#pcL').innerHTML = linhas.length ? Object.entries(g).sort((a, b) => a[0].localeCompare(b[0])).map(([f, ks]) => `<div class="card"><div class="cf-topo"><h2 style="margin:0">${esc(f)}</h2><div class="acoes" style="margin:0"><button class="btn azul" data-pcpdf="${esc(f)}">📄 PDF</button><button class="btn" data-pczap="${esc(f)}">💬 Texto WhatsApp</button></div></div>
+      <div class="tabela" style="margin-top:8px"><table><thead><tr><th>Produto</th><th class="num">Estoque</th><th class="num esconde-cel">Sai por dia</th><th class="num">Dura</th><th class="num">Comprar</th><th class="num esconde-cel">Custo</th><th></th></tr></thead><tbody>
+      ${ks.map((k) => { const l = linhas[k], mais = l.melhor && l.melhor.forn !== l.forn && l.melhor.ult.custo < l.custo - 0.005; return `<tr><td>${esc(l.p.description)} <small>${esc(l.p.brand || '')}</small>${mais ? `<br><small style="color:var(--green-d)">💡 ${esc(l.melhor.forn)}: ${brl(l.melhor.ult.custo)} em ${dataBR(l.melhor.ult.data)}</small>` : ''}</td><td class="num">${nf6(l.p.stock)}</td><td class="num esconde-cel">${l.dia ? nf6(r2(l.dia)) : '—'}</td><td class="num">${l.dura == null ? '—' : l.dura + ' d'}</td><td class="num"><input data-pcq="${k}" value="${l.q}" inputmode="numeric" style="width:70px;text-align:right"></td><td class="num esconde-cel">${l.custo ? brl(l.custo) : '—'}</td><td><button class="btn" data-pch="${k}" title="Comparar fornecedores" style="padding:4px 8px">🔍</button></td></tr>`; }).join('')}</tbody></table></div></div>`).join('')
+      : '<p class="vazio">Nada para comprar agora com esse prazo. 👍</p>';
+    $$('[data-pcq]').forEach((i) => (i.onchange = () => (linhas[i.dataset.pcq].q = Math.max(0, Math.floor(num(i.value)) || 0))));
+    $$('[data-pch]').forEach((b) => (b.onclick = () => dialogoFornecedores(linhas[b.dataset.pch].p).catch(falhou)));
+    const doForn = (f) => linhas.filter((l) => l.forn === f && l.q > 0);
+    $$('[data-pcpdf]').forEach((b) => (b.onclick = () => { const ls = doForn(b.dataset.pcpdf); if (!ls.length) return aviso('Nenhuma quantidade para comprar.', true); const tot = ls.reduce((s, l) => s + l.q * l.custo, 0);
+      pdfDoc('PEDIDO DE COMPRA', b.dataset.pcpdf.slice(0, 30), [{ t: 'p', x: `Fornecedor: ${b.dataset.pcpdf}\nData: ${dataBR(hoje())}` },
+        { t: 'tab', cab: ['Código', 'Produto', 'Marca', 'Qtd', 'Últ. custo', 'Estimado'], corpo: ls.map((l) => [l.p.code, l.p.description, l.p.brand || '', nf6(l.q) + ' ' + (l.p.unit || ''), l.custo ? brl(l.custo) : '—', l.custo ? brl(l.q * l.custo) : '—']), rodape: ['', '', '', '', 'Total', brl(tot)], colunas: { 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' } } },
+        { t: 'p', x: 'Favor confirmar preços, prazo de entrega e forma de pagamento.' }, p8Assinatura()], `Pedido de compra - ${b.dataset.pcpdf}`).catch(falhou); }));
+    $$('[data-pczap]').forEach((b) => (b.onclick = async () => { const ls = doForn(b.dataset.pczap); if (!ls.length) return aviso('Nenhuma quantidade para comprar.', true);
+      const t = `Olá! Pedido de compra da HIGIVARO (${dataBR(hoje())}):\n\n${ls.map((l) => `• ${nf6(l.q)} ${l.p.unit || 'un'} - ${l.p.description}${l.p.brand ? ' ' + l.p.brand : ''}`).join('\n')}\n\nPode confirmar preço e prazo de entrega? Obrigado!`;
+      try { await navigator.clipboard.writeText(t); aviso('Texto copiado. Cole na conversa do fornecedor.'); } catch { await dialogo(`<h2 style="margin-top:0">Texto do pedido</h2><textarea rows="12" style="width:100%">${esc(t)}</textarea>`, 'Fechar', () => true); } }));
+  };
+  $('#pcD').onchange = montar; $('#pcF').onchange = montar;
+  await montar();
+}
+
+// ---------- Leitor de tabela de preço do fornecedor (lido no aparelho; nada vai para IA) ----------
+async function telaTabelaFornecedor() {
+  if (!podeEditarProdutos()) { app.innerHTML = '<p class="vazio">Acesso restrito a quem edita produtos.</p>'; return; }
+  app.innerHTML = `${secao('produtos', '#/produtos/tabela-fornecedor')}<p class="dica" style="margin-top:0">Envie a tabela de preços do fornecedor (<b>PDF, Excel ou CSV</b>). O arquivo é lido <b>aqui no aparelho</b> (não vai para nenhuma IA). O sistema acha cada produto pelo código de barras ou pelo nome, compara com o custo de hoje e mostra o preço novo pela fórmula. Nada é gravado: o custo muda quando a nota de compra entrar.</p>
+    <div class="linha"><div><label>Fornecedor</label><input id="tfF" placeholder="Nome do fornecedor"></div><div style="flex:0 0 auto;align-self:flex-end"><label class="btn pri" style="margin:0">📂 Escolher arquivo<input type="file" id="tfA" accept=".pdf,.xlsx,.xls,.csv,.txt" hidden></label></div></div><div id="tfR"></div>`;
+  $('#tfA').onchange = async (ev) => {
+    const arq = ev.target.files[0]; if (!arq) return; $('#tfR').innerHTML = '<p class="carregando">Lendo a tabela…</p>';
+    try {
+      const bytes = new Uint8Array(await arq.arrayBuffer()), nome = arq.name.toLowerCase(); let linhas = [];
+      if (nome.endsWith('.pdf')) linhas = (await ctLinhasPdf(bytes)).linhas.map((l) => (l.cells || []).map((c) => c.s));
+      else if (/\.xlsx?$/.test(nome)) { await carregarScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'); const wb = XLSX.read(bytes, { type: 'array' }); wb.SheetNames.forEach((n) => linhas.push(...XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false }).map((r) => r.map((x) => String(x ?? '').trim())))); }
+      else { const t = new TextDecoder('utf-8').decode(bytes); const sep = (t.match(/;/g) || []).length > (t.match(/,/g) || []).length / 2 ? ';' : /\t/.test(t) ? '\t' : ','; linhas = t.split(/\r?\n/).map((l) => l.split(sep).map((x) => x.replace(/^"|"$/g, '').trim())); }
+      const itens = p8LinhasTabela(linhas);
+      if (!itens.length) { $('#tfR').innerHTML = '<p class="vazio">Não achei linhas com produto e preço. Se for PDF escaneado (foto), peça ao fornecedor a tabela em Excel ou PDF de texto.</p>'; return; }
+      $('#tfR').innerHTML = `<p class="carregando">Procurando ${itens.length} produtos no cadastro…</p>`;
+      const eans = [...new Set(itens.map((i) => i.ean).filter(Boolean))], porEan = {};
+      for (let k = 0; k < eans.length; k += 150) (await ok(sb.from('products').select('id,code,description,brand,cost,price,price_wholesale,ean').in('ean', eans.slice(k, k + 150))).catch(() => [])).forEach((p) => (porEan[p.ean] = p));
+      const semEan = itens.filter((i) => !porEan[i.ean]), sugs = semEan.length ? await l4Sugestoes(semEan.map((i) => i.desc)) : [];
+      semEan.forEach((i, k) => (i.sug = sugs[k]?.[0] || null));
+      itens.forEach((i) => { i.p = porEan[i.ean] || i.sug || null; i.porEan = !!porEan[i.ean]; });
+      p8DesenharTabela(itens, $('#tfF').value.trim());
+    } catch (e) { $('#tfR').innerHTML = `<p class="vazio">Não deu para ler: ${esc(e.message || e)}</p>`; }
+  };
+}
+// De linhas (células de texto) para itens {desc, preco, ean, cod}: o preço é o último número com centavos da linha.
+function p8LinhasTabela(linhas) {
+  const out = [];
+  for (const r of linhas) {
+    const cel = r.map((x) => String(x || '').trim()).filter(Boolean); if (cel.length < 2) continue;
+    let preco = null, iP = -1;
+    for (let k = cel.length - 1; k >= 0; k--) { const n = ctNum(cel[k]); if (n && n.dec === 2 && n.v > 0 && n.v < 100000) { preco = n.v; iP = k; break; } }
+    if (preco == null) continue;
+    const ean = (cel.find((x) => /^\d{8}$|^\d{12,14}$/.test(x.replace(/\s/g, ''))) || '').replace(/\s/g, '');
+    const desc = cel.filter((x, k) => k !== iP && !ctNum(x) && /[a-zA-ZÀ-ú]{3}/.test(x)).sort((a, b) => b.length - a.length)[0];
+    if (!desc || /^(descri|produto|pre[cç]o|valor|total)/i.test(desc)) continue;
+    out.push({ desc, preco, ean: ean || null, cod: cel.find((x, k) => k !== iP && /^[A-Z0-9.-]{2,12}$/i.test(x) && /\d/.test(x) && x.replace(/\s/g, '') !== ean) || '' });
+  }
+  return out.slice(0, 1500);
+}
+function p8DesenharTabela(itens, forn) {
+  const fv = (c) => r2(c * 1.05 / 0.60), fa = (c) => r2(c * 1.05 / 0.75);
+  const ach = itens.filter((i) => i.p), sobe = ach.filter((i) => Number(i.p.cost) && i.preco > Number(i.p.cost) + 0.005), desce = ach.filter((i) => Number(i.p.cost) && i.preco < Number(i.p.cost) - 0.005);
+  const linhas = itens.map((i) => { const c0 = Number(i.p?.cost) || 0, v = c0 ? (i.preco - c0) / c0 * 100 : null; return { i, c0, v }; }).sort((a, b) => (b.v ?? -999) - (a.v ?? -999));
+  $('#tfR').innerHTML = `<div class="grade"><div class="kpi"><small>Linhas lidas</small><strong>${itens.length}</strong></div><div class="kpi"><small>Achados no cadastro</small><strong>${ach.length}</strong></div><div class="kpi"><small>Custo subiu</small><strong style="color:var(--red)">${sobe.length}</strong></div><div class="kpi"><small>Custo caiu</small><strong style="color:var(--green-d)">${desce.length}</strong></div></div>
+    <div class="acoes"><button class="btn azul" id="tfPdf">📄 Comparação em PDF</button></div>
+    <p class="dica">Confira o produto achado pelo nome (marcado com ≈): pode ser outro tamanho ou marca. O preço da tabela é tratado como custo por unidade de venda; se a tabela for por caixa, divida pela quantidade da caixa.</p>
+    <div class="tabela"><table><thead><tr><th>Na tabela</th><th>No cadastro</th><th class="num">Custo hoje</th><th class="num">Tabela</th><th class="num">Variação</th><th class="num esconde-cel">Varejo novo</th><th class="num esconde-cel">Atacado novo</th></tr></thead><tbody>
+    ${linhas.map(({ i, c0, v }) => `<tr><td><small>${esc(i.desc)}${i.ean ? '<br>' + esc(i.ean) : ''}</small></td><td>${i.p ? `${i.porEan ? '' : '≈ '}${esc(i.p.description)} <small>${esc(i.p.brand || '')}</small>` : '<small style="color:var(--muted)">não achei</small>'}</td><td class="num">${c0 ? brl(c0) : '—'}</td><td class="num"><b>${brl(i.preco)}</b></td><td class="num" style="color:${v > 0.05 ? 'var(--red)' : v < -0.05 ? 'var(--green-d)' : 'inherit'}">${v == null ? '—' : (v > 0 ? '+' : '') + p8Pct(v, 1)}</td><td class="num esconde-cel">${i.p ? brl(fv(i.preco)) : '—'}</td><td class="num esconde-cel">${i.p ? brl(fa(i.preco)) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+  $('#tfPdf').onclick = () => pdfTabela('TABELA DO FORNECEDOR', (forn || 'Fornecedor').slice(0, 30), [['Lidos', String(itens.length)], ['Achados', String(ach.length)], ['Subiram', String(sobe.length)], ['Caíram', String(desce.length)]],
+    ['Na tabela', 'No cadastro', 'Custo hoje', 'Tabela', 'Variação', 'Varejo novo', 'Atacado novo'],
+    linhas.map(({ i, c0, v }) => [i.desc, i.p ? (i.porEan ? '' : '≈ ') + i.p.description : '—', c0 ? brl(c0) : '—', brl(i.preco), v == null ? '—' : (v > 0 ? '+' : '') + p8Pct(v, 1), i.p ? brl(fv(i.preco)) : '—', i.p ? brl(fa(i.preco)) : '—']),
+    { 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' }, 6: { halign: 'right' } }, 'Tabela fornecedor ' + p8Arq(forn)).catch(falhou);
+}
+
+// ---------- Preço nos atacarejos (anotado) ----------
+const P8_LOJAS = ['Atacadão', 'Assaí', 'Economart', 'Mercado local', 'Distribuidor concorrente'];
+async function telaPrecosMercado() {
+  app.innerHTML = `${secao('produtos', '#/produtos/concorrencia')}<p class="dica" style="margin-top:0">Anote o preço que você viu na prateleira, no folheto ou no app do atacarejo. O sistema compara com o nosso varejo e atacado. Ele <b>não entra no site das lojas</b> (os sites mudam e bloqueiam robôs), então o preço vale pela data anotada.</p>
+    <div class="acoes"><button class="btn pri" id="pmN">+ Anotar preço</button></div><div id="pmL"><p class="vazio">Carregando…</p></div>`;
+  const carregar = async () => {
+    let ls = []; try { ls = await ok(sb.from('precos_mercado').select('*').gte('data', somaDias(hoje(), -120)).order('data', { ascending: false }).limit(1000)); } catch (e) { $('#pmL').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; return; }
+    const ult = {}; ls.forEach((x) => { const k = x.product_id + '|' + x.loja; if (!ult[k]) ult[k] = x; });
+    const ids = [...new Set(ls.map((x) => x.product_id))], ps = {};
+    for (let k = 0; k < ids.length; k += 150) (await ok(sb.from('products').select('id,code,description,brand,price,price_wholesale,cost').in('id', ids.slice(k, k + 150)))).forEach((p) => (ps[p.id] = p));
+    const rows = Object.values(ult).filter((x) => ps[x.product_id]).map((x) => { const p = ps[x.product_id], nosso = Number(p.price_wholesale) || Number(p.price); return { x, p, nosso, dif: nosso ? (nosso - Number(x.preco)) / Number(x.preco) * 100 : 0 }; }).sort((a, b) => b.dif - a.dif);
+    const caros = rows.filter((r) => r.dif > 0.5).length;
+    $('#pmL').innerHTML = rows.length ? `<p class="dica">${caros ? `⚠️ Em <b>${caros}</b> anotação(ões) o nosso atacado está acima da loja.` : '✅ O nosso atacado está igual ou abaixo das lojas em todas as anotações.'} Comparação com o nosso preço de atacado (ou varejo, quando não há atacado), últimos 120 dias.</p>
+      <div class="tabela"><table><thead><tr><th>Produto</th><th>Loja</th><th class="num">Deles</th><th class="num">Nosso atacado</th><th class="num esconde-cel">Nosso varejo</th><th class="num">Diferença</th><th>Data</th></tr></thead><tbody>
+      ${rows.map(({ x, p, nosso, dif }) => `<tr><td>${esc(p.description)} <small>${esc(p.brand || '')}</small>${x.embalagem ? `<br><small>${esc(x.embalagem)}</small>` : ''}</td><td>${esc(x.loja)}</td><td class="num">${brl(x.preco)}</td><td class="num">${brl(nosso)}</td><td class="num esconde-cel">${brl(p.price)}</td><td class="num" style="color:${dif > 0.5 ? 'var(--red)' : 'var(--green-d)'}"><b>${dif > 0 ? '+' : ''}${p8Pct(dif, 1)}</b></td><td>${dataBR(x.data)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Nenhum preço anotado nos últimos 120 dias.</p>';
+  };
+  $('#pmN').onclick = async () => {
+    const p = await l4EscolherProduto(''); if (!p) return;
+    const r = await dialogo(`<h2 style="margin-top:0">Preço na loja</h2><p style="margin-top:0"><b>${esc(p.description)}</b> · nosso varejo ${brl(p.price)}${Number(p.price_wholesale) ? ' · atacado ' + brl(p.price_wholesale) : ''}</p>
+      <div class="linha"><div><label>Loja</label><input id="pmLj" list="pmLjs" value="Atacadão"><datalist id="pmLjs">${P8_LOJAS.map((l) => `<option>${l}</option>`).join('')}</datalist></div><div><label>Preço por unidade (R$)</label><input id="pmP" inputmode="decimal"></div></div>
+      <div class="linha"><div><label>Embalagem / observação</label><input id="pmE" placeholder="Ex.: 5 L, preço de atacado a partir de 6"></div><div><label>Data</label><input id="pmD" type="date" value="${hoje()}"></div></div>`, 'Salvar', () => {
+      const v = num($('#pmP').value); if (!(v > 0)) { aviso('Informe o preço.', true); return undefined; } if (!$('#pmLj').value.trim()) { aviso('Informe a loja.', true); return undefined; }
+      return { product_id: p.id, loja: $('#pmLj').value.trim(), preco: v, embalagem: $('#pmE').value.trim() || null, data: $('#pmD').value || hoje(), criado_por: S.perfil?.full_name || null };
+    });
+    if (!r) return;
+    try { await ok(sb.from('precos_mercado').insert(r)); aviso('Preço anotado.'); carregar(); } catch (e) { falhou(e); }
+  };
+  await carregar();
+}
+
+// ---------- Etiqueta de diluição (dados só do rótulo ou da FDS) ----------
+async function telaDiluicao() {
+  app.innerHTML = `${secao('produtos', '#/produtos/diluicao')}<p class="dica" style="margin-top:0">Etiqueta para o borrifador ou galão do cliente com a diluição de cada uso. <b>Os números vêm só do rótulo ou da FDS do fabricante</b>: o sistema não inventa diluição nem tempo de ação. Quem edita produtos copia do rótulo uma vez e fica guardado no produto.</p>
+    <div class="acoes"><button class="btn pri" id="diE">Escolher produto</button></div><div id="diR"></div>`;
+  $('#diE').onclick = async () => { const p0 = await l4EscolherProduto(''); if (!p0) return; const p = (await ok(sb.from('products').select('id,code,description,brand,unit,extra').eq('id', p0.id).single())); p8Diluicao(p); };
+}
+function p8Diluicao(p) {
+  const d = p.extra?.diluicao, us = d?.usos || [];
+  $('#diR').innerHTML = `<div class="card"><h2 style="margin-top:0">${esc(p.description)} <small>${esc(p.brand || '')}</small></h2>
+    ${us.length ? `<div class="tabela"><table><thead><tr><th>Uso</th><th>Diluição</th><th>Tempo de ação</th></tr></thead><tbody>${us.map((u) => `<tr><td>${esc(u.uso)}</td><td><b>${esc(u.diluicao)}</b></td><td>${esc(u.tempo || '—')}</td></tr>`).join('')}</tbody></table></div><p class="dica">Fonte: ${esc(d.fonte || 'rótulo')} · conferido por ${esc(d.por || '—')} em ${d.em ? dataBR(d.em) : '—'}</p>` : '<p class="vazio">Ainda sem diluição cadastrada para este produto.</p>'}
+    <div class="acoes">${us.length ? '<button class="btn azul" id="diP">🏷️ Etiquetas em PDF</button>' : ''}${podeEditarProdutos() ? `<button class="btn" id="diC">✎ ${us.length ? 'Corrigir' : 'Cadastrar'} pelo rótulo</button>` : ''}</div></div>`;
+  if ($('#diC')) $('#diC').onclick = async () => {
+    const ls = [...us, {}, {}, {}, {}].slice(0, Math.max(4, us.length + 1));
+    const r = await dialogo(`<h2 style="margin-top:0">Diluição do rótulo</h2><p class="dica" style="margin-top:0">Copie exatamente como está no rótulo ou na FDS. Deixe em branco as linhas que não usar.</p>
+      ${ls.map((u, k) => `<div class="linha"><div><label>Uso</label><input data-du="${k}" value="${esc(u.uso || '')}" placeholder="Ex.: pisos"></div><div><label>Diluição</label><input data-dd="${k}" value="${esc(u.diluicao || '')}" placeholder="Ex.: 1:20 (50 mL por litro)"></div><div><label>Tempo de ação</label><input data-dt="${k}" value="${esc(u.tempo || '')}" placeholder="Se o rótulo disser"></div></div>`).join('')}
+      <div class="linha"><div style="flex:0 1 240px"><label>Fonte</label><select id="dF"><option>Rótulo do fabricante</option><option>FDS do fabricante</option><option>Ficha técnica do fabricante</option></select></div></div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="dOk" style="width:auto"> Copiei do documento do fabricante, sem estimar</label>`, 'Salvar', () => {
+      if (!$('#dOk').checked) { aviso('Marque que copiou do documento do fabricante.', true); return undefined; }
+      const usos = ls.map((_, k) => ({ uso: $(`[data-du="${k}"]`).value.trim(), diluicao: $(`[data-dd="${k}"]`).value.trim(), tempo: $(`[data-dt="${k}"]`).value.trim() })).filter((u) => u.uso && u.diluicao);
+      if (!usos.length) { aviso('Preencha pelo menos um uso com a diluição.', true); return undefined; }
+      return { usos, fonte: $('#dF').value, por: S.perfil?.full_name || '', em: hoje() };
+    });
+    if (!r) return;
+    try { const atual = (await ok(sb.from('products').select('extra').eq('id', p.id).single())).extra || {}; const extra = { ...atual, diluicao: r };
+      await ok(sb.from('products').update({ extra }).eq('id', p.id)); aviso('Diluição guardada no produto.'); p8Diluicao({ ...p, extra }); } catch (e) { falhou(e); }
+  };
+  if ($('#diP')) $('#diP').onclick = () => {
+    const { jsPDF } = window.jspdf, pdf = new jsPDF({ unit: 'mm', format: 'a4' }), W = 90, H = 62;
+    for (let k = 0; k < 8; k++) { const x = 12 + (k % 2) * (W + 6), y = 12 + Math.floor(k / 2) * (H + 6);
+      pdf.setDrawColor(150); pdf.setLineDashPattern([1, 1], 0); pdf.rect(x, y, W, H); pdf.setLineDashPattern([], 0);
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10.5); pdf.setTextColor(3, 35, 68); pdf.text(pdf.splitTextToSize(p.description, W - 6).slice(0, 2), x + 3, y + 6);
+      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.5); pdf.setTextColor(96, 114, 138); pdf.text(p.brand || '', x + 3, y + 14.5);
+      pdf.autoTable({ startY: y + 17, margin: { left: x + 2 }, tableWidth: W - 4, head: [['Uso', 'Diluição', 'Tempo']], body: us.slice(0, 6).map((u) => [u.uso, u.diluicao, u.tempo || '—']), theme: 'grid', styles: { fontSize: 7, cellPadding: 1 }, headStyles: { fillColor: [3, 35, 68] } });
+      pdf.setFontSize(6); pdf.setTextColor(96, 114, 138); pdf.text(`Fonte: ${d.fonte || 'rótulo do fabricante'}. Siga sempre o rótulo. HIGIVARO ${S.empresa?.phone || ''}`, x + 3, y + H - 3); }
+    pdf.save(p8Arq('Etiquetas de diluicao - ' + p.description) + '.pdf');
+  };
+}
+
+// ---------- Descrição técnica do produto (para proposta; só o que está no cadastro) ----------
+async function telaDescricaoTecnica() {
+  app.innerHTML = `${secao('produtos', '#/produtos/descricao')}<p class="dica" style="margin-top:0">Monta a descrição do produto para colar na proposta ou no portal de compras, <b>só com o que está no cadastro</b> (medidas, embalagem, NCM, código de barras, diluição do rótulo). O que não estiver cadastrado não aparece.</p><div class="acoes"><button class="btn pri" id="dtE">Escolher produto</button></div><div id="dtR"></div>`;
+  $('#dtE').onclick = async () => {
+    const p0 = await l4EscolherProduto(''); if (!p0) return;
+    const [p, fichas] = await Promise.all([ok(sb.from('products').select('*').eq('id', p0.id).single()), ok(sb.from('produto_fichas_texto').select('tipo,titulo').eq('product_id', p0.id)).catch(() => [])]);
+    const med = [Number(p.volume_l) ? (Number(p.volume_l) < 1 ? nf6(Number(p.volume_l) * 1000) + ' mL' : nf6(p.volume_l) + ' L') : '', Number(p.weight_kg) ? 'peso ' + nf6(p.weight_kg) + ' kg' : ''].filter(Boolean).join(', ');
+    const us = p.extra?.diluicao?.usos || [];
+    const partes = [`${p.description}${p.brand ? ', marca ' + p.brand : ''}.`, med ? `Conteúdo/medidas: ${med}.` : '', p.unit ? `Unidade de fornecimento: ${p.unit}${Number(p.units_per_box) > 1 ? `, caixa com ${nf6(p.units_per_box)} unidades` : ''}.` : '',
+      us.length ? `Diluição conforme ${p.extra.diluicao.fonte || 'rótulo do fabricante'}: ${us.map((u) => `${u.uso} ${u.diluicao}`).join('; ')}.` : '', p.ncm ? `NCM ${p.ncm}.` : '', p.ean ? `Código de barras (EAN) ${p.ean}.` : '',
+      fichas.length ? `Acompanha ${[...new Set(fichas.map((f) => (/fds|fispq/i.test(f.tipo + f.titulo) ? 'FDS' : 'ficha técnica')))].join(' e ')} do fabricante.` : ''].filter(Boolean);
+    const txt = partes.join(' ');
+    $('#dtR').innerHTML = `<div class="card"><textarea id="dtT" rows="6" style="width:100%">${esc(txt)}</textarea><div class="acoes"><button class="btn azul" id="dtC">📋 Copiar</button></div><p class="dica">Faltou algo (ex.: volume, NCM)? Complete no cadastro do produto e gere de novo. Registro na ANVISA e composição: confira no rótulo antes de declarar.</p></div>`;
+    $('#dtC').onclick = async () => { try { await navigator.clipboard.writeText($('#dtT').value); aviso('Copiado.'); } catch { $('#dtT').select(); } };
+  };
+}
+
+// ---------- Pedido de reequilíbrio econômico-financeiro (contrato ou ata) ----------
+async function pedidoReequilibrio(ct, itens) {
+  const comProd = itens.filter((i) => i.product_id);
+  if (!comProd.length) return aviso('Ligue os itens do contrato aos produtos do sistema para comparar os custos.', true);
+  const ids = [...new Set(comProd.map((i) => i.product_id))], hist = await p8HistCompras(ids);
+  const ps = Object.fromEntries((await ok(sb.from('products').select('id,cost').in('id', ids))).map((p) => [p.id, p]));
+  const ref = ct.inicio || String(ct.criado_em || hoje()).slice(0, 10);
+  const ls = comProd.map((i) => { const h = hist[i.product_id] || [], antes = h.filter((x) => String(x.data) <= ref)[0] || h[h.length - 1], agora = h[0];
+    const c0 = antes ? antes.custo : 0, c1 = agora && agora !== antes ? agora.custo : Number(ps[i.product_id]?.cost) || 0; return { i, c0, c1, nf0: antes, nf1: agora, v: c0 ? (c1 - c0) / c0 * 100 : 0 }; });
+  const r = await dialogo(`<h2 style="margin-top:0">⚖️ Pedido de reequilíbrio</h2><p class="dica" style="margin-top:0">Custo de compra na época da proposta (nota mais próxima antes de ${dataBR(ref)}) e o custo de hoje (última nota). Marque os itens que subiram e confira os valores: anexe as notas de compra ao pedido.</p>
+    <div class="tabela"><table><thead><tr><th></th><th>Item</th><th class="num">Preço registrado</th><th class="num">Custo antes</th><th class="num">Custo hoje</th><th class="num">Variação</th></tr></thead><tbody>
+    ${ls.map((l, k) => `<tr><td><input type="checkbox" data-rq="${k}" style="width:auto" ${l.v > 3 ? 'checked' : ''}></td><td><small>${esc(l.i.item ? l.i.item + ' · ' : '')}${esc(l.i.descricao || l.i.products?.description || '')}</small></td><td class="num">${brl(l.i.preco)}</td><td class="num"><input data-rc0="${k}" value="${String(r2(l.c0)).replace('.', ',')}" inputmode="decimal" style="width:80px;text-align:right"></td><td class="num"><input data-rc1="${k}" value="${String(r2(l.c1)).replace('.', ',')}" inputmode="decimal" style="width:80px;text-align:right"></td><td class="num" style="color:${l.v > 0 ? 'var(--red)' : 'inherit'}">${l.c0 ? (l.v > 0 ? '+' : '') + p8Pct(l.v, 1) : '—'}</td></tr>`).join('')}</tbody></table></div>
+    <label>Motivo (o que aconteceu no mercado)</label><textarea id="rqM" rows="3">Aumento dos preços praticados pelos fabricantes e distribuidores após a apresentação da proposta, conforme as notas fiscais de compra anexas, tornando inviável manter os preços registrados.</textarea>`, 'Gerar PDF', () => {
+    const sel = ls.map((l, k) => ({ ...l, c0: num($(`[data-rc0="${k}"]`).value), c1: num($(`[data-rc1="${k}"]`).value), ok: $(`[data-rq="${k}"]`).checked })).filter((l) => l.ok && l.c0 > 0 && l.c1 > l.c0);
+    if (!sel.length) { aviso('Marque pelo menos um item com custo de hoje maior que o de antes.', true); return undefined; }
+    return { sel, motivo: $('#rqM').value.trim() };
+  });
+  if (!r) return;
+  const c = S.empresa || {}, ata = /ata|registro/i.test(ct.tipo || '');
+  const linhas = r.sel.map((l) => { const novo = r2(Number(l.i.preco) * l.c1 / l.c0); return [l.i.item || '', l.i.descricao || l.i.products?.description || '', brl(l.i.preco), brl(l.c0), brl(l.c1), '+' + p8Pct((l.c1 - l.c0) / l.c0 * 100, 1), brl(novo)]; });
+  const nfs = [...new Set(r.sel.flatMap((l) => [l.nf0, l.nf1].filter(Boolean).map((n) => `NF ${n.nf || 's/n'} de ${dataBR(n.data)} (${n.forn})`)))];
+  await pdfDoc('REEQUILÍBRIO', ata ? 'Ata de registro de preços' : 'Contrato', [
+    { t: 'p', x: `Ao(À) ${ct.orgao || ''}${ct.orgao_cnpj ? ' (CNPJ ' + ct.orgao_cnpj + ')' : ''}\nRef.: ${ata ? 'Ata de Registro de Preços' : 'Contrato'} nº ${ct.numero || '—'}${ct.processo ? ' · Processo nº ' + ct.processo : ''}` },
+    { t: 'p', b: true, x: 'Assunto: pedido de reequilíbrio econômico-financeiro' },
+    { t: 'p', x: `A ${c.name || 'HIGIVARO'}, CNPJ ${c.cnpj || ''}, ${ata ? 'detentora da ata' : 'contratada'} acima referida, vem respeitosamente requerer o reequilíbrio econômico-financeiro dos preços dos itens abaixo, com fundamento no art. 124, inciso II, alínea "d", da Lei nº 14.133/2021${ata ? ' e na regulamentação aplicável às atas de registro de preços' : ''}, pelos motivos a seguir.` },
+    { t: 'h', x: 'Dos fatos' }, { t: 'p', x: r.motivo },
+    { t: 'tab', cab: ['Item', 'Descrição', 'Preço atual', 'Custo na proposta', 'Custo hoje', 'Variação', 'Preço pedido'], corpo: linhas, s: 7.8, colunas: { 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' }, 6: { halign: 'right', fontStyle: 'bold' } } },
+    { t: 'p', x: 'O preço pedido mantém a mesma proporção entre custo e preço da proposta original, apenas recompondo o aumento de custo comprovado.' },
+    { t: 'h', x: 'Do pedido' },
+    { t: 'p', x: `Diante do exposto, requer a revisão dos preços dos itens listados para os valores indicados na coluna "Preço pedido", a partir da data deste requerimento, colocando-se à disposição para apresentar outros documentos que a Administração julgar necessários.` },
+    { t: 'h', x: 'Anexos' }, { t: 'p', x: nfs.length ? nfs.map((n) => '• ' + n).join('\n') : '• Notas fiscais de compra' },
+    { t: 'p', x: 'Nestes termos, pede deferimento.' }, p8Local(), p8Assinatura(),
+  ], `Pedido de reequilibrio - ${ct.orgao || ''} ${ct.numero || ''}`);
+}
+
+// ---------- Simulador de lance (licitação) ----------
+async function telaLance() {
+  app.innerHTML = `${secao('licitacoes', '#/licitacoes/lance')}<p class="dica" style="margin-top:0">Antes da disputa: até onde dá para baixar sem perder dinheiro. Margem = (preço − custo × 1,05) ÷ preço, a mesma conta da formação de preço do sistema.</p>
+    <div class="card"><div class="acoes" style="margin-top:0"><button class="btn" id="lnP">Pegar custo de um produto</button></div><p id="lnProd" class="dica" hidden></p>
+      <div class="linha"><div><label>Custo unitário (R$)</label><input id="lnC" inputmode="decimal"></div><div><label>Quantidade</label><input id="lnQ" inputmode="numeric" value="1"></div><div><label>Margem mínima (%)</label><input id="lnM" inputmode="decimal" value="${String(cfgVendas().margem_minima ?? 15).replace('.', ',')}"></div></div>
+      <div class="linha"><div><label>Lance atual (R$ unitário)</label><input id="lnA" inputmode="decimal"></div><div><label>Baixar de quanto em quanto</label><input id="lnS" inputmode="decimal" value="1"></div><div><label>Em</label><select id="lnT"><option value="pct">%</option><option value="rs">R$</option></select></div></div></div>
+    <div id="lnR"></div>`;
+  const calc = () => {
+    const c = num($('#lnC').value), q = Math.max(1, num($('#lnQ').value) || 1), mm = num($('#lnM').value) / 100, a = num($('#lnA').value), st = num($('#lnS').value), pct = $('#lnT').value === 'pct';
+    if (!(c > 0)) { $('#lnR').innerHTML = '<p class="vazio">Informe o custo.</p>'; return; }
+    const piso = r2(c * 1.05 / (1 - mm)), empate = r2(c * 1.05), mg = (p) => (p - c * 1.05) / p * 100;
+    let rows = '';
+    if (a > 0 && st > 0) { let p = a; for (let k = 0; k < 40 && p > 0; k++) { const m = mg(p), cls = p < empate ? 'var(--red)' : p < piso ? '#b26a00' : 'var(--green-d)'; rows += `<tr><td>${k === 0 ? 'Atual' : k + 'º lance'}</td><td class="num"><b>${brl(p)}</b></td><td class="num">${brl(p * q)}</td><td class="num" style="color:${cls}">${p8Pct(m, 1)}</td><td class="num">${brl((p - c * 1.05) * q)}</td></tr>`; if (p < empate) break; p = r2(pct ? p * (1 - st / 100) : p - st); } }
+    $('#lnR').innerHTML = `<div class="grade"><div class="kpi"><small>Menor lance com margem de ${p8Pct(mm * 100, 0)}</small><strong style="color:var(--green-d)">${brl(piso)}</strong><small>total ${brl(piso * q)}</small></div><div class="kpi"><small>Abaixo disto dá prejuízo</small><strong style="color:var(--red)">${brl(empate)}</strong><small>custo + 5% de frete e outros</small></div></div>
+      ${rows ? `<div class="tabela" style="margin-top:12px"><table><thead><tr><th>Lance</th><th class="num">Unitário</th><th class="num">Total</th><th class="num">Margem</th><th class="num">Lucro</th></tr></thead><tbody>${rows}</tbody></table></div><p class="dica">🟢 dentro da margem mínima · 🟠 abaixo da margem mínima, ainda sem prejuízo · 🔴 prejuízo.</p>` : '<p class="dica">Informe o lance atual para ver a escada de lances.</p>'}`;
+  };
+  $$('#app input, #app select').forEach((i) => (i.oninput = calc));
+  $('#lnP').onclick = async () => { const p = await l4EscolherProduto(''); if (!p) return; $('#lnC').value = String(r2(Number(p.cost) || 0)).replace('.', ','); $('#lnProd').hidden = false; $('#lnProd').innerHTML = `${esc(p.description)} · custo do cadastro ${brl(p.cost || 0)} · nosso varejo ${brl(p.price)}`; calc(); };
+  calc();
+}
+
+// ---------- Taxa de sucesso nas licitações ----------
+async function telaSucessoLic() {
+  app.innerHTML = `${secao('licitacoes', '#/licitacoes/sucesso')}<div id="tsR"><p class="vazio">Calculando…</p></div>`;
+  const cnpj = soDig(S.empresa?.cnpj || '');
+  const [ls, props] = (await Promise.all([ok(sb.from('licitacoes').select('chave,orgao,numero,objeto,status,valor_estimado,encerramento_proposta').in('status', ['participando', 'interesse', 'descartada']).limit(5000)).catch(() => []), ok(sb.from('licitacao_propostas').select('licitacao_chave').limit(5000)).catch(() => [])])).map((x) => x || []);
+  const part = new Set([...ls.filter((l) => l.status === 'participando').map((l) => l.chave), ...props.map((p) => p.licitacao_chave).filter(Boolean)]), chaves = [...part], res = [];
+  for (let k = 0; k < chaves.length; k += 100) res.push(...await ok(sb.from('lic_resultados').select('chave,item,descricao,fornecedor_cnpj,fornecedor_nome,valor_total,valor_unitario').in('chave', chaves.slice(k, k + 100)).limit(20000)).catch(() => []));
+  const porChave = {}; res.forEach((r) => (porChave[r.chave] = porChave[r.chave] || []).push(r));
+  const comRes = chaves.filter((c) => porChave[c]), ganhas = comRes.filter((c) => porChave[c].some((r) => soDig(r.fornecedor_cnpj) === cnpj));
+  const valorGanho = res.filter((r) => soDig(r.fornecedor_cnpj) === cnpj).reduce((s, r) => s + Number(r.valor_total || 0), 0);
+  const quemGanha = {}; comRes.forEach((c) => porChave[c].filter((r) => soDig(r.fornecedor_cnpj) !== cnpj).forEach((r) => { const k = r.fornecedor_nome || r.fornecedor_cnpj; quemGanha[k] = quemGanha[k] || { n: 0, v: 0 }; quemGanha[k].n++; quemGanha[k].v += Number(r.valor_total || 0); }));
+  const lic = Object.fromEntries(ls.map((l) => [l.chave, l]));
+  const taxa = comRes.length ? ganhas.length / comRes.length * 100 : null;
+  $('#tsR').innerHTML = `<div class="grade"><div class="kpi"><small>Participamos</small><strong>${part.size}</strong></div><div class="kpi"><small>Com resultado publicado</small><strong>${comRes.length}</strong></div><div class="kpi"><small>Ganhamos pelo menos 1 item</small><strong style="color:var(--green-d)">${ganhas.length}</strong></div><div class="kpi"><small>Taxa de sucesso</small><strong>${taxa == null ? '—' : p8Pct(taxa, 0)}</strong></div><div class="kpi"><small>Valor homologado para nós</small><strong>${brl(valorGanho)}</strong></div></div>
+    <p class="dica">Participação = licitações marcadas como ✅ participando ou com proposta montada no sistema. Resultado = itens homologados publicados no PNCP (lidos pela rotina de concorrentes). Licitação sem resultado no PNCP ainda não entra na taxa.</p>
+    <div class="card"><h2 style="margin-top:0">Resultado por licitação</h2>${comRes.length ? `<div class="tabela"><table><thead><tr><th>Licitação</th><th class="num">Itens</th><th class="num">Nossos</th><th>Quem mais ganhou</th></tr></thead><tbody>${comRes.map((c) => { const rs = porChave[c], nos = rs.filter((r) => soDig(r.fornecedor_cnpj) === cnpj).length, outros = {}; rs.filter((r) => soDig(r.fornecedor_cnpj) !== cnpj).forEach((r) => (outros[r.fornecedor_nome || r.fornecedor_cnpj] = (outros[r.fornecedor_nome || r.fornecedor_cnpj] || 0) + 1)); const top = Object.entries(outros).sort((a, b) => b[1] - a[1])[0]; return `<tr><td><b>${esc(lic[c]?.orgao || c)}</b><br><small>${esc(lic[c]?.numero || '')} ${esc(String(lic[c]?.objeto || '').slice(0, 90))}</small></td><td class="num">${rs.length}</td><td class="num" style="color:${nos ? 'var(--green-d)' : 'inherit'}"><b>${nos}</b></td><td><small>${top ? esc(top[0]) + ' (' + top[1] + ')' : '—'}</small></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="vazio">Ainda não há resultado publicado das licitações em que participamos.</p>'}</div>
+    <div class="card"><h2 style="margin-top:0">Quem mais ganha de nós</h2>${Object.keys(quemGanha).length ? `<div class="tabela"><table><thead><tr><th>Empresa</th><th class="num">Itens</th><th class="num">Valor</th></tr></thead><tbody>${Object.entries(quemGanha).sort((a, b) => b[1].v - a[1].v).slice(0, 15).map(([n, x]) => `<tr><td>${esc(n)}</td><td class="num">${x.n}</td><td class="num">${brl(x.v)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">—</p>'}</div>`;
+}
+
+// ---------- Aniversário do CNPJ dos clientes ----------
+async function telaAniversarios() {
+  app.innerHTML = `${secao('clientes', '#/clientes/aniversarios')}<p class="dica" style="margin-top:0">Empresas clientes que fazem aniversário de abertura (pela data do CNPJ na Receita) nos próximos 30 dias. Mande os parabéns com um mimo: crie um cupom em <a href="#/financeiro/condicoes">Condições de venda</a> e coloque o código na mensagem.</p>
+    <div class="linha"><div><label>Mimo na mensagem</label><input id="anM" value="5% de desconto no próximo pedido"></div><div style="flex:0 1 200px"><label>Cupom (opcional)</label><input id="anC" style="text-transform:uppercase" placeholder="PARABENS5"></div></div><div id="anL"><p class="vazio">Procurando…</p></div>`;
+  const [cr, cs] = await Promise.all([ok(sb.from('credito_clientes').select('client_id,cnpj_abertura').not('cnpj_abertura', 'is', null).limit(10000)).catch(() => []), ok(sb.from('clients').select('id,code,name,phone').limit(10000))]);
+  const cli = Object.fromEntries(cs.map((c) => [c.id, c])), h = hoje(), ano = Number(h.slice(0, 4));
+  const ls = cr.filter((x) => cli[x.client_id] && x.cnpj_abertura).map((x) => { const ab = String(x.cnpj_abertura).slice(0, 10); let dia = ano + ab.slice(4); if (dia < h) dia = ano + 1 + ab.slice(4); if (dia.endsWith('-02-29')) dia = dia.slice(0, 5) + '02-28'; return { c: cli[x.client_id], ab, dia, anos: Number(dia.slice(0, 4)) - Number(ab.slice(0, 4)), falta: p8Dias(h, dia) }; })
+    .filter((x) => x.falta <= 30 && x.anos > 0).sort((a, b) => a.falta - b.falta);
+  const nomeCurto = (n) => String(n || '').replace(/\b(LTDA|ME|EPP|EIRELI|S\/?A)\b\.?/gi, '').replace(/\s+/g, ' ').trim().toLowerCase().replace(/(^|\s)\S/g, (m) => m.toUpperCase());
+  const desenhar = () => {
+    const mimo = $('#anM').value.trim(), cup = $('#anC').value.trim().toUpperCase();
+    $('#anL').innerHTML = ls.length ? `<div class="tabela"><table><thead><tr><th>Cliente</th><th>Aniversário</th><th class="num">Anos</th><th></th></tr></thead><tbody>${ls.map((x) => { const tel = soDig(x.c.phone).replace(/^55/, ''), msg = `Olá! ${x.falta === 0 ? 'Hoje' : 'No dia ' + dataBR(x.dia).slice(0, 5)} a ${nomeCurto(x.c.name)} completa ${x.anos} ${x.anos === 1 ? 'ano' : 'anos'}. Parabéns pela caminhada! 🎉${mimo ? ` Para comemorar, preparamos ${mimo}${cup ? `: é só usar o cupom ${cup}` : ''}.` : ''} Equipe HIGIVARO.`;
+      return `<tr><td><b>${esc(x.c.name)}</b></td><td>${dataBR(x.dia)}${x.falta === 0 ? ' <span class="selo vendido">hoje</span>' : ` <small>em ${x.falta} dia${x.falta === 1 ? '' : 's'}</small>`}</td><td class="num">${x.anos}</td><td>${tel.length >= 10 ? `<a class="btn" target="_blank" rel="noopener" href="https://wa.me/55${tel}?text=${encodeURIComponent(msg)}" style="padding:5px 10px;font-size:13px">💬 Parabéns</a>` : '<small style="color:var(--muted)">sem WhatsApp</small>'}</td></tr>`; }).join('')}</tbody></table></div>`
+      : '<p class="vazio">Nenhum aniversário de CNPJ nos próximos 30 dias. (A data de abertura vem da consulta do CNPJ feita no Crédito do cliente.)</p>';
+  };
+  $('#anM').oninput = desenhar; $('#anC').oninput = desenhar; desenhar();
+}
+
+// ---------- Comodato de equipamentos ----------
+async function telaComodato() {
+  app.innerHTML = `${secao('clientes', '#/clientes/comodato')}<p class="dica" style="margin-top:0">Dispensers e equipamentos emprestados ao cliente em troca da compra dos refis. O sistema compara a compra média dos últimos 3 meses com o consumo mínimo combinado.</p>
+    <div class="acoes"><button class="btn pri" id="coN">+ Novo comodato</button><select id="coF" style="width:auto"><option value="ativo">Ativos</option><option value="devolvido">Devolvidos</option></select></div><div id="coL"><p class="vazio">Carregando…</p></div>`;
+  const carregar = async () => {
+    let ls; try { ls = await ok(sb.from('comodatos').select('*,clients(id,code,name,doc,address,phone)').eq('situacao', $('#coF').value).order('entregue_em', { ascending: false }).limit(500)); } catch (e) { $('#coL').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; return; }
+    const cods = [...new Set(ls.map((x) => x.clients?.code).filter(Boolean))], gasto = {};
+    for (let k = 0; k < cods.length; k += 150) (await ok(sb.from('sales').select('client_code,total').eq('status', 'confirmada').gte('date', somaDias(hoje(), -90)).in('client_code', cods.slice(k, k + 150)).limit(10000)).catch(() => [])).forEach((s) => (gasto[s.client_code] = (gasto[s.client_code] || 0) + Number(s.total)));
+    $('#coL').innerHTML = ls.length ? `<div class="tabela"><table><thead><tr><th>Cliente</th><th>Equipamento</th><th class="num">Qtd</th><th>Desde</th><th class="num">Mínimo/mês</th><th class="num">Compra média/mês</th><th></th></tr></thead><tbody>${ls.map((x, k) => { const med = (gasto[x.clients?.code] || 0) / 3, min = Number(x.consumo_minimo) || 0, abaixo = min && med < min;
+      return `<tr><td><b>${esc(x.clients?.name || '')}</b></td><td>${esc(x.equipamento)}${x.patrimonio ? `<br><small>patrimônio ${esc(x.patrimonio)}</small>` : ''}</td><td class="num">${x.quantidade}</td><td>${dataBR(x.entregue_em)}</td><td class="num">${min ? brl(min) : '—'}</td><td class="num" style="color:${abaixo ? 'var(--red)' : 'inherit'}">${brl(med)}${abaixo ? '<br><small>abaixo do mínimo</small>' : ''}</td><td><button class="btn" data-copdf="${k}" style="padding:4px 8px;font-size:12px">📄 Contrato</button>${x.situacao === 'ativo' ? ` <button class="btn" data-codev="${k}" style="padding:4px 8px;font-size:12px">↩ Devolvido</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="vazio">Nenhum comodato.</p>';
+    $$('[data-copdf]').forEach((b) => (b.onclick = () => contratoComodato(ls[b.dataset.copdf]).catch(falhou)));
+    $$('[data-codev]').forEach((b) => (b.onclick = async () => { const x = ls[b.dataset.codev]; const r = await dialogo(`<h2 style="margin-top:0">Devolução</h2><p>${esc(x.equipamento)} · ${esc(x.clients?.name || '')}</p><label>Data da devolução</label><input id="cdD" type="date" value="${hoje()}">`, 'Registrar', () => ({ d: $('#cdD').value || hoje() })); if (!r) return;
+      try { await ok(sb.from('comodatos').update({ situacao: 'devolvido', devolvido_em: r.d }).eq('id', x.id)); aviso('Devolução registrada.'); carregar(); } catch (e) { falhou(e); } }));
+  };
+  $('#coF').onchange = carregar;
+  $('#coN').onclick = async () => {
+    let cli = null;
+    const r = await dialogo(`<h2 style="margin-top:0">Novo comodato</h2><label>Cliente</label><input id="cmB" placeholder="Nome, código ou CNPJ"><div id="cmBs" class="l4-busca"></div><p id="cmSel" class="dica" hidden></p>
+      <div class="linha"><div style="flex:2 1 220px"><label>Equipamento</label><input id="cmE" placeholder="Ex.: Dispenser de papel toalha interfolha"></div><div><label>Quantidade</label><input id="cmQ" inputmode="numeric" value="1"></div></div>
+      <div class="linha"><div><label>Patrimônio / nº de série</label><input id="cmP"></div><div><label>Valor de cada um (R$)</label><input id="cmV" inputmode="decimal"></div><div><label>Entregue em</label><input id="cmD" type="date" value="${hoje()}"></div></div>
+      <div class="linha"><div><label>Compra mínima por mês (R$)</label><input id="cmM" inputmode="decimal"></div><div style="flex:2 1 220px"><label>Refis que usa</label><input id="cmR" placeholder="Ex.: papel toalha interfolha 20x21"></div></div>`, 'Salvar', () => {
+      if (!cli) { aviso('Escolha o cliente.', true); return undefined; } if (!$('#cmE').value.trim()) { aviso('Informe o equipamento.', true); return undefined; }
+      return { client_id: cli.id, equipamento: $('#cmE').value.trim(), quantidade: Math.max(1, Math.floor(num($('#cmQ').value)) || 1), patrimonio: $('#cmP').value.trim() || null, valor_unitario: num($('#cmV').value) || null, entregue_em: $('#cmD').value || hoje(), consumo_minimo: num($('#cmM').value) || null, refil: $('#cmR').value.trim() || null, criado_por: S.perfil?.full_name || null };
+    }, () => { const f = $('.fundo-dialogo:last-child'); let t; $('#cmB', f).oninput = () => { clearTimeout(t); t = setTimeout(async () => { const v = $('#cmB', f).value.trim(); if (v.length < 2) { $('#cmBs', f).innerHTML = ''; return; } const cs = await buscarClientes(v).catch(() => []);
+      $('#cmBs', f).innerHTML = cs.slice(0, 8).map((c, k) => `<button type="button" class="l4-bp" data-ck="${k}"><b>${esc(c.name)}</b><small>${esc(String(c.code || ''))} · ${esc(c.doc || '')}</small></button>`).join('') || '<p class="vazio">Nenhum cliente.</p>';
+      $$('[data-ck]', f).forEach((b) => (b.onclick = () => { cli = cs[b.dataset.ck]; $('#cmSel', f).hidden = false; $('#cmSel', f).innerHTML = '✅ ' + esc(cli.name); $('#cmBs', f).innerHTML = ''; })); }, 250); }; });
+    if (!r) return;
+    try { await ok(sb.from('comodatos').insert(r)); aviso('Comodato registrado.'); carregar(); } catch (e) { falhou(e); }
+  };
+  await carregar();
+}
+async function contratoComodato(x) {
+  const c = S.empresa || {}, cl = x.clients || {}, val = Number(x.valor_unitario) || 0;
+  await pdfDoc('COMODATO', 'Contrato de equipamentos', [
+    { t: 'p', x: `COMODANTE: ${c.name || 'HIGIVARO'}, CNPJ ${c.cnpj || ''}${c.address ? ', com sede em ' + c.address : ''}.\nCOMODATÁRIO: ${cl.name || ''}${cl.doc ? ', CPF/CNPJ ' + cl.doc : ''}${cl.address ? ', com endereço em ' + cl.address : ''}.` },
+    { t: 'tab', cab: ['Equipamento', 'Patrimônio / série', 'Qtd', 'Valor unitário', 'Entregue em'], corpo: [[x.equipamento, x.patrimonio || '—', String(x.quantidade), val ? brl(val) : '—', dataBR(x.entregue_em)]], colunas: { 2: { halign: 'right' }, 3: { halign: 'right' } } },
+    { t: 'p', x: `Cláusula 1ª (objeto): o COMODANTE empresta gratuitamente ao COMODATÁRIO o(s) equipamento(s) acima, em perfeito estado de funcionamento, para uso exclusivo no endereço do COMODATÁRIO.\nCláusula 2ª (refis): o COMODATÁRIO usará no equipamento os refis fornecidos pelo COMODANTE${x.refil ? ' (' + x.refil + ')' : ''}${Number(x.consumo_minimo) ? `, com compra mínima de ${brl(x.consumo_minimo)} por mês` : ''}.\nCláusula 3ª (conservação): o COMODATÁRIO zelará pelo equipamento como se fosse seu, respondendo por danos causados por mau uso, perda ou furto${val ? `, pelo valor de ${brl(val)} por unidade` : ''}. Defeitos de funcionamento serão consertados ou trocados pelo COMODANTE sem custo.\nCláusula 4ª (prazo): o contrato vale por prazo indeterminado, a partir da entrega.\nCláusula 5ª (devolução): qualquer das partes pode encerrar o contrato avisando com 30 dias de antecedência. O equipamento deve ser devolvido ou retirado em até 10 dias depois do fim do contrato.${Number(x.consumo_minimo) ? ' A compra abaixo do mínimo por 3 meses seguidos permite ao COMODANTE retirar o equipamento.' : ''}\nCláusula 6ª (foro): fica eleito o foro da comarca de Barreiras-BA.` },
+    p8Local(x.entregue_em), { t: 'ass2', a: [c.name || 'HIGIVARO', 'COMODANTE', 'CNPJ ' + (c.cnpj || '')], b: [cl.name || 'COMODATÁRIO', 'COMODATÁRIO', cl.doc ? 'CPF/CNPJ ' + cl.doc : ''] },
+  ], `Contrato de comodato - ${cl.name || ''}`);
+}
+
+// ---------- Atestado de capacidade técnica (minuta para o cliente assinar) ----------
+async function atestadoCapacidade(c) {
+  const vs = await ok(sb.from('sales').select('id,date').eq('status', 'confirmada').eq('client_code', c.code).order('date').limit(5000));
+  if (!vs.length) return aviso('Este cliente ainda não tem venda confirmada.', true);
+  const r = await dialogo(`<h2 style="margin-top:0">📜 Atestado de capacidade técnica</h2><p class="dica" style="margin-top:0">Minuta com o que vendemos para <b>${esc(c.name)}</b>, para o cliente conferir, passar para o papel timbrado dele e assinar. Serve para licitações e cadastros.</p>
+    <div class="linha"><div><label>De</label><input id="atI" type="date" value="${vs[0].date}"></div><div><label>Até</label><input id="atF" type="date" value="${vs[vs.length - 1].date}"></div></div>
+    <div class="linha"><div><label>Quem assina pelo cliente (opcional)</label><input id="atN" placeholder="Nome"></div><div><label>Cargo</label><input id="atC" placeholder="Ex.: Gerente, Secretário(a)"></div></div>`, 'Gerar minuta', () => ({ i: $('#atI').value, f: $('#atF').value, n: $('#atN').value.trim(), c: $('#atC').value.trim() }));
+  if (!r) return;
+  const ids = vs.filter((v) => v.date >= r.i && v.date <= r.f).map((v) => v.id), it = [];
+  for (let k = 0; k < ids.length; k += 150) it.push(...await ok(sb.from('sale_items').select('description,unit,quantity,total').in('sale_id', ids.slice(k, k + 150)).limit(20000)));
+  const g = {}; it.forEach((i) => { const k = i.description + '|' + (i.unit || ''); g[k] = g[k] || { d: i.description, u: i.unit || '', q: 0, t: 0 }; g[k].q += Number(i.quantity); g[k].t += Number(i.total); });
+  const ls = Object.values(g).sort((a, b) => b.t - a.t), e = S.empresa || {};
+  await pdfDoc('ATESTADO DE CAPACIDADE TÉCNICA', '', [
+    { t: 'p', a: 'center', c: [150, 150, 150], s: 8.5, x: '(usar no papel timbrado do cliente)' },
+    { t: 'p', s: 11, x: `${c.name}${c.doc ? ', inscrito(a) no CPF/CNPJ sob o nº ' + c.doc : ''}${c.address ? ', com endereço em ' + c.address : ''}, ATESTA, para os devidos fins, que a empresa ${e.name || 'HIGIVARO'}, inscrita no CNPJ sob o nº ${e.cnpj || ''}, forneceu os produtos abaixo no período de ${dataBR(r.i)} a ${dataBR(r.f)}, cumprindo os prazos de entrega e as especificações combinadas, nada constando em nossos registros que a desabone.` },
+    { t: 'tab', cab: ['Produto', 'Unidade', 'Quantidade fornecida'], corpo: ls.slice(0, 60).map((x) => [x.d, x.u, nf6(x.q)]), colunas: { 2: { halign: 'right' } } },
+    ...(ls.length > 60 ? [{ t: 'p', s: 8.5, x: `E outros ${ls.length - 60} produtos.` }] : []),
+    { t: 'p', x: '______________________, ____ de ________________ de ______.', dep: 4 },
+    { t: 'ass', x: r.n || 'Nome de quem assina', y: [r.c || 'Cargo', c.name] },
+  ], `Atestado de capacidade tecnica - ${c.name}`, { semCabecalho: true });
+}
+
+// ---------- Apresentação da HIGIVARO (PDF) ----------
+async function apresentacaoEmpresa(opcoes = {}) {
+  const c = S.empresa || {}, pc = c.proposta_config || {};
+  const ps = await ok(sb.from('products').select('group_name,brand').eq('active', true).limit(10000)).catch(() => []);
+  const g = {}; ps.forEach((p) => { const k = p.group_name || 'Outros'; g[k] = g[k] || { n: 0, m: {} }; g[k].n++; if (p.brand) g[k].m[p.brand] = (g[k].m[p.brand] || 0) + 1; });
+  const marcas = {}; ps.forEach((p) => p.brand && (marcas[p.brand] = (marcas[p.brand] || 0) + 1));
+  const linhas = Object.entries(g).sort((a, b) => b[1].n - a[1].n).map(([k, x]) => [k, String(x.n), Object.entries(x.m).sort((a, b) => b[1] - a[1]).slice(0, 4).map((m) => m[0]).join(', ')]);
+  return pdfDoc('APRESENTAÇÃO', 'Distribuidora de limpeza e higiene', [
+    { t: 'h', x: 'Quem somos', s: 13 },
+    { t: 'p', s: 10.5, x: pc.apresentacao || `A ${c.name || 'HIGIVARO'} é uma distribuidora de produtos de limpeza, higiene e descartáveis em Barreiras-BA, atendendo empresas, comércios, condomínios, escolas, clínicas e órgãos públicos do oeste baiano.` },
+    { t: 'kpis', x: [['Produtos ativos', String(ps.length)], ['Marcas', String(Object.keys(marcas).length)], ['Linhas', String(Object.keys(g).length)]] },
+    ...(pc.diferenciais ? [{ t: 'h', x: 'Por que comprar com a gente' }, { t: 'p', x: pc.diferenciais }] : []),
+    { t: 'h', x: 'Linhas de produtos' },
+    { t: 'tab', cab: ['Linha', 'Produtos', 'Principais marcas'], corpo: linhas, colunas: { 1: { halign: 'right' } } },
+    { t: 'h', x: 'Quem atendemos' }, { t: 'p', x: SEGMENTOS.slice(0, 18).join(' · ') + '.' },
+    ...(pc.condicoes ? [{ t: 'h', x: 'Condições comerciais' }, { t: 'p', x: pc.condicoes }] : []),
+    { t: 'h', x: 'Fale com a gente' },
+    { t: 'p', x: [c.cnpj && 'CNPJ ' + c.cnpj, c.phone && 'WhatsApp ' + c.phone, c.email && 'E-mail ' + c.email, 'Site higivarooficial.github.io', c.address && c.address].filter(Boolean).join('\n') },
+  ], 'Apresentacao HIGIVARO', opcoes);
+}
+
+// ---------- Kit de cadastro de fornecedor (ZIP: ficha + apresentação + documentos válidos) ----------
+async function kitCadastroFornecedor() {
+  const c = S.empresa || {};
+  aviso('Montando o kit…');
+  await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+  const z = new JSZip();
+  const ficha = await pdfDoc('FICHA CADASTRAL', 'Cadastro de fornecedor', [
+    { t: 'tab', cab: ['Dado', 'Informação'], corpo: [['Razão social', c.name || ''], ['CNPJ', c.cnpj || ''], ['Regime', c.tax_regime || 'MEI (Simples Nacional)'], ['Endereço', c.address || ''], ['WhatsApp / telefone', c.phone || ''], ['E-mail', c.email || ''], ['Site', 'higivarooficial.github.io'], ['Atividade', 'Comércio atacadista e varejista de produtos de limpeza, higiene e descartáveis']], colunas: { 0: { fontStyle: 'bold', cellWidth: 50 } } },
+    { t: 'h', x: 'Dados bancários' }, { t: 'p', x: 'Banco: ______________________   Agência: ________   Conta: ______________\nPIX: CNPJ ' + (c.cnpj || '') },
+    { t: 'h', x: 'Contato comercial' }, { t: 'p', x: 'Nome: ______________________________   Cargo: __________________\nTelefone: ' + (c.phone || '') + '   E-mail: ' + (c.email || '') },
+    { t: 'p', s: 9, c: [96, 114, 138], x: 'Documentos anexos neste kit: cartão CNPJ, CCMEI e certidões válidas na data de geração.' }, p8Local(), p8Assinatura(),
+  ], 'Ficha cadastral', { blob: true });
+  z.file('1 - Ficha cadastral HIGIVARO.pdf', ficha);
+  z.file('2 - Apresentacao HIGIVARO.pdf', await apresentacaoEmpresa({ blob: true }));
+  let n = 0, pulados = 0;
+  try {
+    const docs = (await documentosAtuais()).filter((d) => (d.titular || 'pj') === 'pj' && d.arquivo && (!d.validade || diasAte(d.validade) >= 0));
+    for (const d of docs) { try { const { data, error } = await sb.storage.from('documentos').download(d.arquivo); if (error) throw error; z.file('Documentos/' + nomeArquivoDoc(d), data); n++; } catch { pulados++; } }
+  } catch { /* sem acesso à documentação: o kit sai só com ficha e apresentação */ }
+  salvarBlob(await z.generateAsync({ type: 'blob' }), `Kit cadastro de fornecedor HIGIVARO ${hoje()}.zip`);
+  aviso(`Kit pronto: ficha, apresentação e ${n} documento(s)${pulados ? ` (${pulados} não baixaram)` : ''}.`);
+}
+
+// ---------- Despesa pela foto do boleto (lida no aparelho, sem IA) ----------
+const P8_BANCOS = { '001': 'Banco do Brasil', '004': 'Banco do Nordeste', '033': 'Santander', '041': 'Banrisul', '077': 'Banco Inter', '104': 'Caixa', '208': 'BTG Pactual', '212': 'Banco Original', '237': 'Bradesco', '260': 'Nubank', '290': 'PagBank', '323': 'Mercado Pago', '336': 'C6 Bank', '341': 'Itaú', '389': 'Mercantil', '422': 'Safra', '748': 'Sicredi', '756': 'Sicoob' };
+function p8LerBoleto(txt) {
+  let d = soDig(txt);
+  const mod11 = (s) => { let soma = 0, p = 2; for (let k = s.length - 1; k >= 0; k--) { soma += Number(s[k]) * p; p = p === 9 ? 2 : p + 1; } const r = 11 - (soma % 11); return r === 0 || r >= 10 ? 1 : r; };
+  if (d.length === 48 && d[0] === '8') d = d.slice(0, 11) + d.slice(12, 23) + d.slice(24, 35) + d.slice(36, 47);
+  if (d.length === 47) d = d.slice(0, 4) + d[32] + d.slice(33, 47) + d.slice(4, 9) + d.slice(10, 20) + d.slice(21, 31);
+  if (d.length !== 44) return { erro: 'O código precisa ter 44 (código de barras), 47 (boleto) ou 48 dígitos (conta de consumo).' };
+  if (d[0] === '8') { // arrecadação (água, luz, telefone, impostos)
+    const comValor = ['6', '7'].includes(d[2]), valor = comValor ? Number(d.slice(4, 15)) / 100 : null;
+    return { tipo: 'conta', valor, venc: null, nome: { '1': 'Prefeitura', '2': 'Saneamento', '3': 'Energia elétrica', '4': 'Telefone', '5': 'Órgão público', '6': 'Conta de consumo', '7': 'Multa de trânsito' }[d[1]] || 'Conta', codigo: d };
+  }
+  if (mod11(d.slice(0, 4) + d.slice(5)) !== Number(d[4])) return { erro: 'O dígito verificador não bate: confira o código (pode ter saído um número errado na leitura).' };
+  const fator = Number(d.slice(5, 9)), valor = Number(d.slice(9, 19)) / 100;
+  let venc = null;
+  if (fator) { const base1 = somaDias('1997-10-07', fator), base2 = somaDias('2025-02-22', fator - 1000); venc = Math.abs(p8Dias(hoje(), base2)) < Math.abs(p8Dias(hoje(), base1)) ? base2 : base1; }
+  return { tipo: 'boleto', valor: valor || null, venc, nome: P8_BANCOS[d.slice(0, 3)] || 'Banco ' + d.slice(0, 3), codigo: d };
+}
+async function lerBoletoDespesa() {
+  const temLeitor = 'BarcodeDetector' in window;
+  const r = await dialogo(`<h2 style="margin-top:0">📷 Ler boleto</h2><p class="dica" style="margin-top:0">Fotografe o <b>código de barras</b> do boleto (de perto, deitado e sem reflexo) ou cole/digite a linha digitável. A leitura é feita aqui no aparelho: nada é enviado para IA.</p>
+    ${temLeitor ? '<label class="btn azul" style="margin:0 0 8px">📷 Foto do código de barras<input type="file" id="blF" accept="image/*" capture="environment" hidden></label>' : '<p class="aviso-inline">Este navegador não lê código de barras pela foto (no celular Android com Chrome funciona). Digite ou cole a linha digitável.</p>'}
+    <label>Linha digitável ou código de barras</label><input id="blT" inputmode="numeric" placeholder="34191.79001 01043.510047 91020.150008 1 9999000001234"><p id="blR" class="dica"></p>`, 'Preencher', () => {
+    const x = p8LerBoleto($('#blT').value); if (x.erro) { aviso(x.erro, true); return undefined; } return x;
+  }, () => {
+    const f = $('.fundo-dialogo:last-child'), mostra = () => { const x = p8LerBoleto($('#blT', f).value); $('#blR', f).innerHTML = soDig($('#blT', f).value).length < 44 ? '' : x.erro ? '⚠️ ' + esc(x.erro) : `✅ ${esc(x.nome)}${x.valor ? ' · <b>' + brl(x.valor) + '</b>' : ''}${x.venc ? ' · vence em <b>' + dataBR(x.venc) + '</b>' : ''}`; };
+    $('#blT', f).oninput = mostra;
+    if ($('#blF', f)) $('#blF', f).onchange = async (ev) => {
+      const arq = ev.target.files[0]; if (!arq) return; $('#blR', f).textContent = 'Lendo a foto…';
+      try { const bmp = await createImageBitmap(arq), det = new window.BarcodeDetector({ formats: ['itf'] }); let cs = await det.detect(bmp);
+        if (!cs.length) { const cv = document.createElement('canvas'); cv.width = bmp.height; cv.height = bmp.width; const g = cv.getContext('2d'); g.translate(cv.width / 2, cv.height / 2); g.rotate(Math.PI / 2); g.drawImage(bmp, -bmp.width / 2, -bmp.height / 2); cs = await det.detect(cv); }
+        const cod = cs.map((x) => soDig(x.rawValue)).find((x) => x.length === 44);
+        if (!cod) { $('#blR', f).textContent = 'Não achei o código de barras na foto. Tente mais perto, com boa luz, ou digite a linha.'; return; }
+        $('#blT', f).value = cod; mostra();
+      } catch (e) { $('#blR', f).textContent = 'Não deu para ler a foto: ' + (e.message || e); }
+    };
+  });
+  if (!r) return;
+  const fd = $('#fd'); if (!fd) return;
+  if (r.valor) fd.amount.value = String(r.valor.toFixed(2)).replace('.', ',');
+  if (r.venc && fd.due_date) { fd.due_date.value = r.venc; fd.due_date.dispatchEvent(new Event('change')); }
+  if (!fd.description.value.trim()) fd.description.value = r.tipo === 'conta' ? r.nome : 'Boleto';
+  if (!fd.supplier.value.trim() && r.tipo === 'boleto') fd.supplier.value = '';
+  fd.notes.value = [fd.notes.value.trim(), (r.tipo === 'conta' ? 'Código: ' : 'Boleto ' + r.nome + ' · código de barras: ') + r.codigo].filter(Boolean).join('\n');
+  aviso('Valor e vencimento preenchidos. Confira e complete o fornecedor.');
+}
+
+// ---------- Aviso do certificado A1 (o dono digita só a validade) ----------
+function p8AvisoCertificado(alvo) {
+  const v = S.empresa?.cert_a1_validade; if (!v || !alvo || !(ehAdmin() || pode('emitir_nfe'))) return;
+  const n = diasAte(v); if (n > 30) return;
+  const cor = n <= 5 ? 'var(--red)' : n <= 15 ? '#b26a00' : 'var(--ink)';
+  const div = document.createElement('div'); div.className = 'card p8-cert';
+  div.innerHTML = `<b style="color:${cor}">🔐 Certificado digital A1 ${n < 0 ? 'VENCIDO em ' + dataBR(v) : n === 0 ? 'vence HOJE' : `vence em ${n} dia${n === 1 ? '' : 's'} (${dataBR(v)})`}</b><br><small>Sem ele não sai NF-e nem NFS-e. Renove com a certificadora, instale no computador de emitir e atualize a data em <a href="#/admin/nfe">Admin › NF-e</a>.</small>`;
+  alvo.prepend(div);
+}
+function p8CampoCertificado() {
+  const v = S.empresa?.cert_a1_validade || '';
+  return `<div class="card"><h2 style="margin-top:0">🔐 Validade do certificado A1 (para o aviso)</h2><p class="dica" style="margin-top:0">Digite só a <b>data de validade</b>. O sistema avisa no Início com 30, 15 e 5 dias. O certificado e a senha nunca entram no sistema.</p>
+    <div class="linha"><div style="flex:0 1 220px"><label>Válido até</label><input id="certV" type="date" value="${esc(v)}"></div><div style="flex:0 0 auto;align-self:flex-end"><button type="button" class="btn pri" id="certS">Salvar data</button></div></div></div>`;
+}
+function p8LigarCertificado() {
+  if (!$('#certS')) return;
+  $('#certS').onclick = async () => { const v = $('#certV').value || null;
+    try { await ok(sb.from('company_settings').update({ cert_a1_validade: v }).eq('id', 1)); S.empresa = { ...S.empresa, cert_a1_validade: v }; aviso(v ? 'Data salva: aviso a partir de 30 dias antes.' : 'Data apagada.'); } catch (e) { falhou(e); } };
+}
+
+// ---------- Datas por segmento (Oportunidades da semana) ----------
+// Datas comemorativas fixas, boas para lembrar o cliente do segmento. Confira antes de divulgar.
+const P8_DATAS = [
+  ['01-20', 'Dia do Farmacêutico', ['Clínicas e saúde']], ['03-08', 'Dia Internacional da Mulher', ['Salões e estética', 'Academias e esportes']],
+  ['04-07', 'Dia Mundial da Saúde', ['Clínicas e saúde']], ['04-25', 'Dia do Contabilista', ['Escritórios']], ['05-05', 'Dia Mundial da Higiene das Mãos', ['Clínicas e saúde', 'Escolas e creches', 'Restaurantes e lanchonetes']],
+  ['05-12', 'Dia da Enfermagem', ['Clínicas e saúde']], ['05-16', 'Dia do Gari', ['Empresas de limpeza', 'Órgãos públicos']], ['07-16', 'Dia do Comerciante', ['Mercados e padarias']],
+  ['07-25', 'Dia do Motorista', ['Transporte', 'Lava-jatos e oficinas']], ['07-28', 'Dia do Agricultor', ['Agro e fazendas']], ['08-11', 'Dia do Advogado', ['Escritórios']],
+  ['08-27', 'Dia do Psicólogo', ['Clínicas e saúde']], ['08-31', 'Dia do Nutricionista', ['Clínicas e saúde', 'Indústria de alimentos']], ['09-01', 'Dia do Profissional de Educação Física', ['Academias e esportes']],
+  ['09-09', 'Dia do Médico Veterinário', ['Veterinárias e pet']], ['09-15', 'Dia do Cliente', null], ['10-04', 'Dia dos Animais', ['Veterinárias e pet']],
+  ['10-13', 'Dia do Fisioterapeuta', ['Clínicas e saúde']], ['10-15', 'Dia do Professor', ['Escolas e creches']], ['10-18', 'Dia do Médico', ['Clínicas e saúde']],
+  ['10-25', 'Dia do Dentista', ['Clínicas e saúde']], ['11-30', 'Dia do Síndico', ['Condomínios']], ['12-11', 'Dia do Engenheiro', ['Construção', 'Indústria']],
+];
+function p8DatasSegmento(alvo, quem) {
+  const h = hoje(), ano = Number(h.slice(0, 4));
+  const ls = P8_DATAS.map(([md, nome, segs]) => { let d = ano + '-' + md; if (d < h) d = ano + 1 + '-' + md; return { d, nome, segs, falta: p8Dias(h, d) }; }).filter((x) => x.falta <= 45).sort((a, b) => a.falta - b.falta);
+  alvo.innerHTML = `<div class="card"><h2 style="margin-top:0">🎈 Datas por segmento (próximos 45 dias)</h2><p class="dica" style="margin-top:0">Boa desculpa para chamar o cliente com uma mensagem e uma oferta. Confira a data antes de divulgar.</p>
+    ${ls.length ? ls.map((x, k) => `<div class="op-ev"><div><b>${esc(x.nome)}</b> <small>${dataBR(x.d)} · ${x.falta === 0 ? 'hoje' : 'faltam ' + x.falta + ' dia' + (x.falta === 1 ? '' : 's')}</small><br><small><b>Para:</b> ${x.segs ? x.segs.map(esc).join(', ') : 'todos os clientes'}</small></div>${x.segs ? `<div class="acoes" style="margin-top:6px"><button class="btn" data-dsq="${k}">👥 Clientes</button></div><div class="op-quem" id="opD-${k}"></div>` : ''}</div>`).join('') : '<p class="vazio">Nenhuma data nos próximos 45 dias.</p>'}</div>`;
+  $$('[data-dsq]', alvo).forEach((b) => (b.onclick = () => quem($('#opD-' + b.dataset.dsq), [], ls[b.dataset.dsq].segs)));
 }
 
 rotear();
