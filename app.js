@@ -10533,14 +10533,15 @@ function graficoSaldo(el, dias) {
 // Link próprio de cada cliente (Clientes › cliente › 🔗 Link de pedido). O pedido entra como orçamento em rascunho.
 async function dialogoLinkPedido(c) {
   const desenhar = async () => {
-    const ls = await ok(sb.from('pedido_links').select('*').eq('client_id', c.id).eq('ativo', true).order('criado_em', { ascending: false }).limit(1));
-    const l = ls[0], url = l ? location.origin + location.pathname + '#/p/' + l.token : '';
+    const [ls, cv] = await Promise.all([ok(sb.from('pedido_links').select('*').eq('client_id', c.id).eq('ativo', true).order('criado_em', { ascending: false }).limit(1)),
+      ok(sb.from('clients').select('link_so_varejo').eq('id', c.id).maybeSingle()).catch(() => null)]);
+    const l = ls[0], url = l ? location.origin + location.pathname + '#/p/' + l.token : '', soVarejo = !!cv?.link_so_varejo;
     const box = $('#lpBox'); if (!box) return;
     box.innerHTML = l ? `<p style="margin-top:0">O cliente abre este link no celular, escolhe os produtos e envia. O pedido chega como <b>orçamento em rascunho</b> (e avisa no celular de quem tem Orçamentos) para conferir estoque, frete e pagamento.</p>
       <input value="${esc(url)}" readonly onfocus="this.select()" style="width:100%">
       <div class="acoes"><button type="button" class="btn azul" id="lpCopia">📋 Copiar link</button><a class="btn" href="${esc(url)}" target="_blank" rel="noopener">Abrir</a><button type="button" class="btn" id="lpNovo" title="O link antigo para de funcionar">🔄 Trocar link</button><button type="button" class="btn perigo" id="lpDesliga">Desativar</button></div>
       <small style="color:var(--muted)">Criado em ${new Date(l.criado_em).toLocaleDateString('pt-BR')} · ${l.pedidos} ${l.pedidos === 1 ? 'pedido' : 'pedidos'}${l.ultimo_acesso ? ' · aberto pela última vez em ' + new Date(l.ultimo_acesso).toLocaleString('pt-BR').slice(0, 17) : ' · ainda não aberto'}</small>`
-      : `<p style="margin-top:0">Gere um link para <b>${esc(c.name)}</b> fazer pedidos sozinho, com os preços de varejo e de atacado (a partir de 6 un. do item). O link não mostra estoque nem custo.</p><button type="button" class="btn pri" id="lpCria">🔗 Criar link de pedido</button>`;
+      : `<p style="margin-top:0">Gere um link para <b>${esc(c.name)}</b> fazer pedidos sozinho, com ${soVarejo ? 'o preço de varejo' : 'os preços de varejo e de atacado (a partir de 6 un. do item)'}. O link não mostra estoque nem custo.</p><button type="button" class="btn pri" id="lpCria">🔗 Criar link de pedido</button>`;
     if ($('#lpCria')) $('#lpCria').onclick = () => criar().catch(falhou);
     if ($('#lpCopia')) $('#lpCopia').onclick = () => navigator.clipboard.writeText(url).then(() => aviso('Link copiado.'), () => aviso('Selecione o link e copie.', true));
     if ($('#lpNovo')) $('#lpNovo').onclick = () => criar(l.token).catch(falhou);
@@ -10574,7 +10575,7 @@ async function telaPedidoCliente(token) {
   let limite = 40, ag = null;
   const carregarAgenda = async () => { try { ag = await ok(sb.rpc('pedido_agenda', { p_token: token })); } catch { ag = null; } quadroEntregasLink(token, ag, carregarAgenda); };
   app.innerHTML = `<div class="pc-topo"><img src="logo.png" alt="HIGIVARO"><div><b>Pedido de ${esc(d.cliente)}</b><small>${esc(d.empresa?.nome || 'HIGIVARO')}${d.empresa?.fone ? ' · WhatsApp ' + esc(d.empresa.fone) : ''}</small></div></div>
-    <p class="dica" style="margin:0 0 10px">Escolha os produtos e as quantidades e toque em <b>Revisar pedido</b>. A partir de <b>${MIN} unidades</b> do mesmo item vale o <b>preço de atacado</b>. A HIGIVARO confirma a disponibilidade, o frete e a forma de pagamento.</p>
+    <p class="dica" style="margin:0 0 10px">Escolha os produtos e as quantidades e toque em <b>Revisar pedido</b>.${d.so_varejo ? '' : ` A partir de <b>${MIN} unidades</b> do mesmo item vale o <b>preço de atacado</b>.`} A HIGIVARO confirma a disponibilidade, o frete e a forma de pagamento.</p>
     <div id="pcEntregas"></div>
     <div class="linha pc-filtros"><input id="pcBusca" placeholder="🔎 Buscar produto (ex.: detergente, papel)" autocomplete="off"><select id="pcGrupo"><option value="">Todas as categorias</option>${grupos.map((g) => `<option>${esc(g)}</option>`).join('')}</select></div>
     <div id="pcLista"></div><div id="pcMais"></div>
