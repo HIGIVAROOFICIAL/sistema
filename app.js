@@ -13770,7 +13770,7 @@ function pfNormLista(txt) {
   const fim = new RegExp(`^(.*?[a-zà-ú].*?)\\s*[-–:=x×]?\\s*\\(?\\s*(\\d+(?:[.,]\\d+)?)\\s*(${PF_EMB})?\\.?\\s*\\)?\\s*$`, 'i');
   return ls.filter((l) => /\d/.test(l) || !PF_LIXO.test(semAcento(l)))
     .map((l) => {
-      l = l.replace(/^(\d+(?:[.,]\d+)?)\s*[x×]\s*/i, '$1 ').replace(/\bdz\b/gi, 'duzia').replace(/(\d+(?:[.,]\d+)?)\s*%/g, '$1porcento');
+      l = pfLimparLinha(l).replace(/(\d)\s*pet\s*$/i, '$1 pct').replace(/^(\d+(?:[.,]\d+)?)\s*[x×]\s*/i, '$1 ').replace(/\bdz\b/gi, 'duzia').replace(/(\d+(?:[.,]\d+)?)\s*%/g, '$1porcento');
       if (/^\d/.test(l)) return l;
       const m = l.match(fim); // "Detergente neutro - 10", "Papel toalha (3 fardos)", "Sabão em pó x5"
       return m ? `${m[2]} ${m[3] || ''} ${m[1]}`.replace(/\s+/g, ' ').trim() : l;
@@ -13788,6 +13788,97 @@ async function pfCompartilhado() {
   for (const [k, a] of (meta.arquivos || []).entries()) { const x = await c.match('arq-' + k); if (x) arqs.push(new File([await x.blob()], a.nome || 'arquivo', { type: a.tipo || '' })); }
   await caches.delete('hgv-compartilhado');
   return { texto: [meta.titulo, meta.texto, meta.url].filter(Boolean).join('\n'), arqs };
+}
+// Leitura melhorada (27/12/2026, pedido do dono): a imagem é preparada antes do OCR e o texto é limpo e corrigido
+// pelas palavras do nosso cadastro. Tudo no aparelho.
+// 1) Preparo: aumenta print pequeno, passa para cinza, inverte o modo escuro do WhatsApp e divide pelo fundo
+//    (média local), o que apaga sombra de foto de papel e a cor dos balões.
+async function pfPreparar(arq) {
+  const bmp = await createImageBitmap(arq), lado = Math.max(bmp.width, bmp.height);
+  const z = bmp.width < 1500 ? Math.min(3, 1800 / bmp.width) : Math.min(1, 3200 / lado);
+  const W = Math.max(1, Math.round(bmp.width * z)), H = Math.max(1, Math.round(bmp.height * z));
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const cx = cv.getContext('2d', { willReadFrequently: true }); cx.imageSmoothingQuality = 'high'; cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H); cx.drawImage(bmp, 0, 0, W, H); if (bmp.close) bmp.close();
+  const img = cx.getImageData(0, 0, W, H), d = img.data, n = W * H, g = new Float32Array(n);
+  let soma = 0; for (let i = 0; i < n; i++) { const v = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]; g[i] = v; soma += v; }
+  if (soma / n < 115) for (let i = 0; i < n; i++) g[i] = 255 - g[i]; // modo escuro: letra clara em fundo escuro
+  // média local pela imagem integral (janela ~1/25 do lado menor)
+  const r = Math.max(12, Math.round(Math.min(W, H) / 25)), I = new Float64Array((W + 1) * (H + 1));
+  for (let y = 0; y < H; y++) { let lin = 0; for (let x = 0; x < W; x++) { lin += g[y * W + x]; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + lin; } }
+  const fundo = (x, y) => { const x0 = Math.max(0, x - r), x1 = Math.min(W, x + r + 1), y0 = Math.max(0, y - r), y1 = Math.min(H, y + r + 1); return (I[y1 * (W + 1) + x1] - I[y0 * (W + 1) + x1] - I[y1 * (W + 1) + x0] + I[y0 * (W + 1) + x0]) / ((x1 - x0) * (y1 - y0)); };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, m = Math.max(1, fundo(x, y)), v = Math.min(255, Math.max(0, (g[i] / m) * 255 * 1.08 - 20));
+    d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255;
+  }
+  cx.putImageData(img, 0, 0);
+  return cv;
+}
+// 2) Vocabulário: as palavras das descrições e marcas dos produtos ativos (do pedido sem internet, ou do banco).
+async function pfVocab() {
+  if (S.pfVocab) return S.pfVocab;
+  let ds = (offDados()?.produtos || []).map((p) => `${p[2]} ${p[3]}`);
+  if (!ds.length) ds = (await ok(sb.from('products').select('description,brand').eq('active', true).limit(5000)).catch(() => [])).map((p) => `${p.description} ${p.brand || ''}`);
+  return (S.pfVocab = pfMontarVocab(ds));
+}
+function pfMontarVocab(ds) {
+  const m = new Map();
+  [...ds, 'caixa caixas fardo fardos pacote pacotes unidade unidades litro litros galao galoes duzia rolo rolos frasco frascos kilo quilo gramas metros com sem para agua sanitaria detergente desinfetante sabao sabonete alcool papel toalha higienico guardanapo saco sacos lixo esponja vassoura rodo pano panos balde luva luvas copo copos prato talher multiuso amaciante cloro limpa vidro vidros cera lustra moveis escova flanela liquido neutro lavanda pinho eucalipto limao dupla face folha folhas interfolha bobina refil pedra sanitario odorizador aromatizador inseticida removedor desengordurante tira limo perfumado concentrado branco preto azul verde vermelho pequeno medio grande'].forEach((t) => String(t).toLowerCase().split(/[^a-zà-ú]+/).forEach((w) => { if (w.length >= 3) { const k = semAcento(w); m.set(k, (m.get(k) || 0) + 1); } }));
+  return m;
+}
+function pfDist(a, b, max) { // Damerau-Levenshtein com corte
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let p2 = null, p = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const c = [i]; let menor = i;
+    for (let j = 1; j <= b.length; j++) {
+      let v = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (p2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, p2[j - 2] + 1);
+      c.push(v); menor = Math.min(menor, v);
+    }
+    if (menor > max) return max + 1; p2 = p; p = c;
+  }
+  return p[b.length];
+}
+// 3) Corrige palavra lida errado pela palavra do cadastro mais parecida (só quando a escolha é clara) e
+//    os números trocados por letra ("1O" = 10, "l2" = 12).
+function pfCorrigir(txt, vocab) {
+  let n = 0; const lista = [...vocab.keys()]; if (lista.length < 150) return { txt, n }; // cadastro pequeno demais para corrigir com segurança
+  const out = txt.split('\n').map((ln) => ln.replace(/\b[0-9lIoO]{2,4}\b/g, (w) => (/\d/.test(w) && /[lIoO]/.test(w) && !/^\d+[lL]$/.test(w) ? (n++, w.replace(/[lI]/g, '1').replace(/[oO]/g, '0')) : w))
+    .replace(/[A-Za-zÀ-ú]{4,}/g, (w) => {
+      const k = semAcento(w); if (vocab.has(k)) return w;
+      const max = k.length <= 7 ? 1 : 2; let best = null, bd = max + 1, empate = false;
+      for (const v of lista) { if (Math.abs(v.length - k.length) > max) continue; const dd = pfDist(k, v, max); if (dd < bd || (dd === bd && best && vocab.get(v) > vocab.get(best) * 3)) { bd = dd; best = v; empate = false; } else if (dd === bd && best && vocab.get(best) <= vocab.get(v) * 3) empate = true; }
+      if (best && bd <= max && !empate && best !== k + 's' && best + 's' !== k) { n++; return best; } // plural não é erro de leitura
+      return w;
+    })).join('\n');
+  return { txt: out, n };
+}
+// Linha de print do WhatsApp que não é pedido (cabeçalho, status, caixa de digitar) e a hora no fim do balão.
+const PF_ZAP = /^(online|digitando|gravando|visto por [uú]ltimo|hoje|ontem|mensagem|digite uma mensagem|clique para|toque para|.*criptografia de ponta|mensagens e chamadas)/i;
+const pfLimparLinha = (s) => String(s || '').replace(/\s+/g, ' ').replace(/\s*\b\d{1,2}[:.]\d{2}\s*([✓✔√vVwW/]{1,3})?\s*$/u, '').replace(/[|_~^`´¨]+/g, ' ').trim();
+async function pfLerImagens(arqs) {
+  await carregarScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+  const w = await Tesseract.createWorker('por', 1, L4_OCR), vocab = await pfVocab().catch(() => new Map()), linhas = [];
+  try {
+    for (const [k, arq] of arqs.entries()) {
+      const m = `Lendo a imagem ${k + 1} de ${arqs.length}…`; cargaIni(m);
+      try {
+        const cv = await pfPreparar(arq); let melhor = null;
+        for (const psm of ['4', '6']) { // coluna única e bloco: fica o que der mais itens com mais confiança
+          await w.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: '0' });
+          const { data } = await w.recognize(cv), ls = (data.lines || []).filter((l) => l.confidence >= 35).map((l) => pfLimparLinha(l.text)).filter((s) => s.length >= 2 && !PF_ZAP.test(semAcento(s)));
+          const nota = pfItens(ls.join('\n')).length * 10 + (data.confidence || 0) / 10;
+          if (!melhor || nota > melhor.nota) melhor = { nota, ls };
+        }
+        linhas.push(...melhor.ls);
+      } finally { cargaFim(m); }
+    }
+  } finally { await w.terminate().catch(() => {}); }
+  // linha sem número e sem nenhuma palavra do cadastro (nome do contato, recado) sai
+  const temProduto = (s) => s.toLowerCase().split(/[^a-zà-ú]+/).some((x) => x.length >= 4 && vocab.has(semAcento(x)));
+  const ficam = linhas.filter((s) => /\d/.test(s) || !vocab.size || temProduto(s)); // olha antes de corrigir: nome do contato não vira produto
+  const c = pfCorrigir(ficam.join('\n'), vocab), fim = c.txt;
+  return { texto: fim, corrigidas: c.n };
 }
 async function telaPedidoFoto() {
   const android = /android/i.test(navigator.userAgent);
@@ -13814,10 +13905,16 @@ async function telaPedidoFoto() {
     if (arqs.some((a) => a.size > 40e6)) return aviso('Arquivo grande demais (máximo 40 MB).', true);
     arqs.filter((a) => /^image\//.test(a.type)).forEach((a) => { const u = URL.createObjectURL(a); urls.push(u); $('#pfFotos').insertAdjacentHTML('beforeend', `<a href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="Foto do pedido"></a>`); });
     try {
-      const txt = await carregando('Lendo o pedido…', async () => { const d = await l4LinhasDe(arqs.slice(0, 6)); return l4Texto(d).trim() || (d.soltas || []).map((s) => s.s).join('\n'); });
+      let corrigidas = 0;
+      const txt = await carregando('Lendo o pedido…', async () => {
+        const imgs = arqs.filter((a) => /^image\//.test(a.type) || L4_IMG.test(a.name)).slice(0, 6), docs = arqs.filter((a) => !imgs.includes(a)), partes = [];
+        if (imgs.length) { const r = await pfLerImagens(imgs); corrigidas = r.corrigidas; partes.push(r.texto); }
+        for (const a of docs.slice(0, 3)) { const d = await l4LinhasDe([a]); partes.push(l4Texto(d).trim() || (d.soltas || []).map((x) => x.s).join('\n')); }
+        return partes.filter(Boolean).join('\n').trim();
+      });
       if (!txt) return aviso('Não consegui ler texto neste arquivo. Tire a foto mais de perto, reta e com boa luz, ou digite a lista.', true);
       const ta = $('#pfTxt'); ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + txt;
-      aviso('Pronto. Confira o texto lido (letra de mão pode sair errada) e toque em Procurar os produtos.');
+      aviso(`Pronto.${corrigidas ? ` Corrigi ${corrigidas} palavra${corrigidas > 1 ? 's' : ''} pelo nosso cadastro.` : ''} Confira o texto lido: letra de mão pode sair errada.`);
       await procurar();
     } catch (e) { falhou(e); }
   };
