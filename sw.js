@@ -10,6 +10,20 @@ self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches
 self.addEventListener('activate', (e) => e.waitUntil((async () => { for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k); await self.clients.claim(); })()));
 self.addEventListener('fetch', (e) => {
   const r = e.request, u = new URL(r.url);
+  // "Compartilhar → HIGIVARO" do celular (manifest.json share_target): guarda o texto e os arquivos só neste aparelho
+  // e abre a tela Orçamentos › Pedido do cliente, que lê e apaga. Nada vai para servidor.
+  if (r.method === 'POST' && u.origin === self.location.origin && u.pathname.endsWith('/compartilhar')) {
+    e.respondWith((async () => {
+      try {
+        const f = await r.formData(), arqs = f.getAll('arquivos').filter((a) => a && typeof a !== 'string' && a.size).slice(0, 6);
+        await caches.delete('hgv-compartilhado'); const c = await caches.open('hgv-compartilhado');
+        for (const [k, a] of arqs.entries()) await c.put('arq-' + k, new Response(a, { headers: { 'Content-Type': a.type || 'application/octet-stream' } }));
+        await c.put('meta', new Response(JSON.stringify({ titulo: f.get('titulo') || '', texto: f.get('texto') || '', url: f.get('url') || '', arquivos: arqs.map((a) => ({ nome: a.name, tipo: a.type })) }), { headers: { 'Content-Type': 'application/json' } }));
+      } catch (err) { /* abre a tela mesmo assim */ }
+      return Response.redirect(new URL('./#/orcamentos/pedido-cliente', self.registration.scope).href, 303);
+    })());
+    return;
+  }
   if (r.method !== 'GET' || !(u.origin === self.location.origin || CDN.test(r.url))) return;
   e.respondWith((async () => {
     const c = await caches.open(CACHE);

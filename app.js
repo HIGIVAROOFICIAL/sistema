@@ -100,6 +100,7 @@ const ROTAS = [
   [/^#\/orcamentos$/, () => telaSecao('orcamentos')],
   [/^#\/orcamentos\/(abertos|todos)$/, (m) => telaOrcamentos(m)],
   [/^#\/orcamentos\/recorrentes$/, telaRecorrentes],
+  [/^#\/orcamentos\/pedido-cliente$/, telaPedidoFoto],
   [/^#\/orcamentos\/ordem-compra$/, telaOrdemCompra],
   [/^#\/orcamentos\/concorrente$/, telaCobrirOferta],
   [/^#\/vendas$/, () => telaSecao('vendas')],
@@ -351,7 +352,7 @@ const ICONES = {
 const icone = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONES[n]}</svg>`;
 // Cada área do menu abre com botões grandes de opções sobre o tema (pedido do dono).
 const SECOES = {
-  orcamentos: ['Orçamentos', [['#/orcamento/novo', 'novo', 'Novo orçamento'], ['#/orcamentos/abertos', 'orcamentos', 'Orçamentos em aberto'], ['#/orcamentos/todos', 'lista', 'Todos os orçamentos'], ['#/orcamentos/recorrentes', 'calendario', 'Pedidos recorrentes'], ['#/orcamentos/ordem-compra', 'importar', 'Ler ordem de compra'], ['#/orcamentos/concorrente', 'grafico', 'Cobrir oferta do concorrente'], ['#/pedido-offline', 'nota', 'Pedido sem internet']]],
+  orcamentos: ['Orçamentos', [['#/orcamento/novo', 'novo', 'Novo orçamento'], ['#/orcamentos/pedido-cliente', 'foto', 'Pedido do cliente (foto ou mensagem)'], ['#/orcamentos/abertos', 'orcamentos', 'Orçamentos em aberto'], ['#/orcamentos/todos', 'lista', 'Todos os orçamentos'], ['#/orcamentos/recorrentes', 'calendario', 'Pedidos recorrentes'], ['#/orcamentos/ordem-compra', 'importar', 'Ler ordem de compra'], ['#/orcamentos/concorrente', 'grafico', 'Cobrir oferta do concorrente'], ['#/pedido-offline', 'nota', 'Pedido sem internet']]],
   vendas: ['Vendas', [['#/vendas/lista', 'vendas', 'Vendas do mês'], ['#/financeiro/receber', 'receber', 'A receber (em aberto)'], ['#/vendas/recompra', 'clientes', 'Clientes sumidos'], ['#/vendas/previsao', 'grafico', 'Previsão de vendas'], ['#/vendas/oportunidades', 'calendario', 'Oportunidades da semana (clima e eventos)'], ['#/vendas/devolvidas', 'devolucao', 'Devoluções']]],
   clientes: ['Clientes', [['#/clientes/novo', 'novoCliente', 'Cadastrar novo cliente'], ['#/clientes/lista', 'clientes', 'Clientes cadastrados'], ['#/clientes/prospeccao', 'grafico', 'Prospecção (novos clientes)'], ['#/clientes/prospeccao/removidas', 'cancelada', 'Removidas da prospecção'], ['#/clientes/mapa', 'mapa', 'Mapa e visitas'], ['#/clientes/aniversarios', 'calendario', 'Aniversário do CNPJ'], ['#/clientes/comodato', 'pasta', 'Comodato de equipamentos'], ['#/clientes/sac', 'sac', 'Reclamações (SAC)'], ['#/clientes/credito', 'alerta', 'Crédito dos clientes', 1], ['#/clientes/receita', 'importar', 'Atualizar cadastros pelo CNPJ', 1]]],
   produtos: ['Produtos', [['#/produtos/lista', 'produtos', 'Consultar produtos'], ['#/produtos/estoque', 'alerta', 'Estoque zerado ou baixo'], ['#/produtos/compra', 'lista', 'Pedido de compra'], ['#/produtos/concorrencia', 'preco', 'Preço nos atacarejos'], ['#/produtos/diluicao', 'nota', 'Etiqueta de diluição'], ['#/produtos/descricao', 'nota', 'Descrição técnica'], ['#/produtos/tabela-fornecedor', 'importar', 'Ler tabela do fornecedor', 'ep'], ['#/produtos/contagem', 'lista', 'Contagem de estoque'], ['#/produtos/abc', 'grafico', 'Curva ABC'], ['#/produtos/guia', 'lista', 'Guia de venda'], ['#/produtos/catalogo-segmento', 'nota', 'Catálogo por segmento'], ['#/produtos/anvisa', 'alerta', 'Alertas da ANVISA'], ['#/produtos/validade', 'calendario', 'Próximos do vencimento', 1], ['#/produtos/rastreio', 'lista', 'Rastreio de lote'], ['#/produtos/reservas', 'calendario', 'Reservas de estoque'], ['#/produtos/perdas', 'devolucao', 'Perdas de estoque', 'ep'], ['#/produtos/saude', 'alerta', 'Saúde do cadastro', 'ep'], ['#/produtos/novo', 'novo', 'Cadastrar produto', 'ep'], ['#/produtos/importar', 'importar', 'Importar planilha', 'ep']]],
@@ -13732,6 +13733,129 @@ function p8DatasSegmento(alvo, quem) {
   alvo.innerHTML = `<div class="card"><h2 style="margin-top:0">🎈 Datas por segmento (próximos 45 dias)</h2><p class="dica" style="margin-top:0">Boa desculpa para chamar o cliente com uma mensagem e uma oferta. Confira a data antes de divulgar.</p>
     ${ls.length ? ls.map((x, k) => `<div class="op-ev"><div><b>${esc(x.nome)}</b> <small>${dataBR(x.d)} · ${x.falta === 0 ? 'hoje' : 'faltam ' + x.falta + ' dia' + (x.falta === 1 ? '' : 's')}</small><br><small><b>Para:</b> ${x.segs ? x.segs.map(esc).join(', ') : 'todos os clientes'}</small></div>${x.segs ? `<div class="acoes" style="margin-top:6px"><button class="btn" data-dsq="${k}">👥 Clientes</button></div><div class="op-quem" id="opD-${k}"></div>` : ''}</div>`).join('') : '<p class="vazio">Nenhuma data nos próximos 45 dias.</p>'}</div>`;
   $$('[data-dsq]', alvo).forEach((b) => (b.onclick = () => quem($('#opD-' + b.dataset.dsq), [], ls[b.dataset.dsq].segs)));
+}
+
+// ---------- Orçamento pelo pedido do cliente (27/12/2026, pedido do dono): foto, print, PDF ou mensagem do cliente.
+// Tudo é lido no aparelho (OCR do tesseract e o mesmo intérprete do ditado, vozItens): a foto do cliente nunca vai
+// para a IA nem para servidor. No Android, com o sistema instalado, dá para usar "Compartilhar → HIGIVARO" direto
+// do WhatsApp (manifest.json share_target + sw.js guardam o que veio em 'hgv-compartilhado').
+const PF_EMB = 'un|und|unid|unidades?|cx|cxs|caixas?|fardos?|fd|pct|pcts|pacotes?|gal[aã]o|gal[oõ]es|frascos?|rolos?|pe[cç]as?|kits?|dz|d[uú]zias?';
+const PF_LIXO = /^(oi\b|ola\b|ok\b|att\b|blz\b|bom dia|boa tarde|boa noite|obrigad|grat[oa]\b|segue|pedido|lista\b|orcamento|por favor|atenciosamente|tudo bem|aguardo|valeu|total|subtotal)/i;
+function pfNormLista(txt) {
+  let ls = String(txt || '').replace(/\u00a0/g, ' ').split(/\r?\n/).map((ln) => ln
+    .replace(/^\s*\[[^\]]{4,40}\]\s*[^:]{1,40}:\s*/, '') // "[27/12/2026 10:15] Fulano: " do WhatsApp copiado
+    .replace(/^\s*\d{1,2}[:h]\d{2}\s*[-–]?\s*/, '')
+    .replace(/R\$\s*\d[\d.]*(,\d{1,2})?/gi, ' ') // o preço do cliente não vale: usamos a nossa tabela
+    .replace(/^[\s•\-–—*·>✅☑️✔️▪️▫️◾◽]+/u, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  // numeração da lista (1. 2. 3. ou 1) 2) 3)) só sai quando segue a sequência
+  const nums = ls.map((l) => (l.match(/^(\d{1,2})\s*[.)]\s+\D/) || [])[1]);
+  if (ls.length >= 2 && nums.every((n, k) => Number(n) === k + 1)) ls = ls.map((l) => l.replace(/^\d{1,2}\s*[.)]\s+/, ''));
+  else ls = ls.map((l) => l.replace(/^\d{1,2}\)\s+(?=.*\d)/, ''));
+  const fim = new RegExp(`^(.*?[a-zà-ú].*?)\\s*[-–:=x×]?\\s*\\(?\\s*(\\d+(?:[.,]\\d+)?)\\s*(${PF_EMB})?\\.?\\s*\\)?\\s*$`, 'i');
+  return ls.filter((l) => /\d/.test(l) || !PF_LIXO.test(semAcento(l)))
+    .map((l) => {
+      l = l.replace(/^(\d+(?:[.,]\d+)?)\s*[x×]\s*/i, '$1 ').replace(/\bdz\b/gi, 'duzia').replace(/(\d+(?:[.,]\d+)?)\s*%/g, '$1porcento');
+      if (/^\d/.test(l)) return l;
+      const m = l.match(fim); // "Detergente neutro - 10", "Papel toalha (3 fardos)", "Sabão em pó x5"
+      return m ? `${m[2]} ${m[3] || ''} ${m[1]}`.replace(/\s+/g, ' ').trim() : l;
+    }).map((l) => l.replace(/^(\d+(?:[.,]\d+)?)\s*(und|unds|unid|unids|kits?|pe[cç]as?)\b\.?\s*/i, '$1 un ').replace(/^(\d+(?:[.,]\d+)?)\s*fd\b\.?\s*/i, '$1 fardo ')
+      .replace(/^(\d+(?:[.,]\d+)?)\s*pcts\b\.?\s*/i, '$1 pct ').replace(/^(\d+(?:[.,]\d+)?)\s*cxs\b\.?\s*/i, '$1 cx ').replace(/^(\d+(?:[.,]\d+)?)(cx|un|pct|fardos?|caixas?)\b/i, '$1 $2')).join('\n');
+}
+const pfItens = (txt) => vozItens(pfNormLista(txt));
+function pfCaixa(l) { const n = Number(l.p?.units_per_box) || Number(String(l.p?.box_info || '').match(/(\d+)/)?.[1]) || 0; l.cx = l.x.emb && /caixa|fardo|pacote|fd/.test(l.x.emb) && n > 1 ? n : 0; l.qf = l.cx ? l.x.q * l.cx : l.x.q; }
+// O que veio pelo "Compartilhar" do celular (texto e arquivos), lido uma vez e apagado.
+async function pfCompartilhado() {
+  if (!('caches' in window) || !(await caches.has('hgv-compartilhado'))) return null;
+  const c = await caches.open('hgv-compartilhado'), r = await c.match('meta');
+  if (!r) { await caches.delete('hgv-compartilhado'); return null; }
+  const meta = await r.json(), arqs = [];
+  for (const [k, a] of (meta.arquivos || []).entries()) { const x = await c.match('arq-' + k); if (x) arqs.push(new File([await x.blob()], a.nome || 'arquivo', { type: a.tipo || '' })); }
+  await caches.delete('hgv-compartilhado');
+  return { texto: [meta.titulo, meta.texto, meta.url].filter(Boolean).join('\n'), arqs };
+}
+async function telaPedidoFoto() {
+  const android = /android/i.test(navigator.userAgent);
+  app.innerHTML = `${secao('orcamentos', '#/orcamentos/pedido-cliente')}
+  <div class="card"><h2 style="margin-top:0">📷 Orçamento pelo pedido do cliente</h2>
+    <p class="dica" style="margin-top:0">O cliente mandou a lista por foto, print, PDF ou mensagem? Envie aqui. O sistema lê no próprio aparelho (nada vai para IA), acha os nossos produtos com o preço de varejo ou de atacado (${ATACADO_MIN}+ unidades) e monta o orçamento para você conferir. ${android ? 'No WhatsApp, você também pode tocar em <b>Compartilhar → HIGIVARO</b> na foto ou na mensagem (com o sistema instalado na tela inicial).' : 'No WhatsApp, salve a foto ou copie a mensagem e traga para cá.'}</p>
+    <div style="max-width:420px;position:relative"><label>Cliente (opcional)</label><input id="pfCli" placeholder="Nome, código, telefone ou CNPJ" autocomplete="off"><div id="pfCliR" class="l4-busca"></div></div>
+    <div class="acoes" style="justify-content:flex-start"><button class="btn pri" id="pfCam">📷 Tirar foto</button><button class="btn" id="pfArq">🖼️ Foto, print ou PDF</button><button class="btn" id="pfColar">📋 Colar a mensagem</button></div>
+    <div id="pfFotos" class="pf-fotos"></div>
+    <label>Pedido do cliente <small style="color:var(--muted)">(um produto por linha; dá para corrigir o que foi lido)</small></label>
+    <textarea id="pfTxt" rows="7" placeholder="Ex.:&#10;10 detergente neutro&#10;2 cx papel higiênico&#10;Água sanitária 1 L - 12"></textarea>
+    <div class="acoes" style="justify-content:flex-start"><button class="btn pri" id="pfLer">🔎 Procurar os produtos</button></div></div>
+  <div id="pfRes"></div>`;
+  let cli = null, ls = [], tCli;
+  const pqCli = $('#pfCli'), urls = [];
+  pqCli.oninput = () => { cli = null; clearTimeout(tCli); tCli = setTimeout(async () => {
+    const t = pqCli.value.trim(); if (t.length < 2) { $('#pfCliR').innerHTML = ''; return; }
+    const cs = await buscarClientes(t, 8).catch(() => []);
+    $('#pfCliR').innerHTML = cs.map((c, k) => `<button type="button" class="l4-bp" data-c="${k}"><b>${esc(c.name)}</b><small>${esc(c.code)} · ${esc(c.doc || c.phone || '')}</small></button>`).join('') || '<p class="vazio">Nenhum cliente</p>';
+    $$('#pfCliR [data-c]').forEach((b) => (b.onclick = () => { cli = cs[b.dataset.c]; pqCli.value = `${cli.code} · ${cli.name}`; $('#pfCliR').innerHTML = ''; }));
+  }, 250); };
+  const lerArquivos = async (arqs) => {
+    arqs = [].concat(arqs).filter(Boolean); if (!arqs.length) return;
+    if (arqs.some((a) => a.size > 40e6)) return aviso('Arquivo grande demais (máximo 40 MB).', true);
+    arqs.filter((a) => /^image\//.test(a.type)).forEach((a) => { const u = URL.createObjectURL(a); urls.push(u); $('#pfFotos').insertAdjacentHTML('beforeend', `<a href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="Foto do pedido"></a>`); });
+    try {
+      const txt = await carregando('Lendo o pedido…', async () => { const d = await l4LinhasDe(arqs.slice(0, 6)); return l4Texto(d).trim() || (d.soltas || []).map((s) => s.s).join('\n'); });
+      if (!txt) return aviso('Não consegui ler texto neste arquivo. Tire a foto mais de perto, reta e com boa luz, ou digite a lista.', true);
+      const ta = $('#pfTxt'); ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + txt;
+      aviso('Pronto. Confira o texto lido (letra de mão pode sair errada) e toque em Procurar os produtos.');
+      await procurar();
+    } catch (e) { falhou(e); }
+  };
+  const desenhar = () => {
+    if (!ls.length) { $('#pfRes').innerHTML = ''; return; }
+    let tot = 0, custo = 0;
+    const rows = ls.map((l, k) => {
+      const pr = l.p ? l4Preco(l.p, l.qf) : 0; if (l.usar && l.p) { tot += pr * l.qf; custo += (Number(l.p.cost) || 0) * l.qf; }
+      const atac = l.p && Number(l.qf) >= ATACADO_MIN && Number(l.p.price_wholesale) > 0;
+      const sel = `<select data-p="${k}">${l.sugs.map((p) => `<option value="${p.id}" ${l.p && l.p.id === p.id ? 'selected' : ''}>${esc(p.code)} · ${esc(p.description.slice(0, 60))}${p.brand ? ' · ' + esc(p.brand) : ''}</option>`).join('')}${l.p && !l.sugs.some((p) => p.id === l.p.id) ? `<option value="${l.p.id}" selected>${esc(l.p.code)} · ${esc(l.p.description.slice(0, 60))}</option>` : ''}<option value="" ${l.p ? '' : 'selected'}>— não achei —</option><option value="__busca">🔎 Procurar outro…</option></select>`;
+      return `<div class="pf-item ${l.usar ? '' : 'l4-fora'}"><label class="pf-pediu"><input type="checkbox" data-u="${k}" ${l.usar ? 'checked' : ''}> <span>Pediu: <b>${esc(l.x.fala || l.x.texto)}</b></span></label>
+        ${sel}${l.p && Number(l.p.stock) < Number(l.qf) ? `<small class="selo aberto">estoque ${fq(Number(l.p.stock) || 0)}</small>` : ''}
+        <div class="pf-linha"><span><small>Qtd (un.)</small><input data-q="${k}" inputmode="decimal" class="l4-num" value="${String(l.qf).replace('.', ',')}">${l.cx ? `<small>${fq(l.x.q)} ${esc(l.x.emb)}(s) × ${l.cx}</small>` : l.x.emb ? `<small>${fq(l.x.q)} ${esc(l.x.emb)}(s)?</small>` : ''}</span>
+        <span><small>Preço${atac ? ' (atacado)' : ''}</small><b>${pr ? brl(pr) : '—'}</b></span><span><small>Subtotal</small><b>${pr ? brl(pr * l.qf) : '—'}</b></span></div></div>`;
+    }).join('');
+    const sem = ls.filter((l) => l.usar && !l.p).length;
+    $('#pfRes').innerHTML = `<div class="card"><h2 style="margin-top:0">Conferir os produtos</h2>
+      <p class="dica" style="margin-top:0">${ls.length} ite${ls.length > 1 ? 'ns' : 'm'} lido${ls.length > 1 ? 's' : ''}${sem ? ` · <b>${sem} sem produto</b> (escolha em 🔎 Procurar ou desmarque)` : ''}. Caixa e fardo viram unidades pela quantidade por caixa do cadastro; a partir de ${ATACADO_MIN} unidades do mesmo item entra o preço de atacado.</p>
+      <div class="pf-lista">${rows}</div>
+      <div class="linha" style="margin-top:10px;align-items:center"><div style="flex:1 1 200px"><button class="btn" id="pfMais">＋ Incluir outro produto</button></div>
+      <div class="total" style="flex:0 1 auto">Total ${brl(tot)}<br><small class="custo-interno-linha">🔒 lucro ${brl(tot - custo)}${tot ? ' (' + ((tot - custo) / tot * 100).toFixed(1).replace('.', ',') + '%)' : ''}</small></div></div>
+      <div class="acoes"><button class="btn pri" id="pfMontar">Montar o orçamento</button></div></div>`;
+    $$('#pfRes [data-u]').forEach((c) => (c.onchange = () => { ls[c.dataset.u].usar = c.checked; desenhar(); }));
+    $$('#pfRes [data-q]').forEach((i) => (i.onchange = () => { ls[i.dataset.q].qf = num(i.value) || 1; ls[i.dataset.q].cx = 0; desenhar(); }));
+    $$('#pfRes [data-p]').forEach((s) => (s.onchange = async () => { const l = ls[s.dataset.p];
+      if (s.value === '__busca') { const p = await l4EscolherProduto(l.x.texto.split(' ').slice(0, 3).join(' ')); if (p) l.p = p; } else l.p = l.sugs.find((p) => p.id === s.value) || null;
+      l.usar = !!l.p; pfCaixa(l); desenhar(); }));
+    $('#pfMais').onclick = async () => { const p = await l4EscolherProduto(''); if (!p) return; ls.push({ x: { q: 1, emb: null, texto: p.description, fala: '(incluído por você)' }, sugs: [p], p, usar: true, cx: 0, qf: 1 }); desenhar(); };
+    $('#pfMontar').onclick = () => {
+      const us = ls.filter((l) => l.usar && l.p); if (!us.length) return aviso('Escolha o produto de pelo menos um item.', true);
+      const fora = ls.filter((l) => l.usar && !l.p).map((l) => l.x.fala || l.x.texto);
+      S.clonar = { itens: us.map((l) => ({ product_id: l.p.id, code: l.p.code, description: l.p.description, brand: l.p.brand, unit: l.p.unit, quantity: Number(l.qf), unit_price: l4Preco(l.p, l.qf), _auto: true })),
+        obs: `Pedido recebido do cliente por foto/mensagem em ${dataBR(hoje())}.${fora.length ? ' Não temos: ' + fora.join('; ').slice(0, 300) + '.' : ''}`,
+        msg: `📷 Itens do pedido do cliente (${us.length}).${fora.length ? ` ${fora.length} sem produto ficaram de fora e estão nas observações.` : ''} ${cli ? '' : 'Escolha o cliente, '}confira as quantidades e salve.` };
+      urls.forEach((u) => URL.revokeObjectURL(u));
+      location.hash = '#/orcamento/novo' + (cli ? '?cliente=' + cli.code : '');
+    };
+  };
+  const procurar = async () => {
+    const its = pfItens($('#pfTxt').value);
+    if (!its.length) { ls = []; desenhar(); return aviso('Não achei nenhum produto no texto. Escreva a quantidade e o produto, um por linha.', true); }
+    const sugs = await carregando('Procurando os nossos produtos…', l4Sugestoes(its.map((x) => x.texto)));
+    ls = its.map((x, k) => { const l = { x, sugs: sugs[k], p: sugs[k][0] || null, usar: !!sugs[k][0] }; pfCaixa(l); return l; });
+    desenhar(); $('#pfRes').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  $('#pfCam').onclick = async () => lerArquivos(await l4Arquivo('image/*', false, true));
+  $('#pfArq').onclick = async () => lerArquivos(await l4Arquivo('.pdf,image/*', true));
+  $('#pfColar').onclick = async () => {
+    try { const t = await navigator.clipboard.readText(); if (t.trim()) { $('#pfTxt').value = ($('#pfTxt').value.trim() ? $('#pfTxt').value.trim() + '\n' : '') + t.trim(); return procurar().catch(falhou); } } catch { /* sem permissão: cola à mão */ }
+    $('#pfTxt').focus(); aviso('Toque e segure na caixa de texto e escolha Colar.');
+  };
+  $('#pfLer').onclick = () => procurar().catch(falhou);
+  const sh = await pfCompartilhado().catch(() => null);
+  if (sh) { if (sh.texto.trim()) $('#pfTxt').value = sh.texto.trim(); if (sh.arqs.length) await lerArquivos(sh.arqs); else if (sh.texto.trim()) await procurar().catch(falhou); }
 }
 
 rotear();
