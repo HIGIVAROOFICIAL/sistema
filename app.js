@@ -2795,6 +2795,8 @@ async function telaEditorOrcamento(id, codCliente) {
   itens.forEach((i) => { i._res = resIni[i.product_id] || null; });
   if (id) await conferirPrecosOrcamento(q, itens); // preço do sistema mudou? pergunta antes de editar
   itens.forEach((i) => { const p = pmIni[i.product_id]; if (p) { i._varejo = Number(p.price); i._atacado = Number(p.price_wholesale) || 0; i._custo = Number(p.cost) || 0; i._lotes = lmIni[i.product_id] || []; i._cx = p; if (((q.origem === 'cliente' || q.origem === 'offline' || q.origem === 'site') && q.status === 'rascunho') || i._auto) { i.unit_price = r2(precoAutomatico(i)); i._manual = false; delete i._auto; } else i._manual = Math.abs(Number(i.unit_price) - precoAutomatico(i)) > 0.005; } }); // pedido do link: o vendedor confere com o preço automático (lote)
+  let freteEsc = q.freight_carrier ? { nome: q.freight_carrier, valor: Number(q.freight_value) || 0, dias: q.freight_days } : null;
+  const freteDoTotal = () => ($('#frete') && freteEsc ? freteCobrado({ freight_type: $('#frete').value, freight_value: freteEsc.valor }) : 0);
   const desenhar = () => {
     $('#carrinho').innerHTML = itens.map((i, n) => `<tr><td>${esc(i.description)}<br><small style="color:var(--muted)">${esc(i.code)} · ${esc(i.brand || '')} · ${esc(i.unit || '')}</small>${i._cx ? '<br>' + caixaHtml(i._cx) : ''}
         <br><small class="so-tela" style="color:var(--muted)">📊 estoque <b>${i._cx && i._cx.stock != null ? String(i._cx.stock).replace('.', ',') : '—'}</b>${i._res ? ` · 🔒 ${fq(i._res.qtd)} reservado · livre <b>${fq(Number(i._cx?.stock || 0) - i._res.qtd)}</b>` : ''} · custo un. <b>${precosDoItem(i).c ? brl(precosDoItem(i).c) : '—'}</b></small>${i._res && Number(i.quantity) > Number(i._cx?.stock || 0) - i._res.qtd ? `<br><small style="color:var(--red);font-weight:600" title="Reservado para: ${esc(i._res.quem.join(', '))}">⚠️ passa do estoque livre: ${fq(i._res.qtd)} estão reservados para outros</small>` : ''}
@@ -2811,26 +2813,25 @@ async function telaEditorOrcamento(id, codCliente) {
       desenhar();
     }));
     $$('#carrinho [data-x]').forEach((b) => (b.onclick = () => { itens.splice(b.dataset.x, 1); desenhar(); }));
-    const bruto = itens.reduce((s, i) => s + i.quantity * i.unit_price, 0), pct = num($('#desc').value), liq = bruto * (1 - pct / 100);
+    const bruto = itens.reduce((s, i) => s + i.quantity * i.unit_price, 0), pct = num($('#desc').value), liq = bruto * (1 - pct / 100), fr = freteDoTotal();
     const custo = itens.reduce((s, i) => s + (precosDoItem(i).c || 0) * i.quantity, 0);
-    S.credValor = liq; clearTimeout(S.credT); S.credT = setTimeout(() => S.credOrc && S.credOrc(), 700); // análise de crédito acompanha o total
-    $('#tot').innerHTML = `<small style="font-weight:400;color:var(--muted)">${itens.length} itens · bruto ${brl(bruto)}${pct ? ' · desconto ' + pct + '%' : ''}</small><br>Total ${brl(liq)}
-      <br><small class="custo-interno-linha" title="Só no sistema, não sai no PDF">🔒 Custo ${brl(custo)} · lucro <b style="color:${liq - custo >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(liq - custo)}</b>${liq ? ' (' + (((liq - custo) / liq) * 100).toFixed(1).replace('.', ',') + '%)' : ''}</small>${p8PrazoHtml(liq)}${p8FaixaHtml(bruto, pct)}`;
+    S.credValor = liq + fr; clearTimeout(S.credT); S.credT = setTimeout(() => S.credOrc && S.credOrc(), 700); // análise de crédito acompanha o total
+    $('#tot').innerHTML = `<small style="font-weight:400;color:var(--muted)">${itens.length} itens · bruto ${brl(bruto)}${pct ? ' · desconto ' + pct + '%' : ''}${fr ? ' · frete ' + brl(fr) : ''}</small><br>Total ${brl(liq + fr)}
+      <br><small class="custo-interno-linha" title="Só no sistema, não sai no PDF">🔒 Custo ${brl(custo)} · lucro <b style="color:${liq - custo >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(liq - custo)}</b>${liq ? ' (' + (((liq - custo) / liq) * 100).toFixed(1).replace('.', ',') + '%)' : ''}</small>${p8PrazoHtml(liq + fr)}${p8FaixaHtml(bruto, pct)}`;
     $$('#tot [data-p8faixa]').forEach((b) => (b.onclick = () => { $('#desc').value = String(b.dataset.p8faixa).replace('.', ','); desenhar(); }));
     tambemLeva();
   };
   let tambemLeva = () => {};
   $('#desc').oninput = desenhar;
-  let freteEsc = q.freight_carrier ? { nome: q.freight_carrier, valor: Number(q.freight_value) || 0, dias: q.freight_days } : null;
   // Frete digitado (pedido do dono, 28/12): vale igual ao calculado, grava no orçamento e sai no PDF do mesmo jeito.
   const freteMsg = () => { const m = $('#freteManMsg'); if (!m) return; m.textContent = freteEsc ? `Frete no orçamento: ${freteEsc.nome} · ${brl(freteEsc.valor)}${freteEsc.dias ? ' · prazo ' + diasUteis(freteEsc.dias) : ''}${$('#frete').value === 'CIF' ? '. No CIF fica só como custo interno; o PDF diz que a entrega é pela HIGIVARO.' : '. Sai no PDF.'}` : ''; };
   ['#freteNome', '#freteValor', '#freteDias'].forEach((sel) => ($(sel).oninput = () => {
     const v = $('#freteValor').value.trim(), nome = $('#freteNome').value.trim(), d = parseInt(soDig($('#freteDias').value), 10) || null;
-    freteEsc = v || nome ? { nome: nome || 'Frete', valor: r2(num(v) || 0), dias: d } : null; S.sujo = true; freteMsg();
+    freteEsc = v || nome ? { nome: nome || 'Frete', valor: r2(num(v) || 0), dias: d } : null; S.sujo = true; freteMsg(); desenhar();
     if ($('#freteEsc')) $('#freteEsc').innerHTML = '';
   }));
   const freteRetira = () => { const r = $('#frete').value === 'RETIRA'; $('#cardFrete').hidden = r; };
-  $('#frete').addEventListener('change', () => { freteRetira(); freteMsg(); }); freteRetira(); freteMsg();
+  $('#frete').addEventListener('change', () => { freteRetira(); freteMsg(); desenhar(); }); freteRetira(); freteMsg();
   $('#calcFrete').onclick = async (ev) => {
     if (!itens.length) return aviso('Adicione os produtos antes de calcular o frete.', true);
     let cep = soDig($('#cepEnt').value);
@@ -2846,7 +2847,7 @@ async function telaEditorOrcamento(id, codCliente) {
         ${r.opcoes.filter((o) => o.indisponivel).map((o) => `<tr><td colspan="4" style="color:var(--muted)">${esc(o.nome)}: ${esc(o.indisponivel)}</td></tr>`).join('')}</tbody></table></div>
         <p class="dica" id="freteEsc"></p>`;
       const mostra = () => { $('#freteEsc').innerHTML = freteEsc ? `✅ Frete escolhido: <b>${esc(freteEsc.nome)}</b> · ${brl(freteEsc.valor)}${freteEsc.dias ? ' · prazo ' + diasUteis(freteEsc.dias) : ''} ${$('#frete').value === 'CIF' ? ' — CIF: fica só como custo interno; o PDF mostra apenas que a entrega é pela HIGIVARO' : ' (sai no PDF do orçamento)'}` : 'Escolha uma opção para gravar no orçamento.'; };
-      $$('#resFrete [data-of]').forEach((bt) => (bt.onclick = () => { const o = boas[bt.dataset.of]; freteEsc = { nome: o.nome, valor: o.valor, dias: o.dias || null }; S.sujo = true; $('#freteNome').value = o.nome; $('#freteValor').value = String(o.valor).replace('.', ','); $('#freteDias').value = o.dias || ''; freteMsg(); mostra(); }));
+      $$('#resFrete [data-of]').forEach((bt) => (bt.onclick = () => { const o = boas[bt.dataset.of]; freteEsc = { nome: o.nome, valor: o.valor, dias: o.dias || null }; S.sujo = true; desenhar(); $('#freteNome').value = o.nome; $('#freteValor').value = String(o.valor).replace('.', ','); $('#freteDias').value = o.dias || ''; freteMsg(); mostra(); }));
       mostra();
     } catch (e) { $('#resFrete').innerHTML = ''; falhou(e); }
     b.disabled = false;
@@ -2963,7 +2964,7 @@ async function telaEditorOrcamento(id, codCliente) {
     if (!(await confirmarAbaixoDoCusto(itens, 'salvar', num($('#desc').value)))) return;
     const b = $('#salvar'); b.disabled = true;
     const pct = num($('#desc').value), bruto = itens.reduce((s, i) => s + i.quantity * i.unit_price, 0);
-    const reg = { client_name: $('#nome').value.trim().toUpperCase(), client_doc: $('#doc').value.trim(), client_phone: $('#fone').value.trim(), client_email: $('#email').value.trim(), observations: $('#obs').value.trim(), discount_percent: pct, total: r2(bruto * (1 - pct / 100)), items_count: itens.length, status: 'finalizado', price_table: itens.length && itens.every(ehAtacado) ? 'atacado' : itens.some(ehAtacado) ? null : 'varejo', freight_type: $('#frete').value, payment_method: $('#pagto').value, delivery_cep: soDig($('#cepEnt').value) || null, freight_value: freteEsc && $('#frete').value !== 'RETIRA' ? freteEsc.valor : null, freight_carrier: freteEsc && $('#frete').value !== 'RETIRA' ? freteEsc.nome : null, freight_days: freteEsc && $('#frete').value !== 'RETIRA' ? freteEsc.dias : null };
+    const reg = { client_name: $('#nome').value.trim().toUpperCase(), client_doc: $('#doc').value.trim(), client_phone: $('#fone').value.trim(), client_email: $('#email').value.trim(), observations: $('#obs').value.trim(), discount_percent: pct, total: r2(bruto * (1 - pct / 100) + freteDoTotal()), items_count: itens.length, status: 'finalizado', price_table: itens.length && itens.every(ehAtacado) ? 'atacado' : itens.some(ehAtacado) ? null : 'varejo', freight_type: $('#frete').value, payment_method: $('#pagto').value, delivery_cep: soDig($('#cepEnt').value) || null, freight_value: freteEsc && $('#frete').value !== 'RETIRA' ? freteEsc.valor : null, freight_carrier: freteEsc && $('#frete').value !== 'RETIRA' ? freteEsc.nome : null, freight_days: freteEsc && $('#frete').value !== 'RETIRA' ? freteEsc.dias : null };
     try {
       // Garante o cadastro do cliente (cria com código novo ou atualiza os dados) antes de gravar o orçamento.
       const cli = await salvarCliente(clienteId, { name: reg.client_name, doc: reg.client_doc || null, phone: reg.client_phone || null, email: reg.client_email || null });
@@ -3010,7 +3011,7 @@ async function telaOrcamento(id) {
   <div class="card">${q.price_table ? `<span class="selo ${q.price_table === 'atacado' ? 'aberto' : 'recebido'}">${q.price_table}</span> ` : ""}${q.freight_type ? `<span class="selo" title="${esc(FRETES[q.freight_type] || '')}">${freteSelo(q.freight_type)}</span> ` : ''}${q.freight_type === 'CIF' ? `<span class="selo">🚚 entrega pela HIGIVARO</span>${q.freight_carrier ? ` <small style="color:var(--muted)" title="Só no sistema: não sai no PDF">🔒 custo estimado ${brl(q.freight_value)} (${esc(q.freight_carrier)})</small>` : ''} ` : q.freight_carrier ? `<span class="selo">🚚 ${esc(q.freight_carrier)} · ${brl(q.freight_value)}${q.freight_days ? ' · ' + diasUteis(q.freight_days) : ''} (pago pelo cliente)</span> ` : ''}${q.payment_method ? `<span class="selo">💳 ${esc(q.payment_method)}</span> ` : q.status !== 'vendido' ? '<span class="selo devolvida" title="Edite o orçamento e escolha a forma de pagamento">pagamento a combinar</span> ' : ''}${q.client_code ? `<span class="selo">cliente ${q.client_code}</span> ` : ""}<b>${esc(q.client_name)}</b> ${q.client_doc ? '· ' + esc(q.client_doc) : ''}<br>${esc(q.client_phone || '')} ${esc(q.client_email || '')}<br><small style="color:var(--muted)">${dataBR(q.date)} ${esc(q.time)} · por ${esc(q.employee_name || '')}</small></div>
   ${q.observations ? `<div class="card obs-doc"><b>📝 Informação adicional</b> <small>(sai no PDF)</small><p>${esc(q.observations)}</p></div>` : ''}
   <div id="orcExtra"></div>
-  ${tabelaItens(itens, q.discount_percent)}<div id="custoInterno"></div>
+  ${tabelaItens(itens, q.discount_percent, false, freteCobrado(q))}<div id="custoInterno"></div>
   ${logs.length ? `<h2>Histórico de edições</h2><div class="card">${logs.map((l) => `${new Date(l.created_at).toLocaleString('pt-BR')} · ${esc(l.editor_name)} · ${brl(l.total)}`).join('<br>')}</div>` : ''}`;
   $('#pdf').onclick = () => pdfDocumento('ORÇAMENTO', q, itens).catch(falhou);
   $('#proposta').onclick = () => pdfProposta(q, itens).catch(falhou);
@@ -3034,11 +3035,11 @@ async function telaOrcamento(id) {
   if ($('#histOrc')) $('#histOrc').onclick = () => dialogoHistorico('quotes', id, 'Orçamento nº ' + q.number).catch(falhou);
   if ($('#apagar')) $('#apagar').onclick = async () => { if (!await confirmar('Excluir o orçamento nº ' + q.number + '?\nDá para restaurar em até 30 dias pela Lixeira (Admin).')) return; try { await ok(sb.from('quotes').delete().eq('id', id)); location.hash = '#/orcamentos'; } catch (e) { falhou(e); } };
 }
-function tabelaItens(itens, pct, comDesc = false) {
+function tabelaItens(itens, pct, comDesc = false, frete = 0) {
   const bruto = itens.reduce((s, i) => s + Number(i.quantity) * Number(i.unit_price), 0);
   return `<div class="tabela"><table><thead><tr><th class="esconde-cel">Código</th><th>Produto</th><th class="num">Qtd</th><th class="num">Preço</th><th class="num">Total</th></tr></thead><tbody>
   ${itens.map((i) => `<tr><td class="esconde-cel">${esc(i.code)}</td><td>${esc(i.description)}<br><small style="color:var(--muted)">${esc(i.brand || '')} ${esc(i.unit || '')}</small></td><td class="num">${i.quantity}</td><td class="num">${brl(i.unit_price)}</td><td class="num">${brl(Number(i.quantity) * Number(i.unit_price))}</td></tr>`).join('')}
-  </tbody></table></div><p class="total">${pct ? `<small style="font-weight:400">Bruto ${brl(bruto)} · desconto ${pct}% (−${brl(bruto * pct / 100)})</small><br>` : ''}Total ${brl(bruto * (1 - (pct || 0) / 100))}</p>`;
+  </tbody></table></div><p class="total">${pct || frete ? `<small style="font-weight:400">${pct ? `Bruto ${brl(bruto)} · desconto ${pct}% (−${brl(bruto * pct / 100)})` : `Produtos ${brl(bruto)}`}${frete ? ' · frete ' + brl(frete) : ''}</small><br>` : ''}Total ${brl(bruto * (1 - (pct || 0) / 100) + frete)}</p>`;
 }
 // Preço do sistema x preço do orçamento (SQL 35, pedido do dono em 03/12/2026): quote_items.ref_price guarda o preço
 // do sistema quando o item foi orçado (ou quando o usuário respondeu a esta pergunta). Se o preço do sistema mudou desde
@@ -3169,6 +3170,11 @@ const diasUteis = (n) => { n = Number(n) || 0; return `${n} ${n === 1 ? 'dia út
 const freteCurto = (f) => (f === 'CIF' ? 'CIF (por conta do vendedor)' : f === 'FOB' ? 'FOB (por conta do cliente)' : f === 'RETIRA' ? 'Retirada pelo cliente' : '');
 // Endereço para retirar (o da empresa, se estiver no cadastro).
 const endRetirada = (c) => (c && String(c.address || '').trim() ? ' (' + String(c.address).trim() + ')' : '');
+// Frete cobrado do cliente (pedido do dono, 28/12): no FOB com valor, entra no total do orçamento, da venda e da NF-e.
+// No CIF o valor é custo interno da HIGIVARO e na retirada não há frete.
+const freteCobrado = (d) => (d && d.freight_type === 'FOB' && Number(d.freight_value) > 0 ? Math.round(Number(d.freight_value) * 100) / 100 : 0);
+// Na venda, o frete é o que de fato entrou no total (venda antiga, de antes de 28/12, fica como estava).
+const freteVenda = (v) => { const f = freteCobrado(v); if (!f || v.gross_total == null || v.total == null) return 0; const dif = Math.round((Number(v.total) - Number(v.gross_total) + Number(v.discount_total || 0)) * 100) / 100; return dif > 0 ? Math.min(f, dif) : 0; };
 // Selo do frete nas telas: "retirada pelo cliente" em vez da sigla.
 const freteSelo = (f) => (f === 'RETIRA' ? '🏬 retirada pelo cliente' : 'frete ' + f);
 const diasAtraso = (venc) => Math.floor((new Date(hoje()) - new Date(String(venc).slice(0, 10))) / 864e5);
@@ -3804,7 +3810,7 @@ async function telaVenda(id) {
   ${v.status === 'confirmada' && !v.bonificacao ? `<div class="card"><b>Pagamento</b> ${seloPagamento(v)}<br>
     ${esc(v.payment_method || 'forma não informada')} · vencimento ${dataBR(v.due_date) || '—'}${v.payment_status === 'recebido' ? ` · recebido em ${dataBR(v.received_at)}${v.received_by ? ' por ' + esc(v.received_by) : ''}` : ''}
     <div class="acoes">${v.payment_status === 'aberto' && v.payment_method === 'Pix' ? '<button class="btn azul" id="pixVenda">💠 Pix (QR Code)</button>' : ''}${v.payment_status === 'aberto' ? '<button class="btn pri" id="receber">Marcar como recebido</button><button class="btn" id="vencimento">Mudar vencimento</button>' : ''}</div></div>` : ''}
-  ${tabelaItens(itens, v.discount_percent)}<div id="custoInterno"></div><div id="lotesVenda"></div><div id="anexosVenda"></div>`;
+  ${tabelaItens(itens, v.discount_percent, false, freteVenda(v))}<div id="custoInterno"></div><div id="lotesVenda"></div><div id="anexosVenda"></div>`;
   $('#pdf').onclick = () => pdfDocumento('PEDIDO DE VENDA', v, itens).catch(falhou);
   if (pode('vendas')) quadroAnexos('venda', v.id, $('#anexosVenda'));
   if (pode('vendas')) lotesDaVenda(v, itens, $('#lotesVenda')).catch(() => {});
@@ -6931,20 +6937,24 @@ function montarXmlNFe({ cfg, emp, v, itens, pm, dest, numero, amb, obsNFe = '', 
   const cDV = dvChaveNFe(base), chave = base + cDV;
   const indPres = dest.pres === '9' ? '9' : '1', bon = !!v.bonificacao;
   let vProd = 0, vDesc = 0;
+  // Frete cobrado do cliente: vai em vFrete, rateado pelos itens (a soma dos itens fecha com o total).
+  const vFreteT = bon ? 0 : freteVenda(v), baseRateio = itens.reduce((s, it) => s + (Number(it.quantity) || 0) * (Number(it.unit_price) || 0), 0) || 1;
+  let fretePosto = 0;
   const dets = itens.map((it, k) => {
     const p = pm[it.product_id] || {};
     const q = Number(it.quantity) || 0, vu = Number(it.unit_price) || 0, vp = Math.round(q * vu * 100) / 100, ds = Math.round((Number(it.discount_value) || 0) * 100) / 100;
     vProd += vp; vDesc += ds;
+    const vfr = !vFreteT ? 0 : k === itens.length - 1 ? Math.round((vFreteT - fretePosto) * 100) / 100 : Math.round(vFreteT * vp / baseRateio * 100) / 100; fretePosto += vfr;
     let csosn = String(p.cst || '102'); const orig = String(p.origin ?? '0');
     let cfop = soDig(p.cfop) || '5102'; if (csosn === '500' && cfop === '5102') cfop = '5405';
     // Bonificação: CFOP 5910 e CSOSN 400 (não tributada pelo Simples); produto com ST vai com CSOSN 900 (orientação do contador).
     if (bon) { cfop = '5910'; csosn = csosn === '500' ? '900' : '400'; }
     const ean = gtinValido(p.ean) ? soDig(p.ean) : 'SEM GTIN', un = xmlTxt(it.unit || 'UN', 6) || 'UN';
     const icms = ['102', '103', '300', '400'].includes(csosn) ? `<ICMSSN102><orig>${orig}</orig><CSOSN>${csosn}</CSOSN></ICMSSN102>` : csosn === '500' ? `<ICMSSN500><orig>${orig}</orig><CSOSN>500</CSOSN></ICMSSN500>` : `<ICMSSN900><orig>${orig}</orig><CSOSN>900</CSOSN></ICMSSN900>`;
-    return `<det nItem="${k + 1}"><prod><cProd>${xmlTxt(it.code || p.code || String(k + 1), 60)}</cProd><cEAN>${ean}</cEAN><xProd>${xmlTxt(it.description, 120)}</xProd><NCM>${soDig(p.ncm)}</NCM>${soDig(p.cest).length === 7 ? `<CEST>${soDig(p.cest)}</CEST>` : ''}<CFOP>${cfop}</CFOP><uCom>${un}</uCom><qCom>${nf4(q)}</qCom><vUnCom>${nf4(vu)}</vUnCom><vProd>${nf2(vp)}</vProd><cEANTrib>${ean}</cEANTrib><uTrib>${un}</uTrib><qTrib>${nf4(q)}</qTrib><vUnTrib>${nf4(vu)}</vUnTrib>${ds > 0 ? `<vDesc>${nf2(ds)}</vDesc>` : ''}<indTot>1</indTot></prod>`
+    return `<det nItem="${k + 1}"><prod><cProd>${xmlTxt(it.code || p.code || String(k + 1), 60)}</cProd><cEAN>${ean}</cEAN><xProd>${xmlTxt(it.description, 120)}</xProd><NCM>${soDig(p.ncm)}</NCM>${soDig(p.cest).length === 7 ? `<CEST>${soDig(p.cest)}</CEST>` : ''}<CFOP>${cfop}</CFOP><uCom>${un}</uCom><qCom>${nf4(q)}</qCom><vUnCom>${nf4(vu)}</vUnCom><vProd>${nf2(vp)}</vProd><cEANTrib>${ean}</cEANTrib><uTrib>${un}</uTrib><qTrib>${nf4(q)}</qTrib><vUnTrib>${nf4(vu)}</vUnTrib>${vfr > 0 ? `<vFrete>${nf2(vfr)}</vFrete>` : ''}${ds > 0 ? `<vDesc>${nf2(ds)}</vDesc>` : ''}<indTot>1</indTot></prod>`
       + `<imposto><ICMS>${icms}</ICMS><PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>99</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det>`;
   });
-  vProd = Math.round(vProd * 100) / 100; vDesc = Math.round(vDesc * 100) / 100; const vNF = Math.round((vProd - vDesc) * 100) / 100;
+  vProd = Math.round(vProd * 100) / 100; vDesc = Math.round(vDesc * 100) / 100; const vNF = Math.round((vProd - vDesc + vFreteT) * 100) / 100;
   const ender = (o, tag) => `<${tag}><xLgr>${xmlTxt(o.logradouro, 60)}</xLgr><nro>${xmlTxt(o.numero || 'S/N', 60)}</nro>${o.complemento ? `<xCpl>${xmlTxt(o.complemento, 60)}</xCpl>` : ''}<xBairro>${xmlTxt(o.bairro, 60)}</xBairro><cMun>${o.cMun}</cMun><xMun>${xmlTxt(o.municipio, 60)}</xMun><UF>${o.uf || 'BA'}</UF><CEP>${soDig(o.cep)}</CEP><cPais>1058</cPais><xPais>BRASIL</xPais>${soDig(o.fone).length >= 6 ? `<fone>${soDig(o.fone).slice(0, 14)}</fone>` : ''}</${tag}>`;
   const nomeDest = amb === '2' ? 'NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL' : xmlTxt(dest.nome, 60);
   const emailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(dest.email || '');
@@ -6956,9 +6966,9 @@ function montarXmlNFe({ cfg, emp, v, itens, pm, dest, numero, amb, obsNFe = '', 
     + `<dest>${dest.doc.length === 14 ? `<CNPJ>${dest.doc}</CNPJ>` : `<CPF>${dest.doc}</CPF>`}<xNome>${nomeDest}</xNome>${ender(dest, 'enderDest')}<indIEDest>${dest.ind}</indIEDest>${dest.ind === '1' ? `<IE>${dest.ie}</IE>` : ''}${emailOk ? `<email>${xmlTxt(dest.email, 60)}</email>` : ''}</dest>`
     + `<autXML><CNPJ>${soDig(cfg.contador) .length === 14 ? soDig(cfg.contador) : '13937073000156'}</CNPJ></autXML>`
     + dets.join('')
-    + `<total><ICMSTot><vBC>0.00</vBC><vICMS>0.00</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>${nf2(vProd)}</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>${nf2(vDesc)}</vDesc><vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>${nf2(vNF)}</vNF></ICMSTot></total>`
+    + `<total><ICMSTot><vBC>0.00</vBC><vICMS>0.00</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>${nf2(vProd)}</vProd><vFrete>${nf2(vFreteT)}</vFrete><vSeg>0.00</vSeg><vDesc>${nf2(vDesc)}</vDesc><vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>${nf2(vNF)}</vNF></ICMSTot></total>`
     + `<transp><modFrete>${v.freight_type === 'CIF' ? '0' : v.freight_type === 'FOB' ? '1' : '9'}</modFrete></transp>`
-    + (prazo ? `<cobr><fat><nFat>${numero}</nFat><vOrig>${nf2(vProd)}</vOrig><vDesc>${nf2(vDesc)}</vDesc><vLiq>${nf2(vNF)}</vLiq></fat><dup><nDup>001</nDup><dVenc>${String(v.due_date).slice(0, 10)}</dVenc><vDup>${nf2(vNF)}</vDup></dup></cobr>` : '')
+    + (prazo ? `<cobr><fat><nFat>${numero}</nFat><vOrig>${nf2(vProd + vFreteT)}</vOrig><vDesc>${nf2(vDesc)}</vDesc><vLiq>${nf2(vNF)}</vLiq></fat><dup><nDup>001</nDup><dVenc>${String(v.due_date).slice(0, 10)}</dVenc><vDup>${nf2(vNF)}</vDup></dup></cobr>` : '')
     + `<pag><detPag>${bon ? '' : `<indPag>${prazo ? 1 : 0}</indPag>`}<tPag>${tPag}</tPag>${tPag === '99' ? '<xPag>OUTROS</xPag>' : ''}<vPag>${nf2(bon ? 0 : vNF)}</vPag>${['03', '04'].includes(tPag) ? '<card><tpIntegra>2</tpIntegra></card>' : ''}</detPag></pag>`
     + `<infAdic><infCpl>${xmlTxt('DOCUMENTO EMITIDO POR MEI - NAO GERA DIREITO A CREDITO FISCAL DE ICMS E IPI.' + (bon ? ' REMESSA EM BONIFICACAO, SEM COBRANCA.' : '') + (v.number ? (bon ? (String(v.number).includes(',') ? ' BONIFICACOES N ' : ' BONIFICACAO N ') : String(v.number).includes(',') ? ' VENDAS N ' : ' VENDA N ') + v.number + '.' : '') + (obsNFe ? ' ' + obsNFe : ''), 2000)}</infCpl></infAdic>`
     + (soDig(cfg.fone).length >= 6 ? `<infRespTec><CNPJ>${cnpj}</CNPJ><xContato>${xmlTxt(cfg.razao || 'HIGIVARO', 60)}</xContato><email>${xmlTxt(emp.email || 'higivaroadm@gmail.com', 60)}</email><fone>${soDig(cfg.fone).slice(0, 14)}</fone></infRespTec>` : '')
@@ -10951,12 +10961,14 @@ async function pdfProposta(q, itens) {
   const xT = 210 - M - 78;
   txt('Subtotal', xT + 3, y + 5, { s: 9, c: CINZA }); txt(brl(bruto), 210 - M - 3, y + 5, { s: 9, a: 'right' });
   txt(`Desconto${pct ? ' (' + nf(pct) + '%)' : ''}`, xT + 3, y + 11, { s: 9, c: CINZA }); txt(pct ? '- ' + brl(bruto * pct / 100) : brl(0), 210 - M - 3, y + 11, { s: 9, a: 'right' });
+  const frP = freteCobrado(q); if (frP) { txt('Frete', xT + 3, y + 17, { s: 9, c: CINZA }); txt(brl(frP), 210 - M - 3, y + 17, { s: 9, a: 'right' }); y += 6; }
   pdf.setFillColor(...NAVY); pdf.roundedRect(xT, y + 15, 78, 14, 2.5, 2.5, 'F');
-  txt('TOTAL', xT + 4, y + 23.8, { s: 10, b: true, c: [255, 255, 255] }); txt(brl(bruto * (1 - pct / 100)), 210 - M - 4, y + 24.2, { s: 15, b: true, c: VERDE, a: 'right' });
+  txt('TOTAL', xT + 4, y + 23.8, { s: 10, b: true, c: [255, 255, 255] }); txt(brl(bruto * (1 - pct / 100) + frP), 210 - M - 4, y + 24.2, { s: 15, b: true, c: VERDE, a: 'right' });
+  if (frP) y -= 6;
   // Condições (esquerda dos totais)
   const cond = [
     'Pagamento: ' + (q.payment_method || 'a combinar') + '.',
-    q.freight_type === 'CIF' ? 'Entrega: feita pela HIGIVARO, sem custo de frete.' : q.freight_type === 'RETIRA' ? `Retirada pelo cliente na HIGIVARO, sem custo de frete${endRetirada(c)}.` : q.freight_type === 'FOB' ? `Frete por conta do cliente${q.freight_carrier ? ' (' + q.freight_carrier + (q.freight_value ? ' · ' + brl(q.freight_value) : '') + ')' : ''}.` : 'Entrega: a combinar.',
+    q.freight_type === 'CIF' ? 'Entrega: feita pela HIGIVARO, sem custo de frete.' : q.freight_type === 'RETIRA' ? `Retirada pelo cliente na HIGIVARO, sem custo de frete${endRetirada(c)}.` : q.freight_type === 'FOB' ? `Frete por conta do cliente${q.freight_carrier ? ' (' + q.freight_carrier + (q.freight_value ? ' · ' + brl(q.freight_value) : '') + ')' : ''}${freteCobrado(q) ? ', já somado no total' : ''}.` : 'Entrega: a combinar.',
     `Validade da proposta: ${VALIDADE_ORC_DIAS} dias (até ${dataBR(validade)}).`,
     'Preço de atacado a partir de 6 unidades do mesmo item.',
     ...String(cfg.condicoes || '').split('\n').map((s) => s.trim()).filter(Boolean),
@@ -11052,15 +11064,17 @@ async function pdfDocumento(titulo, doc, itens, empresa) {
   const xT = 210 - M - 78;
   txt('Subtotal', xT + 3, y + 5, { s: 9, c: CINZA }); txt(brl(bruto), 210 - M - 3, y + 5, { s: 9, a: 'right' });
   txt(`Desconto${pct ? ' (' + num(pct) + '%)' : ''}`, xT + 3, y + 11, { s: 9, c: CINZA }); txt(pct ? '- ' + brl(bruto * pct / 100) : brl(0), 210 - M - 3, y + 11, { s: 9, a: 'right', c: pct ? [200, 60, 60] : TINTA });
+  const frD = ehVenda ? freteVenda(doc) : freteCobrado(doc); if (frD) { txt('Frete', xT + 3, y + 17, { s: 9, c: CINZA }); txt(brl(frD), 210 - M - 3, y + 17, { s: 9, a: 'right' }); y += 6; }
   cor('setFillColor', NAVY); pdf.roundedRect(xT, y + 15, 78, 14, 2.5, 2.5, 'F');
   txt('TOTAL', xT + 4, y + 23.8, { s: 10, b: true, c: [255, 255, 255] });
-  txt(brl(bruto * (1 - pct / 100)), 210 - M - 4, y + 24.2, { s: 15, b: true, c: VERDE, a: 'right' });
+  txt(brl(bruto * (1 - pct / 100) + frD), 210 - M - 4, y + 24.2, { s: 15, b: true, c: VERDE, a: 'right' });
+  if (frD) y -= 6;
 
   const lw = xT - M - 6;
   // Frete no documento: CIF não mostra valor (a entrega é da HIGIVARO); FOB mostra transportadora, valor e prazo (pagos pelo cliente).
   const condFrete = doc.freight_type === 'CIF' ? 'Frete CIF: entrega feita pela HIGIVARO, sem custo de frete para o cliente.'
     : doc.freight_type === 'RETIRA' ? `Retirada pelo cliente na HIGIVARO, sem custo de frete${endRetirada(c)}.`
-    : doc.freight_type === 'FOB' ? (doc.freight_carrier ? `Frete FOB (pago pelo cliente): ${doc.freight_carrier} · ${brl(doc.freight_value)}${doc.freight_days ? ' · prazo ' + diasUteis(doc.freight_days) : ''}.` : 'Frete FOB: por conta do cliente (retira ou contrata o transporte).')
+    : doc.freight_type === 'FOB' ? (doc.freight_carrier ? `Frete FOB (pago pelo cliente): ${doc.freight_carrier} · ${brl(doc.freight_value)}${doc.freight_days ? ' · prazo ' + diasUteis(doc.freight_days) : ''}${(ehVenda ? freteVenda(doc) : freteCobrado(doc)) ? ', já somado no total' : ''}.` : 'Frete FOB: por conta do cliente (retira ou contrata o transporte).')
     : 'Entrega: combinada pelo WhatsApp ' + (c.phone || '') + '.';
   // Pagamento: a forma escolhida pelo cliente (venda: com vencimento ou "pago"; orçamento: a combinada no orçamento).
   const condPag = !doc.payment_method ? 'Pagamento: a combinar.'
