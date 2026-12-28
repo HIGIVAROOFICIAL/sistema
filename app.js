@@ -2779,7 +2779,9 @@ async function telaEditorOrcamento(id, codCliente) {
   <div class="card"><h2 style="margin-top:0">🚚 Frete</h2>
     <div class="linha"><div style="flex:0 1 180px"><label>CEP de entrega</label><input id="cepEnt" inputmode="numeric" placeholder="00000-000" value="${esc(q.delivery_cep || '')}"></div><div style="flex:0 0 auto;align-self:flex-end"><button type="button" class="btn azul" id="calcFrete">Calcular frete</button></div></div>
     <small style="color:var(--muted)">Sem CEP, o sistema usa o do CNPJ do cliente. O peso e o volume são estimados pelos produtos.</small>
-    <div id="resFrete">${q.freight_carrier ? `<p class="dica">Frete escolhido: <b>${esc(q.freight_carrier)}</b> · ${brl(q.freight_value)}${q.freight_days ? ' · prazo ' + diasUteis(q.freight_days) : ''}</p>` : ''}</div></div>
+    <div class="linha" style="margin-top:10px"><div style="flex:1 1 200px"><label>Ou digite o frete: transportadora</label><input id="freteNome" placeholder="Ex.: Transportadora Oeste" value="${esc(q.freight_carrier || '')}"></div><div style="flex:0 1 140px"><label>Valor do frete (R$)</label><input id="freteValor" inputmode="decimal" placeholder="0,00" value="${q.freight_carrier && q.freight_value != null ? String(q.freight_value).replace('.', ',') : ''}"></div><div style="flex:0 1 120px"><label>Prazo (dias úteis)</label><input id="freteDias" inputmode="numeric" placeholder="opcional" value="${esc(q.freight_days || '')}"></div></div>
+    <small style="color:var(--muted)" id="freteManMsg"></small>
+    <div id="resFrete"></div></div>
   <div class="acoes"><button class="btn pri grande" id="salvar">Salvar orçamento</button></div></div>`;
   // Os produtos só aparecem depois que o cliente estiver preenchido (nome com pelo menos 3 letras).
   const etapa = () => { const okCli = $('#nome').value.trim().length >= 3; const antes = $('#etapaProd').hidden; $('#etapaProd').hidden = !okCli; $('#avisoCli').hidden = okCli; if (antes && okCli && !id) setTimeout(() => $('#bp').focus(), 50); };
@@ -2820,6 +2822,14 @@ async function telaEditorOrcamento(id, codCliente) {
   let tambemLeva = () => {};
   $('#desc').oninput = desenhar;
   let freteEsc = q.freight_carrier ? { nome: q.freight_carrier, valor: Number(q.freight_value) || 0, dias: q.freight_days } : null;
+  // Frete digitado (pedido do dono, 28/12): vale igual ao calculado, grava no orçamento e sai no PDF do mesmo jeito.
+  const freteMsg = () => { const m = $('#freteManMsg'); if (!m) return; m.textContent = freteEsc ? `Frete no orçamento: ${freteEsc.nome} · ${brl(freteEsc.valor)}${freteEsc.dias ? ' · prazo ' + diasUteis(freteEsc.dias) : ''}${$('#frete').value === 'CIF' ? '. No CIF fica só como custo interno; o PDF diz que a entrega é pela HIGIVARO.' : '. Sai no PDF.'}` : ''; };
+  ['#freteNome', '#freteValor', '#freteDias'].forEach((sel) => ($(sel).oninput = () => {
+    const v = $('#freteValor').value.trim(), nome = $('#freteNome').value.trim(), d = parseInt(soDig($('#freteDias').value), 10) || null;
+    freteEsc = v || nome ? { nome: nome || 'Frete', valor: r2(num(v) || 0), dias: d } : null; S.sujo = true; freteMsg();
+    if ($('#freteEsc')) $('#freteEsc').innerHTML = '';
+  }));
+  $('#frete').addEventListener('change', freteMsg); freteMsg();
   $('#calcFrete').onclick = async (ev) => {
     if (!itens.length) return aviso('Adicione os produtos antes de calcular o frete.', true);
     let cep = soDig($('#cepEnt').value);
@@ -2835,7 +2845,7 @@ async function telaEditorOrcamento(id, codCliente) {
         ${r.opcoes.filter((o) => o.indisponivel).map((o) => `<tr><td colspan="4" style="color:var(--muted)">${esc(o.nome)}: ${esc(o.indisponivel)}</td></tr>`).join('')}</tbody></table></div>
         <p class="dica" id="freteEsc"></p>`;
       const mostra = () => { $('#freteEsc').innerHTML = freteEsc ? `✅ Frete escolhido: <b>${esc(freteEsc.nome)}</b> · ${brl(freteEsc.valor)}${freteEsc.dias ? ' · prazo ' + diasUteis(freteEsc.dias) : ''} ${$('#frete').value === 'CIF' ? ' — CIF: fica só como custo interno; o PDF mostra apenas que a entrega é pela HIGIVARO' : ' (sai no PDF do orçamento)'}` : 'Escolha uma opção para gravar no orçamento.'; };
-      $$('#resFrete [data-of]').forEach((bt) => (bt.onclick = () => { const o = boas[bt.dataset.of]; freteEsc = { nome: o.nome, valor: o.valor, dias: o.dias || null }; S.sujo = true; mostra(); }));
+      $$('#resFrete [data-of]').forEach((bt) => (bt.onclick = () => { const o = boas[bt.dataset.of]; freteEsc = { nome: o.nome, valor: o.valor, dias: o.dias || null }; S.sujo = true; $('#freteNome').value = o.nome; $('#freteValor').value = String(o.valor).replace('.', ','); $('#freteDias').value = o.dias || ''; freteMsg(); mostra(); }));
       mostra();
     } catch (e) { $('#resFrete').innerHTML = ''; falhou(e); }
     b.disabled = false;
