@@ -2769,14 +2769,14 @@ async function telaEditorOrcamento(id, codCliente) {
   <div id="etapaProd" hidden>
   <div class="card"><h2 style="margin-top:0">Produtos</h2>
     <div class="linha" style="margin-bottom:8px"><div style="flex:0 1 300px"><label>Tabela de preço</label><div class="dica" style="margin:0">💲 <b>Automática</b>: até ${ATACADO_MIN - 1} un. = varejo · a partir de ${ATACADO_MIN} un. = atacado</div></div>
-      <div style="flex:0 1 340px"><label>Frete *</label><select id="frete"><option value="">— escolha CIF ou FOB —</option>${Object.entries(FRETES).map(([k, r]) => `<option value="${k}" ${q.freight_type === k ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
+      <div style="flex:0 1 340px"><label>Frete *</label><select id="frete"><option value="">— escolha CIF, FOB ou retirada —</option>${Object.entries(FRETES).map(([k, r]) => `<option value="${k}" ${q.freight_type === k ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
       <div style="flex:0 1 260px"><label>Forma de pagamento *</label><select id="pagto"><option value="">— escolha com o cliente —</option>${FORMAS_ORC.map((f) => `<option ${q.payment_method === f ? 'selected' : ''}>${f}</option>`).join('')}</select></div></div>
     <div id="credPag"></div>
     <div class="l4-bpvoz"><input id="bp" placeholder="Palavras-chave do produto (ex.: detergente 5l) • do mais barato ao mais caro"><button type="button" class="btn" id="vozBtn" title="Ditar os produtos (orçamento por voz)">🎤 Ditar</button></div><div id="sug"></div>
     <div class="tabela" style="margin-top:12px"><table><thead><tr><th>Produto</th><th>Qtd</th><th>Preço un.</th><th class="num">Total</th><th class="num" title="Só no sistema, não sai no PDF">🔒 Custo</th><th></th></tr></thead><tbody id="carrinho"></tbody></table></div>
     <div id="tambemLeva"></div>
     <div class="linha" style="margin-top:12px"><div><label>Desconto (%)</label><input id="desc" inputmode="decimal" value="${String(q.discount_percent || 0).replace('.', ',')}"></div><div class="total" id="tot"></div></div></div>
-  <div class="card"><h2 style="margin-top:0">🚚 Frete</h2>
+  <div class="card" id="cardFrete"><h2 style="margin-top:0">🚚 Frete</h2>
     <div class="linha"><div style="flex:0 1 180px"><label>CEP de entrega</label><input id="cepEnt" inputmode="numeric" placeholder="00000-000" value="${esc(q.delivery_cep || '')}"></div><div style="flex:0 0 auto;align-self:flex-end"><button type="button" class="btn azul" id="calcFrete">Calcular frete</button></div></div>
     <small style="color:var(--muted)">Sem CEP, o sistema usa o do CNPJ do cliente. O peso e o volume são estimados pelos produtos.</small>
     <div class="linha" style="margin-top:10px"><div style="flex:1 1 200px"><label>Ou digite o frete: transportadora</label><input id="freteNome" placeholder="Ex.: Transportadora Oeste" value="${esc(q.freight_carrier || '')}"></div><div style="flex:0 1 140px"><label>Valor do frete (R$)</label><input id="freteValor" inputmode="decimal" placeholder="0,00" value="${q.freight_carrier && q.freight_value != null ? String(q.freight_value).replace('.', ',') : ''}"></div><div style="flex:0 1 120px"><label>Prazo (dias úteis)</label><input id="freteDias" inputmode="numeric" placeholder="opcional" value="${esc(q.freight_days || '')}"></div></div>
@@ -2829,7 +2829,8 @@ async function telaEditorOrcamento(id, codCliente) {
     freteEsc = v || nome ? { nome: nome || 'Frete', valor: r2(num(v) || 0), dias: d } : null; S.sujo = true; freteMsg();
     if ($('#freteEsc')) $('#freteEsc').innerHTML = '';
   }));
-  $('#frete').addEventListener('change', freteMsg); freteMsg();
+  const freteRetira = () => { const r = $('#frete').value === 'RETIRA'; $('#cardFrete').hidden = r; };
+  $('#frete').addEventListener('change', () => { freteRetira(); freteMsg(); }); freteRetira(); freteMsg();
   $('#calcFrete').onclick = async (ev) => {
     if (!itens.length) return aviso('Adicione os produtos antes de calcular o frete.', true);
     let cep = soDig($('#cepEnt').value);
@@ -2956,13 +2957,13 @@ async function telaEditorOrcamento(id, codCliente) {
   else if (q._docClone) { $('#doc').value = q._docClone; $('#doc').oninput(); } // ordem de compra lida: cliente pelo CNPJ (lote 4)
   $('#salvar').onclick = async () => {
     if (!$('#nome').value.trim()) return aviso('Informe o nome do cliente.', true);
-    if (!$('#frete').value) { $('#frete').focus(); return aviso('Escolha o frete: CIF (por conta da HIGIVARO) ou FOB (por conta do cliente).', true); }
+    if (!$('#frete').value) { $('#frete').focus(); return aviso('Escolha o frete: CIF (por conta da HIGIVARO), FOB (por conta do cliente) ou retirada pelo cliente.', true); }
     if (!$('#pagto').value) { $('#pagto').focus(); return aviso('Escolha a forma de pagamento combinada com o cliente.', true); }
     if (!itens.length) return aviso('Adicione pelo menos um produto.', true);
     if (!(await confirmarAbaixoDoCusto(itens, 'salvar', num($('#desc').value)))) return;
     const b = $('#salvar'); b.disabled = true;
     const pct = num($('#desc').value), bruto = itens.reduce((s, i) => s + i.quantity * i.unit_price, 0);
-    const reg = { client_name: $('#nome').value.trim().toUpperCase(), client_doc: $('#doc').value.trim(), client_phone: $('#fone').value.trim(), client_email: $('#email').value.trim(), observations: $('#obs').value.trim(), discount_percent: pct, total: r2(bruto * (1 - pct / 100)), items_count: itens.length, status: 'finalizado', price_table: itens.length && itens.every(ehAtacado) ? 'atacado' : itens.some(ehAtacado) ? null : 'varejo', freight_type: $('#frete').value, payment_method: $('#pagto').value, delivery_cep: soDig($('#cepEnt').value) || null, freight_value: freteEsc ? freteEsc.valor : null, freight_carrier: freteEsc ? freteEsc.nome : null, freight_days: freteEsc ? freteEsc.dias : null };
+    const reg = { client_name: $('#nome').value.trim().toUpperCase(), client_doc: $('#doc').value.trim(), client_phone: $('#fone').value.trim(), client_email: $('#email').value.trim(), observations: $('#obs').value.trim(), discount_percent: pct, total: r2(bruto * (1 - pct / 100)), items_count: itens.length, status: 'finalizado', price_table: itens.length && itens.every(ehAtacado) ? 'atacado' : itens.some(ehAtacado) ? null : 'varejo', freight_type: $('#frete').value, payment_method: $('#pagto').value, delivery_cep: soDig($('#cepEnt').value) || null, freight_value: freteEsc && $('#frete').value !== 'RETIRA' ? freteEsc.valor : null, freight_carrier: freteEsc && $('#frete').value !== 'RETIRA' ? freteEsc.nome : null, freight_days: freteEsc && $('#frete').value !== 'RETIRA' ? freteEsc.dias : null };
     try {
       // Garante o cadastro do cliente (cria com código novo ou atualiza os dados) antes de gravar o orçamento.
       const cli = await salvarCliente(clienteId, { name: reg.client_name, doc: reg.client_doc || null, phone: reg.client_phone || null, email: reg.client_email || null });
@@ -3006,7 +3007,7 @@ async function telaOrcamento(id) {
     ${q.status !== 'vendido' && (pode('orcamentos') || pode('vendas')) ? '<button class="btn" id="reservar" title="Separa o estoque destes itens para este cliente">📌 Reservar estoque</button>' : ''}
     ${botaoHistorico('histOrc')}${ehAdmin() && q.status !== 'vendido' ? '<button class="btn perigo" id="apagar">Excluir</button>' : ''}
   </div>
-  <div class="card">${q.price_table ? `<span class="selo ${q.price_table === 'atacado' ? 'aberto' : 'recebido'}">${q.price_table}</span> ` : ""}${q.freight_type ? `<span class="selo" title="${esc(FRETES[q.freight_type] || '')}">frete ${q.freight_type}</span> ` : ''}${q.freight_type === 'CIF' ? `<span class="selo">🚚 entrega pela HIGIVARO</span>${q.freight_carrier ? ` <small style="color:var(--muted)" title="Só no sistema: não sai no PDF">🔒 custo estimado ${brl(q.freight_value)} (${esc(q.freight_carrier)})</small>` : ''} ` : q.freight_carrier ? `<span class="selo">🚚 ${esc(q.freight_carrier)} · ${brl(q.freight_value)}${q.freight_days ? ' · ' + diasUteis(q.freight_days) : ''} (pago pelo cliente)</span> ` : ''}${q.payment_method ? `<span class="selo">💳 ${esc(q.payment_method)}</span> ` : q.status !== 'vendido' ? '<span class="selo devolvida" title="Edite o orçamento e escolha a forma de pagamento">pagamento a combinar</span> ' : ''}${q.client_code ? `<span class="selo">cliente ${q.client_code}</span> ` : ""}<b>${esc(q.client_name)}</b> ${q.client_doc ? '· ' + esc(q.client_doc) : ''}<br>${esc(q.client_phone || '')} ${esc(q.client_email || '')}<br><small style="color:var(--muted)">${dataBR(q.date)} ${esc(q.time)} · por ${esc(q.employee_name || '')}</small></div>
+  <div class="card">${q.price_table ? `<span class="selo ${q.price_table === 'atacado' ? 'aberto' : 'recebido'}">${q.price_table}</span> ` : ""}${q.freight_type ? `<span class="selo" title="${esc(FRETES[q.freight_type] || '')}">${freteSelo(q.freight_type)}</span> ` : ''}${q.freight_type === 'CIF' ? `<span class="selo">🚚 entrega pela HIGIVARO</span>${q.freight_carrier ? ` <small style="color:var(--muted)" title="Só no sistema: não sai no PDF">🔒 custo estimado ${brl(q.freight_value)} (${esc(q.freight_carrier)})</small>` : ''} ` : q.freight_carrier ? `<span class="selo">🚚 ${esc(q.freight_carrier)} · ${brl(q.freight_value)}${q.freight_days ? ' · ' + diasUteis(q.freight_days) : ''} (pago pelo cliente)</span> ` : ''}${q.payment_method ? `<span class="selo">💳 ${esc(q.payment_method)}</span> ` : q.status !== 'vendido' ? '<span class="selo devolvida" title="Edite o orçamento e escolha a forma de pagamento">pagamento a combinar</span> ' : ''}${q.client_code ? `<span class="selo">cliente ${q.client_code}</span> ` : ""}<b>${esc(q.client_name)}</b> ${q.client_doc ? '· ' + esc(q.client_doc) : ''}<br>${esc(q.client_phone || '')} ${esc(q.client_email || '')}<br><small style="color:var(--muted)">${dataBR(q.date)} ${esc(q.time)} · por ${esc(q.employee_name || '')}</small></div>
   ${q.observations ? `<div class="card obs-doc"><b>📝 Informação adicional</b> <small>(sai no PDF)</small><p>${esc(q.observations)}</p></div>` : ''}
   <div id="orcExtra"></div>
   ${tabelaItens(itens, q.discount_percent)}<div id="custoInterno"></div>
@@ -3163,9 +3164,13 @@ document.addEventListener('keydown', (e) => {
   jan.remove();
 });
 // Frete: CIF = por conta da HIGIVARO (remetente); FOB = por conta do cliente (destinatário). Na NF-e: modFrete 0 (CIF) / 1 (FOB).
-const FRETES = { CIF: 'CIF - frete por conta da HIGIVARO (entrega inclusa)', FOB: 'FOB - frete por conta do cliente' };
+const FRETES = { CIF: 'CIF - frete por conta da HIGIVARO (entrega inclusa)', FOB: 'FOB - frete por conta do cliente', RETIRA: 'Retirada pelo cliente (sem frete)' };
 const diasUteis = (n) => { n = Number(n) || 0; return `${n} ${n === 1 ? 'dia útil' : 'dias úteis'}`; };
-const freteCurto = (f) => (f === 'CIF' ? 'CIF (por conta do vendedor)' : f === 'FOB' ? 'FOB (por conta do cliente)' : '');
+const freteCurto = (f) => (f === 'CIF' ? 'CIF (por conta do vendedor)' : f === 'FOB' ? 'FOB (por conta do cliente)' : f === 'RETIRA' ? 'Retirada pelo cliente' : '');
+// Endereço para retirar (o da empresa, se estiver no cadastro).
+const endRetirada = (c) => (c && String(c.address || '').trim() ? ' (' + String(c.address).trim() + ')' : '');
+// Selo do frete nas telas: "retirada pelo cliente" em vez da sigla.
+const freteSelo = (f) => (f === 'RETIRA' ? '🏬 retirada pelo cliente' : 'frete ' + f);
 const diasAtraso = (venc) => Math.floor((new Date(hoje()) - new Date(String(venc).slice(0, 10))) / 864e5);
 // Texto claro do prazo: "Vencida há 3 dias", "Vence hoje" ou "Faltam 34 dias".
 const textoPrazo = (venc) => { const d = diasAtraso(venc); return d > 0 ? `Vencida há ${d} ${d === 1 ? 'dia' : 'dias'}` : d === 0 ? 'Vence hoje' : `Faltam ${-d} ${d === -1 ? 'dia' : 'dias'}`; };
@@ -3792,7 +3797,7 @@ async function telaVenda(id) {
   app.innerHTML = `${barraVoltar('Venda nº ' + esc(v.number) + ' ' + statusSelo(v.status), '#/vendas')}
   <div class="acoes topo"><button class="btn azul" id="pdf">PDF da venda</button><button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button><button class="btn" id="clonarVenda" title="Cria um orçamento novo com os mesmos itens, para outro cliente">📋 Clonar para outro cliente</button>${v.status === 'confirmada' ? '<button class="btn" id="reciboVenda">🧾 Recibo</button><button class="btn" id="etqVenda">🏷️ Etiqueta de envio</button>' : ''}${v.status === 'confirmada' && pode('emitir_nfe') ? '<button class="btn azul" id="emitirNfe">🧾 Emitir NF-e</button><button class="btn azul" id="enviarME">📦 Enviar pelo Melhor Envio</button>' : ''}${v.status === 'confirmada' ? '<button class="btn perigo" id="devolver">Registrar devolução</button>' : ''}<button class="btn" id="sacVenda">📣 Reclamação</button>${botaoHistorico('histVenda')}</div>
   <div id="nfesVenda"></div><div id="enviosVenda"></div>
-  <div class="card">${v.client_code ? `<span class="selo">cliente ${v.client_code}</span> ` : ""}${v.freight_type ? `<span class="selo" title="${esc(FRETES[v.freight_type] || '')}">frete ${v.freight_type}</span> ` : ''}<b>${esc(v.client_name)}</b> ${v.client_doc ? '· ' + esc(v.client_doc) : ''}<br>${esc(v.client_phone || '')} ${esc(v.client_email || '')}<br><small style="color:var(--muted)">${dataBR(v.date)} ${esc(v.time)} · por ${esc(v.employee_name || '')} · orçamento nº <a href="#/orcamento/${v.quote_id}">${esc(v.quote_number)}</a></small>
+  <div class="card">${v.client_code ? `<span class="selo">cliente ${v.client_code}</span> ` : ""}${v.freight_type ? `<span class="selo" title="${esc(FRETES[v.freight_type] || '')}">${freteSelo(v.freight_type)}</span> ` : ''}<b>${esc(v.client_name)}</b> ${v.client_doc ? '· ' + esc(v.client_doc) : ''}<br>${esc(v.client_phone || '')} ${esc(v.client_email || '')}<br><small style="color:var(--muted)">${dataBR(v.date)} ${esc(v.time)} · por ${esc(v.employee_name || '')} · orçamento nº <a href="#/orcamento/${v.quote_id}">${esc(v.quote_number)}</a></small>
   ${v.status === 'devolvida' ? `<p style="color:#9a6700">Devolvida em ${dataBR(v.returned_date)} por ${esc(v.returned_by_name || '')}${v.return_reason ? `<br>Motivo: <b>${esc(v.return_reason)}</b>` : ''}<br>💸 ${v.received_at ? `Recebimento de <b>${brl(v.total)}</b> (recebido em ${dataBR(v.received_at)}) <b>devolvido ao cliente</b> automaticamente.` : 'A venda não tinha sido recebida: o valor saiu do "a receber" automaticamente.'}</p>` : ''}</div>
   ${v.observations ? `<div class="card obs-doc"><b>📝 Informação adicional</b> <small>(sai no PDF)</small><p>${esc(v.observations)}</p></div>` : ''}
   ${v.status === 'confirmada' && v.bonificacao ? `<div class="card"><b>Pagamento</b> ${seloPagamento(v)}<br>Sem cobrança: os produtos saíram como bonificação (fora do faturamento e do "a receber"). A NF-e sai como remessa em bonificação.</div>` : ''}
@@ -10951,7 +10956,7 @@ async function pdfProposta(q, itens) {
   // Condições (esquerda dos totais)
   const cond = [
     'Pagamento: ' + (q.payment_method || 'a combinar') + '.',
-    q.freight_type === 'CIF' ? 'Entrega: feita pela HIGIVARO, sem custo de frete.' : q.freight_type === 'FOB' ? `Frete por conta do cliente${q.freight_carrier ? ' (' + q.freight_carrier + (q.freight_value ? ' · ' + brl(q.freight_value) : '') + ')' : ''}.` : 'Entrega: a combinar.',
+    q.freight_type === 'CIF' ? 'Entrega: feita pela HIGIVARO, sem custo de frete.' : q.freight_type === 'RETIRA' ? `Retirada pelo cliente na HIGIVARO, sem custo de frete${endRetirada(c)}.` : q.freight_type === 'FOB' ? `Frete por conta do cliente${q.freight_carrier ? ' (' + q.freight_carrier + (q.freight_value ? ' · ' + brl(q.freight_value) : '') + ')' : ''}.` : 'Entrega: a combinar.',
     `Validade da proposta: ${VALIDADE_ORC_DIAS} dias (até ${dataBR(validade)}).`,
     'Preço de atacado a partir de 6 unidades do mesmo item.',
     ...String(cfg.condicoes || '').split('\n').map((s) => s.trim()).filter(Boolean),
@@ -11054,6 +11059,7 @@ async function pdfDocumento(titulo, doc, itens, empresa) {
   const lw = xT - M - 6;
   // Frete no documento: CIF não mostra valor (a entrega é da HIGIVARO); FOB mostra transportadora, valor e prazo (pagos pelo cliente).
   const condFrete = doc.freight_type === 'CIF' ? 'Frete CIF: entrega feita pela HIGIVARO, sem custo de frete para o cliente.'
+    : doc.freight_type === 'RETIRA' ? `Retirada pelo cliente na HIGIVARO, sem custo de frete${endRetirada(c)}.`
     : doc.freight_type === 'FOB' ? (doc.freight_carrier ? `Frete FOB (pago pelo cliente): ${doc.freight_carrier} · ${brl(doc.freight_value)}${doc.freight_days ? ' · prazo ' + diasUteis(doc.freight_days) : ''}.` : 'Frete FOB: por conta do cliente (retira ou contrata o transporte).')
     : 'Entrega: combinada pelo WhatsApp ' + (c.phone || '') + '.';
   // Pagamento: a forma escolhida pelo cliente (venda: com vencimento ou "pago"; orçamento: a combinada no orçamento).
