@@ -6,6 +6,9 @@
 //   { acao: "duvida", token, produto, pergunta } (link de pedido do cliente, sem login): responde a dúvida SÓ pela ficha técnica
 //      e pela FDS do produto (item 133), com um trecho copiado da ficha que esta função confere antes de devolver. Vai ao Google
 //      só o texto da ficha do produto e a pergunta. Limite de 40 perguntas por dia em cada link (public.pedido_duvida_pode).
+//   { acao: "pedido", imagens: [...] } (com login e acesso a orçamentos; pedido do dono, 28/12/2026, que autorizou mandar a foto
+//      do pedido do cliente para a IA): lê a lista de produtos e quantidades da foto ou print do pedido. Devolve só os itens:
+//      a IA é instruída a não copiar nome, telefone, documento nem endereço. A busca no nosso cadastro continua no aparelho.
 // Não guarda a foto. A pergunta e a resposta ficam em public.produto_duvidas (para a HIGIVARO ver o que os clientes perguntam).
 import { createClient } from "jsr:@supabase/supabase-js@2.120.1";
 
@@ -53,6 +56,25 @@ const ESQUEMA_FOTO = {
   },
   required: ["descricao"],
 };
+
+const INSTRUCAO_PEDIDO = `Você lê pedidos de compra que clientes mandam para uma distribuidora de produtos de limpeza, higiene e descartáveis no Brasil.
+A imagem pode ser foto de papel escrito à mão, print de conversa do WhatsApp, lista impressa ou foto de quadro.
+Extraia SOMENTE os produtos pedidos, na ordem em que aparecem, com a quantidade. Regras:
+- Não invente produto nem quantidade. Se a quantidade não estiver escrita, use 1 e marque quantidade_incerta=true.
+- Letra difícil: escreva o produto mais provável no ramo de limpeza (ex.: "detergemte" = detergente, "agua sanit" = água sanitária) e marque incerto=true.
+- embalagem: caixa, fardo, pacote, galão, frasco, rolo, dúzia, unidade, saco, balde ou vazio. "cx"=caixa, "fd"=fardo, "pct"=pacote, "dz"=dúzia, "un"=unidade.
+- produto: nome por extenso em português, sem a quantidade e sem a embalagem do pedido, com tipo, fragrância e medida se escritos (ex.: "Detergente neutro 500 ml", "Saco de lixo 100 litros preto").
+- Ignore saudações, nomes de pessoas, telefones, CPF, CNPJ, endereços, datas, horários, preços e totais: NÃO copie nenhum desses dados.
+- Se a imagem não tiver pedido de produtos, devolva a lista vazia.`;
+const ESQUEMA_PEDIDO = {
+  type: "OBJECT",
+  properties: { itens: { type: "ARRAY", items: { type: "OBJECT", properties: {
+    quantidade: { type: "NUMBER" }, embalagem: { type: "STRING" }, produto: { type: "STRING" }, incerto: { type: "BOOLEAN" }, quantidade_incerta: { type: "BOOLEAN" } },
+    required: ["quantidade", "produto"] } } },
+  required: ["itens"],
+};
+// Tira da resposta o que parecer dado pessoal (telefone, CPF/CNPJ, e-mail), por garantia.
+const semPessoal = (t: string) => String(t || "").replace(/\S+@\S+/g, "").replace(/\(?\d{2}\)?\s?9?\d{4}[-\s]?\d{4}/g, "").replace(/\d{2,3}\.?\d{3}\.?\d{3}[\/-]?\d{2,4}-?\d{0,2}/g, "").replace(/\s+/g, " ").trim();
 
 const INSTRUCAO_DUVIDA = `Você é o atendimento de uma distribuidora de produtos de limpeza e responde dúvidas de clientes sobre um produto.
 Responda usando SOMENTE a ficha técnica e a FDS fornecidas. Regras obrigatórias:
@@ -141,6 +163,22 @@ Deno.serve(async (req) => {
       const partes = [{ text: "Fotos da embalagem do produto:" }, ...imgs.map((x) => ({ inlineData: { mimeType: x.slice(5, x.indexOf(";")), data: x.slice(x.indexOf(",") + 1) } }))];
       const g = await gemini(chave, INSTRUCAO_FOTO, ESQUEMA_FOTO, partes);
       return resp(g.ok ? { ok: true, produto: g.dados, modelo: g.modelo } : g);
+    }
+    if (b.acao === "pedido") {
+      const { data: pode } = await usuario.rpc("tem_acesso", { p_area: "orcamentos" });
+      if (!pode) return resp({ ok: false, motivo: "sem acesso a orçamentos" }, 403);
+      if (!chave) return resp({ ok: false, motivo: "sem_chave" });
+      const imgs = (Array.isArray(b.imagens) ? b.imagens : []).filter((x: unknown) => /^data:image\/(jpeg|png|webp);base64,/.test(String(x))).slice(0, 4) as string[];
+      if (!imgs.length) return resp({ ok: false, motivo: "sem a foto" });
+      if (imgs.reduce((t, x) => t + x.length, 0) > 10_000_000) return resp({ ok: false, motivo: "fotos grandes demais" });
+      const partes = [{ text: "Foto(s) do pedido do cliente:" }, ...imgs.map((x) => ({ inlineData: { mimeType: x.slice(5, x.indexOf(";")), data: x.slice(x.indexOf(",") + 1) } }))];
+      const g = await gemini(chave, INSTRUCAO_PEDIDO, ESQUEMA_PEDIDO, partes);
+      if (!g.ok) return resp(g);
+      const its = ((g.dados as { itens?: unknown[] })?.itens || []).slice(0, 80).map((i) => i as Record<string, unknown>).map((i) => ({
+        quantidade: Math.min(99999, Math.max(0, Number(i.quantidade) || 1)), embalagem: semPessoal(String(i.embalagem || "")).slice(0, 20),
+        produto: semPessoal(String(i.produto || "")).slice(0, 120), incerto: !!i.incerto, quantidade_incerta: !!i.quantidade_incerta,
+      })).filter((i) => i.produto.length >= 2);
+      return resp({ ok: true, itens: its, modelo: g.modelo });
     }
     return resp({ ok: false, motivo: "ação desconhecida" }, 400);
   } catch (e) {

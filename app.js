@@ -13898,16 +13898,16 @@ async function telaPedidoFoto() {
   const android = /android/i.test(navigator.userAgent);
   app.innerHTML = `${secao('orcamentos', '#/orcamentos/pedido-cliente')}
   <div class="card"><h2 style="margin-top:0">📷 Orçamento pelo pedido do cliente</h2>
-    <p class="dica" style="margin-top:0">O cliente mandou a lista por foto, print, PDF ou mensagem? Envie aqui. O sistema lê no próprio aparelho (nada vai para IA), acha os nossos produtos com o preço de varejo ou de atacado (${ATACADO_MIN}+ unidades) e monta o orçamento para você conferir. ${android ? 'No WhatsApp, você também pode tocar em <b>Compartilhar → HIGIVARO</b> na foto ou na mensagem (com o sistema instalado na tela inicial).' : 'No WhatsApp, salve a foto ou copie a mensagem e traga para cá.'}</p>
+    <p class="dica" style="margin-top:0">O cliente mandou a lista por foto, print, PDF ou mensagem? Envie aqui. O sistema lê no próprio aparelho e, se a leitura não ficar boa (letra de mão, foto ruim), você toca em <b>✨ Ler a foto com IA</b> (a foto vai para a IA do Google). Depois ele acha os nossos produtos com o preço de varejo ou de atacado (${ATACADO_MIN}+ unidades) e monta o orçamento para você conferir. ${android ? 'No WhatsApp, você também pode tocar em <b>Compartilhar → HIGIVARO</b> na foto ou na mensagem (com o sistema instalado na tela inicial).' : 'No WhatsApp, salve a foto ou copie a mensagem e traga para cá.'}</p>
     <div style="max-width:420px;position:relative"><label>Cliente (opcional)</label><input id="pfCli" placeholder="Nome, código, telefone ou CNPJ" autocomplete="off"><div id="pfCliR" class="l4-busca"></div></div>
     <div class="acoes" style="justify-content:flex-start"><button class="btn pri" id="pfCam">📷 Tirar foto</button><button class="btn" id="pfArq">🖼️ Foto, print ou PDF</button><button class="btn" id="pfColar">📋 Colar a mensagem</button></div>
     <div id="pfFotos" class="pf-fotos"></div>
     <label>Pedido do cliente <small style="color:var(--muted)">(um produto por linha; dá para corrigir o que foi lido)</small></label>
     <textarea id="pfTxt" rows="7" placeholder="Ex.:&#10;10 detergente neutro&#10;2 cx papel higiênico&#10;Água sanitária 1 L - 12"></textarea>
-    <div class="acoes" style="justify-content:flex-start"><button class="btn pri" id="pfLer">🔎 Procurar os produtos</button></div></div>
+    <div class="acoes" style="justify-content:flex-start"><button class="btn pri" id="pfLer">🔎 Procurar os produtos</button><button class="btn" id="pfIA" hidden>✨ Ler a foto com IA</button></div></div>
   <div id="pfRes"></div>`;
   let cli = null, ls = [], tCli;
-  const pqCli = $('#pfCli'), urls = [];
+  const pqCli = $('#pfCli'), urls = [], fotosPF = [];
   pqCli.oninput = () => { cli = null; clearTimeout(tCli); tCli = setTimeout(async () => {
     const t = pqCli.value.trim(); if (t.length < 2) { $('#pfCliR').innerHTML = ''; return; }
     const cs = await buscarClientes(t, 8).catch(() => []);
@@ -13917,6 +13917,7 @@ async function telaPedidoFoto() {
   const lerArquivos = async (arqs) => {
     arqs = [].concat(arqs).filter(Boolean); if (!arqs.length) return;
     if (arqs.some((a) => a.size > 40e6)) return aviso('Arquivo grande demais (máximo 40 MB).', true);
+    arqs.filter((a) => /^image\//.test(a.type) || L4_IMG.test(a.name)).forEach((a) => { if (fotosPF.length < 4) fotosPF.push(a); $('#pfIA').hidden = false; });
     arqs.filter((a) => /^image\//.test(a.type)).forEach((a) => { const u = URL.createObjectURL(a); urls.push(u); $('#pfFotos').insertAdjacentHTML('beforeend', `<a href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="Foto do pedido"></a>`); });
     try {
       let corrigidas = 0;
@@ -13928,7 +13929,27 @@ async function telaPedidoFoto() {
       });
       if (!txt) return aviso('Não consegui ler texto neste arquivo. Tire a foto mais de perto, reta e com boa luz, ou digite a lista.', true);
       const ta = $('#pfTxt'); ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + txt;
-      aviso(`Pronto.${corrigidas ? ` Corrigi ${corrigidas} palavra${corrigidas > 1 ? 's' : ''} pelo nosso cadastro.` : ''} Confira o texto lido: letra de mão pode sair errada.`);
+      aviso(`Pronto.${corrigidas ? ` Corrigi ${corrigidas} palavra${corrigidas > 1 ? 's' : ''} pelo nosso cadastro.` : ''} Confira o texto lido. Se não ficou bom, toque em ✨ Ler a foto com IA.`);
+      await procurar();
+    } catch (e) { falhou(e); }
+  };
+  // IA lendo a foto (pedido do dono, 28/12/2026, que autorizou mandar a foto do pedido do cliente ao Google): função produto-ia,
+  // ação "pedido". Volta só a lista de produtos e quantidades; a busca no nosso cadastro e os preços continuam aqui.
+  $('#pfIA').onclick = async () => {
+    if (!fotosPF.length) return aviso('Envie a foto ou o print do pedido primeiro.', true);
+    try {
+      const r = await carregando('A IA está lendo a foto do pedido…', async () => {
+        const imagens = await Promise.all(fotosPF.map((f) => l4DataUrl(f, 1600)));
+        const { data, error } = await sb.functions.invoke('produto-ia', { body: { acao: 'pedido', imagens } });
+        if (error) throw new Error('A IA não respondeu. Confira a internet e tente de novo.');
+        return data;
+      });
+      if (!r?.ok) return aviso(r?.motivo === 'sem_chave' ? 'A IA não está configurada no sistema (falta a chave do Google).' : r?.motivo === 'limite' ? 'O limite grátis da IA acabou por agora. Tente mais tarde.' : (r?.texto || r?.motivo || 'A IA não conseguiu ler.'), true);
+      const its = r.itens || [];
+      if (!its.length) return aviso('A IA não achou produtos nesta foto.', true);
+      $('#pfTxt').value = its.map((i) => `${String(i.quantidade).replace('.', ',')} ${i.embalagem && !/^unidades?$/i.test(i.embalagem) ? i.embalagem + ' ' : ''}${i.produto}`).join('\n');
+      const duv = its.filter((i) => i.incerto || i.quantidade_incerta).length;
+      aviso(`A IA leu ${its.length} ite${its.length > 1 ? 'ns' : 'm'}.${duv ? ` ${duv} com dúvida na letra ou na quantidade: confira.` : ''}`);
       await procurar();
     } catch (e) { falhou(e); }
   };
