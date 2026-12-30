@@ -160,7 +160,20 @@ const ROTAS = [
   [/^#\/instagram\/([\w-]+)$/, telaPostInstagram],
 ];
 // Telas já no visual novo (visual.css, 30/12/2026): recebem a classe .vd no #app. As demais entram aos poucos.
-const VISUAL_NOVO = /^#\/(orcamento\/|orcamentos\/(abertos|todos)$|vendas\/lista$|venda\/)/;
+const VISUAL_NOVO = /^#\/(orcamento\/|venda\/|(orcamentos|vendas|clientes|produtos|financeiro|logistica|notas|licitacoes)\/)/;
+// Tabela vira cartão no celular (visual.css, .vd-auto): cada célula ganha o nome da coluna e o papel dela no cartão:
+// t = título (cliente, produto…), v = valor em destaque, s = selo da situação, a = botões, r = "rótulo: valor".
+const CARTAO_T = /^(cliente|descri|nome|produto|fornecedor|vendedor|[óo]rg[ãa]o|empresa)/i, CARTAO_V = /^(total|valor|varejo|pre[çc]o)/i, CARTAO_S = /^(situa|status)/i;
+function cartoesTabela(tab) {
+  if (tab.matches('.vd-itens,.vd-lista,.vd-nao') || tab.closest('.dialogo')) return;
+  const ths = [...tab.querySelectorAll('thead tr:last-child th')]; if (ths.length < 2) return;
+  const rot = ths.map((t) => t.textContent.trim()), iT = rot.findIndex((x) => CARTAO_T.test(x)); if (iT < 0) return;
+  const iV = rot.findIndex((x, k) => k !== iT && CARTAO_V.test(x));
+  tab.classList.add('vd-auto');
+  tab.querySelectorAll('tbody tr:not([data-ct])').forEach((tr) => { tr.dataset.ct = '1'; if (tr.cells.length !== ths.length) { tr.classList.add('ct-solta'); return; }
+    [...tr.cells].forEach((td, k) => { td.dataset.p = k === iT ? 't' : k === iV ? 'v' : CARTAO_S.test(rot[k]) ? 's' : !rot[k] ? 'a' : 'r'; if (td.dataset.p === 'r') td.dataset.r = rot[k]; if (!td.textContent.trim() && !td.children.length) td.dataset.p = 'x'; }); });
+}
+new MutationObserver(() => { if (app.classList.contains('vd')) app.querySelectorAll('.tabela').forEach(cartoesTabela); }).observe(app, { childList: true, subtree: true });
 async function rotear() {
   const h = location.hash || '#/';
   app.classList.toggle('vd', VISUAL_NOVO.test(h));
