@@ -233,9 +233,18 @@ let inatT = 0;
 const inatMarcar = () => { try { localStorage.setItem(INATIVO_CHAVE, String(Date.now())); } catch { /* modo privado */ } };
 const inatUltimo = () => { const v = Number(localStorage.getItem(INATIVO_CHAVE) || 0); if (!v) inatMarcar(); return v || Date.now(); };
 async function inatSair() {
-  try { await sb.auth.signOut({ scope: 'local' }); } catch { /* sem internet: a sessão local some do mesmo jeito */ }
-  offLimpar(); S.user = S.perfil = S.empresa = null; S.sujo = false;
-  location.hash = '#/'; await rotear();
+  await sairAgora('local');
+}
+// Sair sempre sai (30/12/2026): se o servidor de login falhar ou passar de 2,5 s, apaga o acesso guardado neste aparelho e
+// recarrega. Antes, com falha ou demora do servidor, o botão não fazia nada e nem avisava.
+async function sairAgora(scope = 'global') {
+  const b = $('#sair'); if (b) { b.disabled = true; $('span', b).textContent = 'Saindo…'; }
+  const certo = await Promise.race([sb.auth.signOut({ scope }).then((r) => !r.error, () => false), new Promise((r) => setTimeout(r, 2500, false))]);
+  try { offLimpar(); } catch { /* modo privado */ }
+  S.user = S.perfil = S.empresa = null; S.sujo = false;
+  if (certo) { location.hash = '#/'; return rotear(); }
+  try { localStorage.removeItem(sb.auth.storageKey); } catch { /* modo privado */ }
+  history.replaceState(null, '', '#/'); location.reload();
 }
 function inatConferir() { if (S.user && !offFila().length && Date.now() - inatUltimo() >= INATIVO_MS) inatSair(); }
 ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach((ev) => addEventListener(ev, () => {
@@ -429,7 +438,7 @@ function montarMenu(h) {
   for (let k = itens.length - 1; k > 0; k--) { const area = itens[k][0].slice(2); if (AREAS.some(([a]) => a === area) && !pode(area)) itens.splice(k, 1); }
   const ativo = (href) => h === href || (href !== '#/' && h.startsWith(href + '/')) || (href === '#/orcamentos' && /^#\/orcamento\/(?!novo)/.test(h)) || (href === '#/vendas' && h.startsWith('#/venda/')) || (href === '#/notas' && h.startsWith('#/nota/')) || (href === '#/financeiro' && h.startsWith('#/financeiro')) || (href === '#/clientes' && h.startsWith('#/clientes'));
   $('#menu').innerHTML = itens.map(([href, t, ic]) => `<a href="${href}" class="${ativo(href) ? 'ativo' : ''}">${icone(ic)}<span>${t}</span></a>`).join('') + `<button id="sair" class="sair">${icone('sair')}<span>Sair</span></button>`;
-  $('#sair').onclick = async () => { await sb.auth.signOut(); offLimpar(); S.user = S.perfil = S.empresa = null; location.hash = '#/'; rotear(); };
+  $('#sair').onclick = async () => { await sairAgora(); };
 }
 
 // ---------- login ----------
@@ -440,7 +449,7 @@ async function garantirAcesso() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { telaLogin(); return false; }
   // Voltou depois de 30 min ou mais sem uso (aba fechada, celular parado): pede o login de novo.
-  if (Date.now() - inatUltimo() >= INATIVO_MS && !offFila().length) { try { await sb.auth.signOut({ scope: 'local' }); } catch { /* sem internet */ } offLimpar(); S.user = S.perfil = S.empresa = null; telaLogin(); return false; }
+  if (Date.now() - inatUltimo() >= INATIVO_MS && !offFila().length) { await sairAgora('local'); return false; }
   S.user = session.user;
   const emp = S.empresa ? null : ok(sb.from('company_settings').select('*').eq('id', 1).maybeSingle()).catch(() => null); // junto com o perfil, para abrir mais rápido
   if (!S.perfil || S.perfil.id !== S.user.id) {
@@ -449,7 +458,7 @@ async function garantirAcesso() {
   if (!S.perfil || !S.perfil.active || S.perfil.access_status !== 'liberado') {
     $('#topo').hidden = false; $('#menu').innerHTML = '';
     app.innerHTML = `<div class="card auth"><h1>Aguardando liberação</h1><p>Seu cadastro (${esc(S.user.email)}) foi recebido. O administrador da HIGIVARO precisa liberar o seu acesso.</p><div class="acoes"><button class="btn" data-recarregar>Já fui liberado</button><button class="btn perigo" id="sairEspera">Sair</button></div></div>`;
-    $('#sairEspera').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+    $('#sairEspera').onclick = () => sairAgora();
     return false;
   }
   if (S.perfil.must_change_password) { telaTrocarSenha(true); return false; }
@@ -500,7 +509,7 @@ function telaLogin(modo = 'entrar') {
 function telaTrocarSenha(obrigatoria) {
   // No primeiro acesso (senha temporária dada pelo administrador) só o logo e o "Sair" ficam visíveis até criar a senha pessoal.
   $('#topo').hidden = !obrigatoria; if (obrigatoria) $('#menu').innerHTML = `<button id="sair" class="sair">${icone('sair')}<span>Sair</span></button>`;
-  if ($('#sair')) $('#sair').onclick = async () => { await sb.auth.signOut(); offLimpar(); S.user = S.perfil = S.empresa = null; location.hash = '#/'; rotear(); };
+  if ($('#sair')) $('#sair').onclick = async () => { await sairAgora(); };
   app.innerHTML = `<div class="auth card"><h1>${obrigatoria ? 'Bem-vindo(a)! Crie a sua senha pessoal' : 'Criar nova senha'}</h1>
     ${obrigatoria ? '<p style="color:var(--muted)">Você entrou com uma <b>senha temporária</b>. Para continuar, crie a sua senha pessoal (mínimo 8 caracteres, diferente da temporária). Só você vai saber essa senha.</p>' : ''}
     <form id="f"><label>Nova senha</label><input name="s1" type="password" minlength="8" required autocomplete="new-password"><label>Repita a senha</label><input name="s2" type="password" minlength="8" required autocomplete="new-password"><div class="acoes"><button class="btn pri grande">Salvar minha senha</button></div></form></div>`;
