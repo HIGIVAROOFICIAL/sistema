@@ -995,6 +995,9 @@ const ehQuimico = (ncm) => { const n = soDig(ncm); return /^(28|29|33|34|38)/.te
 let FOTOS_LISTA = null;
 const fotosLista = async () => FOTOS_LISTA || (FOTOS_LISTA = new Set(await fetch('fotos/lista.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : [])).catch(() => [])));
 
+// Miniatura do produto nas listas e buscas do sistema (30/12/2026). Só na tela: nunca entra em PDF, nem nos itens do orçamento ou da venda. Sem foto, fica o ícone de caixa.
+const fotoMini = (p) => `<span class="ft"><img src="fotos/${encodeURIComponent(p.code)}.jpg" alt="" loading="lazy" data-sem-foto></span>`;
+
 // Consulta pública da Anvisa (saneantes) pelo número: registro (3.XXXX.XXXX) ou processo da notificação (25351.XXXXXX/AAAA-DD).
 const anvisaUrl = (n) => { const d = soDig(n); return d.length >= 15 ? 'https://consultas.anvisa.gov.br/#/saneantes/produtos/q/?numeroProcesso=' + d : d.length >= 9 ? 'https://consultas.anvisa.gov.br/#/saneantes/produtos/q/?numeroRegistro=' + d : null; };
 const DOC_TIPOS = { fds: 'FDS (FISPQ)', ficha: 'Ficha técnica', anvisa: 'Registro / notificação ANVISA', laudo: 'Laudo', outro: 'Outro' };
@@ -1748,7 +1751,7 @@ async function telaProdutos(modo) {
     <div><label>Preço de atacado</label><select id="fAtac"><option value="">Todos</option><option value="sem">Sem preço de atacado</option><option value="com">Com preço de atacado</option></select></div>
     <div style="flex:0 0 auto;align-self:flex-end"><button type="button" class="btn" id="fLimpar">Limpar filtros</button></div></div><p id="fCont" style="color:var(--muted);margin:6px 0 0;font-size:13px"></p>`}
   ${podeEditarProdutos() ? '<p style="color:var(--muted);margin:8px 0 0;font-size:13px">✏️ Dê <b>dois cliques</b> num produto para editar.</p>' : ''}
-  <div id="form"></div><div class="tabela" style="margin-top:12px"><table><thead><tr><th>Código</th><th>Descrição</th><th class="esconde-cel">Marca</th><th>Un.</th><th class="num">Estoque</th><th class="num">Varejo</th><th class="num">Atacado</th></tr></thead><tbody id="lista"></tbody></table></div>`;
+  <div id="form"></div><div class="tabela vd-foto" style="margin-top:12px"><table><thead><tr><th>Código</th><th>Descrição</th><th class="esconde-cel">Marca</th><th>Un.</th><th class="num">Estoque</th><th class="num">Varejo</th><th class="num">Atacado</th></tr></thead><tbody id="lista"></tbody></table></div>`;
   const carregar = async () => {
     let ps;
     if (estoque) {
@@ -1774,7 +1777,7 @@ async function telaProdutos(modo) {
       ps = await ok(q);
       $('#fCont').textContent = `${ps.length} produto(s)${ps.length >= 2000 ? ' (mostrando os 2000 primeiros)' : ''}`;
     }
-    $('#lista').innerHTML = ps.map((p) => `<tr class="${podeEditarProdutos() ? 'clica' : ''}" data-id="${p.id}"><td>${esc(p.code)}</td><td>${esc(p.description)}${p.active === false ? ' <span class="selo devolvida">inativo</span>' : ''}<br>${caixaHtml(p)}</td><td class="esconde-cel">${esc(p.brand)}</td><td>${esc(p.unit)}</td><td class="num" style="${p.stock <= 0 ? 'color:var(--red)' : ''}">${p.stock}</td><td class="num">${brl(p.price)}</td><td class="num">${Number(p.price_wholesale) > 0 ? brl(p.price_wholesale) : '<small style="color:var(--muted)">—</small>'}</td></tr>`).join('') || '<tr><td colspan="7" class="vazio">Nenhum produto.</td></tr>';
+    $('#lista').innerHTML = ps.map((p) => `<tr class="${podeEditarProdutos() ? 'clica' : ''}" data-id="${p.id}"><td>${esc(p.code)}</td><td>${fotoMini(p)}${esc(p.description)}${p.active === false ? ' <span class="selo devolvida">inativo</span>' : ''}<br>${caixaHtml(p)}</td><td class="esconde-cel">${esc(p.brand)}</td><td>${esc(p.unit)}</td><td class="num" style="${p.stock <= 0 ? 'color:var(--red)' : ''}">${p.stock}</td><td class="num">${brl(p.price)}</td><td class="num">${Number(p.price_wholesale) > 0 ? brl(p.price_wholesale) : '<small style="color:var(--muted)">—</small>'}</td></tr>`).join('') || '<tr><td colspan="7" class="vazio">Nenhum produto.</td></tr>';
     // Editar: dois cliques no produto (só administrador ou quem tem "Editar produtos e preços").
     if (podeEditarProdutos()) $$('#lista tr[data-id]').forEach((tr) => { tr.title = 'Dois cliques para editar'; tr.ondblclick = () => { window.getSelection()?.removeAllRanges(); formProduto(ps.find((p) => p.id === tr.dataset.id), carregar); }; });
   };
@@ -2897,7 +2900,7 @@ async function telaEditorOrcamento(id, codCliente) {
     t = setTimeout(async () => {
       const termo = $('#bp').value; if (termo.trim().length < 2) return ($('#sug').innerHTML = '');
       const ps = await buscarProdutos(termo, 25, false, true), atac = false;
-      $('#sug').innerHTML = ps.length ? `<div class="sugestoes">${ps.map((p) => `<div data-id="${p.id}"><b>${esc(p.description)}</b><br><small>${esc(p.code)} · ${esc(p.brand || '')} · estoque ${p.stock} · varejo <b>${brl(p.price)}</b>${Number(p.price_wholesale) > 0 ? ` · atacado <b>${brl(p.price_wholesale)}</b> (${ATACADO_MIN}+ un.)` : ''} · ${caixaHtml(p)}</small></div>`).join('')}</div>` : '<p class="vazio">Nada encontrado.</p>';
+      $('#sug').innerHTML = ps.length ? `<div class="sugestoes">${ps.map((p) => `<div data-id="${p.id}">${fotoMini(p)}<b>${esc(p.description)}</b><br><small>${esc(p.code)} · ${esc(p.brand || '')} · estoque ${p.stock} · varejo <b>${brl(p.price)}</b>${Number(p.price_wholesale) > 0 ? ` · atacado <b>${brl(p.price_wholesale)}</b> (${ATACADO_MIN}+ un.)` : ''} · ${caixaHtml(p)}</small></div>`).join('')}</div>` : '<p class="vazio">Nada encontrado.</p>';
       $$('#sug [data-id]').forEach((d) => (d.onclick = () => addProduto(ps.find((x) => x.id === d.dataset.id))));
     }, 250);
   };
@@ -5957,7 +5960,7 @@ async function revisarNota(dados) {
         const it = itens[inp.closest('[data-k]').dataset.k]; it.busca = inp.value; const box = inp.nextElementSibling;
         if (inp.value.trim().length < 2) return (box.innerHTML = '');
         const ps = await buscarProdutos(inp.value, 10);
-        box.innerHTML = `<div class="sugestoes">${ps.map((p) => `<div data-id="${p.id}"><b>${esc(p.code)} · ${esc(p.description)}</b><br><small>${esc(p.brand || '')} · estoque ${p.stock} · ${brl(p.price)}</small></div>`).join('') || '<div>Nada encontrado</div>'}</div>`;
+        box.innerHTML = `<div class="sugestoes">${ps.map((p) => `<div data-id="${p.id}">${fotoMini(p)}<b>${esc(p.code)} · ${esc(p.description)}</b><br><small>${esc(p.brand || '')} · estoque ${p.stock} · ${brl(p.price)}</small></div>`).join('') || '<div>Nada encontrado</div>'}</div>`;
         box.querySelectorAll('[data-id]').forEach((d) => (d.onclick = () => { it.produto = ps.find((p) => p.id === d.dataset.id); it.acao = 'ligar'; aplicarPercentuais(it, true); desenharItens(); }));
       }, 250); };
     });
@@ -5965,7 +5968,7 @@ async function revisarNota(dados) {
   let ta; $('#addItem').oninput = () => { clearTimeout(ta); ta = setTimeout(async () => {
     const v = $('#addItem').value; if (v.trim().length < 2) return ($('#sugAdd').innerHTML = '');
     const ps = await buscarProdutos(v, 10);
-    $('#sugAdd').innerHTML = `<div class="sugestoes">${ps.map((p) => `<div data-id="${p.id}"><b>${esc(p.code)} · ${esc(p.description)}</b><br><small>${esc(p.brand || '')} · estoque ${p.stock} · custo atual ${p.cost != null ? brl(p.cost) : '—'}</small></div>`).join('') || '<div>Nada encontrado</div>'}</div>`;
+    $('#sugAdd').innerHTML = `<div class="sugestoes">${ps.map((p) => `<div data-id="${p.id}">${fotoMini(p)}<b>${esc(p.code)} · ${esc(p.description)}</b><br><small>${esc(p.brand || '')} · estoque ${p.stock} · custo atual ${p.cost != null ? brl(p.cost) : '—'}</small></div>`).join('') || '<div>Nada encontrado</div>'}</div>`;
     $$('#sugAdd [data-id]').forEach((d) => (d.onclick = () => { const p = ps.find((x) => x.id === d.dataset.id); itens.push({ description: p.description, unit: p.unit, quantity: 1, unit_cost: Number(p.cost || 0), factor: 1, acao: 'ligar', produto: p }); aplicarPercentuais(itens[itens.length - 1], true); $('#addItem').value = ''; $('#sugAdd').innerHTML = ''; desenharItens(); }));
   }, 250); };
   const desenharParcs = () => {
@@ -7181,7 +7184,7 @@ async function telaNFeAvulsa() {
   let tb; $('#aBusca').oninput = () => { clearTimeout(tb); tb = setTimeout(async () => {
     const t = $('#aBusca').value; if (t.trim().length < 2) return ($('#aSug').innerHTML = '');
     const ps = await buscarProdutos(t, 20);
-    $('#aSug').innerHTML = ps.length ? `<div class="sugestoes">${ps.map((p) => `<div data-id="${p.id}"><b>${esc(p.description)}</b><br><small>${esc(p.code)} · ${esc(p.unit || '')} · ${brl(p.price)}${p.ncm ? '' : ' · <span style="color:var(--red)">sem NCM</span>'}</small></div>`).join('')}</div>` : '<p class="vazio">Nada encontrado.</p>';
+    $('#aSug').innerHTML = ps.length ? `<div class="sugestoes">${ps.map((p) => `<div data-id="${p.id}">${fotoMini(p)}<b>${esc(p.description)}</b><br><small>${esc(p.code)} · ${esc(p.unit || '')} · ${brl(p.price)}${p.ncm ? '' : ' · <span style="color:var(--red)">sem NCM</span>'}</small></div>`).join('')}</div>` : '<p class="vazio">Nada encontrado.</p>';
     $$('#aSug [data-id]').forEach((d) => (d.onclick = () => { const p = ps.find((x) => x.id === d.dataset.id); const ja = itens.find((i) => i.product_id === p.id); if (ja) ja.quantity += 1; else itens.push({ product_id: p.id, code: p.code, description: p.description, unit: p.unit, quantity: 1, unit_price: Number(p.price) || 0, discount_value: 0 }); $('#aBusca').value = ''; $('#aSug').innerHTML = ''; S.sujo = true; desenhar(); $('#aBusca').focus(); }));
   }, 250); };
   $('#aEmitir').onclick = async () => {
@@ -8127,7 +8130,7 @@ async function dialogoItemContrato(ctId, it, empenhado = 0) {
     $('#iBusca').oninput = () => { clearTimeout(t); t = setTimeout(async () => {
       const termo = $('#iBusca').value; if (termo.trim().length < 2) return ($('#iSug').innerHTML = '');
       const ps = await buscarProdutos(termo, 15);
-      $('#iSug').innerHTML = `<div class="sugestoes">${ps.map((p) => `<div data-p="${p.id}"><b>${esc(p.description)}</b><br><small>${esc(p.code)} · ${esc(p.brand || '')} · ${esc(p.unit || '')}</small></div>`).join('') || '<p class="vazio">Nada encontrado.</p>'}</div>`;
+      $('#iSug').innerHTML = `<div class="sugestoes">${ps.map((p) => `<div data-p="${p.id}">${fotoMini(p)}<b>${esc(p.description)}</b><br><small>${esc(p.code)} · ${esc(p.brand || '')} · ${esc(p.unit || '')}</small></div>`).join('') || '<p class="vazio">Nada encontrado.</p>'}</div>`;
       $$('#iSug [data-p]').forEach((d) => (d.onclick = () => { const p = ps.find((x) => x.id === d.dataset.p); prod = { id: p.id, code: p.code, description: p.description }; if (!$('#iUn').value.trim()) $('#iUn').value = p.unit || ''; $('#iSug').innerHTML = ''; $('#iBusca').value = ''; liga(); }));
     }, 250); };
   });
@@ -9100,7 +9103,7 @@ function l4EscolherProduto(termo = '') {
     dialogo(`<h2 style="margin-top:0">Escolher o produto</h2><input id="l4Bp" value="${esc(termo)}" placeholder="Palavras-chave do produto"><div id="l4Bs" class="l4-busca"></div>`, 'Fechar', () => true, () => {
       const f = $('.fundo-dialogo:last-child'); let t, ps = [];
       const busca = async () => { const v = $('#l4Bp', f).value; if (v.trim().length < 2) { $('#l4Bs', f).innerHTML = ''; return; } ps = await buscarProdutos(v, 15).catch(() => []);
-        $('#l4Bs', f).innerHTML = ps.map((p, k) => `<button type="button" class="l4-bp" data-k="${k}"><b>${esc(p.description)}</b><small>${esc(p.code)} · ${esc(p.brand || '')} · ${brl(p.price)}</small></button>`).join('') || '<p class="vazio">Nada encontrado.</p>';
+        $('#l4Bs', f).innerHTML = ps.map((p, k) => `<button type="button" class="l4-bp" data-k="${k}">${fotoMini(p)}<b>${esc(p.description)}</b><small>${esc(p.code)} · ${esc(p.brand || '')} · ${brl(p.price)}</small></button>`).join('') || '<p class="vazio">Nada encontrado.</p>';
         $$('[data-k]', f).forEach((b) => (b.onclick = () => { escolha = ps[b.dataset.k]; $('#dOk', f).click(); })); };
       $('#l4Bp', f).oninput = () => { clearTimeout(t); t = setTimeout(busca, 250); }; busca(); setTimeout(() => $('#l4Bp', f).focus(), 50);
     }).then(async () => { if (escolha) { try { const x = await ok(sb.from('products').select('id,code,description,brand,unit,stock,price,price_wholesale,cost,units_per_box,box_info').eq('id', escolha.id).single()); fim(x); } catch { fim(escolha); } } else fim(null); });
@@ -9422,7 +9425,7 @@ async function telaGuiaVenda(id) {
   if (!id) {
     app.innerHTML = `${secao('produtos', '#/produtos/guia')}<div class="card"><h2 style="margin-top:0">📘 Guia de venda</h2><p class="dica dica-aj" style="margin-top:0">Para que serve, como usar, argumentos, quem compra e para quem oferecer agora. Escolha o produto.</p><input id="gvB" placeholder="Palavras-chave do produto"><div id="gvL" class="l4-busca"></div></div>`;
     let t; $('#gvB').oninput = () => { clearTimeout(t); t = setTimeout(async () => { const v = $('#gvB').value; if (v.trim().length < 2) return ($('#gvL').innerHTML = ''); const ps = await buscarProdutos(v, 20).catch(() => []);
-      $('#gvL').innerHTML = ps.map((p) => `<a class="l4-bp" href="#/produtos/guia/${p.id}"><b>${esc(p.description)}</b><small>${esc(p.code)} · ${esc(p.brand || '')} · ${brl(p.price)}</small></a>`).join('') || '<p class="vazio">Nada encontrado.</p>'; }, 250); };
+      $('#gvL').innerHTML = ps.map((p) => `<a class="l4-bp" href="#/produtos/guia/${p.id}">${fotoMini(p)}<b>${esc(p.description)}</b><small>${esc(p.code)} · ${esc(p.brand || '')} · ${brl(p.price)}</small></a>`).join('') || '<p class="vazio">Nada encontrado.</p>'; }, 250); };
     setTimeout(() => $('#gvB').focus(), 50); return;
   }
   app.innerHTML = `${barraVoltar('📘 Guia de venda', '#/produtos/guia')}<p class="vazio">Montando o guia…</p>`;
@@ -12211,7 +12214,7 @@ async function dialogoPerda(pre = {}) {
           let t; $('#pdBusca', f).oninput = () => { clearTimeout(t); t = setTimeout(async () => {
             const v = $('#pdBusca', f).value; if (v.trim().length < 2) return ($('#pdSug', f).innerHTML = '');
             const ps = await buscarProdutos(v, 12, false, true);
-            $('#pdSug', f).innerHTML = `<div class="sugestoes">${ps.map((p) => `<div data-pd="${p.id}"><b>${esc(p.description)}</b><br><small>${esc(p.code)} · estoque ${fq(p.stock)}</small></div>`).join('') || '<p class="vazio">Nada encontrado.</p>'}</div>`;
+            $('#pdSug', f).innerHTML = `<div class="sugestoes">${ps.map((p) => `<div data-pd="${p.id}">${fotoMini(p)}<b>${esc(p.description)}</b><br><small>${esc(p.code)} · estoque ${fq(p.stock)}</small></div>`).join('') || '<p class="vazio">Nada encontrado.</p>'}</div>`;
             $$('[data-pd]', f).forEach((d) => (d.onclick = () => { prod = ps.find((x) => x.id === d.dataset.pd); mostra(); }));
           }, 250); };
           setTimeout(() => $('#pdBusca', f).focus(), 30);
@@ -12335,7 +12338,7 @@ async function telaReservas() {
       $('#rmBusca', f).oninput = () => { clearTimeout(t); t = setTimeout(async () => {
         const v = $('#rmBusca', f).value; if (v.trim().length < 2) return ($('#rmSug', f).innerHTML = '');
         const ps = await buscarProdutos(v, 12, false, true);
-        $('#rmSug', f).innerHTML = `<div class="sugestoes">${ps.map((p) => `<div data-rm="${p.id}"><b>${esc(p.description)}</b><br><small>${esc(p.code)} · estoque ${fq(p.stock)}</small></div>`).join('') || '<p class="vazio">Nada encontrado.</p>'}</div>`;
+        $('#rmSug', f).innerHTML = `<div class="sugestoes">${ps.map((p) => `<div data-rm="${p.id}">${fotoMini(p)}<b>${esc(p.description)}</b><br><small>${esc(p.code)} · estoque ${fq(p.stock)}</small></div>`).join('') || '<p class="vazio">Nada encontrado.</p>'}</div>`;
         $$('[data-rm]', f).forEach((d) => (d.onclick = () => { prod = ps.find((x) => x.id === d.dataset.rm); $('#rmProd', f).innerHTML = `<div class="pd-prod"><span><b>${esc(prod.description)}</b><br><small style="color:var(--muted)">${esc(prod.code)} · estoque ${fq(prod.stock)}</small></span></div>`; $('#rmQtd', f).focus(); }));
       }, 250); };
     });

@@ -141,3 +141,18 @@ html.escuro .vd a.card{color:var(--ink)}html.escuro .vd .seg-barra,html.escuro .
 .aj-bt[aria-expanded=true]{background:var(--azul);border-color:var(--azul);color:#fff}
 .aj-bt.aj-solto{width:auto;padding:0 12px;height:30px;border-radius:15px;font-size:13px;font-weight:600;margin:4px 0 8px;color:var(--ink)}
 @media print{.aj-bt{display:none}}
+/* Foto do produto na lista e nas buscas (fotoMini, 30/12/2026): só na tela, nunca em PDF nem nos itens do orçamento/venda. Sem foto = ícone de caixa. */
+.ft{display:block;width:56px;height:56px;box-sizing:border-box;padding:3px;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ft img{display:block;width:100%;height:100%;object-fit:contain}
+.ft.sem{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a9bb0' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.500l8 4.500 8-4.500M12 12v9'/%3E%3C/svg%3E") center/26px no-repeat var(--card)}.ft.sem img{display:none}
+.sugestoes div:has(>.ft),.l4-bp:has(>.ft){position:relative;padding-left:80px;min-height:76px;box-sizing:border-box}
+.sugestoes div>.ft,.l4-bp>.ft{position:absolute;left:12px;top:10px}
+.vd-foto td:has(>.ft){position:relative;padding-left:64px}.vd-foto td>.ft{position:absolute;left:8px;top:50%;width:44px;height:44px;margin-top:-22px;border-radius:10px}
+@media screen and (max-width:640px){
+.vd-foto.vd-auto tr:has(.ft){position:relative;padding-left:96px;min-height:100px}
+.vd-foto.vd-auto td[data-p=t]{position:static;padding:0;flex:1 1 100%}.vd-foto.vd-auto td>.ft{left:14px;top:15px;width:68px;height:68px;margin:0;border-radius:12px}
+.vd-foto.vd-auto td[data-p=v]{margin:0;text-align:left}.vd-foto.vd-auto td[data-r=Atacado]{order:2;flex:1 0 auto;white-space:nowrap}
+.vd-foto.vd-auto .caixa-info.sem{display:none}
+}
+@media screen and (max-width:380px){.vd-foto.vd-auto tr:has(.ft){padding-left:80px;column-gap:12px}.vd-foto.vd-auto td>.ft{left:12px;width:56px;height:56px}}
+@media print{.ft{display:none!important}}
