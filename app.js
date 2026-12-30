@@ -442,6 +442,7 @@ async function garantirAcesso() {
   // Voltou depois de 30 min ou mais sem uso (aba fechada, celular parado): pede o login de novo.
   if (Date.now() - inatUltimo() >= INATIVO_MS && !offFila().length) { try { await sb.auth.signOut({ scope: 'local' }); } catch { /* sem internet */ } offLimpar(); S.user = S.perfil = S.empresa = null; telaLogin(); return false; }
   S.user = session.user;
+  const emp = S.empresa ? null : ok(sb.from('company_settings').select('*').eq('id', 1).maybeSingle()).catch(() => null); // junto com o perfil, para abrir mais rápido
   if (!S.perfil || S.perfil.id !== S.user.id) {
     S.perfil = await ok(sb.from('profiles').select('*').eq('id', S.user.id).maybeSingle());
   }
@@ -452,7 +453,7 @@ async function garantirAcesso() {
     return false;
   }
   if (S.perfil.must_change_password) { telaTrocarSenha(true); return false; }
-  if (!S.empresa) S.empresa = await ok(sb.from('company_settings').select('*').eq('id', 1).maybeSingle());
+  if (!S.empresa) S.empresa = (await emp) || await ok(sb.from('company_settings').select('*').eq('id', 1).maybeSingle());
   return true;
 }
 

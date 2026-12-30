@@ -22,23 +22,25 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icone-192.png">
 <link rel="apple-touch-icon" href="icone-180.png">
-<link rel="stylesheet" href="style.css?v=202612310900">
-<link rel="stylesheet" href="escuro.css?v=202612310900">
-<link rel="stylesheet" href="visual.css?v=202612310900">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk" crossorigin="anonymous"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" integrity="sha384-fCAW/rDWORTbQXSiB7mOg0QtQ5c+r0f544y6XoKjuVva0nMBlCpNUjiFeG5iMdS3" crossorigin="anonymous"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" integrity="sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="style.css?v=202612311000">
+<link rel="stylesheet" href="escuro.css?v=202612311000">
+<link rel="stylesheet" href="visual.css?v=202612311000">
+<link rel="preconnect" href="https://mhwilrexiplamaziufmm.supabase.co" crossorigin>
+<!-- "defer": a tela aparece logo e os arquivos rodam nesta ordem. Os de PDF e QR vêm por último porque só servem para gerar documento. -->
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
+<script defer src="config.js?v=202612311000"></script>
+<script defer src="app.js?v=202612311000"></script>
+<script defer fetchpriority="low" src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk" crossorigin="anonymous"></script>
+<script defer fetchpriority="low" src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" integrity="sha384-fCAW/rDWORTbQXSiB7mOg0QtQ5c+r0f544y6XoKjuVva0nMBlCpNUjiFeG5iMdS3" crossorigin="anonymous"></script>
+<script defer fetchpriority="low" src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" integrity="sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1" crossorigin="anonymous"></script>
 </head>
 <body>
 <header id="topo" hidden>
-  <div class="faixa"><a href="#/" class="marca"><img src="logo.png" alt=""><span>HIGI<b>VARO</b></span></a><span class="faixa-dir"><span id="quem"></span><button type="button" id="tema" class="btn-tema" aria-label="Modo escuro" title="Modo escuro">🌙</button></span></div>
+  <div class="faixa"><a href="#/" class="marca"><img src="logo-topo.webp" alt=""><span>HIGI<b>VARO</b></span></a><span class="faixa-dir"><span id="quem"></span><button type="button" id="tema" class="btn-tema" aria-label="Modo escuro" title="Modo escuro">🌙</button></span></div>
   <nav id="menu"></nav>
 </header>
-<main id="app"><p class="carregando"></p></main>
+<main id="app"><div class="abre" role="status" aria-label="Abrindo o sistema"><span>HIGI<b>VARO</b></span><i></i></div></main>
 <div id="aviso" hidden></div>
 <div id="carregando" hidden role="status" aria-live="polite"><span class="roda"></span><span id="carregandoMsg">Buscando informações…</span></div>
-<script src="config.js?v=202612310900"></script>
-<script src="app.js?v=202612310900"></script>
 </body>
 </html>

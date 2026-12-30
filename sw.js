@@ -1,8 +1,8 @@
 // Service worker do Sistema HIGIVARO: recebe as notificações (Web Push, script 53) e guarda uma cópia das telas para o
-// "Pedido sem internet". Sempre tenta a internet primeiro (o sistema continua carregando a versão publicada); a cópia só
-// é usada quando não há conexão. Dados do banco (Supabase) nunca passam pelo cache.
+// "Pedido sem internet". A página vem sempre da internet primeiro (o sistema continua carregando a versão publicada);
+// os arquivos com versão abrem pela cópia do aparelho. Dados do banco (Supabase) nunca passam pelo cache.
 const CACHE = 'hgv-telas-v1';
-const BASE = ['./', 'index.html', 'app.js', 'config.js', 'style.css', 'escuro.css', 'visual.css', 'manifest.json', 'logo.png', 'icone-192.png', 'logo-inicio.webp', 'logo-inicio-escuro.webp',
+const BASE = ['./', 'index.html', 'app.js', 'config.js', 'style.css', 'escuro.css', 'visual.css', 'manifest.json', 'logo.png', 'logo-topo.webp', 'icone-192.png', 'logo-inicio.webp', 'logo-inicio-escuro.webp',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'];
 const CDN = /^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//;
@@ -25,6 +25,24 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (r.method !== 'GET' || !(u.origin === self.location.origin || CDN.test(r.url))) return;
+  // Arquivo com versão (?v=…) e bibliotecas de fora: abre pela cópia do aparelho na hora. O nosso ainda é conferido na
+  // internet por trás. Versão nova muda o endereço, então não mostra arquivo velho; as cópias das versões antigas saem.
+  const versao = u.origin === self.location.origin && u.searchParams.has('v');
+  if (versao || CDN.test(r.url)) {
+    const guardado = caches.open(CACHE).then((c) => c.match(r)).catch(() => undefined);
+    const busca = guardado.then(async (s) => {
+      if (s && !versao) return s;
+      const resp = await fetch(r), et = resp.headers.get('etag');
+      if (resp.ok && resp.type !== 'opaque' && !(s && et && et === s.headers.get('etag'))) {
+        const copia = resp.clone(), c = await caches.open(CACHE);
+        e.waitUntil(c.put(r, copia).then(async () => { if (versao) for (const k of await c.keys()) { const o = new URL(k.url); if (o.origin === u.origin && o.pathname === u.pathname && o.searchParams.has('v') && o.search !== u.search) await c.delete(k); } }).catch(() => {}));
+      }
+      return resp;
+    });
+    e.waitUntil(busca.catch(() => {}));
+    e.respondWith(guardado.then((s) => s || busca.catch(async (err) => { const x = await (await caches.open(CACHE)).match(r, { ignoreSearch: true }); if (x) return x; throw err; })));
+    return;
+  }
   e.respondWith((async () => {
     const c = await caches.open(CACHE);
     try {
