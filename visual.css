@@ -134,3 +134,10 @@ body:has(.vd-barra:not([hidden])) #aviso{bottom:104px}
 @media (prefers-reduced-transparency:reduce){#topo,html.escuro #topo,.vd-barra,.vd-heroi,.avisos .janela,html.escuro .avisos .janela{background:var(--card);-webkit-backdrop-filter:none;backdrop-filter:none}.fundo-avisos,.fundo-dialogo{-webkit-backdrop-filter:none;backdrop-filter:none}}
 /* cartão que é link inteiro (contratos, Instagram) fica com a cor do texto, não a de link; trilho das barras no escuro */
 html.escuro .vd a.card{color:var(--ink)}html.escuro .vd .seg-barra,html.escuro .vd .ig-sem{background:rgba(255,255,255,.14)}
+/* explicação da tela recolhida num "?" (avisos continuam abertos); sem JavaScript o texto aparece normal */
+.dica-aj[data-aj="0"]{display:none}
+.aj-bt{position:relative;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--card);color:var(--azul);font-family:inherit;font-size:15px;font-weight:700;line-height:1;cursor:pointer;vertical-align:middle}
+.aj-bt::after{content:"";position:absolute;inset:-9px}
+.aj-bt[aria-expanded=true]{background:var(--azul);border-color:var(--azul);color:#fff}
+.aj-bt.aj-solto{width:auto;padding:0 12px;height:30px;border-radius:15px;font-size:13px;font-weight:600;margin:4px 0 8px;color:var(--ink)}
+@media print{.aj-bt{display:none}}

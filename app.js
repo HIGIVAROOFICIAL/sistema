@@ -179,6 +179,19 @@ function cartoesTabela(tab) {
       if (p === 'r') td.dataset.r = rot[k]; if (!td.textContent.trim() && !td.children.length) p = 'x'; td.dataset.p = p; }); });
 }
 new MutationObserver(() => { if (app.classList.contains('vd')) app.querySelectorAll('.tabela').forEach(cartoesTabela); }).observe(app, { childList: true, subtree: true });
+// Explicação de tela (.dica-aj) fica recolhida num "?" ao lado do título; avisos e prazos (.dica comum) continuam à vista.
+function recolherAjudas() {
+  app.querySelectorAll('.dica-aj:not([data-aj])').forEach((d) => {
+    d.dataset.aj = '0';
+    const ant = d.previousElementSibling, tit = ant?.matches('h1,h2,h3') ? ant : ant?.matches('.topo-secao,.cf-topo') ? ant.querySelector('h1,h2,h3') : null;
+    const velho = tit?.querySelector('.aj-bt'); if (velho && !velho.alvo.isConnected) velho.remove();
+    const b = document.createElement('button'); b.type = 'button'; b.alvo = d; b.setAttribute('aria-expanded', 'false');
+    if (tit && !tit.querySelector('.aj-bt')) { b.className = 'aj-bt'; b.textContent = '?'; b.title = 'Como funciona'; b.setAttribute('aria-label', 'Como funciona'); tit.append(' ', b); }
+    else { b.className = 'aj-bt aj-solto'; b.textContent = '? Como funciona'; d.before(b); }
+    b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const abre = d.dataset.aj === '0'; d.dataset.aj = abre ? '1' : '0'; b.setAttribute('aria-expanded', String(abre)); };
+  });
+}
+new MutationObserver(recolherAjudas).observe(app, { childList: true, subtree: true });
 async function rotear() {
   const h = location.hash || '#/';
   app.classList.toggle('vd', VISUAL_NOVO.test(h));
@@ -789,7 +802,7 @@ async function enviarDocumento(tipoInicial, nomeInicial, titularInicial, depois)
 async function telaDocumentacao() {
   const cab = '<thead><tr><th>Documento</th><th>Situação</th><th class="esconde-cel">Emissão</th><th>Validade</th><th></th></tr></thead>';
   app.innerHTML = `<h1>📁 Documentação</h1>
-  <p class="dica" style="margin-top:0">Certidões e documentos da HIGIVARO e do titular, para baixar quando precisar (licitação, cadastro em fornecedor, banco…). O sistema avisa no início e por e-mail <b>10 dias antes</b> de vencer. Os marcados com 🤖 <b>renovam sozinhos 10 dias antes de vencer</b> (CND estadual e as consultas do TCU, CNJ e CGU da empresa), pelo app do Claude no PC da empresa, que precisa estar aberto; os outros têm captcha: peça à T.I. no Claude ("renova as certidões") ou emita no site oficial e envie o PDF aqui.</p>
+  <p class="dica dica-aj" style="margin-top:0">Certidões e documentos da HIGIVARO e do titular, para baixar quando precisar (licitação, cadastro em fornecedor, banco…). O sistema avisa no início e por e-mail <b>10 dias antes</b> de vencer. Os marcados com 🤖 <b>renovam sozinhos 10 dias antes de vencer</b> (CND estadual e as consultas do TCU, CNJ e CGU da empresa), pelo app do Claude no PC da empresa, que precisa estar aberto; os outros têm captcha: peça à T.I. no Claude ("renova as certidões") ou emita no site oficial e envie o PDF aqui.</p>
   <div class="acoes"><button class="btn pri" id="novoDoc">📤 Enviar documento</button><button class="btn azul" id="baixarTodos">🗜️ Baixar todas em ZIP</button><button class="btn" id="guiaExt" title="Extensão do Chrome que preenche os sites oficiais">🧩 Extensão</button><button class="btn" id="kitForn" title="ZIP com ficha cadastral, apresentação e documentos válidos">🧰 Kit de cadastro de fornecedor</button><button class="btn" id="apresEmp">🏢 Apresentação da empresa</button></div>
   ${['pj', 'pf'].map((tit) => `<h2 style="margin:18px 0 6px">${TITULAR[tit]}${tit === 'pf' ? ' <button class="btn pri" id="emitirTodasPf" style="font-size:14px;margin-left:8px" hidden title="Abre de uma vez os sites das certidões que vencem em até 10 dias (ou faltam), já preenchidos; você só resolve a verificação de cada um">🧾 Emitir todas</button>' : ''}</h2><div class="tabela"><table>${cab}<tbody id="lista_${tit}"><tr><td colspan="5" class="carregando"></td></tr></tbody></table></div>`).join('')}`;
   let atuais = [], linhas = [];
@@ -1033,7 +1046,7 @@ async function dialogoDocsProduto(p, depois) {
 async function telaSaudeCadastro() {
   if (!podeEditarProdutos()) { location.hash = '#/produtos'; return; }
   app.innerHTML = `${secao('produtos', '#/produtos/saude')}
-  <p class="dica">O sistema completa sozinho o que consegue (fichas do fabricante, NCM e grupo de produtos parecidos, custo da planilha, código de barras pela nota e pela contagem) e mostra aqui o que ainda falta, <b>do produto que mais vende para o que menos vende</b>. Toque num número para filtrar. Custo, código de barras e NCM podem ser corrigidos direto na lista.</p>
+  <p class="dica dica-aj">O sistema completa sozinho o que consegue (fichas do fabricante, NCM e grupo de produtos parecidos, custo da planilha, código de barras pela nota e pela contagem) e mostra aqui o que ainda falta, <b>do produto que mais vende para o que menos vende</b>. Toque num número para filtrar. Custo, código de barras e NCM podem ser corrigidos direto na lista.</p>
   <div id="kpis" class="grade saude-kpis"></div>
   <div class="linha" style="margin-top:10px"><div><label>Buscar</label><input id="busca" placeholder="Palavras-chave do produto"></div></div>
   <div class="tabela" style="margin-top:8px"><table><thead><tr><th>Produto</th><th class="num">Vendeu (90 d)</th><th class="num">Custo</th><th>Cód. de barras</th><th>NCM</th><th>Fichas</th></tr></thead><tbody id="lista"><tr><td colspan="6" class="vazio">Carregando…</td></tr></tbody></table></div>
@@ -1150,7 +1163,7 @@ async function telaLucro(porIni) {
     <div style="flex:0 1 200px" id="mesBox" ${seg0 ? 'hidden' : ''}><label>Mês</label><input id="mes" type="month" value="${mesAtual}"></div>
     <div style="flex:0 1 220px"><label>Ver por</label><select id="por" data-nao-suja><option value="venda">Venda</option><option value="cliente">Cliente</option><option value="segmento" ${seg0 ? 'selected' : ''}>Segmento do cliente</option><option value="vendedor">Vendedor</option><option value="produto">Produto</option></select></div>
     <div><label>Buscar</label><input id="busca" placeholder="Cliente, produto, vendedor ou nº"></div></div>
-  <p class="dica" style="margin-top:6px">Lucro bruto da mercadoria: valor vendido (com desconto, sem frete) menos o custo <b>dos lotes que saíram</b> em cada venda. Quando não há lote, usa o custo do cadastro (marcado com <b>≈</b>). Bonificação entra só com o custo. Frete, comissão e despesas não estão descontados aqui.</p>
+  <p class="dica dica-aj" style="margin-top:6px">Lucro bruto da mercadoria: valor vendido (com desconto, sem frete) menos o custo <b>dos lotes que saíram</b> em cada venda. Quando não há lote, usa o custo do cadastro (marcado com <b>≈</b>). Bonificação entra só com o custo. Frete, comissão e despesas não estão descontados aqui.</p>
   <div id="kpis" class="grade" style="margin-top:10px"></div>
   <div class="acoes"><button class="btn azul" id="pdf">📄 Relatório (PDF)</button></div>
   <div id="lucro" style="margin-top:8px"></div>`;
@@ -1295,7 +1308,7 @@ async function telaContabil() {
       <ul class="cont-lista"><li>XML das <b>NF-e emitidas</b> (e o XML do cancelamento das canceladas)</li><li>XML das <b>NFS-e</b> de serviço</li><li>XML das <b>notas de compra</b> (entradas lançadas por XML)</li>
         <li><b>Relatório mensal das receitas brutas</b> (PDF, obrigatório do MEI)</li><li>Planilhas: vendas, despesas, compras e retiradas do dono</li><li>LEIA-ME com o resumo do mês e o que falta</li></ul>
       <div class="acoes"><button class="btn pri" id="pGerar">⬇ Gerar o pacote (ZIP)</button></div><div id="pRes"></div>
-      <p class="dica">Só entram notas de <b>produção</b> (as de teste ficam de fora). Nota de compra lançada por PDF ou foto não tem XML: ela vai listada na planilha de compras para você pedir o XML ao fornecedor.</p></div>`;
+      <p class="dica dica-aj">Só entram notas de <b>produção</b> (as de teste ficam de fora). Nota de compra lançada por PDF ou foto não tem XML: ela vai listada na planilha de compras para você pedir o XML ao fornecedor.</p></div>`;
     $('#pGerar').onclick = async (ev) => {
       const b = ev.target; b.disabled = true;
       try { $('#pRes').innerHTML = await carregando('Montando o pacote do mês…', () => gerarPacote($('#pMes').value || mesAnt)); } catch (e) { falhou(e); }
@@ -1454,7 +1467,7 @@ async function telaContabil() {
           ${proj ? `${linha(`No ritmo atual, ${ano} fecha com rendimento tributável de`, brl(proj.tr))}${linha(`Imposto estimado de ${ano} inteiro`, brl(estP.imposto), 'total')}` : ''}
           ${linha(`Reserva sugerida por mês (${brl(estP.imposto)} ÷ ${mesesAtiv} ${mesesAtiv === 1 ? 'mês' : 'meses'} de atividade em ${ano})`, brl(porMes), 'total')}</div>
         <div class="acoes"><button class="btn" id="iPdf">📄 Cálculo (PDF)</button></div>
-        <p class="dica">Regra usada: a parte isenta é 8% da receita de comércio (32% de serviços), limitada ao lucro. A lei manda descontar só o IRPJ que vem dentro do DAS, e o DAS do MEI não tem IRPJ (só INSS e ICMS/ISS), por isso nada é descontado. O que passar disso é rendimento tributável na sua declaração. <b>Tributável não é imposto a pagar</b>: ele soma com as suas outras rendas na tabela do IR, que tem faixa de isenção. Despesas = só as <b>pagas no ano e com documento</b> (as "Retiradas do dono" não entram). Se a empresa tiver <b>escrituração contábil</b> feita por contador, o lucro inteiro pode ser isento (art. 14, §2º). Quem é obrigado a declarar e o valor final do imposto dependem das suas outras rendas: confira com o contador.</p>
+        <p class="dica dica-aj">Regra usada: a parte isenta é 8% da receita de comércio (32% de serviços), limitada ao lucro. A lei manda descontar só o IRPJ que vem dentro do DAS, e o DAS do MEI não tem IRPJ (só INSS e ICMS/ISS), por isso nada é descontado. O que passar disso é rendimento tributável na sua declaração. <b>Tributável não é imposto a pagar</b>: ele soma com as suas outras rendas na tabela do IR, que tem faixa de isenção. Despesas = só as <b>pagas no ano e com documento</b> (as "Retiradas do dono" não entram). Se a empresa tiver <b>escrituração contábil</b> feita por contador, o lucro inteiro pode ser isento (art. 14, §2º). Quem é obrigado a declarar e o valor final do imposto dependem das suas outras rendas: confira com o contador.</p>
         <p class="dica"><b>Estimativa do imposto (item 4):</b> conta como se o lucro da HIGIVARO fosse a sua única renda, no desconto simplificado e pela ${tabTxt}. Se você tiver salário, aluguel ou outra renda, o imposto sobe; dependentes e despesas médicas podem baixar. O imposto é pago na declaração do ano seguinte (à vista ou em até 8 quotas): a reserva mensal é para não pesar de uma vez.</p>`;
       $('#iPdf').onclick = () => pdfEspelho('IR DO DONO', `Lucro do MEI · ${ano}`, 'CÁLCULO PARA CONFERÊNCIA COM O CONTADOR. Não é declaração nem documento oficial. Valores do sistema HIGIVARO.',
         [['1. Lucro do MEI no ano', [['Receita bruta', brl(rb)], ...Object.entries(porCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => ['(-) ' + k, brl(v)]), [{ content: '(=) Lucro evidenciado', styles: { fontStyle: 'bold' } }, brl(lucro)]]],
@@ -1495,7 +1508,7 @@ async function telaContagem(id) {
   if (id) return telaUmaContagem(Number(id));
   const cs = await ok(sb.from('contagens').select('id,nome,status,criada_por,criada_em,aplicada_por,aplicada_em,resumo,contagem_itens(count)').order('id', { ascending: false }).limit(60));
   app.innerHTML = `${secao('produtos', '#/produtos/contagem')}
-  <p class="dica">📱 Abra uma contagem e leia o código de barras de cada produto com a câmera do celular (ou com o leitor, ou digitando o código). Cada leitura soma 1; a caixa fechada soma a quantidade da caixa. No fim, quem edita produtos confere as diferenças e <b>aplica</b>: o estoque do sistema passa a ser o que foi contado. <b>Só os produtos contados mudam.</b> Se puder, conte sem vender ao mesmo tempo.</p>
+  <p class="dica dica-aj">📱 Abra uma contagem e leia o código de barras de cada produto com a câmera do celular (ou com o leitor, ou digitando o código). Cada leitura soma 1; a caixa fechada soma a quantidade da caixa. No fim, quem edita produtos confere as diferenças e <b>aplica</b>: o estoque do sistema passa a ser o que foi contado. <b>Só os produtos contados mudam.</b> Se puder, conte sem vender ao mesmo tempo.</p>
   <div class="acoes"><button class="btn pri" id="nova">＋ Nova contagem</button></div>
   <div class="tabela" style="margin-top:10px"><table><thead><tr><th>Nº</th><th>Contagem</th><th>Situação</th><th class="num">Produtos</th><th class="esconde-cel">Aberta por</th><th class="esconde-cel">Resultado</th></tr></thead><tbody>
   ${cs.map((c) => { const [cl, rot] = SIT_CONT[c.status] || ['', c.status], r = c.resumo || {}; return `<tr class="clica" data-c="${c.id}"><td>${c.id}</td><td><b>${esc(c.nome || 'Contagem ' + c.id)}</b><br><small style="color:var(--muted)">${quandoBR(c.criada_em)}</small></td><td><span class="selo ${cl}">${rot}</span></td><td class="num">${c.contagem_itens?.[0]?.count ?? 0}</td><td class="esconde-cel">${esc(c.criada_por || '')}</td>
@@ -1913,7 +1926,7 @@ async function formProduto(p, depois) {
     <div class="tabela"><table><thead><tr><th>Código de barras</th><th>Un.</th><th class="num">Fator</th><th class="num">M.L. %</th><th class="num">Preço R$</th><th></th></tr></thead><tbody id="embs"></tbody></table></div>
     <button type="button" class="btn" id="addEmb" style="margin-top:6px">＋ Embalagem</button>
   </div>
-  <div data-painel="docs" hidden><p class="dica" style="margin-top:4px">FDS (FISPQ), ficha técnica, registro ANVISA e laudos do produto. Ao salvar, o sistema procura sozinho a FDS e a ficha técnica na biblioteca do fabricante (Azulim, Start, Only, Tuff, Vorel e outras marcas da Start Química).</p>${p.id ? '<button type="button" class="btn azul" id="abrirDocs">📄 Ver e adicionar fichas</button>' : '<p class="vazio">Salve o produto primeiro.</p>'}</div>
+  <div data-painel="docs" hidden><p class="dica dica-aj" style="margin-top:4px">FDS (FISPQ), ficha técnica, registro ANVISA e laudos do produto. Ao salvar, o sistema procura sozinho a FDS e a ficha técnica na biblioteca do fabricante (Azulim, Start, Only, Tuff, Vorel e outras marcas da Start Química).</p>${p.id ? '<button type="button" class="btn azul" id="abrirDocs">📄 Ver e adicionar fichas</button>' : '<p class="vazio">Salve o produto primeiro.</p>'}</div>
   <p class="dica" id="autoNota" hidden></p>
   <div class="acoes"><button class="btn pri">Salvar</button><button type="button" class="btn" id="cancela">Cancelar</button>${p.id ? `<a class="btn" href="#/produtos/guia/${p.id}">📘 Guia de venda</a>` : ''}${p.id && ehAdmin() ? botaoHistorico('histProd') + '<button type="button" class="btn perigo" id="apaga">Excluir</button>' : ''}</div>
   </form>${dl('dlMarca', listas.brand)}</div>`;
@@ -2537,7 +2550,7 @@ async function telaCreditoClientes() {
     ${semChave ? `<div class="card cr-chave"><b>Para ligar a consulta automática de CEIS/CNEP (empresas punidas pelo governo):</b><ol><li>Peça a chave grátis em <a href="https://portaldatransparencia.gov.br/api-de-dados/cadastrar-email" target="_blank" rel="noopener">portaldatransparencia.gov.br/api-de-dados/cadastrar-email</a> (entra com a conta gov.br; a chave chega por e-mail).</li><li>No Supabase, abra <a href="https://supabase.com/dashboard/project/mhwilrexiplamaziufmm/functions/secrets" target="_blank" rel="noopener">Edge Functions › Secrets</a> e adicione o nome <code>PORTAL_TRANSPARENCIA_CHAVE</code> com a chave como valor.</li></ol><small>A chave fica só no Supabase: não mande para ninguém nem cole no chat.</small></div>` : ''}
     ${alertas.length ? `<h3>Alertas recentes</h3><div class="tabela"><table><tbody>${alertas.map((x) => `<tr><td style="white-space:nowrap"><small>${new Date(x.criado_em).toLocaleDateString('pt-BR')}</small></td><td><b>${esc(x.clients?.name || '')}</b><br><small>${esc(x.texto)}</small></td></tr>`).join('')}</tbody></table></div>` : ''}
     <h3>Notas e limites</h3>
-    <p class="dica">A nota começa em 500 e sobe com as compras a prazo pagas em dia e o tempo de cliente; cai com atraso, venda vencida, processo de cobrança, dívida ativa, débito na SEFAZ-BA ou punição do governo. <b>O limite é automático:</b> todo dia às 10h50 vira o limite da nota (sobe no máximo o dobro por vez, até ${brl(rg.teto_sugerido ?? 5000)}; cai ou zera para quem atrasa) e cada mudança chega no seu celular. Para manter um limite seu, abra o cliente e marque 🔒 Fixar o limite.</p>
+    <p class="dica dica-aj">A nota começa em 500 e sobe com as compras a prazo pagas em dia e o tempo de cliente; cai com atraso, venda vencida, processo de cobrança, dívida ativa, débito na SEFAZ-BA ou punição do governo. <b>O limite é automático:</b> todo dia às 10h50 vira o limite da nota (sobe no máximo o dobro por vez, até ${brl(rg.teto_sugerido ?? 5000)}; cai ou zera para quem atrasa) e cada mudança chega no seu celular. Para manter um limite seu, abra o cliente e marque 🔒 Fixar o limite.</p>
     <div class="tabela"><table class="cr-tab"><thead><tr><th>Cliente</th><th class="esconde-cel">Nota</th><th class="num esconde-cel">Em aberto</th><th class="num">Limite</th><th class="esconde-cel">Sinais</th><th class="esconde-cel">Ficha</th></tr></thead><tbody>
     ${ls.map((x, i) => { const d = x.limite_fixo ? 0 : Number(x.sugerido) - Number(x.limite); return `<tr class="clica" data-i="${i}"><td><b>${esc(x.nome)}</b> <span class="so-cel cr-nota cr-${esc(x.faixa)}">${x.nota}</span><br><small style="color:var(--muted)">${x.codigo} · ${x.prazo} compra(s) a prazo · ${x.em_dia} em dia${x.atrasadas ? ' · ' + x.atrasadas + ' com atraso' : ''}</small>${sinais(x).startsWith('<span') ? `<div class="so-cel">${sinais(x)}</div>` : ''}</td><td class="esconde-cel"><span class="cr-nota cr-${esc(x.faixa)}">${x.nota}</span></td><td class="num esconde-cel">${brl(x.em_aberto)}</td><td class="num"><b>${brl(x.limite)}</b><br><small style="color:var(--muted)">${x.limite_fixo ? '🔒 fixo' : x.limite_proprio == null ? 'padrão' : 'automático'}${x.ajustado_em && !x.limite_fixo ? '<br>ajustado ' + new Date(x.ajustado_em).toLocaleDateString('pt-BR').slice(0, 5) : ''}</small>${d ? `<br><small style="color:${d > 0 ? 'var(--green-d)' : 'var(--red)'};white-space:nowrap">${d > 0 ? '▲' : '▼'} amanhã ${brl(x.sugerido)}</small>` : ''}</td><td class="esconde-cel">${sinais(x)}</td><td class="esconde-cel">${x.ficha_em ? '✅ ' + new Date(x.ficha_em).toLocaleDateString('pt-BR') : '<small style="color:var(--muted)">—</small>'}</td></tr>`; }).join('') || '<tr><td colspan="6" class="vazio">Nenhum cliente com compra a prazo ainda.</td></tr>'}
     </tbody></table></div>`;
@@ -3294,17 +3307,17 @@ async function telaAdminFrete() {
   const c = cfgFrete(), v = (k) => esc(String(c[k] ?? '').replace('.', ',')), ag = emp.agenda_config || {};
   app.innerHTML = `${secao('admin', '#/admin/frete')}
   <form id="ffr" class="card"><h2 style="margin-top:0">Entrega própria (carro da HIGIVARO)</h2>
-    <p class="dica" style="margin-top:0">O custo é calculado pela distância até o CEP do cliente (ida e volta): <b>km × preço do combustível ÷ consumo + custo fixo por saída</b>, com o acréscimo em %. Fora do raio, a entrega própria não é oferecida.</p>
+    <p class="dica dica-aj" style="margin-top:0">O custo é calculado pela distância até o CEP do cliente (ida e volta): <b>km × preço do combustível ÷ consumo + custo fixo por saída</b>, com o acréscimo em %. Fora do raio, a entrega própria não é oferecida.</p>
     <div class="linha"><div><label>CEP de saída (HIGIVARO)</label><input name="cep_origem" inputmode="numeric" value="${esc(c.cep_origem)}"></div><div><label>Consumo do veículo (km/l)</label><input name="consumo" inputmode="decimal" value="${v('consumo')}"></div><div><label>Combustível (R$/litro)</label><input name="combustivel" inputmode="decimal" value="${v('combustivel')}"></div></div>
     <div class="linha"><div><label>Custo fixo por saída (R$)</label><input name="fixo" inputmode="decimal" value="${v('fixo')}" title="Tempo do entregador, desgaste, etc."></div><div><label>Raio máximo (km)</label><input name="raio" inputmode="numeric" value="${v('raio')}"></div><div><label>Prazo de entrega (dias úteis)</label><input name="prazo" inputmode="numeric" value="${v('prazo')}"></div><div><label>Acréscimo (%)</label><input name="acrescimo" inputmode="decimal" value="${v('acrescimo')}"></div></div>
-    <h3 style="margin:10px 0 2px">Capacidade do carro</h3><p class="dica" style="margin-top:0">Usada na <b>carga do carro</b> (Saídas do carro e Separação do dia): o sistema soma o peso e o volume das entregas e avisa quando passa.</p>
+    <h3 style="margin:10px 0 2px">Capacidade do carro</h3><p class="dica dica-aj" style="margin-top:0">Usada na <b>carga do carro</b> (Saídas do carro e Separação do dia): o sistema soma o peso e o volume das entregas e avisa quando passa.</p>
     <div class="linha"><div style="flex:0 1 200px"><label>Carga máxima (kg)</label><input name="carga_kg" inputmode="decimal" value="${v('carga_kg')}"></div><div style="flex:0 1 200px"><label>Volume da caçamba/baú (litros)</label><input name="carga_litros" inputmode="decimal" value="${v('carga_litros')}" title="1 m³ = 1.000 litros"></div></div>
-    <h2>Agenda de entregas no link do cliente</h2><p class="dica" style="margin-top:0">No link de pedido, o cliente escolhe o dia e o período (manhã ou tarde) da entrega entre os que têm vaga, e pode remarcar uma entrega que ainda não saiu (até 3 vezes). Domingo e feriado nacional ficam fechados. <b>A entrega própria sai no mínimo 48 h depois da confirmação do pagamento (72 h se o pagamento for confirmado depois das 15h)</b>: venda à vista ainda não paga fica "💳 aguarda pagamento" e a data é acertada quando o pagamento é marcado; boleto, fiado, cartão e venda com vencimento futuro contam da data da venda.</p>
+    <h2>Agenda de entregas no link do cliente</h2><p class="dica dica-aj" style="margin-top:0">No link de pedido, o cliente escolhe o dia e o período (manhã ou tarde) da entrega entre os que têm vaga, e pode remarcar uma entrega que ainda não saiu (até 3 vezes). Domingo e feriado nacional ficam fechados. <b>A entrega própria sai no mínimo 48 h depois da confirmação do pagamento (72 h se o pagamento for confirmado depois das 15h)</b>: venda à vista ainda não paga fica "💳 aguarda pagamento" e a data é acertada quando o pagamento é marcado; boleto, fiado, cartão e venda com vencimento futuro contam da data da venda.</p>
     <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" name="ag_ligada" style="width:auto" ${ag.ligada !== false ? 'checked' : ''}> Deixar o cliente escolher o dia da entrega</label>
     <div class="linha"><div style="flex:0 1 200px"><label>Entregas por período</label><input name="ag_por" inputmode="numeric" value="${esc(String(ag.por_periodo ?? 6))}"></div><div style="flex:0 1 200px"><label>Dias à frente na agenda</label><input name="ag_dias" inputmode="numeric" value="${esc(String(ag.dias ?? 20))}"></div><div style="flex:0 1 220px"><label>Horas depois do pagamento</label><input name="ag_antec" inputmode="numeric" value="${esc(String(ag.antecedencia_h ?? 48))}"></div><div style="flex:0 1 260px"><label>Depois desta hora soma 1 dia</label><input name="ag_corte" inputmode="numeric" value="${esc(String(ag.corte_h ?? 15))}"></div><div style="flex:0 1 auto;align-self:flex-end"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" name="ag_sabado" style="width:auto" ${ag.sabado ? 'checked' : ''}> Sábado de manhã</label></div></div>
     <label>Dias fechados (folga, inventário…): datas separadas por vírgula</label><input name="ag_bloq" placeholder="Ex.: 24/12/2026, 31/12/2026" value="${esc((ag.bloqueados || []).map((d) => dataBR(d)).join(', '))}">
-    <h2>Cotação online (transportadoras)</h2><p class="dica" style="margin-top:0">As transportadoras são cotadas pela internet com o peso e o volume estimados dos produtos. Para ligar, é preciso conectar uma conta de cotação (veja com o suporte do sistema).</p>
-    <h2>Peso e volume dos produtos</h2><p class="dica" style="margin-top:0">Ninguém precisa informar o peso no orçamento: o sistema estima pela descrição (5L, 12X1L, 500ML, 2KG...). Se um produto sair com peso errado, corrija em Produtos › editar › aba "Códigos e embalagens".</p>
+    <h2>Cotação online (transportadoras)</h2><p class="dica dica-aj" style="margin-top:0">As transportadoras são cotadas pela internet com o peso e o volume estimados dos produtos. Para ligar, é preciso conectar uma conta de cotação (veja com o suporte do sistema).</p>
+    <h2>Peso e volume dos produtos</h2><p class="dica dica-aj" style="margin-top:0">Ninguém precisa informar o peso no orçamento: o sistema estima pela descrição (5L, 12X1L, 500ML, 2KG...). Se um produto sair com peso errado, corrija em Produtos › editar › aba "Códigos e embalagens".</p>
     <div class="acoes"><button class="btn pri">Salvar</button></div></form>`;
   $('#ffr').onsubmit = async (ev) => {
     ev.preventDefault(); const d = Object.fromEntries(new FormData(ev.target)); const fr = { cep_origem: soDig(d.cep_origem) };
@@ -3758,7 +3771,7 @@ function entregasLogistica(d, recarregar) {
   const sit = $('#sit').value;
   const L = sit === 'todas' ? d.doMes : sit === 'entregue' ? d.doMes.filter((e) => e.status === 'entregue') : sit === 'atrasadas' ? d.ents.filter((e) => e.atrasada) : d.ents.filter((e) => ['a entregar', 'em rota', 'nao entregue'].includes(e.status));
   $('#log').innerHTML = `<div class="acoes" style="margin-top:8px"><button class="btn azul" id="incluirVenda">＋ Incluir venda na logística</button></div>
-    <p class="dica" style="margin-top:4px">As vendas com frete CIF ou frete escolhido no orçamento entram sozinhas. Prazo previsto em <b>dias úteis</b>. Envios pelo Melhor Envio atualizam a situação pelo rastreio.</p>${tabelaEntregas(L, true)}`;
+    <p class="dica dica-aj" style="margin-top:4px">As vendas com frete CIF ou frete escolhido no orçamento entram sozinhas. Prazo previsto em <b>dias úteis</b>. Envios pelo Melhor Envio atualizam a situação pelo rastreio.</p>${tabelaEntregas(L, true)}`;
   ligarLinhasEntrega(recarregar);
   $('#incluirVenda').onclick = async () => {
     const r = await dialogo(`<h2 style="margin-top:0">Incluir venda na logística</h2><label>Nº da venda *</label><input id="dNum" inputmode="numeric"><label>Modo</label><select id="dModo"><option value="propria">Entrega própria (carro da HIGIVARO)</option><option value="transportadora">Transportadora</option><option value="retirada">Cliente retira</option></select><label>Prazo (dias úteis)</label><input id="dPrazo" inputmode="numeric" value="1">`, 'Incluir',
@@ -3777,7 +3790,7 @@ function entregasLogistica(d, recarregar) {
 function saidasLogistica(d, recarregar) {
   const sm = d.saidasMes;
   $('#log').innerHTML = `<div class="acoes" style="margin-top:8px"><button class="btn pri" id="novaSaida">＋ Registrar saída do carro</button></div>
-    <p class="dica" style="margin-top:4px">Cada saída guarda km, combustível, pedágio e outras despesas, e as entregas feitas nela. O custo da saída é dividido entre essas entregas.</p>
+    <p class="dica dica-aj" style="margin-top:4px">Cada saída guarda km, combustível, pedágio e outras despesas, e as entregas feitas nela. O custo da saída é dividido entre essas entregas.</p>
     <div class="tabela"><table><thead><tr><th>Data</th><th>Motorista</th><th class="num">Km</th><th class="num">Custo</th><th class="num">Entregas</th><th class="num">Custo/entrega</th></tr></thead><tbody>
     ${sm.map((s) => { const km = Math.max(0, Number(s.km_final || 0) - Number(s.km_inicial || 0)), n = d.porSaida[s.id] || 0; return `<tr class="clica" data-saida="${s.id}"><td>${dataBR(s.data)}</td><td>${esc(s.motorista || '')}${s.veiculo ? ' · ' + esc(s.veiculo) : ''}</td><td class="num">${km || '—'}</td><td class="num">${brl(custoSaida(s))}</td><td class="num">${n}</td><td class="num">${n ? brl(custoSaida(s) / n) : '—'}</td></tr>`; }).join('') || '<tr><td colspan="6" class="vazio">Nenhuma saída no mês.</td></tr>'}</tbody></table></div>`;
   $$('#log tr[data-saida]').forEach((tr) => (tr.onclick = () => {
@@ -3955,7 +3968,7 @@ async function telaDevolucoes(origem) {
 const abasFinanceiro = (atual) => secao('financeiro', '#/financeiro/' + atual);
 async function telaFinanceiro() {
   const mesAtual = hoje().slice(0, 7);
-  app.innerHTML = `${abasFinanceiro('resumo')}<div class="linha"><input id="mes" type="month" value="${mesAtual}" style="flex:0 1 200px"></div><p class="dica" style="margin-top:6px">👆 Clique em qualquer número, barra do gráfico ou vendedor para ver <b>de onde veio</b> o valor.</p><div id="fin"></div>`;
+  app.innerHTML = `${abasFinanceiro('resumo')}<div class="linha"><input id="mes" type="month" value="${mesAtual}" style="flex:0 1 200px"></div><p class="dica dica-aj" style="margin-top:6px">👆 Clique em qualquer número, barra do gráfico ou vendedor para ver <b>de onde veio</b> o valor.</p><div id="fin"></div>`;
   const carregar = async () => {
     const m = $('#mes').value || mesAtual; const [y, mm] = m.split('-').map(Number);
     const ini6 = new Date(y, mm - 6, 1).toLocaleDateString('sv-SE'); const fim = m + '-' + new Date(y, mm, 0).getDate();
@@ -4139,7 +4152,7 @@ async function telaMei() {
       <div class="card"><b>📋 Declaração anual do MEI (DASN-SIMEI) de ${ano}</b> <small style="color:var(--muted)">· entregar até 31/05/${ano + 1}</small>
         <div class="mei-dasn"><span>Receita bruta total<strong>${brl(total)}</strong></span><span>Comércio e indústria (revenda)<strong>${brl(d.meses.reduce((s, m) => s + Number(m.com_nf) + Number(m.sem_nf), 0))}</strong></span><span>Prestação de serviços<strong>${brl(d.meses.reduce((s, m) => s + Number(m.servicos), 0))}</strong></span></div>
         <button class="btn" id="mAnual">📄 Resumo do ano (PDF)</button>
-        <p class="dica" style="margin:8px 0 0">O <b>relatório mensal das receitas brutas</b> é obrigatório para o MEI: preencha até o dia 20 do mês seguinte e guarde junto com as notas de compra e de venda. Os valores são os do sistema; confira com o contador antes de declarar.</p></div>`;
+        <p class="dica dica-aj" style="margin:8px 0 0">O <b>relatório mensal das receitas brutas</b> é obrigatório para o MEI: preencha até o dia 20 do mês seguinte e guarde junto com as notas de compra e de venda. Os valores são os do sistema; confira com o contador antes de declarar.</p></div>`;
     $$('[data-rel]').forEach((b) => (b.onclick = () => relatorioMensal(Number(b.dataset.rel)).catch(falhou)));
     $('#mAnual').onclick = () => resumoAnual().catch(falhou);
   };
@@ -4180,7 +4193,7 @@ async function telaComissoes() {
   const venc0 = (m) => { const [y, mm] = m.split('-').map(Number); return new Date(y, mm, 5).toLocaleDateString('sv-SE'); };
   app.innerHTML = `${abasFinanceiro('comissoes')}<div class="linha"><div style="flex:0 1 200px"><label>Mês</label><input id="mes" type="month" value="${mesAtual}"></div>
     <div style="flex:0 1 200px"><label>Vencimento das comissões</label><input id="venc" type="date" value="${venc0(mesAtual)}"></div></div>
-    <p class="dica" style="margin-top:6px">Comissão = total das vendas <b>pagas</b> no mês (data do recebimento) × percentual do vendedor (definido em <a href="#/admin/usuarios">Admin › Usuários e acessos</a>). Vendas a receber e de bonificação não entram. <b>Lançar em despesas</b> cria uma conta em aberto em <a href="#/financeiro/despesas">Despesas (a pagar)</a>.</p>
+    <p class="dica dica-aj" style="margin-top:6px">Comissão = total das vendas <b>pagas</b> no mês (data do recebimento) × percentual do vendedor (definido em <a href="#/admin/usuarios">Admin › Usuários e acessos</a>). Vendas a receber e de bonificação não entram. <b>Lançar em despesas</b> cria uma conta em aberto em <a href="#/financeiro/despesas">Despesas (a pagar)</a>.</p>
     <div id="com"></div><div id="desemp"></div>`;
   const carregar = async () => {
     const m = $('#mes').value || mesAtual; const [a, b] = mesRange(m);
@@ -4630,7 +4643,7 @@ async function dialogoEdital(l, m) {
       { const f = fato('Prazo de entrega'), d = f && edDias(f.valor); if (d) lin.push(['Entrega', `${d.n} dia(s) ${d.uteis ? 'úteis' : 'corridos'} depois do pedido/empenho · <small>${edLoc(f.loc, docs)}</small>`]); }
       if (!lin.length) return '';
       return `<h3 style="margin:10px 0 4px">📅 Datas</h3><div class="tabela"><table class="ed-datas"><tbody>${lin.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${b}</td></tr>`).join('')}</tbody></table></div>
-        <p class="dica" style="margin-top:4px">Prazos calculados pelos dias do edital, sem sábados, domingos e feriados nacionais. Feriado da cidade do órgão não entra: em dúvida, faça um dia antes.</p>`;
+        <p class="dica dica-aj" style="margin-top:4px">Prazos calculados pelos dias do edital, sem sábados, domingos e feriados nacionais. Feriado da cidade do órgão não entra: em dúvida, faça um dia antes.</p>`;
     };
     const mostrar = (docs, r, origem, disputa) => {
       const hab = r.docs.filter((d) => d.hab), fora = r.docs.filter((d) => !d.hab), grupos = [...new Set(hab.map((d) => d.grupo))];
@@ -5292,9 +5305,9 @@ async function telaLicitacoesConfig() {
     <div class="card"><form id="fl">
       <label>Estados prioritários, em ordem (siglas separadas por vírgula)</label><input name="ufs" value="${esc((c.ufs_prioridade || UFS_PRIORIDADE_PADRAO).join(', '))}">
       <div class="linha"><div><label>Palavras-chave (uma por linha)</label><textarea name="palavras" rows="12">${esc(linhas(c.palavras))}</textarea>
-        <p class="dica">O PNCP é consultado com cada frase exata, no Brasil inteiro. Mais palavras = mais oportunidades (e mais coisa para descartar).</p></div>
+        <p class="dica dica-aj">O PNCP é consultado com cada frase exata, no Brasil inteiro. Mais palavras = mais oportunidades (e mais coisa para descartar).</p></div>
       <div><label>Parece serviço, não produto (uma por linha)</label><textarea name="exclusoes" rows="12">${esc(linhas(c.exclusoes))}</textarea>
-        <p class="dica">Licitações com estes termos não somem: ficam escondidas por padrão e aparecem marcando "Mostrar também as que parecem serviço".</p></div></div>
+        <p class="dica dica-aj">Licitações com estes termos não somem: ficam escondidas por padrão e aparecem marcando "Mostrar também as que parecem serviço".</p></div></div>
       <p class="dica">Última busca: ${col?.em ? `${new Date(col.em).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })} · ${col.encontradas} em aberto · ${col.novas} novas${col.erros?.length ? ' · falhas: ' + esc(col.erros.join(' | ')) : ''}` : 'ainda não rodou'}. As mudanças valem na próxima busca automática (10h e 15h).</p>
       <div class="acoes"><button class="btn pri">Salvar configuração</button></div></form></div>`;
   $('#fl').onsubmit = async (ev) => {
@@ -6020,7 +6033,7 @@ async function telaAdmin(modo) {
   <div class="card" ${modo === 'empresa' ? '' : 'hidden'}><h2 style="margin-top:0">Empresa</h2><form id="fe"><div class="linha">${campo('name', 'Nome')}${campo('cnpj', 'CNPJ')}</div><div class="linha">${campo('phone', 'Telefone')}${campo('email', 'E-mail')}</div>
   <div class="linha">${campo('address', 'Endereço')}${campo('monthly_goal', 'Meta mensal (R$)', 'inputmode="decimal"')}</div>
   <label>Texto padrão no rodapé do orçamento</label><textarea name="observations_text">${esc(e.observations_text || '')}</textarea>
-  <h3 style="margin:16px 0 4px">Proposta comercial (PDF)</h3><p class="dica" style="margin-top:0">Textos da proposta que sai pelo botão 📑 do orçamento. Em branco = o texto padrão do sistema (aparece apagado no campo).</p>
+  <h3 style="margin:16px 0 4px">Proposta comercial (PDF)</h3><p class="dica dica-aj" style="margin-top:0">Textos da proposta que sai pelo botão 📑 do orçamento. Em branco = o texto padrão do sistema (aparece apagado no campo).</p>
   <label>Quem somos</label><textarea name="pr_apresentacao" rows="3" placeholder="${esc(PROPOSTA_PADRAO.apresentacao)}">${esc(e.proposta_config?.apresentacao || '')}</textarea>
   <label>Por que a HIGIVARO (um por linha)</label><textarea name="pr_diferenciais" rows="5" placeholder="${esc(PROPOSTA_PADRAO.diferenciais)}">${esc(e.proposta_config?.diferenciais || '')}</textarea>
   <label>Condições extras (uma por linha)</label><textarea name="pr_condicoes" rows="2" placeholder="Ex.: Pedido mínimo de R$ 200 para entrega">${esc(e.proposta_config?.condicoes || '')}</textarea>
@@ -6377,7 +6390,7 @@ async function telaNFSe() {
   <div class="linha"><div style="flex:0 1 200px"><label>Mês</label><input id="mes" type="month" value="" title="Vazio = todos os meses"></div>
     <div style="flex:0 1 200px"><label>Situação</label><select id="sit"><option value="">Todas</option><option>autorizada</option><option>cancelada</option><option>rejeitada</option><option>rascunho</option></select></div>
     <div><label>Buscar</label><input id="busca" placeholder="Tomador, CPF/CNPJ ou nº"></div></div>
-  <p class="dica" style="margin-top:4px">🧾 Nota de <b>serviço</b> (CNAE 8219-9/99), emitida no <b>Sistema Nacional da NFS-e</b> com o certificado da HIGIVARO. A cada nota emitida ou cancelada, o administrador recebe um e-mail.</p>
+  <p class="dica dica-aj" style="margin-top:4px">🧾 Nota de <b>serviço</b> (CNAE 8219-9/99), emitida no <b>Sistema Nacional da NFS-e</b> com o certificado da HIGIVARO. A cada nota emitida ou cancelada, o administrador recebe um e-mail.</p>
   <div class="grade" id="kpis"></div>
   <div class="tabela"><table><thead><tr><th>Emitida em</th><th>Nº</th><th>Tomador</th><th class="num">Valor</th><th>Situação</th><th class="esconde-cel">Por</th></tr></thead><tbody id="lista"></tbody></table></div>`;
   const carregar = async () => {
@@ -7325,7 +7338,7 @@ function formNFeAdmin(e) {
       <div style="flex:0 1 110px"><label>Série da DPS</label><input name="nfse_serie" inputmode="numeric" value="${v('nfse_serie', '1')}"></div><div style="flex:0 1 160px"><label>Próximo nº da DPS</label><input name="nfse_proximo" inputmode="numeric" value="${v('nfse_proximo', '1')}"></div>
       <div style="flex:1 1 200px"><label>Ambiente da NFS-e</label><select name="nfse_ambiente"><option value="1" ${c.nfse_ambiente !== '2' ? 'selected' : ''}>PRODUÇÃO (valor fiscal)</option><option value="2" ${c.nfse_ambiente === '2' ? 'selected' : ''}>TESTE (sem valor fiscal)</option></select></div></div>
     <label>Descrição padrão do serviço <small>(vem preenchida na hora de emitir; dá para mudar)</small></label><textarea name="nfse_desc" rows="2" maxlength="2000">${v('nfse_desc')}</textarea>
-    <p class="dica">CNAE de serviço da HIGIVARO: 8219-9/99 (apoio administrativo) → código nacional 17.02.02. Confirme com o contador. As séries 1 a 49999 são as de sistema próprio (o site e o app do governo usam outra faixa), então a numeração não se mistura.</p>
+    <p class="dica dica-aj">CNAE de serviço da HIGIVARO: 8219-9/99 (apoio administrativo) → código nacional 17.02.02. Confirme com o contador. As séries 1 a 49999 são as de sistema próprio (o site e o app do governo usam outra faixa), então a numeração não se mistura.</p>
     <div class="acoes"><button class="btn pri">Salvar dados fiscais</button></div></form></div>`;
 }
 function ligarNFeAdmin(e) {
@@ -7463,7 +7476,7 @@ async function tornarRecorrente(q, itens) {
 }
 async function telaRecorrentes() {
   app.innerHTML = `${secao('orcamentos', '#/orcamentos/recorrentes')}
-  <p class="dica">Para criar: abra um orçamento do cliente e toque em <b>🔁 Tornar recorrente</b>. Todo dia às 7h o sistema gera os orçamentos que chegaram na data (com a antecedência escolhida), com o preço do dia, e avisa no celular.</p>
+  <p class="dica dica-aj">Para criar: abra um orçamento do cliente e toque em <b>🔁 Tornar recorrente</b>. Todo dia às 7h o sistema gera os orçamentos que chegaram na data (com a antecedência escolhida), com o preço do dia, e avisa no celular.</p>
   <div id="rec"><p class="vazio">Carregando…</p></div>`;
   const desenhar = async () => {
     const rs = await ok(sb.from('pedidos_recorrentes').select('*, clients(name,code)').order('ativo', { ascending: false }).order('proxima'));
@@ -7582,13 +7595,13 @@ async function telaProspeccao(sub) {
   <div class="linha pr-filtros"><input id="prBusca" placeholder="Buscar por nome, CNPJ ou bairro"><label class="chk"><input type="checkbox" id="prNova"> Só empresas novas</label><label class="chk"><input type="checkbox" id="prFone" checked> Só com telefone</label></div>
   <div id="prLista"></div>`;
   if (rem) { ['#prEtapa', '#prCidBox', '#prRamoBox'].forEach((s) => ($(s).hidden = true)); $('#prNova').closest('label').hidden = true; $('#prFone').checked = false; $('#prKm').value = '';
-    $('#prResumo').innerHTML = '<p class="dica" style="margin-top:0">Empresas que você tirou da lista de prospecção. Elas não voltam sozinhas, nem quando a base da Receita é atualizada. Para trazer uma de volta, toque em <b>↩️ Voltar para a fila</b>.</p>'; }
+    $('#prResumo').innerHTML = '<p class="dica dica-aj" style="margin-top:0">Empresas que você tirou da lista de prospecção. Elas não voltam sozinhas, nem quando a base da Receita é atualizada. Para trazer uma de volta, toque em <b>↩️ Voltar para a fila</b>.</p>'; }
   let resumo = null;
   const carregarResumo = async () => {
     if (rem) return;
     try { resumo = await ok(sb.rpc('prospeccao_resumo', { p_km: Number($('#prKm').value) || null })); } catch (e) { $('#prResumo').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; return; }
     const et = resumo.etapas || {}, cfg = resumo.config || {};
-    $('#prResumo').innerHTML = `<p class="dica" style="margin-top:0">${cfg.base ? `Empresas <b>ativas</b> da base da Receita de <b>${esc(String(cfg.base).split('-').reverse().join('/'))}</b> (importada em ${new Date(cfg.importado_em).toLocaleDateString('pt-BR')}), num raio de ${cfg.raio_km || 400} km de Barreiras, MEI incluído, só dos ramos que compram limpeza (prioridade 1 e 2) e transporte. Todo mês entram as novas; quem não foi atendido continua na fila; 3 tentativas sem resposta e a empresa volta para a fila em 90 dias.` : 'A primeira importação da base da Receita ainda não rodou (ela roda sozinha todo mês, ou à mão no GitHub: Actions › Prospecção (Receita)).'}${et.removida ? ` <a href="#/clientes/prospeccao/removidas">🗑️ ${et.removida} removida(s)</a>` : ''}</p>
+    $('#prResumo').innerHTML = `<p class="dica${cfg.base ? ' dica-aj' : ''}" style="margin-top:0">${cfg.base ? `Empresas <b>ativas</b> da base da Receita de <b>${esc(String(cfg.base).split('-').reverse().join('/'))}</b> (importada em ${new Date(cfg.importado_em).toLocaleDateString('pt-BR')}), num raio de ${cfg.raio_km || 400} km de Barreiras, MEI incluído, só dos ramos que compram limpeza (prioridade 1 e 2) e transporte. Todo mês entram as novas; quem não foi atendido continua na fila; 3 tentativas sem resposta e a empresa volta para a fila em 90 dias.` : 'A primeira importação da base da Receita ainda não rodou (ela roda sozinha todo mês, ou à mão no GitHub: Actions › Prospecção (Receita)).'}${et.removida ? ` <a href="#/clientes/prospeccao/removidas">🗑️ ${et.removida} removida(s)</a>` : ''}</p>
     <div class="grade pr-cartoes"><div class="kpi"><small>Na fila</small><strong>${(et.novo || 0).toLocaleString('pt-BR')}</strong><small>${resumo.novas ? '🆕 ' + resumo.novas.toLocaleString('pt-BR') + ' empresas novas' : '&nbsp;'}</small></div>
     <div class="kpi clica" data-f="retorno"><small>Retornar hoje</small><strong>${resumo.retorno_hoje}</strong><small>${resumo.atrasados ? '⚠️ ' + resumo.atrasados + ' atrasado(s)' : 'nenhum atrasado'}</small></div>
     <div class="kpi clica" data-f="interessado"><small>Interessadas</small><strong>${et.interessado || 0}</strong><small>${et.orcamento || 0} com orçamento</small></div>
@@ -7749,7 +7762,7 @@ async function historicoProsp(e) {
 const SIT_RECOMPRA = { sumido: ['👋 Sumido', 'vencido'], atencao: ['⏳ Passou do dia', 'devolvida'], em_dia: ['✅ Em dia', 'recebido'], novo: ['🆕 Comprou 1 vez', 'aberto'] };
 async function telaRecompra() {
   app.innerHTML = `${secao('vendas', '#/vendas/recompra')}
-  <p class="dica" style="margin-top:0">Pelas vendas confirmadas, o sistema calcula de quantos em quantos dias cada cliente costuma comprar. <b>Sumido</b> = passou 1,5 vez esse intervalo sem comprar (ou comprou uma vez só e já faz 30 dias). Quem tem acesso a Vendas recebe o aviso no celular, uma vez por cliente.</p>
+  <p class="dica dica-aj" style="margin-top:0">Pelas vendas confirmadas, o sistema calcula de quantos em quantos dias cada cliente costuma comprar. <b>Sumido</b> = passou 1,5 vez esse intervalo sem comprar (ou comprou uma vez só e já faz 30 dias). Quem tem acesso a Vendas recebe o aviso no celular, uma vez por cliente.</p>
   <div class="linha"><input id="busca" placeholder="Buscar cliente (nome, código ou CPF/CNPJ)"><select id="sit" style="flex:0 1 240px"><option value="falta">Sumidos e passou do dia</option><option value="sumido">Só os sumidos</option><option value="">Todos os clientes</option></select></div>
   <div id="recResumo" class="rec-resumo"></div><div id="rec"><p class="vazio">Calculando…</p></div>`;
   let lista;
@@ -7899,7 +7912,7 @@ async function telaContrato(id) {
 </tr>`).join('') || '<tr><td colspan="4" class="vazio">Nenhum empenho ainda. Quando o órgão pedir, clique em <b>+ Novo empenho</b>.</td></tr>'}
   </tbody></table></div>
   <h2>🧾 Notas fiscais do ${ct.tipo === 'ata' ? 'registro' : 'contrato'}</h2>
-  <p class="dica" style="margin-top:0">O saldo de cada item baixa pela NF-e autorizada: entra sozinha a nota da venda gerada pelo orçamento de um empenho. Nota do sistema feita fora do empenho: use <b>🔗 Vincular NF-e</b>. Nota emitida fora do sistema: use o <b>+</b> e escolha o XML ou o PDF da nota. Nota cancelada deixa de contar.</p>
+  <p class="dica dica-aj" style="margin-top:0">O saldo de cada item baixa pela NF-e autorizada: entra sozinha a nota da venda gerada pelo orçamento de um empenho. Nota do sistema feita fora do empenho: use <b>🔗 Vincular NF-e</b>. Nota emitida fora do sistema: use o <b>+</b> e escolha o XML ou o PDF da nota. Nota cancelada deixa de contar.</p>
   <div class="acoes topo"><button class="btn pri" id="nfMais" title="Incluir NF já emitida" aria-label="Incluir NF já emitida" style="min-width:48px;font-size:1.2em;padding:6px 14px" ${itens.length ? '' : 'disabled'}>+</button><button class="btn" id="nfVinc">🔗 Vincular NF-e</button></div>
   <div class="tabela"><table><thead><tr><th>Nota</th><th class="esconde-cel">Itens</th><th class="num">Valor</th><th>Como entrou</th></tr></thead><tbody>
     ${nfs.map((n) => `<tr><td><b>${nomeNF(n)}</b><br><small style="color:var(--muted)">${n.origem === 'avulsa' ? dataBR(n.emitida_em) : n.emitida_em ? new Date(n.emitida_em).toLocaleDateString('pt-BR') : ''}</small></td><td class="esconde-cel"><small>${(n.itens || []).map((x) => `${qtd(x.qtd)} ${esc(String(x.descricao || '').slice(0, 28))}`).join('; ')}</small></td><td class="num">${brl(n.valor)}</td>
@@ -9171,7 +9184,7 @@ function ocCabecalho(txt) {
 }
 async function telaOrdemCompra() {
   app.innerHTML = `${secao('orcamentos', '#/orcamentos/ordem-compra')}
-  <div class="card"><h2 style="margin-top:0">📄 Ler ordem de compra</h2><p class="dica" style="margin-top:0">Pedido de compra de empresa (PDF ou foto): o sistema lê os itens, acha os nossos produtos e monta o orçamento para você conferir. A leitura é feita aqui no aparelho: o arquivo não sai dele.</p>
+  <div class="card"><h2 style="margin-top:0">📄 Ler ordem de compra</h2><p class="dica dica-aj" style="margin-top:0">Pedido de compra de empresa (PDF ou foto): o sistema lê os itens, acha os nossos produtos e monta o orçamento para você conferir. A leitura é feita aqui no aparelho: o arquivo não sai dele.</p>
   <button class="btn pri" id="ocLer">📄 Escolher o PDF ou a foto</button></div><div id="ocRes"></div>`;
   $('#ocLer').onclick = async () => {
     const arqs = await l4Arquivo('.pdf,image/*', true); if (!arqs.length) return;
@@ -9243,7 +9256,7 @@ async function telaCobrirOferta() {
   const mm0 = Number(cfgVendas().margem_minima) || 15;
   app.innerHTML = `${secao('orcamentos', '#/orcamentos/concorrente')}
   <div class="card"><h2 style="margin-top:0">🥊 Cobrir a oferta do concorrente</h2>
-    <p class="dica" style="margin-top:0">Fotografe ou envie o orçamento (ou a nota) do concorrente: o sistema lê os itens aqui no aparelho, acha os nossos produtos e propõe um preço que cobre o dele sem passar da margem mínima (preço mínimo = custo × 1,05 ÷ (1 − margem)). Também dá para digitar as linhas.</p>
+    <p class="dica dica-aj" style="margin-top:0">Fotografe ou envie o orçamento (ou a nota) do concorrente: o sistema lê os itens aqui no aparelho, acha os nossos produtos e propõe um preço que cobre o dele sem passar da margem mínima (preço mínimo = custo × 1,05 ÷ (1 − margem)). Também dá para digitar as linhas.</p>
     <div class="linha"><div><label>Concorrente</label><input id="cfNome" placeholder="Ex.: Distribuidora X"></div><div style="flex:0 1 150px"><label>Margem mínima (%)</label><input id="cfMm" inputmode="decimal" value="${String(mm0).replace('.', ',')}"></div><div style="flex:0 1 170px"><label>Cobrir com</label><select id="cfPct"><option value="0">o mesmo preço</option><option value="1" selected>1% abaixo</option><option value="2">2% abaixo</option><option value="5">5% abaixo</option></select></div></div>
     <div class="acoes" style="justify-content:flex-start"><button class="btn pri" id="cfLer">📷 Ler foto ou PDF</button><button class="btn" id="cfMao">＋ Linha à mão</button>${ehAdmin() ? '<button class="btn" id="cfSalvaMm">Guardar a margem como padrão</button>' : ''}</div></div>
   <div id="cfRes"></div><div id="cfHist"></div>`;
@@ -9407,7 +9420,7 @@ function fichaResponder(textos, pergunta) {
 // ---- 72: guia de venda do produto ----
 async function telaGuiaVenda(id) {
   if (!id) {
-    app.innerHTML = `${secao('produtos', '#/produtos/guia')}<div class="card"><h2 style="margin-top:0">📘 Guia de venda</h2><p class="dica" style="margin-top:0">Para que serve, como usar, argumentos, quem compra e para quem oferecer agora. Escolha o produto.</p><input id="gvB" placeholder="Palavras-chave do produto"><div id="gvL" class="l4-busca"></div></div>`;
+    app.innerHTML = `${secao('produtos', '#/produtos/guia')}<div class="card"><h2 style="margin-top:0">📘 Guia de venda</h2><p class="dica dica-aj" style="margin-top:0">Para que serve, como usar, argumentos, quem compra e para quem oferecer agora. Escolha o produto.</p><input id="gvB" placeholder="Palavras-chave do produto"><div id="gvL" class="l4-busca"></div></div>`;
     let t; $('#gvB').oninput = () => { clearTimeout(t); t = setTimeout(async () => { const v = $('#gvB').value; if (v.trim().length < 2) return ($('#gvL').innerHTML = ''); const ps = await buscarProdutos(v, 20).catch(() => []);
       $('#gvL').innerHTML = ps.map((p) => `<a class="l4-bp" href="#/produtos/guia/${p.id}"><b>${esc(p.description)}</b><small>${esc(p.code)} · ${esc(p.brand || '')} · ${brl(p.price)}</small></a>`).join('') || '<p class="vazio">Nada encontrado.</p>'; }, 250); };
     setTimeout(() => $('#gvB').focus(), 50); return;
@@ -9605,7 +9618,7 @@ const pcHoje = () => { const d = new Date(); return `${d.getDate()} de ${['janei
 // ---------- 165: Concorrentes ----------
 async function telaConcorrentes() {
   app.innerHTML = `${secao('licitacoes', '#/licitacoes/concorrentes')}
-    <p class="dica" style="margin-top:0">Quem ganha as licitações do nosso ramo na região (resultados publicados no PNCP, lidos toda terça) e as empresas do ramo até 400 km de Barreiras (dados abertos da Receita, todo mês). Toque numa empresa para ver a ficha, os preços que ela ganhou e montar um recurso.</p>
+    <p class="dica dica-aj" style="margin-top:0">Quem ganha as licitações do nosso ramo na região (resultados publicados no PNCP, lidos toda terça) e as empresas do ramo até 400 km de Barreiras (dados abertos da Receita, todo mês). Toque numa empresa para ver a ficha, os preços que ela ganhou e montar um recurso.</p>
     <div class="linha" style="align-items:flex-end"><div style="flex:0 1 170px"><label>Licitações dos últimos</label><select id="ccDias"><option value="90">90 dias</option><option value="180">6 meses</option><option value="365" selected>12 meses</option></select></div>
       <div style="flex:0 1 170px"><label>Empresas da Receita</label><select id="ccKm"><option value="100">até 100 km</option><option value="200">até 200 km</option><option value="400" selected>até 400 km</option></select></div>
       <div style="flex:1 1 220px"><label>Procurar</label><input id="ccQ" placeholder="nome, cidade ou CNPJ"></div></div>
@@ -9929,7 +9942,7 @@ async function telaPecas() {
   const ps = await ok(sb.from('licitacao_pecas').select('id,tipo,licitacao_chave,orgao,numero,concorrente_nome,prazo,situacao,atualizado_em').order('atualizado_em', { ascending: false }).limit(200));
   const nova = (t) => `<a class="btn${t === 'impugnacao' ? ' pri' : ''}" href="#/licitacoes/peca/nova?tipo=${t}${chave ? '&chave=' + encodeURIComponent(chave) : ''}">${PC_TIPOS[t][1]} ${PC_TIPOS[t][0]}</a>`;
   app.innerHTML = `${secao('licitacoes', '#/licitacoes/pecas')}
-    <div class="card"><h2 style="margin-top:0">✍️ Nova peça${chave ? ' para esta licitação' : ''}</h2><p class="dica" style="margin-top:0">O sistema lê o edital e os documentos, aponta os pontos com o trecho e a página, e monta o texto com a base legal. A IA só ajuda: cada trecho citado é conferido no documento. Confira tudo antes de protocolar.</p>
+    <div class="card"><h2 style="margin-top:0">✍️ Nova peça${chave ? ' para esta licitação' : ''}</h2><p class="dica dica-aj" style="margin-top:0">O sistema lê o edital e os documentos, aponta os pontos com o trecho e a página, e monta o texto com a base legal. A IA só ajuda: cada trecho citado é conferido no documento. Confira tudo antes de protocolar.</p>
       <div class="acoes" style="justify-content:flex-start;flex-wrap:wrap">${Object.keys(PC_TIPOS).map(nova).join('')}</div></div>
     <div class="card"><h2 style="margin-top:0">Peças guardadas</h2>${ps.length ? `<div class="tabela"><table><thead><tr><th>Peça</th><th>Licitação</th><th>Prazo</th><th>Situação</th></tr></thead><tbody>${ps.map((p) => `<tr data-id="${p.id}" style="cursor:pointer"><td>${PC_TIPOS[p.tipo][1]} <b>${esc(PC_TIPOS[p.tipo][0])}</b>${p.concorrente_nome ? `<br><small>${esc(p.concorrente_nome)}</small>` : ''}</td><td>${esc(p.orgao || '—')}${p.numero ? `<br><small>nº ${esc(p.numero)}</small>` : ''}</td><td>${p.prazo ? `<b style="color:${p.situacao === 'rascunho' && p.prazo < hoje() ? 'var(--red)' : 'inherit'}">${dataBR(p.prazo)}</b>` : '—'}</td><td><span class="selo ${p.situacao === 'protocolada' ? 'pago' : ''}">${p.situacao}</span><br><small>${dataHoraBR(p.atualizado_em)}</small></td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Nenhuma peça ainda.</p>'}</div>`;
   $$('tr[data-id]').forEach((tr) => (tr.onclick = () => (location.hash = '#/licitacoes/peca/' + tr.dataset.id)));
@@ -10215,7 +10228,7 @@ async function telaPrevisao() {
   const faltar = r.linhas.filter((x) => x.falta >= 1).sort((a, b) => b.falta * b.preco - a.falta * a.preco).slice(0, 12);
   const ms = r.meses.slice(-12), max = Math.max(1, r.total, ...ms.map((m) => Number(m.t)));
   const barra = (rot, v, prev, dica) => `<div class="pv-col${prev ? ' prev' : ''}" title="${esc(dica)}"><small class="pv-v">${v >= 1000 ? nf6(v / 1000, v >= 10000 ? 0 : 1) + ' mil' : nf6(v)}</small><i style="height:${Math.max(2, v / max * 100)}%"></i><small>${rot}</small></div>`;
-  $('#pv').innerHTML = `<p class="dica" style="margin-top:0">Estimativa dos próximos 30 dias pelo ritmo de venda de cada produto (as últimas 4 semanas pesam mais), somando os pedidos recorrentes e os empenhos em aberto. ${r.sazMsg}</p>
+  $('#pv').innerHTML = `<p class="dica dica-aj" style="margin-top:0">Estimativa dos próximos 30 dias pelo ritmo de venda de cada produto (as últimas 4 semanas pesam mais), somando os pedidos recorrentes e os empenhos em aberto. ${r.sazMsg}</p>
     ${curto ? `<p class="aviso-inline">📏 Histórico curto: a empresa vende desde ${dataBR(d.primeira_venda || d.inicio)} (${r.hist} dias). A previsão fica mais firme com 3 meses de vendas, e a sazonalidade (mês a mês do ano anterior) entra quando houver 13 meses.</p>` : ''}
     <div class="grade cc-kpis"><div class="kpi"><strong>${brl(r.total)}</strong><small>previsto nos próximos 30 dias</small></div>
       <div class="kpi"><strong>${brl(r.base)}</strong><small>pelo ritmo das vendas</small></div>
@@ -10252,7 +10265,7 @@ const SEG_PADRAO = ['papel higienico', 'desinfetante', 'agua sanitaria', 'deterg
 async function telaCatalogoSegmento(qs) {
   const ps = new URLSearchParams((qs || '').replace(/^\?/, '')), segIni = ps.get('seg') || '', paraIni = ps.get('para') || '';
   app.innerHTML = `${secao('produtos', '#/produtos/catalogo-segmento')}
-    <p class="dica" style="margin-top:0">Monte um catálogo em PDF só com os produtos de um ramo (escola, clínica, restaurante…) para mandar ao cliente ou ao lead da prospecção. Entram primeiro os produtos que os clientes desse ramo já compram, depois os típicos do ramo. Marque ou desmarque à vontade.</p>
+    <p class="dica dica-aj" style="margin-top:0">Monte um catálogo em PDF só com os produtos de um ramo (escola, clínica, restaurante…) para mandar ao cliente ou ao lead da prospecção. Entram primeiro os produtos que os clientes desse ramo já compram, depois os típicos do ramo. Marque ou desmarque à vontade.</p>
     <div class="linha" style="align-items:flex-end"><div style="flex:1 1 220px"><label>Segmento</label><select id="csSeg"><option value="">Escolha…</option>${SEGMENTOS.map((s) => `<option${s === segIni ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
       <div style="flex:1 1 220px"><label>Preparado para (opcional)</label><input id="csPara" value="${esc(paraIni)}" placeholder="nome da empresa"></div>
       <div style="flex:0 0 auto"><label class="check"><input type="checkbox" id="csPreco" checked> Mostrar preços</label></div></div>
@@ -10394,7 +10407,7 @@ function impostoProdutosHtml(vp, ls, o) {
   const tot = linhas.reduce((t, x) => t + x.imp, 0), vend = linhas.reduce((t, x) => t + Number(x.p.total), 0), semNcm = linhas.filter((x) => !x.p.ncm).length;
   const cheia = vend * ref.aI, nST = linhas.filter((x) => x.st).length;
   return `<div class="card"><h3 style="margin-top:0">🧾 Imposto por produto como ME</h3>
-    <p class="dica" style="margin-top:0">O que a HIGIVARO pagaria de Simples Nacional em cada produto, pelo que vendeu nos últimos 12 meses, com a alíquota de <b>${rotMes6(ref.m)}</b> (anexo I, ${ref.faixa + 1}ª faixa: <b>${nf6(ref.aI * 100, 2)}%</b> antes dos descontos). Produto que chegou com <b>ICMS-ST</b> já retido pelo fornecedor (pela última nota de compra) não paga a parte do ICMS (${nf6(PARTILHA_I.icms[ref.faixa], 1)}% do imposto).${ref.ano <= 2026 ? ` Produto <b>monofásico</b> de PIS/Cofins não paga essa parte (${nf6(PARTILHA_I.pisCofins[ref.faixa], 1)}%).` : ' O desconto do monofásico de PIS/Cofins acaba em 2027 (a CBS não tem).'}</p>
+    <p class="dica dica-aj" style="margin-top:0">O que a HIGIVARO pagaria de Simples Nacional em cada produto, pelo que vendeu nos últimos 12 meses, com a alíquota de <b>${rotMes6(ref.m)}</b> (anexo I, ${ref.faixa + 1}ª faixa: <b>${nf6(ref.aI * 100, 2)}%</b> antes dos descontos). Produto que chegou com <b>ICMS-ST</b> já retido pelo fornecedor (pela última nota de compra) não paga a parte do ICMS (${nf6(PARTILHA_I.icms[ref.faixa], 1)}% do imposto).${ref.ano <= 2026 ? ` Produto <b>monofásico</b> de PIS/Cofins não paga essa parte (${nf6(PARTILHA_I.pisCofins[ref.faixa], 1)}%).` : ' O desconto do monofásico de PIS/Cofins acaba em 2027 (a CBS não tem).'}</p>
     <div class="linha" style="gap:10px;flex-wrap:wrap;margin-bottom:8px"><div class="kpi"><small>Vendido em 12 meses</small><strong>${brl(vend)}</strong></div><div class="kpi"><small>Imposto como ME</small><strong>${brl(tot)}</strong><small>${nf6(vend ? tot / vend * 100 : 0, 2)}% das vendas</small></div><div class="kpi"><small>Economia pela ST${ref.ano <= 2026 ? ' e monofásico' : ''}</small><strong>${brl(cheia - tot)}</strong><small>${nST} produto(s) com ICMS-ST</small></div></div>
     ${semNcm ? `<p class="aviso-inline">⚠️ ${semNcm} produto(s) sem NCM no cadastro: a conta usa a alíquota cheia. Lance a nota de compra deles (o NCM vem do XML) ou corrija no cadastro.</p>` : ''}
     <div class="tabela"><table class="ip-tab"><thead><tr><th>Produto</th><th class="num">Vendido (12 meses)</th><th>Situação fiscal</th><th class="num">Alíquota</th><th class="num">Imposto em 12 meses</th><th class="num esconde-cel">Por unidade (varejo)</th></tr></thead><tbody>
@@ -10404,7 +10417,7 @@ function impostoProdutosHtml(vp, ls, o) {
       <td class="num">${nf6(x.aliq * 100, 2)}%</td><td class="num"><b>${brl(x.imp)}</b></td><td class="num esconde-cel">${Number(x.p.price) > 0 ? brl(x.un) : '—'}</td></tr>`).join('')}
     </tbody></table></div>
     ${linhas.length > 30 ? `<p style="text-align:center"><button type="button" class="btn" id="ipTodos">Mostrar os ${linhas.length} produtos</button></p>` : ''}
-    <p class="dica">${fatCom < 1 ? `A tabela mostra só os produtos (comércio, anexo I); os serviços entram na conta do mês pelo anexo III. ` : ''}A situação de cada produto vem do cadastro: o ICMS-ST pelo CSOSN 500 que a última nota de compra gravou e o monofásico pelo NCM (Lei 10.147/2000). Produto vendido sem nota de compra lançada fica como tributação normal. Confira com o contador antes de decidir.</p></div>`;
+    <p class="dica dica-aj">${fatCom < 1 ? `A tabela mostra só os produtos (comércio, anexo I); os serviços entram na conta do mês pelo anexo III. ` : ''}A situação de cada produto vem do cadastro: o ICMS-ST pelo CSOSN 500 que a última nota de compra gravou e o monofásico pelo NCM (Lei 10.147/2000). Produto vendido sem nota de compra lançada fica como tributação normal. Confira com o contador antes de decidir.</p></div>`;
 }
 async function telaSairMei() {
   if (!pode('financeiro')) { app.innerHTML = '<p class="vazio">Acesso restrito ao Financeiro.</p>'; return; }
@@ -10417,7 +10430,7 @@ async function telaSairMei() {
   for (const f of [fa, fb].filter(Boolean)) for (const x of f.meses || []) { const mm = `${f.ano}-${String(x.mes).padStart(2, '0')}`, v = Number(x.com_nf) + Number(x.sem_nf) + Number(x.servicos); if (mm <= h.slice(0, 7) && (v || mm >= String(fb.abertura || '').slice(0, 7))) { historico[mm] = v; serv += Number(x.servicos); tot += v; } }
   const ult = Object.keys(historico).sort().filter((mm) => mm < h.slice(0, 7)).slice(-3), mediaUlt = ult.length ? ult.reduce((s, mm) => s + historico[mm], 0) / ult.length : (historico[h.slice(0, 7)] || 0);
   const d1 = dasMei(cfg, ano + 1), d0 = dasMei(cfg, ano), das = d1.sm ? d1.total : d0.sm ? d0.total : 0; // sem o salário mínimo do ano que vem, usa o deste ano
-  $('#sm').innerHTML = `<p class="dica" style="margin-top:0">Compare, mês a mês, quanto a HIGIVARO paga ficando no MEI e quanto pagaria como ME no Simples Nacional, e veja em que mês o faturamento passa do teto. É uma estimativa para conversar com o contador: as regras de enquadramento e a data certa da mudança são com ele.</p>
+  $('#sm').innerHTML = `<p class="dica dica-aj" style="margin-top:0">Compare, mês a mês, quanto a HIGIVARO paga ficando no MEI e quanto pagaria como ME no Simples Nacional, e veja em que mês o faturamento passa do teto. É uma estimativa para conversar com o contador: as regras de enquadramento e a data certa da mudança são com ele.</p>
     <div class="card"><div class="linha" style="align-items:flex-end">
       <div style="flex:1 1 170px"><label>Faturamento por mês (R$)</label><input id="smFat" inputmode="decimal" value="${nf6(mediaUlt, 2)}"><small>média dos últimos meses fechados</small></div>
       <div style="flex:1 1 130px"><label>Crescimento ao mês (%)</label><input id="smCres" inputmode="decimal" value="0"></div>
@@ -10442,7 +10455,7 @@ async function telaSairMei() {
       ${ls.map((x) => `<tr class="${x.pct > 120 ? 'sm-estoura' : x.pct > 100 ? 'sm-passa' : ''}"><td>${rotMes6(x.m)}</td><td class="num">${brl(x.fat)}</td><td class="num esconde-cel">${brl(x.doAno)}</td>
         <td><small>${nf6(x.pct)}% de ${brl(x.teto)}</small><i class="cc-barra" style="width:${Math.min(100, x.pct)}%;background:${x.pct > 120 ? 'var(--red)' : x.pct > 100 ? '#d98a00' : x.pct >= 80 ? '#d98a00' : 'var(--green-d)'}"></i></td>
         <td class="num">${x.mei == null ? '<small>já seria ME</small>' : `${brl(x.mei)}<i class="sm-b mei" style="width:${x.mei / max * 100}%"></i>`}</td><td class="num">${brl(x.me)}<i class="sm-b me" style="width:${x.me / max * 100}%"></i></td><td class="num esconde-cel">${nf6(x.aliq * 100, 2)}%</td></tr>`).join('')}</tbody></table></div>
-      <p class="dica">Conta da ME: Simples Nacional anexo I (comércio) e anexo III (serviços; se a folha for menor que 28% do faturamento, serviços podem cair no anexo V, mais caro), mais o contador e o INSS de 11% do pró-labore. ${vTot ? `Já entra o desconto do Simples pelas vendas dos últimos 12 meses: <b>${nf6(fiscal.pST * 100, 1)}%</b> com ICMS-ST já retido na compra (sai a parte do ICMS) e <b>${nf6(fiscal.pMono * 100, 1)}%</b> de produto monofásico de PIS/Cofins (sai a parte do PIS/Cofins só até dez/2026; de 2027 em diante a CBS entra no lugar e não tem esse desconto). ` : ''}Não entra a diferença de alíquota (DIFAL) de compras de fora da Bahia. O teto do MEI é de ${brl(o.tetoAnual)} por ano (proporcional no ano da abertura). Confirme tudo com o contador.</p>
+      <p class="dica dica-aj">Conta da ME: Simples Nacional anexo I (comércio) e anexo III (serviços; se a folha for menor que 28% do faturamento, serviços podem cair no anexo V, mais caro), mais o contador e o INSS de 11% do pró-labore. ${vTot ? `Já entra o desconto do Simples pelas vendas dos últimos 12 meses: <b>${nf6(fiscal.pST * 100, 1)}%</b> com ICMS-ST já retido na compra (sai a parte do ICMS) e <b>${nf6(fiscal.pMono * 100, 1)}%</b> de produto monofásico de PIS/Cofins (sai a parte do PIS/Cofins só até dez/2026; de 2027 em diante a CBS entra no lugar e não tem esse desconto). ` : ''}Não entra a diferença de alíquota (DIFAL) de compras de fora da Bahia. O teto do MEI é de ${brl(o.tetoAnual)} por ano (proporcional no ano da abertura). Confirme tudo com o contador.</p>
       ${impostoProdutosHtml(vp, ls, o)}`;
     const bt = $('#ipTodos'); if (bt) bt.onclick = () => { $$('.ip-mais').forEach((tr) => (tr.hidden = false)); bt.remove(); };
   };
@@ -10461,7 +10474,7 @@ const climaTemas = (d) => [d.chuva >= 5 || d.prob >= 70 ? 'chuva' : '', d.max >=
 const climaDia = (d) => climaTemas(d)[0] || '';
 async function telaOportunidades() {
   app.innerHTML = `${secao('vendas', '#/vendas/oportunidades')}
-    <p class="dica" style="margin-top:0">O que oferecer nesta semana pela previsão do tempo em Barreiras (Open-Meteo) e pelos eventos da região, com os clientes que costumam comprar esses produtos.</p>
+    <p class="dica dica-aj" style="margin-top:0">O que oferecer nesta semana pela previsão do tempo em Barreiras (Open-Meteo) e pelos eventos da região, com os clientes que costumam comprar esses produtos.</p>
     <div id="opClima"><p class="carregando">Lendo a previsão do tempo…</p></div><div id="opEv"></div><div id="opDs"></div>`;
   const prods = ok(sb.from('products').select('id,code,description,brand,stock,price').eq('active', true).gt('stock', 0).limit(5000)).catch(() => []);
   const quem = async (alvo, ids, segs) => {
@@ -10494,7 +10507,7 @@ async function telaOportunidades() {
   const evs = async () => {
     const ls = await ok(sb.rpc('eventos_proximos', { p_dias: 150 })).catch(() => []);
     $('#opEv').innerHTML = `<div class="card"><div class="cf-topo"><h2 style="margin:0">📅 Eventos da região</h2>${ehAdmin() ? '<button class="btn" id="evNovo">+ Evento</button>' : ''}</div>
-      <p class="dica">O aviso chega no celular quando falta o número de dias marcado em cada evento. Datas "a confirmar" precisam ser conferidas perto do evento.</p>
+      <p class="dica dica-aj">O aviso chega no celular quando falta o número de dias marcado em cada evento. Datas "a confirmar" precisam ser conferidas perto do evento.</p>
       ${ls.length ? ls.map((e) => { const janela = e.faltam <= e.avisar_dias; return `<div class="op-ev${janela ? ' agora' : ''}"><div><b>${esc(e.nome)}</b> ${janela ? '<span class="selo vendido">hora de oferecer</span>' : `<small>aviso em ${dataBR(e.avisar_em)}</small>`}${e.confirmado ? '' : ' <span class="selo">data a confirmar</span>'}
         <br><small>${dataBR(e.quando)}${e.ate && e.ate !== e.quando ? ' a ' + dataBR(e.ate) : ''} · ${esc(e.local || '')} · faltam ${e.faltam} dia${e.faltam === 1 ? '' : 's'}</small>
         <br><small><b>Oferecer:</b> ${esc(e.produtos || '—')}</small><br><small><b>Para:</b> ${esc(e.publico || '—')}</small></div>
@@ -10533,7 +10546,7 @@ async function dialogoEvento(e) {
 const SIT_ANV = { cancelado: ['🚫 Cancelado ou inativo na ANVISA', 'O produto não está mais ativo na ANVISA. Pare de vender e fale com o fornecedor.', 'cancelada'], vencido: ['⌛ Validade do registro passou', 'A data de validade do registro passou. Confira no site da ANVISA se a revalidação foi pedida; se não foi, o produto não pode ser vendido.', 'aberto'], vencendo: ['⏳ Registro vence em breve', 'Vence nos próximos 60 dias. Peça ao fornecedor a confirmação da revalidação.', 'aberto'], nao_encontrado: ['❓ Número não encontrado', 'O número cadastrado no produto não aparece na lista da ANVISA. Confira se foi digitado certo (Produtos › Documentos).', ''], ok: ['✅ Regular', '', 'vendido'] };
 async function telaAnvisa() {
   app.innerHTML = `${secao('produtos', '#/produtos/anvisa')}
-    <p class="dica" style="margin-top:0">Toda segunda o sistema confere, nos dados abertos da ANVISA, a situação do registro ou da notificação de cada produto que tem o número cadastrado (Produtos › Documentos). Aviso honesto: suspensões e recolhimentos publicados só no Diário Oficial não entram nesta lista; ela mostra a situação do registro.</p><div id="anv"><p class="carregando">Carregando…</p></div>`;
+    <p class="dica dica-aj" style="margin-top:0">Toda segunda o sistema confere, nos dados abertos da ANVISA, a situação do registro ou da notificação de cada produto que tem o número cadastrado (Produtos › Documentos). Aviso honesto: suspensões e recolhimentos publicados só no Diário Oficial não entram nesta lista; ela mostra a situação do registro.</p><div id="anv"><p class="carregando">Carregando…</p></div>`;
   const ls = await ok(sb.from('anvisa_alertas').select('product_id,numero,situacao,vencimento,nome_anvisa,empresa,atualizado_anvisa,verificado_em,primeiro_em,products(code,description,brand,stock)').limit(2000));
   const ordem = ['cancelado', 'vencido', 'vencendo', 'nao_encontrado', 'ok'], conta = Object.fromEntries(ordem.map((k) => [k, ls.filter((x) => x.situacao === k).length]));
   const ult = ls.reduce((m, x) => (x.verificado_em > m ? x.verificado_em : m), '');
@@ -10550,7 +10563,7 @@ async function telaAnvisa() {
 const FONTE_VIGIA = { nfe: 'Portal da NF-e', nfse: 'NFS-e nacional', receita: 'Receita Federal' };
 async function telaVigia() {
   app.innerHTML = `${abasFinanceiro('vigia')}
-    <p class="dica" style="margin-top:0">Toda segunda e quinta o sistema lê as notas técnicas da NF-e, a documentação da NFS-e nacional e as notícias da Receita sobre MEI, Simples e reforma tributária (CBS/IBS). Cada novidade é <b>lida pela IA</b> na fonte oficial e o sistema <b>aplica sozinho</b> o que for necessário: salário mínimo do ano (valor do DAS-MEI) e teto do MEI mudam no sistema, prazos viram lembrete no celular e mudança na nota fiscal vira tarefa da T.I. Só aplica com o trecho da fonte e dentro das travas; dá para desfazer.</p>
+    <p class="dica dica-aj" style="margin-top:0">Toda segunda e quinta o sistema lê as notas técnicas da NF-e, a documentação da NFS-e nacional e as notícias da Receita sobre MEI, Simples e reforma tributária (CBS/IBS). Cada novidade é <b>lida pela IA</b> na fonte oficial e o sistema <b>aplica sozinho</b> o que for necessário: salário mínimo do ano (valor do DAS-MEI) e teto do MEI mudam no sistema, prazos viram lembrete no celular e mudança na nota fiscal vira tarefa da T.I. Só aplica com o trecho da fonte e dentro das travas; dá para desfazer.</p>
     <div id="vgPainel"></div>
     <div class="linha"><div style="flex:0 1 220px"><label>Mostrar</label><select id="vgRel"><option value="am">Alta e média importância</option><option value="a">Só alta</option><option value="t">Tudo</option></select></div>
       <div style="flex:0 1 220px"><label>Fonte</label><select id="vgF"><option value="">Todas</option>${Object.entries(FONTE_VIGIA).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div><div id="vg"><p class="carregando">Carregando…</p></div>`;
@@ -11269,7 +11282,7 @@ async function telaHistorico() {
     <div><label>O que mudou</label><select id="hTab"><option value="">Tudo</option>${Object.entries(HIST_TAB).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
     <div><label>Quem</label><select id="hQuem"><option value="">Todos</option></select></div>
     <div style="flex:2 1 220px"><label>Buscar (código, nome, nº)</label><input id="hBusca" placeholder="ex.: 1001, papel, venda nº 52"></div>
-  </div><p class="dica" style="margin:6px 0 0">Registra o que cada usuário cria, muda ou exclui (de quanto para quanto). As mudanças automáticas do sistema ficam de fora. Guardado por 1 ano.</p></div>
+  </div><p class="dica dica-aj" style="margin:6px 0 0">Registra o que cada usuário cria, muda ou exclui (de quanto para quanto). As mudanças automáticas do sistema ficam de fora. Guardado por 1 ano.</p></div>
   <div id="hLista"><p class="vazio">Carregando…</p></div>`;
   let quem = null;
   const carregar = async () => {
@@ -11306,7 +11319,7 @@ function lixResumo(l) {
 async function apagarArquivosAnexo(arqs) { if (arqs && arqs.length) { const { error } = await sb.storage.from('anexos').remove(arqs); if (error) console.warn(error); } }
 async function telaLixeira() {
   if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
-  app.innerHTML = `${secao('admin', '#/admin/lixeira')}<p class="dica">O que for excluído (produto, cliente, orçamento, despesa, contrato, empenho, pedido recorrente, anexo, reclamação) fica aqui por 30 dias, com tudo o que saiu junto. Depois some sozinho.</p><div id="lxLista"><p class="vazio">Carregando…</p></div>`;
+  app.innerHTML = `${secao('admin', '#/admin/lixeira')}<p class="dica dica-aj">O que for excluído (produto, cliente, orçamento, despesa, contrato, empenho, pedido recorrente, anexo, reclamação) fica aqui por 30 dias, com tudo o que saiu junto. Depois some sozinho.</p><div id="lxLista"><p class="vazio">Carregando…</p></div>`;
   let ls;
   try { ls = await ok(sb.from('lixeira').select('*').order('apagado_em', { ascending: false }).limit(300)); } catch (e) { $('#lxLista').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; return; }
   // Os que têm arquivo de anexo e passaram dos 30 dias saem por aqui (o arquivo também precisa ser apagado).
@@ -11347,7 +11360,7 @@ const sessaoAtual = async () => { try { const { data: { session } } = await sb.a
 const haQuanto = (d) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(d)) / 60e3)); return m < 2 ? 'agora' : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} ${Math.round(m / 1440) === 1 ? 'dia' : 'dias'}`; };
 async function telaAparelhos() {
   if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
-  app.innerHTML = `${secao('admin', '#/admin/aparelhos')}<p class="dica">Onde cada usuário está logado. Desconecte o aparelho perdido ou de quem saiu da empresa: ele perde o acesso em até 1 hora e precisa entrar de novo com a senha. Quando alguém entra de um aparelho novo, chega um aviso no seu celular.</p><div id="apLista"><p class="vazio">Carregando…</p></div>`;
+  app.innerHTML = `${secao('admin', '#/admin/aparelhos')}<p class="dica dica-aj">Onde cada usuário está logado. Desconecte o aparelho perdido ou de quem saiu da empresa: ele perde o acesso em até 1 hora e precisa entrar de novo com a senha. Quando alguém entra de um aparelho novo, chega um aviso no seu celular.</p><div id="apLista"><p class="vazio">Carregando…</p></div>`;
   let ls, minha; try { [ls, minha] = await Promise.all([ok(sb.rpc('aparelhos_conectados')), sessaoAtual()]); } catch (e) { $('#apLista').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; return; }
   if (!ls.length) { $('#apLista').innerHTML = '<p class="vazio">Nenhum aparelho conectado.</p>'; return; }
   const porUsuario = {}; ls.forEach((s) => (porUsuario[s.usuario_id] = porUsuario[s.usuario_id] || []).push(s));
@@ -11643,7 +11656,7 @@ function mudancasReceita(c, r) {
 async function telaReceitaClientes() {
   if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
   app.innerHTML = `${secao('clientes', '#/clientes/receita')}
-  <p class="dica" style="margin-top:0">Consulta o CNPJ de cada cliente na Receita Federal e mostra o que está diferente no cadastro. <b>Nada muda sem você marcar e tocar em Aplicar.</b> Endereço e nome vêm marcados (o nome fica desmarcado quando o cadastro usa o nome fantasia); telefone e e-mail só vêm marcados quando o cadastro está vazio, porque na Receita costumam ser do contador. Clientes com CPF não são consultados. Cada alteração fica no histórico do cliente.</p>
+  <p class="dica dica-aj" style="margin-top:0">Consulta o CNPJ de cada cliente na Receita Federal e mostra o que está diferente no cadastro. <b>Nada muda sem você marcar e tocar em Aplicar.</b> Endereço e nome vêm marcados (o nome fica desmarcado quando o cadastro usa o nome fantasia); telefone e e-mail só vêm marcados quando o cadastro está vazio, porque na Receita costumam ser do contador. Clientes com CPF não são consultados. Cada alteração fica no histórico do cliente.</p>
   <div class="acoes"><button class="btn pri" id="rcIr">🔎 Consultar todos os CNPJs</button></div>
   <div id="rcProg"></div><div id="rcRes"></div>`;
   const cs = await ok(sb.from('clients').select('id,code,name,doc,phone,email,address,segmento').order('code').limit(10000));
@@ -12130,7 +12143,7 @@ async function telaRastreio(q0) {
   if (!pode('vendas')) { app.innerHTML = '<p class="vazio">O rastreio de lote é de quem tem acesso a Vendas.</p>'; return; }
   app.innerHTML = `${secao('produtos', '#/produtos/rastreio')}
   <div class="linha"><div><label>Lote, produto ou NF de entrada</label><input id="rtBusca" placeholder="Ex.: L2026A, detergente, 5544 (NF) ou código" value="${esc(decodeURIComponent(q0 || ''))}"></div><div style="flex:0 0 auto;align-self:flex-end"><button class="btn azul" id="rtIr">🔎 Rastrear</button></div></div>
-  <p class="dica" style="margin-top:6px">Para cada lote: de qual nota entrou, quanto ainda tem, <b>quem recebeu</b> (venda, cliente e telefone) e as perdas lançadas. Use em recolhimento de produto ou reclamação de qualidade. Vendas feitas antes de 02/12/2026 não guardavam o lote.</p>
+  <p class="dica dica-aj" style="margin-top:6px">Para cada lote: de qual nota entrou, quanto ainda tem, <b>quem recebeu</b> (venda, cliente e telefone) e as perdas lançadas. Use em recolhimento de produto ou reclamação de qualidade. Vendas feitas antes de 02/12/2026 não guardavam o lote.</p>
   <div id="rtRes"></div>`;
   const ir = async () => {
     const t = $('#rtBusca').value.trim(); if (t.length < 2) { $('#rtRes').innerHTML = ''; return; }
@@ -12296,7 +12309,7 @@ async function dialogoReserva({ tipo, id, titulo, itens, ateSug }) {
 }
 async function telaReservas() {
   app.innerHTML = `${secao('produtos', '#/produtos/reservas')}
-  <p class="dica" style="margin-top:0">Estoque separado para empenho, orçamento aprovado ou pedido combinado. O <b>livre</b> é o que dá para vender para outros. Reserve pelo orçamento (📌 Reservar estoque), pelo empenho do contrato ou aqui (manual).</p>
+  <p class="dica dica-aj" style="margin-top:0">Estoque separado para empenho, orçamento aprovado ou pedido combinado. O <b>livre</b> é o que dá para vender para outros. Reserve pelo orçamento (📌 Reservar estoque), pelo empenho do contrato ou aqui (manual).</p>
   <div class="acoes"><button class="btn pri" id="rsNova">➕ Reserva manual</button></div><div id="rsLista"><p class="carregando"></p></div>`;
   const carregar = async () => {
     const rs = (await ok(sb.from('estoque_reservas').select('*, products(code,description,stock,unit), quotes(number), empenhos(numero)').eq('status', 'ativa').order('criado_em', { ascending: false }).limit(2000))).filter((r) => !r.ate || r.ate >= hoje());
@@ -12741,7 +12754,7 @@ async function telaPropostaLic() {
   const desenhar = () => {
     const l = st.lic || {}, pn = pncpDaLicitacao(l);
     app.innerHTML = `${secao('licitacoes', '#/licitacoes/proposta')}
-      <div class="card"><h2 style="margin-top:0">🧾 O que atendemos e proposta de preços</h2><p class="dica" style="margin-top:0">Traga os itens do edital e o sistema mostra, item por item, qual produto nosso é <b>igual ou superior</b> ao pedido, com o preço de atacado. Para a IA vão só o texto do edital e o nome, a marca e a unidade dos nossos produtos (o mesmo do site): nunca custo nem preço. Confira tudo antes de enviar.</p></div>
+      <div class="card"><h2 style="margin-top:0">🧾 O que atendemos e proposta de preços</h2><p class="dica dica-aj" style="margin-top:0">Traga os itens do edital e o sistema mostra, item por item, qual produto nosso é <b>igual ou superior</b> ao pedido, com o preço de atacado. Para a IA vão só o texto do edital e o nome, a marca e a unidade dos nossos produtos (o mesmo do site): nunca custo nem preço. Confira tudo antes de enviar.</p></div>
       <div class="card pc-sec"><h3>1. Licitação</h3>
         <label>Licitação acompanhada (opcional)</label><select id="plLic"><option value="">— nenhuma / digitar —</option>${lics.map((x) => `<option value="${esc(x.chave)}" ${x.chave === l.chave ? 'selected' : ''}>${esc(x.orgao || '')}${x.numero ? ' · nº ' + esc(x.numero) : ''}${x.encerramento_proposta ? ' · ' + dataBR(x.encerramento_proposta) : ''}</option>`).join('')}</select>
         <div class="linha"><div style="flex:2 1 260px"><label>Órgão</label><input id="plOrg" value="${esc(l.orgao || '')}"></div><div style="flex:1 1 160px"><label>Processo / pregão nº</label><input id="plNum" value="${esc(l.numero || '')}"></div></div>
@@ -13076,7 +13089,7 @@ async function telaRetirada() {
         <div class="kpi"><small>Vai sair em 30 dias</small><strong style="color:var(--red)">${brl(pagar)}</strong></div>
         <div class="kpi"><small>Lucro do mês até agora</small><strong>${brl(lucroMes)}</strong></div>
         <div class="kpi"><small>Já retirado neste mês</small><strong>${brl(jaRetirou)}</strong></div></div>
-      <p class="dica">Como a conta é feita: o sistema simula o saldo dia a dia pelos próximos 30 dias (vendas a receber e contas a pagar, com as atrasadas) e pega o <b>dia mais apertado</b>. O que dá para tirar é esse saldo menos a reserva. O lucro do mês (vendas menos o custo do que saiu e as despesas do mês, sem compras de mercadoria) é só referência: dinheiro de lucro pode estar parado em estoque ou a receber.${lucroMes > 0 && pode > lucroMes ? ' Hoje o caixa permite mais do que o lucro do mês: tirar acima do lucro consome o capital da empresa.' : ''}</p>
+      <p class="dica dica-aj">Como a conta é feita: o sistema simula o saldo dia a dia pelos próximos 30 dias (vendas a receber e contas a pagar, com as atrasadas) e pega o <b>dia mais apertado</b>. O que dá para tirar é esse saldo menos a reserva. O lucro do mês (vendas menos o custo do que saiu e as despesas do mês, sem compras de mercadoria) é só referência: dinheiro de lucro pode estar parado em estoque ou a receber.</p>${lucroMes > 0 && pode > lucroMes ? '<p class="dica">⚠️ Hoje o caixa permite mais do que o lucro do mês: tirar acima do lucro consome o capital da empresa.</p>' : ''}
       <p class="dica">Ao retirar, lance em <a href="#/financeiro/despesas/nova">Lançar despesa</a> com a categoria <b>${RETIRADA}</b>.</p>`;
   };
   $('#rtRes').onclick = async () => {
@@ -13112,7 +13125,7 @@ async function telaGiro() {
   const estoque = ps.reduce((s, p) => s + Number(p.stock) * (Number(p.cost) || 0), 0);
   const pme = custo > 0 ? Math.round(estoque / (custo / 90)) : 0;
   const v0 = { fat: r2(receita / 3), cmv: receita ? r2(custo / receita * 100) : 60, pmr, pme, pmp };
-  $('#gi').innerHTML = `<p class="dica" style="margin-top:0">Capital de giro é o dinheiro que fica "preso" entre pagar o fornecedor e receber do cliente. Os números abaixo vêm dos <b>últimos 90 dias</b>; mude qualquer um para simular (ex.: "e se eu der 28 dias para o cliente?").</p>
+  $('#gi').innerHTML = `<p class="dica dica-aj" style="margin-top:0">Capital de giro é o dinheiro que fica "preso" entre pagar o fornecedor e receber do cliente. Os números abaixo vêm dos <b>últimos 90 dias</b>; mude qualquer um para simular (ex.: "e se eu der 28 dias para o cliente?").</p>
     <div class="card"><div class="linha">
       <div><label>Vendas por mês (R$)</label><input id="gFat" inputmode="decimal" value="${String(v0.fat).replace('.', ',')}"></div>
       <div><label>Custo da mercadoria (% da venda)</label><input id="gCmv" inputmode="decimal" value="${String(r2(v0.cmv)).replace('.', ',')}"></div></div>
@@ -13149,7 +13162,7 @@ async function telaValorEstoque() {
   const gl = Object.entries(grupos).sort((a, b) => b[1].c - a[1].c);
   $('#ve').innerHTML = `<div class="grade"><div class="kpi"><small>Estoque pelo custo</small><strong>${brl(tot)}</strong></div><div class="kpi"><small>Pelo preço de venda (varejo)</small><strong>${brl(venda)}</strong></div><div class="kpi"><small>Produtos com estoque</small><strong>${ps.length}</strong></div><div class="kpi"><small>Parado há mais de 90 dias</small><strong style="color:var(--red)">${brl(idade[2] + idade[3])}</strong></div></div>
     ${semCusto ? `<p class="dica">⚠️ ${semCusto} produto(s) com estoque estão <b>sem custo</b> no cadastro e contam como zero.</p>` : ''}
-    <div class="card"><h2 style="margin-top:0">Por idade (lotes)</h2><div class="tabela"><table><thead><tr><th>Há quanto tempo entrou</th><th class="num">Valor (custo)</th><th class="num">%</th></tr></thead><tbody>${faixas.map((f, k) => `<tr><td>${f[0]}</td><td class="num">${brl(idade[k])}</td><td class="num">${comLote ? p8Pct(idade[k] / comLote * 100, 0) : '—'}</td></tr>`).join('')}</tbody></table></div><p class="dica">Pela data de entrada de cada lote com saldo. Produtos sem lote não entram nesta divisão${tot - comLote > 1 ? ` (${brl(Math.max(0, tot - comLote))})` : ''}.</p></div>
+    <div class="card"><h2 style="margin-top:0">Por idade (lotes)</h2><div class="tabela"><table><thead><tr><th>Há quanto tempo entrou</th><th class="num">Valor (custo)</th><th class="num">%</th></tr></thead><tbody>${faixas.map((f, k) => `<tr><td>${f[0]}</td><td class="num">${brl(idade[k])}</td><td class="num">${comLote ? p8Pct(idade[k] / comLote * 100, 0) : '—'}</td></tr>`).join('')}</tbody></table></div><p class="dica dica-aj">Pela data de entrada de cada lote com saldo. Produtos sem lote não entram nesta divisão${tot - comLote > 1 ? ` (${brl(Math.max(0, tot - comLote))})` : ''}.</p></div>
     <div class="card"><h2 style="margin-top:0">Por grupo</h2><div class="tabela"><table><thead><tr><th>Grupo</th><th class="num">Produtos</th><th class="num">Custo</th><th class="num esconde-cel">Venda</th><th class="num">%</th></tr></thead><tbody>${gl.map(([g, x]) => `<tr><td>${esc(g)}</td><td class="num">${x.n}</td><td class="num">${brl(x.c)}</td><td class="num esconde-cel">${brl(x.v)}</td><td class="num">${tot ? p8Pct(x.c / tot * 100, 0) : '—'}</td></tr>`).join('')}</tbody></table></div></div>
     <div class="card"><h2 style="margin-top:0">Parados há mais de 90 dias</h2>${parados.length ? `<div class="tabela"><table><thead><tr><th>Produto</th><th class="num">Valor</th><th class="num">Dias</th></tr></thead><tbody>${parados.slice(0, 30).map((x) => `<tr><td>${esc(x.p.description)} <small>${esc(x.p.brand || '')}</small></td><td class="num">${brl(x.v)}</td><td class="num">${x.d}</td></tr>`).join('')}</tbody></table></div><p class="dica">Ideia: ofereça estes em promoção ou no link dos clientes que compram o grupo.</p>` : '<p class="vazio">Nenhum lote parado há mais de 90 dias. 👏</p>'}</div>`;
   $('#veP').onclick = () => pdfTabela('VALOR DO ESTOQUE', dataBR(hoje()), [['Pelo custo', brl(tot)], ['Pelo preço de venda', brl(venda)], ['Parado +90 dias', brl(idade[2] + idade[3])]],
@@ -13174,7 +13187,7 @@ async function telaDre() {
       ...Object.entries(op).sort((x, y) => y[1] - x[1]).map(([k, v]) => ['(−) ' + k, -v, 0]), ['(=) Resultado do mês', liq, 1], ['Retiradas do dono (fora do resultado)', -ret, 2]];
     $('#dr').innerHTML = `<div class="grade"><div class="kpi"><small>Receita</small><strong>${brl(rec)}</strong></div><div class="kpi"><small>Lucro bruto</small><strong>${brl(bruto)}</strong><small>${mg(bruto)}</small></div><div class="kpi"><small>Resultado</small><strong style="color:${liq >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(liq)}</strong><small>${mg(liq)}</small></div></div>
       <div class="tabela" style="margin-top:12px"><table><tbody>${L.map(([r, v, t]) => `<tr${t === 1 ? ' style="font-weight:700;background:var(--soft,#f4f7fb)"' : t === 2 ? ' style="color:var(--muted)"' : ''}><td>${esc(r)}</td><td class="num">${brl(v)}</td><td class="num">${mg(Math.abs(v))}</td></tr>`).join('')}</tbody></table></div>
-      <p class="dica">Vendas pela data da venda (sem frete), custo pelos lotes que saíram (ou pelo cadastro, quando não há lote) e despesas pelo vencimento. Compras de mercadoria não entram como despesa: entram pelo custo do que foi vendido.</p>`;
+      <p class="dica dica-aj">Vendas pela data da venda (sem frete), custo pelos lotes que saíram (ou pelo cadastro, quando não há lote) e despesas pelo vencimento. Compras de mercadoria não entram como despesa: entram pelo custo do que foi vendido.</p>`;
   };
   $('#drM').onchange = carregar;
   $('#drP').onclick = () => L.length && pdfTabela('DRE DO MÊS', p8Mes(m), [['Receita', brl(L[0][1])], ['Resultado', brl(L.find((x) => x[0].startsWith('(=) Resultado'))[1])]], ['Conta', 'Valor', '% da receita'],
@@ -13186,7 +13199,7 @@ async function telaDre() {
 async function telaDeclaracao() {
   if (!pode('financeiro')) { app.innerHTML = '<p class="vazio">Acesso restrito ao Financeiro.</p>'; return; }
   const ult = p8MesSoma(hoje().slice(0, 7), -1);
-  app.innerHTML = `${secao('financeiro', '#/financeiro/declaracao')}<p class="dica" style="margin-top:0">Para banco, fornecedor (cadastro e crédito) ou licitação: o faturamento bruto mês a mês dos 12 meses que terminam no mês escolhido, com os números do sistema (vendas confirmadas e notas de serviço).</p>
+  app.innerHTML = `${secao('financeiro', '#/financeiro/declaracao')}<p class="dica dica-aj" style="margin-top:0">Para banco, fornecedor (cadastro e crédito) ou licitação: o faturamento bruto mês a mês dos 12 meses que terminam no mês escolhido, com os números do sistema (vendas confirmadas e notas de serviço).</p>
     <div class="linha"><div style="flex:0 1 200px"><label>Último mês</label><input id="dcM" type="month" value="${ult}"></div><div style="flex:0 0 auto;align-self:flex-end"><button class="btn azul" id="dcP">📄 Declaração em PDF</button></div></div><div id="dc"></div>`;
   let meses = [];
   const carregar = async () => {
@@ -13217,7 +13230,7 @@ async function telaDeclaracao() {
 const P8_PUBLICO = /\b(PREFEITURA|MUNIC[IÍ]PIO|SECRETARIA|FUNDO MUNICIPAL|C[AÂ]MARA MUNICIPAL|GOVERNO|ESTADO D|UNIVERSIDADE|INSTITUTO FEDERAL|TRIBUNAL|MINIST[EÉ]RIO|AUTARQUIA|CONS[OÓ]RCIO|SAAE|EMBASA|POL[IÍ]CIA|EX[EÉ]RCITO|DEFENSORIA)\b/i;
 async function telaOrgaosDevem() {
   if (!pode('financeiro')) { app.innerHTML = '<p class="vazio">Acesso restrito ao Financeiro.</p>'; return; }
-  app.innerHTML = `${secao('financeiro', '#/financeiro/orgaos')}<p class="dica" style="margin-top:0">Vendas em aberto de clientes do segmento <b>Órgãos públicos</b> (ou com nome de prefeitura, secretaria, fundo, câmara…). Do mais atrasado para o mais recente.</p><div id="og"><p class="vazio">Somando…</p></div>`;
+  app.innerHTML = `${secao('financeiro', '#/financeiro/orgaos')}<p class="dica dica-aj" style="margin-top:0">Vendas em aberto de clientes do segmento <b>Órgãos públicos</b> (ou com nome de prefeitura, secretaria, fundo, câmara…). Do mais atrasado para o mais recente.</p><div id="og"><p class="vazio">Somando…</p></div>`;
   const [vs, cs] = await Promise.all([
     ok(sb.from('sales').select('id,number,date,due_date,total,client_name,client_code,client_doc').eq('status', 'confirmada').eq('bonificacao', false).neq('payment_status', 'recebido').limit(5000)),
     ok(sb.from('clients').select('code,name,doc,address,segmento').limit(10000)).catch(() => []),
@@ -13261,7 +13274,7 @@ async function desempenhoVendedores(alvo, m) {
   const g = {};
   its.forEach((i) => { const k = i.vendedor || '—'; const x = (g[k] = g[k] || { v: new Set(), r: 0, c: 0, cl: new Set(), nv: new Set() }); x.v.add(i.sale_id); x.r += Number(i.receita); x.c += Number(i.custo); const ck = i.cliente_codigo || i.cliente; if (ck) { x.cl.add(ck); if (i.cliente_codigo && !antigos.has(String(i.cliente_codigo))) x.nv.add(ck); } });
   const ls = Object.entries(g).map(([n, x]) => ({ n, vendas: x.v.size, r: x.r, l: x.r - x.c, cl: x.cl.size, nv: x.nv.size })).sort((a, b) => b.r - a.r);
-  alvo.innerHTML = `<div class="card"><h2 style="margin-top:0">📊 Desempenho por vendedor</h2><p class="dica" style="margin-top:0">Pelas vendas confirmadas no mês (data da venda). Lucro bruto = vendido menos o custo dos lotes que saíram. Cliente novo = primeira compra na HIGIVARO neste mês.</p>
+  alvo.innerHTML = `<div class="card"><h2 style="margin-top:0">📊 Desempenho por vendedor</h2><p class="dica dica-aj" style="margin-top:0">Pelas vendas confirmadas no mês (data da venda). Lucro bruto = vendido menos o custo dos lotes que saíram. Cliente novo = primeira compra na HIGIVARO neste mês.</p>
     ${ls.length ? `<div class="tabela"><table><thead><tr><th>Vendedor</th><th class="num">Vendas</th><th class="num">Vendido</th><th class="num esconde-cel">Ticket médio</th><th class="num">Lucro bruto</th><th class="num">Margem</th><th class="num esconde-cel">Clientes</th><th class="num">Novos</th></tr></thead><tbody>
     ${ls.map((x) => `<tr><td>${esc(x.n)}</td><td class="num">${x.vendas}</td><td class="num">${brl(x.r)}</td><td class="num esconde-cel">${brl(x.vendas ? x.r / x.vendas : 0)}</td><td class="num">${brl(x.l)}</td><td class="num">${x.r ? p8Pct(x.l / x.r * 100, 1) : '—'}</td><td class="num esconde-cel">${x.cl}</td><td class="num">${x.nv ? '<b>' + x.nv + '</b>' : '0'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Sem vendas no mês.</p>'}</div>`;
 }
@@ -13281,12 +13294,12 @@ async function telaCondicoes() {
   if (!ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; }
   const vc = cfgVendas(), fs = [...p8Faixas(), {}, {}, {}].slice(0, 4);
   app.innerHTML = `${secao('financeiro', '#/financeiro/condicoes')}
-    <div class="card"><h2 style="margin-top:0">💳 Preço a prazo</h2><p class="dica" style="margin-top:0">No orçamento aparece o valor à vista e para 7, 14 e 21 dias (só no sistema, não sai no PDF). Use 0 para não mostrar.</p>
+    <div class="card"><h2 style="margin-top:0">💳 Preço a prazo</h2><p class="dica dica-aj" style="margin-top:0">No orçamento aparece o valor à vista e para 7, 14 e 21 dias (só no sistema, não sai no PDF). Use 0 para não mostrar.</p>
       <div class="linha"><div style="flex:0 1 220px"><label>Juros ao mês (%)</label><input id="cjJ" inputmode="decimal" value="${String(p8Juros()).replace('.', ',')}"></div></div></div>
-    <div class="card"><h2 style="margin-top:0">🎁 Desconto pelo total do pedido</h2><p class="dica" style="margin-top:0">No orçamento o sistema mostra quanto falta para a próxima faixa e um botão para aplicar o desconto. Deixe em branco as faixas que não usar.</p>
+    <div class="card"><h2 style="margin-top:0">🎁 Desconto pelo total do pedido</h2><p class="dica dica-aj" style="margin-top:0">No orçamento o sistema mostra quanto falta para a próxima faixa e um botão para aplicar o desconto. Deixe em branco as faixas que não usar.</p>
       ${fs.map((f, k) => `<div class="linha"><div><label>Pedido a partir de (R$)</label><input data-fde="${k}" inputmode="decimal" value="${f.de ? String(f.de).replace('.', ',') : ''}"></div><div><label>Desconto (%)</label><input data-fpc="${k}" inputmode="decimal" value="${f.pct ? String(f.pct).replace('.', ',') : ''}"></div></div>`).join('')}
       <div class="acoes"><button class="btn pri" id="cjS">Salvar prazo e faixas</button></div></div>
-    <div class="card"><div class="cf-topo"><h2 style="margin:0">🏷️ Cupons do link de pedido</h2><button class="btn" id="cpN">+ Cupom</button></div><p class="dica">O cliente digita o código no link de pedido e o desconto entra no pedido. Bom para aniversário do cliente, primeira compra ou campanha.</p><div id="cpL"></div></div>`;
+    <div class="card"><div class="cf-topo"><h2 style="margin:0">🏷️ Cupons do link de pedido</h2><button class="btn" id="cpN">+ Cupom</button></div><p class="dica dica-aj">O cliente digita o código no link de pedido e o desconto entra no pedido. Bom para aniversário do cliente, primeira compra ou campanha.</p><div id="cpL"></div></div>`;
   $('#cjS').onclick = async () => {
     const j = num($('#cjJ').value); if (!(j >= 0 && j <= 15)) return aviso('Juros entre 0 e 15% ao mês.', true);
     const faixas = fs.map((_, k) => ({ de: num($(`[data-fde="${k}"]`).value), pct: num($(`[data-fpc="${k}"]`).value) })).filter((f) => f.de > 0 && f.pct > 0);
@@ -13337,7 +13350,7 @@ async function dialogoFornecedores(p) {
 
 // ---------- Pedido de compra (do estoque baixo), por fornecedor ----------
 async function telaPedidoCompra() {
-  app.innerHTML = `${secao('produtos', '#/produtos/compra')}<p class="dica" style="margin-top:0">O sistema sugere quanto comprar de cada produto pelo que saiu nos últimos 60 dias, para durar o número de dias escolhido, e agrupa pelo fornecedor da última compra. Confira, ajuste as quantidades e gere o pedido em PDF ou texto para o WhatsApp.</p>
+  app.innerHTML = `${secao('produtos', '#/produtos/compra')}<p class="dica dica-aj" style="margin-top:0">O sistema sugere quanto comprar de cada produto pelo que saiu nos últimos 60 dias, para durar o número de dias escolhido, e agrupa pelo fornecedor da última compra. Confira, ajuste as quantidades e gere o pedido em PDF ou texto para o WhatsApp.</p>
     <div class="linha"><div style="flex:0 1 200px"><label>Comprar para quantos dias</label><select id="pcD"><option>15</option><option selected>30</option><option>45</option><option>60</option></select></div><div style="flex:0 1 240px"><label>Mostrar</label><select id="pcF"><option value="sug">Só o que precisa comprar</option><option value="baixo">Estoque até 5</option></select></div></div><div id="pcL"><p class="vazio">Calculando…</p></div>`;
   const ini = somaDias(hoje(), -60);
   const [ps, its] = await Promise.all([ok(sb.from('products').select('id,code,description,brand,unit,stock,cost,last_supplier,last_purchase_price,units_per_box').eq('active', true).limit(10000)), ok(sb.rpc('lucro_itens', { p_ini: ini, p_fim: hoje() })).catch(() => [])]);
@@ -13373,7 +13386,7 @@ async function telaPedidoCompra() {
 // ---------- Leitor de tabela de preço do fornecedor (lido no aparelho; nada vai para IA) ----------
 async function telaTabelaFornecedor() {
   if (!podeEditarProdutos()) { app.innerHTML = '<p class="vazio">Acesso restrito a quem edita produtos.</p>'; return; }
-  app.innerHTML = `${secao('produtos', '#/produtos/tabela-fornecedor')}<p class="dica" style="margin-top:0">Envie a tabela de preços do fornecedor (<b>PDF, Excel ou CSV</b>). O arquivo é lido <b>aqui no aparelho</b> (não vai para nenhuma IA). O sistema acha cada produto pelo código de barras ou pelo nome, compara com o custo de hoje e mostra o preço novo pela fórmula. Nada é gravado: o custo muda quando a nota de compra entrar.</p>
+  app.innerHTML = `${secao('produtos', '#/produtos/tabela-fornecedor')}<p class="dica dica-aj" style="margin-top:0">Envie a tabela de preços do fornecedor (<b>PDF, Excel ou CSV</b>). O arquivo é lido <b>aqui no aparelho</b> (não vai para nenhuma IA). O sistema acha cada produto pelo código de barras ou pelo nome, compara com o custo de hoje e mostra o preço novo pela fórmula. Nada é gravado: o custo muda quando a nota de compra entrar.</p>
     <div class="linha"><div><label>Fornecedor</label><input id="tfF" placeholder="Nome do fornecedor"></div><div style="flex:0 0 auto;align-self:flex-end"><label class="btn pri" style="margin:0">📂 Escolher arquivo<input type="file" id="tfA" accept=".pdf,.xlsx,.xls,.csv,.txt" hidden></label></div></div><div id="tfR"></div>`;
   $('#tfA').onchange = async (ev) => {
     const arq = ev.target.files[0]; if (!arq) return; $('#tfR').innerHTML = '<p class="carregando">Lendo a tabela…</p>';
@@ -13427,7 +13440,7 @@ function p8DesenharTabela(itens, forn) {
 // ---------- Preço nos atacarejos (anotado) ----------
 const P8_LOJAS = ['Atacadão', 'Assaí', 'Economart', 'Mercado local', 'Distribuidor concorrente'];
 async function telaPrecosMercado() {
-  app.innerHTML = `${secao('produtos', '#/produtos/concorrencia')}<p class="dica" style="margin-top:0">Anote o preço que você viu na prateleira, no folheto ou no app do atacarejo. O sistema compara com o nosso varejo e atacado. Ele <b>não entra no site das lojas</b> (os sites mudam e bloqueiam robôs), então o preço vale pela data anotada.</p>
+  app.innerHTML = `${secao('produtos', '#/produtos/concorrencia')}<p class="dica dica-aj" style="margin-top:0">Anote o preço que você viu na prateleira, no folheto ou no app do atacarejo. O sistema compara com o nosso varejo e atacado. Ele <b>não entra no site das lojas</b> (os sites mudam e bloqueiam robôs), então o preço vale pela data anotada.</p>
     <div class="acoes"><button class="btn pri" id="pmN">+ Anotar preço</button></div><div id="pmL"><p class="vazio">Carregando…</p></div>`;
   const carregar = async () => {
     let ls = []; try { ls = await ok(sb.from('precos_mercado').select('*').gte('data', somaDias(hoje(), -120)).order('data', { ascending: false }).limit(1000)); } catch (e) { $('#pmL').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; return; }
@@ -13456,7 +13469,7 @@ async function telaPrecosMercado() {
 
 // ---------- Etiqueta de diluição (dados só do rótulo ou da FDS) ----------
 async function telaDiluicao() {
-  app.innerHTML = `${secao('produtos', '#/produtos/diluicao')}<p class="dica" style="margin-top:0">Etiqueta para o borrifador ou galão do cliente com a diluição de cada uso. <b>Os números vêm só do rótulo ou da FDS do fabricante</b>: o sistema não inventa diluição nem tempo de ação. Quem edita produtos copia do rótulo uma vez e fica guardado no produto.</p>
+  app.innerHTML = `${secao('produtos', '#/produtos/diluicao')}<p class="dica dica-aj" style="margin-top:0">Etiqueta para o borrifador ou galão do cliente com a diluição de cada uso. <b>Os números vêm só do rótulo ou da FDS do fabricante</b>: o sistema não inventa diluição nem tempo de ação. Quem edita produtos copia do rótulo uma vez e fica guardado no produto.</p>
     <div class="acoes"><button class="btn pri" id="diE">Escolher produto</button></div><div id="diR"></div>`;
   $('#diE').onclick = async () => { const p0 = await l4EscolherProduto(''); if (!p0) return; const p = (await ok(sb.from('products').select('id,code,description,brand,unit,extra').eq('id', p0.id).single())); p8Diluicao(p); };
 }
@@ -13494,7 +13507,7 @@ function p8Diluicao(p) {
 
 // ---------- Descrição técnica do produto (para proposta; só o que está no cadastro) ----------
 async function telaDescricaoTecnica() {
-  app.innerHTML = `${secao('produtos', '#/produtos/descricao')}<p class="dica" style="margin-top:0">Monta a descrição do produto para colar na proposta ou no portal de compras, <b>só com o que está no cadastro</b> (medidas, embalagem, NCM, código de barras, diluição do rótulo). O que não estiver cadastrado não aparece.</p><div class="acoes"><button class="btn pri" id="dtE">Escolher produto</button></div><div id="dtR"></div>`;
+  app.innerHTML = `${secao('produtos', '#/produtos/descricao')}<p class="dica dica-aj" style="margin-top:0">Monta a descrição do produto para colar na proposta ou no portal de compras, <b>só com o que está no cadastro</b> (medidas, embalagem, NCM, código de barras, diluição do rótulo). O que não estiver cadastrado não aparece.</p><div class="acoes"><button class="btn pri" id="dtE">Escolher produto</button></div><div id="dtR"></div>`;
   $('#dtE').onclick = async () => {
     const p0 = await l4EscolherProduto(''); if (!p0) return;
     const [p, fichas] = await Promise.all([ok(sb.from('products').select('*').eq('id', p0.id).single()), ok(sb.from('produto_fichas_texto').select('tipo,titulo').eq('product_id', p0.id)).catch(() => [])]);
@@ -13546,7 +13559,7 @@ async function pedidoReequilibrio(ct, itens) {
 
 // ---------- Simulador de lance (licitação) ----------
 async function telaLance() {
-  app.innerHTML = `${secao('licitacoes', '#/licitacoes/lance')}<p class="dica" style="margin-top:0">Antes da disputa: até onde dá para baixar sem perder dinheiro. Margem = (preço − custo × 1,05) ÷ preço, a mesma conta da formação de preço do sistema.</p>
+  app.innerHTML = `${secao('licitacoes', '#/licitacoes/lance')}<p class="dica dica-aj" style="margin-top:0">Antes da disputa: até onde dá para baixar sem perder dinheiro. Margem = (preço − custo × 1,05) ÷ preço, a mesma conta da formação de preço do sistema.</p>
     <div class="card"><div class="acoes" style="margin-top:0"><button class="btn" id="lnP">Pegar custo de um produto</button></div><p id="lnProd" class="dica" hidden></p>
       <div class="linha"><div><label>Custo unitário (R$)</label><input id="lnC" inputmode="decimal"></div><div><label>Quantidade</label><input id="lnQ" inputmode="numeric" value="1"></div><div><label>Margem mínima (%)</label><input id="lnM" inputmode="decimal" value="${String(cfgVendas().margem_minima ?? 15).replace('.', ',')}"></div></div>
       <div class="linha"><div><label>Lance atual (R$ unitário)</label><input id="lnA" inputmode="decimal"></div><div><label>Baixar de quanto em quanto</label><input id="lnS" inputmode="decimal" value="1"></div><div><label>Em</label><select id="lnT"><option value="pct">%</option><option value="rs">R$</option></select></div></div></div>
@@ -13579,14 +13592,14 @@ async function telaSucessoLic() {
   const lic = Object.fromEntries(ls.map((l) => [l.chave, l]));
   const taxa = comRes.length ? ganhas.length / comRes.length * 100 : null;
   $('#tsR').innerHTML = `<div class="grade"><div class="kpi"><small>Participamos</small><strong>${part.size}</strong></div><div class="kpi"><small>Com resultado publicado</small><strong>${comRes.length}</strong></div><div class="kpi"><small>Ganhamos pelo menos 1 item</small><strong style="color:var(--green-d)">${ganhas.length}</strong></div><div class="kpi"><small>Taxa de sucesso</small><strong>${taxa == null ? '—' : p8Pct(taxa, 0)}</strong></div><div class="kpi"><small>Valor homologado para nós</small><strong>${brl(valorGanho)}</strong></div></div>
-    <p class="dica">Participação = licitações marcadas como ✅ participando ou com proposta montada no sistema. Resultado = itens homologados publicados no PNCP (lidos pela rotina de concorrentes). Licitação sem resultado no PNCP ainda não entra na taxa.</p>
+    <p class="dica dica-aj">Participação = licitações marcadas como ✅ participando ou com proposta montada no sistema. Resultado = itens homologados publicados no PNCP (lidos pela rotina de concorrentes). Licitação sem resultado no PNCP ainda não entra na taxa.</p>
     <div class="card"><h2 style="margin-top:0">Resultado por licitação</h2>${comRes.length ? `<div class="tabela"><table><thead><tr><th>Licitação</th><th class="num">Itens</th><th class="num">Nossos</th><th>Quem mais ganhou</th></tr></thead><tbody>${comRes.map((c) => { const rs = porChave[c], nos = rs.filter((r) => soDig(r.fornecedor_cnpj) === cnpj).length, outros = {}; rs.filter((r) => soDig(r.fornecedor_cnpj) !== cnpj).forEach((r) => (outros[r.fornecedor_nome || r.fornecedor_cnpj] = (outros[r.fornecedor_nome || r.fornecedor_cnpj] || 0) + 1)); const top = Object.entries(outros).sort((a, b) => b[1] - a[1])[0]; return `<tr><td><b>${esc(lic[c]?.orgao || c)}</b><br><small>${esc(lic[c]?.numero || '')} ${esc(String(lic[c]?.objeto || '').slice(0, 90))}</small></td><td class="num">${rs.length}</td><td class="num" style="color:${nos ? 'var(--green-d)' : 'inherit'}"><b>${nos}</b></td><td><small>${top ? esc(top[0]) + ' (' + top[1] + ')' : '—'}</small></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="vazio">Ainda não há resultado publicado das licitações em que participamos.</p>'}</div>
     <div class="card"><h2 style="margin-top:0">Quem mais ganha de nós</h2>${Object.keys(quemGanha).length ? `<div class="tabela"><table><thead><tr><th>Empresa</th><th class="num">Itens</th><th class="num">Valor</th></tr></thead><tbody>${Object.entries(quemGanha).sort((a, b) => b[1].v - a[1].v).slice(0, 15).map(([n, x]) => `<tr><td>${esc(n)}</td><td class="num">${x.n}</td><td class="num">${brl(x.v)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">—</p>'}</div>`;
 }
 
 // ---------- Aniversário do CNPJ dos clientes ----------
 async function telaAniversarios() {
-  app.innerHTML = `${secao('clientes', '#/clientes/aniversarios')}<p class="dica" style="margin-top:0">Empresas clientes que fazem aniversário de abertura (pela data do CNPJ na Receita) nos próximos 30 dias. Mande os parabéns com um mimo: crie um cupom em <a href="#/financeiro/condicoes">Condições de venda</a> e coloque o código na mensagem.</p>
+  app.innerHTML = `${secao('clientes', '#/clientes/aniversarios')}<p class="dica dica-aj" style="margin-top:0">Empresas clientes que fazem aniversário de abertura (pela data do CNPJ na Receita) nos próximos 30 dias. Mande os parabéns com um mimo: crie um cupom em <a href="#/financeiro/condicoes">Condições de venda</a> e coloque o código na mensagem.</p>
     <div class="linha"><div><label>Mimo na mensagem</label><input id="anM" value="5% de desconto no próximo pedido"></div><div style="flex:0 1 200px"><label>Cupom (opcional)</label><input id="anC" style="text-transform:uppercase" placeholder="PARABENS5"></div></div><div id="anL"><p class="vazio">Procurando…</p></div>`;
   const [cr, cs] = await Promise.all([ok(sb.from('credito_clientes').select('client_id,cnpj_abertura').not('cnpj_abertura', 'is', null).limit(10000)).catch(() => []), ok(sb.from('clients').select('id,code,name,phone').limit(10000))]);
   const cli = Object.fromEntries(cs.map((c) => [c.id, c])), h = hoje(), ano = Number(h.slice(0, 4));
@@ -13604,7 +13617,7 @@ async function telaAniversarios() {
 
 // ---------- Comodato de equipamentos ----------
 async function telaComodato() {
-  app.innerHTML = `${secao('clientes', '#/clientes/comodato')}<p class="dica" style="margin-top:0">Dispensers e equipamentos emprestados ao cliente em troca da compra dos refis. O sistema compara a compra média dos últimos 3 meses com o consumo mínimo combinado.</p>
+  app.innerHTML = `${secao('clientes', '#/clientes/comodato')}<p class="dica dica-aj" style="margin-top:0">Dispensers e equipamentos emprestados ao cliente em troca da compra dos refis. O sistema compara a compra média dos últimos 3 meses com o consumo mínimo combinado.</p>
     <div class="acoes"><button class="btn pri" id="coN">+ Novo comodato</button><select id="coF" style="width:auto"><option value="ativo">Ativos</option><option value="devolvido">Devolvidos</option></select></div><div id="coL"><p class="vazio">Carregando…</p></div>`;
   const carregar = async () => {
     let ls; try { ls = await ok(sb.from('comodatos').select('*,clients(id,code,name,doc,address,phone)').eq('situacao', $('#coF').value).order('entregue_em', { ascending: false }).limit(500)); } catch (e) { $('#coL').innerHTML = `<p class="vazio">${esc(e.message || e)}</p>`; return; }
@@ -13767,7 +13780,7 @@ function p8AvisoCertificado(alvo) {
 }
 function p8CampoCertificado() {
   const v = S.empresa?.cert_a1_validade || '';
-  return `<div class="card"><h2 style="margin-top:0">🔐 Validade do certificado A1 (para o aviso)</h2><p class="dica" style="margin-top:0">Digite só a <b>data de validade</b>. O sistema avisa no Início com 30, 15 e 5 dias. O certificado e a senha nunca entram no sistema.</p>
+  return `<div class="card"><h2 style="margin-top:0">🔐 Validade do certificado A1 (para o aviso)</h2><p class="dica dica-aj" style="margin-top:0">Digite só a <b>data de validade</b>. O sistema avisa no Início com 30, 15 e 5 dias. O certificado e a senha nunca entram no sistema.</p>
     <div class="linha"><div style="flex:0 1 220px"><label>Válido até</label><input id="certV" type="date" value="${esc(v)}"></div><div style="flex:0 0 auto;align-self:flex-end"><button type="button" class="btn pri" id="certS">Salvar data</button></div></div></div>`;
 }
 function p8LigarCertificado() {
@@ -13791,7 +13804,7 @@ const P8_DATAS = [
 function p8DatasSegmento(alvo, quem) {
   const h = hoje(), ano = Number(h.slice(0, 4));
   const ls = P8_DATAS.map(([md, nome, segs]) => { let d = ano + '-' + md; if (d < h) d = ano + 1 + '-' + md; return { d, nome, segs, falta: p8Dias(h, d) }; }).filter((x) => x.falta <= 45).sort((a, b) => a.falta - b.falta);
-  alvo.innerHTML = `<div class="card"><h2 style="margin-top:0">🎈 Datas por segmento (próximos 45 dias)</h2><p class="dica" style="margin-top:0">Boa desculpa para chamar o cliente com uma mensagem e uma oferta. Confira a data antes de divulgar.</p>
+  alvo.innerHTML = `<div class="card"><h2 style="margin-top:0">🎈 Datas por segmento (próximos 45 dias)</h2><p class="dica dica-aj" style="margin-top:0">Boa desculpa para chamar o cliente com uma mensagem e uma oferta. Confira a data antes de divulgar.</p>
     ${ls.length ? ls.map((x, k) => `<div class="op-ev"><div><b>${esc(x.nome)}</b> <small>${dataBR(x.d)} · ${x.falta === 0 ? 'hoje' : 'faltam ' + x.falta + ' dia' + (x.falta === 1 ? '' : 's')}</small><br><small><b>Para:</b> ${x.segs ? x.segs.map(esc).join(', ') : 'todos os clientes'}</small></div>${x.segs ? `<div class="acoes" style="margin-top:6px"><button class="btn" data-dsq="${k}">👥 Clientes</button></div><div class="op-quem" id="opD-${k}"></div>` : ''}</div>`).join('') : '<p class="vazio">Nenhuma data nos próximos 45 dias.</p>'}</div>`;
   $$('[data-dsq]', alvo).forEach((b) => (b.onclick = () => quem($('#opD-' + b.dataset.dsq), [], ls[b.dataset.dsq].segs)));
 }
@@ -13929,7 +13942,7 @@ async function telaPedidoFoto() {
   const android = /android/i.test(navigator.userAgent);
   app.innerHTML = `${secao('orcamentos', '#/orcamentos/pedido-cliente')}
   <div class="card"><h2 style="margin-top:0">📷 Orçamento pelo pedido do cliente</h2>
-    <p class="dica" style="margin-top:0">O cliente mandou a lista por foto, print, PDF ou mensagem? Envie aqui. O sistema lê no próprio aparelho e, se a leitura não ficar boa (letra de mão, foto ruim), você toca em <b>✨ Ler a foto com IA</b> (a foto vai para a IA do Google). Depois ele acha os nossos produtos com o preço de varejo ou de atacado (${ATACADO_MIN}+ unidades) e monta o orçamento para você conferir. ${android ? 'No WhatsApp, você também pode tocar em <b>Compartilhar → HIGIVARO</b> na foto ou na mensagem (com o sistema instalado na tela inicial).' : 'No WhatsApp, salve a foto ou copie a mensagem e traga para cá.'}</p>
+    <p class="dica dica-aj" style="margin-top:0">O cliente mandou a lista por foto, print, PDF ou mensagem? Envie aqui. O sistema lê no próprio aparelho e, se a leitura não ficar boa (letra de mão, foto ruim), você toca em <b>✨ Ler a foto com IA</b> (a foto vai para a IA do Google). Depois ele acha os nossos produtos com o preço de varejo ou de atacado (${ATACADO_MIN}+ unidades) e monta o orçamento para você conferir. ${android ? 'No WhatsApp, você também pode tocar em <b>Compartilhar → HIGIVARO</b> na foto ou na mensagem (com o sistema instalado na tela inicial).' : 'No WhatsApp, salve a foto ou copie a mensagem e traga para cá.'}</p>
     <div style="max-width:420px;position:relative"><label>Cliente (opcional)</label><input id="pfCli" placeholder="Nome, código, telefone ou CNPJ" autocomplete="off"><div id="pfCliR" class="l4-busca"></div></div>
     <div class="acoes" style="justify-content:flex-start"><button class="btn pri" id="pfCam">📷 Tirar foto</button><button class="btn" id="pfArq">🖼️ Foto, print ou PDF</button><button class="btn" id="pfColar">📋 Colar a mensagem</button></div>
     <div id="pfFotos" class="pf-fotos"></div>
