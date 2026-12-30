@@ -43,6 +43,19 @@ function aviso(msg, erro = false) {
   const a = $('#aviso'); a.textContent = msg; a.className = erro ? 'erro' : ''; a.hidden = false;
   clearTimeout(aviso.t); aviso.t = setTimeout(() => (a.hidden = true), erro ? 6000 : 3000);
 }
+// Confirmação animada (30/12/2026): cartão com ✓ no centro por 1,7 s, só nos momentos importantes (orçamento salvo, venda confirmada,
+// venda recebida, despesa paga, nota autorizada) e só depois que o banco gravou. Tocar no cartão fecha; tocar fora fecha e o toque vale na tela.
+// Abrir outra janela também fecha. O resto continua na tarja do aviso().
+function confirma(titulo, valor, detalhe) {
+  S.sujo = false; $('#aviso').hidden = true; confirma.fecha?.();
+  const f = document.createElement('div'); f.className = 'confirma'; f.setAttribute('role', 'status');
+  f.innerHTML = `<div class="cf-cx"><svg viewBox="0 0 96 96" aria-hidden="true"><circle class="cf-halo" cx="48" cy="48" r="40"/><circle class="cf-disco" cx="48" cy="48" r="38"/><path class="cf-tick" pathLength="1" d="M31 49.5l12 12 23-25"/></svg><strong>${esc(titulo)}</strong>${valor != null ? `<b>${brl(valor)}</b>` : ''}${detalhe ? `<small>${esc(detalhe)}</small>` : ''}</div>`;
+  const fecha = () => { clearTimeout(t); document.removeEventListener('pointerdown', fora, true); f.remove(); if (confirma.fecha === fecha) confirma.fecha = null; };
+  const t = setTimeout(fecha, 1700);
+  confirma.fecha = fecha; document.body.appendChild(f);
+  f.firstChild.onclick = fecha; document.addEventListener('pointerdown', fora, true);
+  function fora(e) { if (!f.contains(e.target)) fecha(); }
+}
 function falhou(e) { console.error(e); aviso('Erro: ' + (e?.message || e), true); }
 async function ok(p) { const { data, error } = await p; if (error) throw error; return data; }
 const ehAdmin = () => S.perfil?.role === 'admin';
@@ -3015,7 +3028,7 @@ async function telaEditorOrcamento(id, codCliente) {
       else { const n = await ok(sb.from('quotes').insert({ ...reg, employee_name: S.perfil.full_name, employee_id: S.perfil.id }).select('id').single()); qid = n.id; }
       await ok(sb.from('quote_items').insert(itens.map((i) => ({ quote_id: qid, product_id: i.product_id, code: i.code, description: i.description, brand: i.brand, unit: i.unit, quantity: i.quantity, unit_price: i.unit_price, total: r2(i.quantity * i.unit_price), ref_price: i._varejo != null ? r2(precoAutomatico(i)) : i.unit_price }))));
       if (id) await ok(sb.from('quote_edit_logs').insert({ quote_id: id, quote_number: q.number, editor_name: S.perfil.full_name, editor_id: S.perfil.id, total: reg.total, items_count: reg.items_count }));
-      aviso('Orçamento salvo.'); location.hash = '#/orcamento/' + qid;
+      confirma('Orçamento salvo', reg.total, reg.client_name); location.hash = '#/orcamento/' + qid;
     } catch (e) { falhou(e); b.disabled = false; }
   };
   desenhar();
@@ -3152,7 +3165,7 @@ async function confirmarVenda(q, itens) {
       const sinc = () => { const f = $('#dForma').value, avista = ['Dinheiro', 'Cartão de débito'].includes(f); $('#dPago').checked = avista; $('#dVenc').value = f === 'Pix' ? hoje() : venc30; $('#dPixDica').hidden = f !== 'Pix'; $('#dVencBox').hidden = $('#dPago').checked; verCred(); }; $('#dForma').onchange = sinc; $('#dPago').onchange = () => { $('#dVencBox').hidden = $('#dPago').checked; verCred(); }; $('#dVenc').onchange = verCred; sinc(); });
   if (!r) return;
   if (ehAPrazo(r.forma, r.pago, r.venc) && cred && !cred.ok && !await confirmar(`Liberar a venda a prazo mesmo com o crédito bloqueado?\n\n${cred.motivos.join('\n')}\n\nA liberação fica registrada com o seu nome.`, '✅ Sim, liberar')) return;
-  try { const vid = await ok(sb.rpc('registrar_venda', { p_quote: q.id, p_forma: r.forma, p_pago: r.pago, p_vencimento: r.pago ? hoje() : r.venc || hoje() })); aviso('Venda registrada.'); location.hash = '#/venda/' + vid; } catch (e) { falhou(e); }
+  try { const vid = await ok(sb.rpc('registrar_venda', { p_quote: q.id, p_forma: r.forma, p_pago: r.pago, p_vencimento: r.pago ? hoje() : r.venc || hoje() })); confirma('Venda confirmada', q.total, r.forma + (r.pago ? ' · já recebida' : ' · a receber')); location.hash = '#/venda/' + vid; } catch (e) { falhou(e); }
 }
 // Bonificação (pedido do dono, 09/12/2026): produto sai sem cobrança. Baixa o estoque como a venda, fica fora do
 // faturamento e do a receber, e a NF-e sai como remessa em bonificação (CFOP 5910, tPag 90). Script 47.
@@ -3185,6 +3198,7 @@ async function confirmar(msg, rotulo) {
 }
 function dialogo(html, rotuloOk, ler, aoAbrir) {
   return new Promise((fim) => {
+    confirma.fecha?.();
     const fundo = document.createElement('div'); fundo.className = 'fundo-dialogo';
     fundo.innerHTML = `<div class="card dialogo">${html}<div class="acoes"><button class="btn pri" id="dOk">${rotuloOk}</button><button class="btn" id="dCancela">Cancelar</button></div></div>`;
     document.body.appendChild(fundo); if (aoAbrir) aoAbrir();
@@ -3869,7 +3883,7 @@ async function telaVenda(id) {
   if ($('#clonarVenda')) $('#clonarVenda').onclick = () => { S.clonar = { itens: itens.map((i) => ({ product_id: i.product_id, code: i.code, description: i.description, brand: i.brand, unit: i.unit, quantity: Number(i.quantity), unit_price: Number(i.unit_price) })), origem: v.number, desconto: v.discount_percent, frete: v.freight_type, pagto: v.payment_method, obs: v.observations }; location.hash = '#/orcamento/novo'; };
   enviosDaVenda(v, itens);
   if ($('#enviarME')) $('#enviarME').onclick = () => prepararEnvio(v, itens, () => enviosDaVenda(v, itens));
-  const atualizar = async (dados, msg) => { try { await ok(sb.from('sales').update(dados).eq('id', id)); aviso(msg); telaVenda(id); } catch (e) { falhou(e); } };
+  const atualizar = async (dados, msg) => { try { await ok(sb.from('sales').update(dados).eq('id', id)); if (dados.payment_status === 'recebido') confirma('Venda recebida', v.total, dados.payment_method); else aviso(msg); telaVenda(id); } catch (e) { falhou(e); } };
   if ($('#pixVenda')) $('#pixVenda').onclick = () => dialogoPix(v, () => atualizar({ payment_status: 'recebido', payment_method: 'Pix', received_at: hoje(), received_by: S.perfil.full_name }, 'Pix recebido: venda quitada.')).catch(falhou);
   if ($('#receber')) $('#receber').onclick = async () => {
     const r = await dialogo(`<h2 style="margin-top:0">Receber venda nº ${esc(v.number)}</h2><p>${esc(v.client_name)} · <b>${brl(v.total)}</b></p>
@@ -4076,7 +4090,7 @@ async function telaAReceber() {
       <div class="kpi"><small>Vendas / clientes</small><strong>${vs.length} / ${clientes}</strong></div>`;
     $('#lista').innerHTML = vs.map((v) => `<tr class="clica" data-ir="#/venda/${v.id}"><td>${esc(v.number)}</td><td>${v.client_code ? `<small style="color:var(--muted)">${v.client_code}</small> ` : ''}${esc(v.client_name)}</td><td class="esconde-cel">${dataBR(v.date)}</td><td>${dataBR(v.due_date)}</td><td class="esconde-cel">${esc(v.payment_method || '')}</td><td class="num"><b>${brl(v.total)}</b></td><td>${seloPagamento(v)}${v.payment_method === 'Pix' ? ` <button class="btn pix-mini" data-pix="${v.id}" title="QR Code e copia e cola do Pix">💠 Pix</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="vazio">Nada em aberto. 🎉</td></tr>';
     $$('[data-pix]').forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); const v = vs.find((x) => x.id === b.dataset.pix);
-      dialogoPix(v, async () => { try { await ok(sb.from('sales').update({ payment_status: 'recebido', payment_method: 'Pix', received_at: hoje(), received_by: S.perfil.full_name }).eq('id', v.id)); aviso('Pix recebido: venda quitada.'); carregar(); } catch (e) { falhou(e); } }).catch(falhou); }));
+      dialogoPix(v, async () => { try { await ok(sb.from('sales').update({ payment_status: 'recebido', payment_method: 'Pix', received_at: hoje(), received_by: S.perfil.full_name }).eq('id', v.id)); confirma('Venda recebida', v.total, 'Pix'); carregar(); } catch (e) { falhou(e); } }).catch(falhou); }));
   };
   let tt; $('#busca').oninput = () => { clearTimeout(tt); tt = setTimeout(carregar, 300); }; $('#sit').onchange = carregar;
   $('#relatorio').onclick = () => pdfReceber(atual, [$('#busca').value.trim() && 'Filtro: ' + $('#busca').value.trim(), $('#sit').selectedOptions[0].text].filter(Boolean).join(' • ')).catch(falhou);
@@ -5438,7 +5452,7 @@ function formDespesa(d, depois, aoCancelar) {
         const regs = datasRepetidas(f.due_date, rep).map((iso, k) => k === 0 ? { ...reg, created_by: S.perfil.full_name } : { ...reg, ...ajusta(iso), status: 'aberto', paid_at: null, payment_method: null, created_by: S.perfil.full_name });
         await ok(sb.from('expenses').insert(regs));
       }
-      aviso(rep > 1 ? `Despesa lançada para ${rep} meses.` : 'Despesa salva.'); $('#form').innerHTML = ''; depois();
+      if (pago && d.status !== 'pago') confirma('Despesa paga', reg.amount, reg.description + (rep > 1 ? ` · lançada para ${rep} meses` : '')); else aviso(rep > 1 ? `Despesa lançada para ${rep} meses.` : 'Despesa salva.'); $('#form').innerHTML = ''; depois();
     } catch (err) { falhou(err); }
   };
 }
@@ -6565,7 +6579,7 @@ async function emitirNFSe(rascunho, depois) {
     let nidS = null;
     try { nidS = await ok(sb.rpc('registrar_nfe', { p: reg })); } catch (e) { if (autorizada) await dialogo(`<h2 style="margin-top:0">⚠️ NFS-e emitida, mas não registrada</h2><p>O Sistema Nacional gerou a NFS-e nº ${numero ?? ''} (chave ${esc(r.chaveAcesso)}), mas o sistema não conseguiu gravar o registro (${esc(e.message)}). Baixe o XML agora e me avise.</p>`, 'Baixar XML', () => baixarArquivo(`NFSe${r.chaveAcesso}.xml`, r.nfseXml || '')); }
     if (autorizada) {
-      aviso('NFS-e emitida e registrada.');
+      if (nidS) confirma('NFS-e autorizada', d.valor, numero ? 'nº ' + numero : '');
       let txtMail = '';
       if (String(amb) === '1' && nidS) { aviso('Mandando a NFS-e para o e-mail do tomador…'); txtMail = textoEmailNF(await nfEmailCliente(nidS).catch((e) => ({ ok: false, motivo: e.message }))); }
       const acao = await dialogo(`<h2 style="margin-top:0">✅ NFS-e nº ${numero ?? ''} emitida</h2><p>${esc(d.nome || 'Tomador não identificado')} · <b>${brl(d.valor)}</b><br><small>Chave ${esc(r.chaveAcesso)}</small></p>${txtMail ? `<p class="dica">${txtMail}</p>` : ''}<p style="color:var(--muted)">O administrador recebeu o e-mail de aviso.</p>`, '📄 DANFSe (PDF)', () => 'pdf');
@@ -7097,9 +7111,9 @@ async function emitirNFe(v, depois, itensAvulsos, rascunho) {
     const reg = { sale_id: v.id || null, rascunho_id: rascId || '', ambiente: amb, serie: Number(cfg.serie) || 1, numero, chave: m.chave, status: autorizada ? 'autorizada' : 'rejeitada', cstat: String(r.cStat || r.loteStat || ''), motivo: r.xMotivo || r.loteMotivo || '', protocolo: r.protocolo || null, valor: m.vNF, cliente: dest.nome, cliente_doc: dest.doc, dispositivo: dispositivo(), xml: autorizada ? r.xmlAutorizado : (r.xmlAssinado || m.xml) };
     let nid = null;
     try { nid = await ok(sb.rpc('registrar_nfe', { p: reg })); } catch (e) { if (autorizada) await dialogo(`<h2 style="margin-top:0">⚠️ NF-e autorizada, mas não registrada</h2><p>A SEFAZ autorizou a nota nº ${numero}, mas o sistema não conseguiu gravar o registro (${esc(e.message)}). Baixe o XML agora e me avise.</p>`, 'Baixar XML', () => baixarArquivo(`NFe${m.chave}.xml`, r.xmlAutorizado)); }
-    try { await vincular(nid); } catch (e) { aviso('A NF-e foi registrada, mas não consegui ligar todas as vendas a ela: ' + e.message, true); }
+    let ligou = true; try { await vincular(nid); } catch (e) { ligou = false; aviso('A NF-e foi registrada, mas não consegui ligar todas as vendas a ela: ' + e.message, true); }
     if (autorizada) {
-      aviso('NF-e autorizada e registrada.');
+      if (nid && ligou) confirma('NF-e autorizada', m.vNF, 'nº ' + numero);
       let txtMail = ''; // NF por e-mail ao cliente (script 88): DANFE + XML para o e-mail do cadastro
       if (String(amb) === '1' && nid) { aviso('Mandando a NF-e para o e-mail do cliente…'); txtMail = textoEmailNF(await nfEmailCliente(nid).catch((e) => ({ ok: false, motivo: e.message }))); }
       const acao = await dialogo(`<h2 style="margin-top:0">✅ NF-e nº ${numero} autorizada</h2><p>Protocolo ${esc(r.protocolo || '')}<br>${esc(dest.nome)} · <b>${brl(m.vNF)}</b></p>${txtMail ? `<p class="dica">${txtMail}</p>` : ''}<p style="color:var(--muted)">O administrador recebeu o e-mail de aviso.</p>`, '📄 DANFE (PDF)', () => 'danfe');
