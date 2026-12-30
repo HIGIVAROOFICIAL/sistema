@@ -159,19 +159,24 @@ const ROTAS = [
   [/^#\/instagram$/, () => telaInstagram()],
   [/^#\/instagram\/([\w-]+)$/, telaPostInstagram],
 ];
-// Telas já no visual novo (visual.css, 30/12/2026): recebem a classe .vd no #app. As demais entram aos poucos.
-const VISUAL_NOVO = /^#\/(orcamento\/|venda\/|(orcamentos|vendas|clientes|produtos|financeiro|logistica|notas|licitacoes)\/)/;
+// Telas já no visual novo (visual.css, 30/12/2026): recebem a classe .vd no #app.
+const VISUAL_NOVO = /^#\/(?!$|pedido-offline|[opf]\/)/; // todas as telas, menos o Início (tem o próprio), o pedido sem internet e os links do cliente (o, p, f)
 // Tabela vira cartão no celular (visual.css, .vd-auto): cada célula ganha o nome da coluna e o papel dela no cartão:
-// t = título (cliente, produto…), v = valor em destaque, s = selo da situação, a = botões, r = "rótulo: valor".
-const CARTAO_T = /^(cliente|descri|nome|produto|fornecedor|vendedor|[óo]rg[ãa]o|empresa)/i, CARTAO_V = /^(total|valor|varejo|pre[çc]o)/i, CARTAO_S = /^(situa|status)/i;
+// t = título, v = valor em destaque, s = selo da situação, a = botões, i = só ícones, c = caixa de marcar, r = "rótulo: valor".
+// As listas abaixo estão em ordem de preferência. Tabela sem coluna de título (ex.: mês a mês) continua tabela, rolando de lado.
+const CARTAO_T = [/^movimento/i, /^(cliente|tomador)(?!s)/i, /^(descri|nome|produto(?!s))/i, /^(fornecedor|empresa|concorrente|[óo]rg[ãa]o)(?!s)/i, /^(pe[çc]a|empenho|contagem|segmento|grupo|motorista|vendedor|documento|nota$)/i, /^(item|licita[çc][ãa]o)/i, /^(venda|c[óo]digo)$/i];
+const CARTAO_V = [/^(total|valor)/i, /^varejo/i, /^(pre[çc]o|proposta)/i, /^custo$/i], CARTAO_S = /^(situa|status)/i;
 function cartoesTabela(tab) {
   if (tab.matches('.vd-itens,.vd-lista,.vd-nao') || tab.closest('.dialogo')) return;
   const ths = [...tab.querySelectorAll('thead tr:last-child th')]; if (ths.length < 2) return;
-  const rot = ths.map((t) => t.textContent.trim()), iT = rot.findIndex((x) => CARTAO_T.test(x)); if (iT < 0) return;
-  const iV = rot.findIndex((x, k) => k !== iT && CARTAO_V.test(x));
+  const rot = ths.map((t) => t.textContent.trim()), acha = (l, fora = -1) => { for (const re of l) { const k = rot.findIndex((x, n) => n !== fora && re.test(x) && !ths[n].classList.contains('esconde-cel')); if (k >= 0) return k; } return -1; };
+  const iT = acha(CARTAO_T); if (iT < 0) return;
+  const iV = acha(CARTAO_V, iT), texto = (td) => td.textContent.replace(/[^\p{L}\p{N}]/gu, '');
   tab.classList.add('vd-auto');
   tab.querySelectorAll('tbody tr:not([data-ct])').forEach((tr) => { tr.dataset.ct = '1'; if (tr.cells.length !== ths.length) { tr.classList.add('ct-solta'); return; }
-    [...tr.cells].forEach((td, k) => { td.dataset.p = k === iT ? 't' : k === iV ? 'v' : CARTAO_S.test(rot[k]) ? 's' : !rot[k] ? 'a' : 'r'; if (td.dataset.p === 'r') td.dataset.r = rot[k]; if (!td.textContent.trim() && !td.children.length) td.dataset.p = 'x'; }); });
+    [...tr.cells].forEach((td, k) => { let p = k === iT ? 't' : k === iV && !td.querySelector('input,select') ? 'v' : CARTAO_S.test(rot[k]) ? 's' : 'r';
+      if (p === 'r' && !rot[k]) p = td.querySelector('input[type=checkbox]') && !texto(td) ? 'c' : texto(td).length > 2 || !td.querySelector('button,a') ? 'a' : 'i';
+      if (p === 'r') td.dataset.r = rot[k]; if (!td.textContent.trim() && !td.children.length) p = 'x'; td.dataset.p = p; }); });
 }
 new MutationObserver(() => { if (app.classList.contains('vd')) app.querySelectorAll('.tabela').forEach(cartoesTabela); }).observe(app, { childList: true, subtree: true });
 async function rotear() {
@@ -6373,7 +6378,7 @@ async function telaNFSe() {
     <div style="flex:0 1 200px"><label>Situação</label><select id="sit"><option value="">Todas</option><option>autorizada</option><option>cancelada</option><option>rejeitada</option><option>rascunho</option></select></div>
     <div><label>Buscar</label><input id="busca" placeholder="Tomador, CPF/CNPJ ou nº"></div></div>
   <p class="dica" style="margin-top:4px">🧾 Nota de <b>serviço</b> (CNAE 8219-9/99), emitida no <b>Sistema Nacional da NFS-e</b> com o certificado da HIGIVARO. A cada nota emitida ou cancelada, o administrador recebe um e-mail.</p>
-  <div class="kpis" id="kpis"></div>
+  <div class="grade" id="kpis"></div>
   <div class="tabela"><table><thead><tr><th>Emitida em</th><th>Nº</th><th>Tomador</th><th class="num">Valor</th><th>Situação</th><th class="esconde-cel">Por</th></tr></thead><tbody id="lista"></tbody></table></div>`;
   const carregar = async () => {
     let q = sb.from('nfe').select('id,ambiente,serie,numero,ndps,chave,status,cstat,motivo,protocolo,valor,cliente,cliente_doc,emitida_por,emitida_em,dispositivo,cancelada_por,cancelada_em,motivo_cancelamento,email_cliente_para,email_cliente_em,email_cliente_erro').eq('modelo', 'nfse').order('emitida_em', { ascending: false }).limit(300);
@@ -7796,7 +7801,7 @@ const textoVigencia = (fim) => { if (!fim) return 'sem data de fim'; const d = -
 async function telaContratos() {
   app.innerHTML = `${secao('licitacoes', '#/licitacoes/contratos')}
   <div class="linha" style="align-items:flex-end"><div style="flex:0 1 200px"><label>Mostrar</label><select id="ctSit"><option value="vigente">Vigentes</option><option value="encerrado">Encerrados</option><option value="">Todos</option></select></div>
-    <div style="flex:0 0 auto;display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="novoCt">+ Novo contrato ou ata</button><button class="btn azul" id="lerCt">📄 Ler contrato ou ata (PDF)</button><button class="btn" id="lerNe">📄 Ler nota de empenho</button></div></div><div id="cts"><p class="vazio">Carregando…</p></div>`;
+    <div class="vd-bts" style="flex:0 0 auto;display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="novoCt">+ Novo contrato ou ata</button><button class="btn azul" id="lerCt">📄 Ler contrato ou ata (PDF)</button><button class="btn" id="lerNe">📄 Ler nota de empenho</button></div></div><div id="cts"><p class="vazio">Carregando…</p></div>`;
   let cts = [], fat = {};
   const desenhar = () => {
     const s = $('#ctSit').value, ls = cts.filter((c) => !s || c.situacao === s);
