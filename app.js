@@ -326,7 +326,7 @@ const CAMPOS_DE_BUSCA = /^(busca|bp|bcli|addItem|mes|sit|st|tipo|prazo)$/;
 }, true));
 // Cliques que mudam o que está sendo montado (escolher produto/sugestão, remover item, parcela) também contam como alteração.
 document.addEventListener('click', (e) => {
-  if (e.target.closest('#app .sugestoes [data-id], #app [data-sug], #app [data-x], #app [data-xp], #app [data-usar], #app #maisParc')) S.sujo = true;
+  if (e.target.closest('#app .sugestoes [data-id], #app [data-sug], #app [data-x], #app [data-mm], #app [data-xp], #app [data-usar], #app #maisParc')) S.sujo = true;
 }, true);
 window.addEventListener('beforeunload', (e) => { if (S.sujo) { e.preventDefault(); e.returnValue = ''; } });
 function perguntarSalvar() {
@@ -413,6 +413,10 @@ const SECOES = {
 // Com uma opção escolhida, mostra só o título + "← Voltar" (os outros botões somem); sem opção, mostra os botões.
 const secao = (nome, atual) => { const [titulo, itens] = SECOES[nome]; if (atual) { const op = itens.find((i) => i[0] === atual); return barraVoltar(`${titulo}${op ? ' <span class="subtitulo">› ' + op[2] + '</span>' : ''}`, '#/' + nome); } return `<h1>${titulo}</h1><div class="atalhos">${itens.filter((i) => podeSub(i[0])).filter((i) => !i[3] || (i[3] === 'ep' ? podeEditarProdutos() : i[3] === 'nfe' ? pode('emitir_nfe') || pode('vendas') : i[3] === 'emit' ? pode('emitir_nfe') : ehAdmin())).map(([href, ic, rot]) => `<a href="${href}" class="${href === atual ? 'ativo' : ''}">${icone(ic)}<span>${rot}</span></a>`).join('')}</div>`; };
 async function telaSecao(nome) { if ((nome === 'admin' || (nome === 'notas' && !pode('emitir_nfe'))) && !ehAdmin()) { app.innerHTML = '<p class="vazio">Acesso restrito ao administrador.</p>'; return; } app.innerHTML = secao(nome, ''); }
+// No celular, o topo sai da tela ao rolar para baixo e volta ao rolar para cima, no começo da página ou ao trocar de tela.
+{ let ant = 0; const topo = $('#topo'), poe = (v) => topo.classList.toggle('recolhido', v);
+  window.addEventListener('scroll', () => { const y = Math.max(0, Math.min(scrollY, document.documentElement.scrollHeight - innerHeight)), d = y - ant; if (y < 140) poe(false); else if (Math.abs(d) < 8) return; else poe(d > 0 && innerWidth <= 640 && !topo.contains(document.activeElement)); ant = y; }, { passive: true });
+  window.addEventListener('hashchange', () => { poe(false); ant = scrollY; }); topo.addEventListener('focusin', () => poe(false)); }
 function montarMenu(h) {
   $('#topo').hidden = false;
   $('#quem').textContent = (S.perfil?.full_name || '') + (ehAdmin() ? ' · administrador' : '');
@@ -429,6 +433,9 @@ function montarMenu(h) {
 }
 
 // ---------- login ----------
+// Logo animada e bolhas de sabão da tela de entrada (visual.css, "Entrada"). O Início fica só com a logo parada, a pedido do dono (30/12/2026). A logo é a mesma imagem em 3 faixas (H, nome, frase) que entram em sequência.
+const logoViva = (arq) => `<div class="lg" style="--lg:url(${arq})"><img src="${arq}" alt="HIGIVARO - Distribuidora de produtos de limpeza"><img src="${arq}" alt="" aria-hidden="true"><img src="${arq}" alt="" aria-hidden="true"><i></i></div>`;
+const bolhas = () => `<div class="bolhas" aria-hidden="true">${[[6, 26, 13, 0], [18, 14, 10, 4], [31, 38, 16, 7], [47, 18, 11, 2], [60, 30, 14, 9], [73, 12, 9, 5], [84, 42, 17, 1], [93, 20, 12, 8]].map(([x, t, d, a]) => `<b style="left:${x}%;width:${t}px;height:${t}px;animation-duration:${d}s;animation-delay:-${a}s"></b>`).join('')}</div>`;
 async function garantirAcesso() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { telaLogin(); return false; }
@@ -452,15 +459,17 @@ async function garantirAcesso() {
 function telaLogin(modo = 'entrar') {
   $('#topo').hidden = true;
   const titulo = { entrar: 'Entrar', cadastro: 'Criar acesso', esqueci: 'Recuperar senha' }[modo];
-  app.innerHTML = `<div class="auth"><div class="logo"><img src="logo.png" alt="HIGIVARO"></div>
+  const ja = $('.ent'); if (ja?.dataset.modo === modo) return; // já está nesta tela (o sistema pode chamar duas vezes): não apaga o que foi digitado nem recomeça a animação
+  app.innerHTML = `<div class="ent${ja ? ' parada' : ''}" data-modo="${modo}"><svg class="ondas" viewBox="0 0 1200 400" preserveAspectRatio="none" aria-hidden="true"><path fill="#0b5fae" d="M0 250C200 150 380 330 640 230S1040 120 1200 190V400H0z"/><path fill="#1e9be0" d="M0 300C240 210 420 360 680 280S1060 190 1200 250V400H0z"/><path fill="#5cb82c" d="M0 350C260 280 460 390 720 330S1080 260 1200 310V400H0z"/></svg>${bolhas()}
+  <div class="auth">${logoViva('logo-inicio-escuro.webp')}
   <div class="card"><h1>${titulo}</h1><form id="f">
     ${modo === 'cadastro' ? '<label>Seu nome</label><input name="nome" required>' : ''}
     ${modo === 'entrar' ? '<label>Nº do usuário ou e-mail</label><input name="email" required autocomplete="username">' : '<label>E-mail</label><input name="email" type="email" required autocomplete="email">'}
     ${modo !== 'esqueci' ? `<label>Senha</label><input name="senha" type="password" minlength="8" required autocomplete="${modo === 'cadastro' ? 'new-password' : 'current-password'}">` : ''}
     <div class="acoes"><button class="btn pri grande">${titulo}</button></div></form>
     <div class="acoes">
-      ${modo !== 'entrar' ? '<a href="#" data-m="entrar">Já tenho acesso</a>' : '<a href="#" data-m="esqueci">Esqueci a senha</a> · <small style="color:var(--muted)">Não tem acesso? Peça ao administrador da HIGIVARO.</small>'}
-    </div></div></div>`;
+      ${modo !== 'entrar' ? '<a href="#" data-m="entrar">Já tenho acesso</a>' : '<a href="#" data-m="esqueci">Esqueci a senha</a><small style="color:var(--muted)">Não tem acesso? Peça ao administrador da HIGIVARO.</small>'}
+    </div></div></div></div>`;
   $$('[data-m]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); telaLogin(a.dataset.m); }));
   $('#f').onsubmit = async (e) => {
     e.preventDefault();
@@ -2853,8 +2862,8 @@ async function telaEditorOrcamento(id, codCliente) {
   const desenhar = () => {
     $('#carrinho').innerHTML = itens.map((i, n) => `<tr><td>${esc(i.description)}<br><small style="color:var(--muted)">${esc(i.code)} · ${esc(i.brand || '')} · ${esc(i.unit || '')}</small>${i._cx ? '<br>' + caixaHtml(i._cx) : ''}
         <br><small class="so-tela" style="color:var(--muted)">📊 estoque <b>${i._cx && i._cx.stock != null ? String(i._cx.stock).replace('.', ',') : '—'}</b>${i._res ? ` · 🔒 ${fq(i._res.qtd)} reservado · livre <b>${fq(Number(i._cx?.stock || 0) - i._res.qtd)}</b>` : ''} · custo un. <b>${precosDoItem(i).c ? brl(precosDoItem(i).c) : '—'}</b></small>${i._res && Number(i.quantity) > Number(i._cx?.stock || 0) - i._res.qtd ? `<br><small style="color:var(--red);font-weight:600" title="Reservado para: ${esc(i._res.quem.join(', '))}">⚠️ passa do estoque livre: ${fq(i._res.qtd)} estão reservados para outros</small>` : ''}
-        ${i._manual ? '<br><small class="selo" title="Preço digitado à mão: não muda com a quantidade">preço manual</small>' : ehAtacado(i) ? '<br><small class="selo aberto">atacado</small>' : i._varejo != null ? `<br><small class="selo recebido">varejo</small>${precosDoItem({ ...i, quantity: ATACADO_MIN }).a > 0 ? ` <small style="color:var(--muted)">atacado ${brl(precosDoItem({ ...i, quantity: ATACADO_MIN }).a)} a partir de ${ATACADO_MIN} un.</small>` : ''}` : ''}</td>
-      <td><input class="qtd" data-n="${n}" data-c="quantity" inputmode="decimal" value="${String(i.quantity).replace('.', ',')}"></td>
+        ${i._manual ? '<br><small class="selo" title="Preço digitado à mão: não muda com a quantidade">preço manual</small>' : ehAtacado(i) ? '<br><small class="selo aberto">atacado</small>' : i._varejo != null ? `<br><small class="selo recebido">varejo</small>${precosDoItem({ ...i, quantity: ATACADO_MIN }).a > 0 ? ` <small style="color:var(--muted)">atacado ${brl(precosDoItem({ ...i, quantity: ATACADO_MIN }).a)} (${ATACADO_MIN}+ un.)</small>` : ''}` : ''}</td>
+      <td><span class="passo"><button type="button" data-mm="${n}" data-d="-1" aria-label="Diminuir a quantidade"${Number(i.quantity) <= 1 ? ' disabled' : ''}>−</button><input class="qtd" data-n="${n}" data-c="quantity" inputmode="decimal" value="${String(i.quantity).replace('.', ',')}"><button type="button" data-mm="${n}" data-d="1" aria-label="Aumentar a quantidade">+</button></span></td>
       <td><input class="preco" data-n="${n}" data-c="unit_price" inputmode="decimal" value="${String(i.unit_price).replace('.', ',')}"></td>
       <td class="num">${brl(i.quantity * i.unit_price)}</td><td class="num custo-col">${precosDoItem(i).c ? brl(precosDoItem(i).c * i.quantity) : '—'}</td><td><button class="btn perigo" data-x="${n}" title="Remover">✕</button></td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhum produto no orçamento.</td></tr>';
     $$('#carrinho tr').forEach((tr, n) => { const i = itens[n]; if (!i || !(i._lotes || []).length) return; const td = tr.querySelector('td'); const usados = lotesUsados(i), l = loteDoPreco(i);
@@ -2865,6 +2874,8 @@ async function telaEditorOrcamento(id, codCliente) {
       else if (!i._manual && i._varejo != null) i.unit_price = precoAutomatico(i); // quantidade mudou: varejo ↔ atacado
       desenhar();
     }));
+    // − e + na quantidade: mesmo caminho do campo digitado (varejo ↔ atacado muda sozinho). Para tirar o item, só no ✕.
+    $$('#carrinho [data-mm]').forEach((b) => (b.onclick = () => { const { mm, d } = b.dataset, inp = $(`#carrinho input[data-n="${mm}"][data-c="quantity"]`); inp.value = String(Math.max(1, r2(num(inp.value) + Number(d)))).replace('.', ','); inp.onchange(); $(`#carrinho [data-mm="${mm}"][data-d="${d}"]`)?.focus({ preventScroll: true }); }));
     $$('#carrinho [data-x]').forEach((b) => (b.onclick = () => { itens.splice(b.dataset.x, 1); desenhar(); }));
     const bruto = itens.reduce((s, i) => s + i.quantity * i.unit_price, 0), pct = num($('#desc').value), liq = bruto * (1 - pct / 100), fr = freteDoTotal();
     const custo = itens.reduce((s, i) => s + (precosDoItem(i).c || 0) * i.quantity, 0);
