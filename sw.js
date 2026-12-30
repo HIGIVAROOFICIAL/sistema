@@ -2,7 +2,7 @@
 // "Pedido sem internet". Sempre tenta a internet primeiro (o sistema continua carregando a versão publicada); a cópia só
 // é usada quando não há conexão. Dados do banco (Supabase) nunca passam pelo cache.
 const CACHE = 'hgv-telas-v1';
-const BASE = ['./', 'index.html', 'app.js', 'config.js', 'style.css', 'escuro.css', 'manifest.json', 'logo.png', 'icone-192.png', 'logo-inicio.webp', 'logo-inicio-escuro.webp',
+const BASE = ['./', 'index.html', 'app.js', 'config.js', 'style.css', 'escuro.css', 'visual.css', 'manifest.json', 'logo.png', 'icone-192.png', 'logo-inicio.webp', 'logo-inicio-escuro.webp',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'];
 const CDN = /^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//;

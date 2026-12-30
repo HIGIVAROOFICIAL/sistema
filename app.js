@@ -159,11 +159,15 @@ const ROTAS = [
   [/^#\/instagram$/, () => telaInstagram()],
   [/^#\/instagram\/([\w-]+)$/, telaPostInstagram],
 ];
+// Telas já no visual novo (visual.css, 30/12/2026): recebem a classe .vd no #app. As demais entram aos poucos.
+const VISUAL_NOVO = /^#\/(orcamento\/|orcamentos\/(abertos|todos)$|vendas\/lista$|venda\/)/;
 async function rotear() {
   const h = location.hash || '#/';
+  app.classList.toggle('vd', VISUAL_NOVO.test(h));
   for (const [re, fn, publica] of ROTAS) {
     const m = h.match(re);
     if (!m) continue;
+    document.body.classList.toggle('publica', !!publica);
     if (publica) { $('#topo').hidden = true; return fn(m[1]).catch(falhou); }
     if (!navigator.onLine && abrirModoOffline()) return;
     try { if (!(await garantirAcesso())) return; } catch (e) { if (/fetch|network|rede|Load failed/i.test(String(e?.message || e)) && abrirModoOffline()) return; throw e; }
@@ -2773,7 +2777,7 @@ async function telaEditorOrcamento(id, codCliente) {
       <div style="flex:0 1 260px"><label>Forma de pagamento *</label><select id="pagto"><option value="">— escolha com o cliente —</option>${FORMAS_ORC.map((f) => `<option ${q.payment_method === f ? 'selected' : ''}>${f}</option>`).join('')}</select></div></div>
     <div id="credPag"></div>
     <div class="l4-bpvoz"><input id="bp" placeholder="Palavras-chave do produto (ex.: detergente 5l) • do mais barato ao mais caro"><button type="button" class="btn" id="vozBtn" title="Ditar os produtos (orçamento por voz)">🎤 Ditar</button></div><div id="sug"></div>
-    <div class="tabela" style="margin-top:12px"><table><thead><tr><th>Produto</th><th>Qtd</th><th>Preço un.</th><th class="num">Total</th><th class="num" title="Só no sistema, não sai no PDF">🔒 Custo</th><th></th></tr></thead><tbody id="carrinho"></tbody></table></div>
+    <div class="tabela vd-itens" style="margin-top:12px"><table><thead><tr><th>Produto</th><th>Qtd</th><th>Preço un.</th><th class="num">Total</th><th class="num" title="Só no sistema, não sai no PDF">🔒 Custo</th><th></th></tr></thead><tbody id="carrinho"></tbody></table></div>
     <div id="tambemLeva"></div>
     <div class="linha" style="margin-top:12px"><div><label>Desconto (%)</label><input id="desc" inputmode="decimal" value="${String(q.discount_percent || 0).replace('.', ',')}"></div><div class="total" id="tot"></div></div></div>
   <div class="card" id="cardFrete"><h2 style="margin-top:0">🚚 Frete</h2>
@@ -2782,9 +2786,11 @@ async function telaEditorOrcamento(id, codCliente) {
     <div class="linha" style="margin-top:10px"><div style="flex:1 1 200px"><label>Ou digite o frete: transportadora</label><input id="freteNome" placeholder="Ex.: Transportadora Oeste" value="${esc(q.freight_carrier || '')}"></div><div style="flex:0 1 140px"><label>Valor do frete (R$)</label><input id="freteValor" inputmode="decimal" placeholder="0,00" value="${q.freight_carrier && q.freight_value != null ? String(q.freight_value).replace('.', ',') : ''}"></div><div style="flex:0 1 120px"><label>Prazo (dias úteis)</label><input id="freteDias" inputmode="numeric" placeholder="opcional" value="${esc(q.freight_days || '')}"></div></div>
     <small style="color:var(--muted)" id="freteManMsg"></small>
     <div id="resFrete"></div></div>
-  <div class="acoes"><button class="btn pri grande" id="salvar">Salvar orçamento</button></div></div>`;
+  <div class="acoes"><button class="btn pri grande" id="salvar">Salvar orçamento</button></div>
+  <div class="vd-barra" id="barraTot" hidden><div><small id="barraItens"></small><b id="barraValor"></b></div><button type="button" class="btn pri" id="barraSalvar">Salvar</button></div></div>`;
+  $('#barraSalvar').onclick = () => $('#salvar').click(); // barra do total (só no celular): mesmo botão de salvar
   // Os produtos só aparecem depois que o cliente estiver preenchido (nome com pelo menos 3 letras).
-  const etapa = () => { const okCli = $('#nome').value.trim().length >= 3; const antes = $('#etapaProd').hidden; $('#etapaProd').hidden = !okCli; $('#avisoCli').hidden = okCli; if (antes && okCli && !id) setTimeout(() => $('#bp').focus(), 50); };
+  const etapa = () => { const okCli = $('#nome').value.trim().length >= 3; const antes = $('#etapaProd').hidden; $('#etapaProd').hidden = !okCli; $('#avisoCli').hidden = okCli; if (antes && okCli && !id) setTimeout(() => $('#bp')?.focus(), 50); };
   $('#nome').addEventListener('input', etapa);
   $('#obsBtn').onclick = () => { $('#obsBox').hidden = !$('#obsBox').hidden; if (!$('#obsBox').hidden) $('#obs').focus(); };
 
@@ -2818,6 +2824,7 @@ async function telaEditorOrcamento(id, codCliente) {
     S.credValor = liq + fr; clearTimeout(S.credT); S.credT = setTimeout(() => S.credOrc && S.credOrc(), 700); // análise de crédito acompanha o total
     $('#tot').innerHTML = `<small style="font-weight:400;color:var(--muted)">${itens.length} itens · bruto ${brl(bruto)}${pct ? ' · desconto ' + pct + '%' : ''}${fr ? ' · frete ' + brl(fr) : ''}</small><br>Total ${brl(liq + fr)}
       <br><small class="custo-interno-linha" title="Só no sistema, não sai no PDF">🔒 Custo ${brl(custo)} · lucro <b style="color:${liq - custo >= 0 ? 'var(--green-d)' : 'var(--red)'}">${brl(liq - custo)}</b>${liq ? ' (' + (((liq - custo) / liq) * 100).toFixed(1).replace('.', ',') + '%)' : ''}</small>${p8PrazoHtml(liq + fr)}${p8FaixaHtml(bruto, pct)}`;
+    $('#barraTot').hidden = !itens.length; $('#barraItens').textContent = `Total · ${itens.length} ${itens.length === 1 ? 'item' : 'itens'}`; $('#barraValor').textContent = brl(liq + fr);
     $$('#tot [data-p8faixa]').forEach((b) => (b.onclick = () => { $('#desc').value = String(b.dataset.p8faixa).replace('.', ','); desenhar(); }));
     tambemLeva();
   };
@@ -3183,7 +3190,7 @@ const textoPrazo = (venc) => { const d = diasAtraso(venc); return d > 0 ? `Venci
 const seloPagamento = (v) => v.status !== 'confirmada' ? '' : v.bonificacao ? '<span class="selo">🎁 bonificação</span>' : v.payment_status === 'recebido' ? '<span class="selo recebido">recebido</span>' : diasAtraso(v.due_date) > 0 ? `<span class="selo vencido">${textoPrazo(v.due_date).toLowerCase()}</span>` : `<span class="selo aberto">a receber · ${textoPrazo(v.due_date).toLowerCase()}</span>`;
 async function telaOrcamentos(modo) {
   app.innerHTML = `${secao('orcamentos', '#/orcamentos/' + modo)}<div class="linha"><input id="busca" placeholder="Buscar cliente ou número"><select id="st" style="flex:0 1 180px"><option value="">Todos</option><option>finalizado</option><option value="vencido">vencido</option><option>vendido</option><option>rascunho</option></select></div>
-  <div class="tabela" style="margin-top:12px"><table><thead><tr><th>Nº</th><th>Cliente</th><th class="esconde-cel">Data</th><th class="esconde-cel">Vendedor</th><th class="num">Total</th><th>Status</th></tr></thead><tbody id="lista"></tbody></table></div>`;
+  <div class="tabela vd-lista" style="margin-top:12px"><table><thead><tr><th>Nº</th><th>Cliente</th><th class="esconde-cel">Data</th><th class="esconde-cel">Vendedor</th><th class="num">Total</th><th>Status</th></tr></thead><tbody id="lista"></tbody></table></div>`;
   const carregar = async () => {
     let qy = sb.from('quotes').select('*').order('created_at', { ascending: false }).limit(200);
     const t = limpaBusca($('#busca').value); if (t) qy = qy.or(`client_name.ilike.%${t}%,number.ilike.%${t}%` + (/^[0-9]{1,4}$/.test(t) ? `,client_code.eq.${t}` : ""));
@@ -3785,8 +3792,8 @@ function saidasLogistica(d, recarregar) {
 
 // ---------- vendas ----------
 async function telaVendas(modo) {
-  app.innerHTML = `${secao('vendas', '#/vendas/' + modo)}<div class="linha"><input id="busca" placeholder="Buscar cliente ou número"><input id="mes" type="month" value="${modo === 'devolvidas' ? '' : hoje().slice(0, 7)}" style="flex:0 1 180px"></div>
-  <div class="tabela" style="margin-top:12px"><table><thead><tr><th>Nº</th><th>Cliente</th><th class="esconde-cel">Data</th><th class="esconde-cel">Vendedor</th><th class="num">Total</th><th>Status</th></tr></thead><tbody id="lista"></tbody></table></div><p class="total" id="soma"></p>`;
+  app.innerHTML = `${secao('vendas', '#/vendas/' + modo)}<div class="vd-heroi"><small id="somaRot">Total confirmado (sem bonificações)</small><b id="soma">…</b></div><div class="linha"><input id="busca" placeholder="Buscar cliente ou número"><input id="mes" type="month" value="${modo === 'devolvidas' ? '' : hoje().slice(0, 7)}" style="flex:0 1 180px"></div>
+  <div class="tabela vd-lista" style="margin-top:12px"><table><thead><tr><th>Nº</th><th>Cliente</th><th class="esconde-cel">Data</th><th class="esconde-cel">Vendedor</th><th class="num">Total</th><th>Status</th></tr></thead><tbody id="lista"></tbody></table></div>`;
   const carregar = async () => {
     const m = $('#mes').value; let qy = sb.from('sales').select('*').order('created_at', { ascending: false }).limit(500);
     if (modo === 'devolvidas') qy = qy.eq('status', 'devolvida');
@@ -3794,13 +3801,19 @@ async function telaVendas(modo) {
     const t = limpaBusca($('#busca').value); if (t) qy = qy.or(`client_name.ilike.%${t}%,number.ilike.%${t}%` + (/^[0-9]{1,4}$/.test(t) ? `,client_code.eq.${t}` : ""));
     const vs = await ok(qy);
     $('#lista').innerHTML = vs.map((v) => `<tr class="clica" data-ir="#/venda/${v.id}"><td>${esc(v.number)}</td><td>${v.client_code ? `<small style="color:var(--muted)">${v.client_code}</small> ` : ""}${esc(v.client_name)}</td><td class="esconde-cel">${dataBR(v.date)}</td><td class="esconde-cel">${esc(v.employee_name || '')}</td><td class="num">${brl(v.total)}</td><td>${statusSelo(v.status)} ${seloPagamento(v)}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhuma venda.</td></tr>';
-    $('#soma').textContent = 'Total confirmado (sem bonificações): ' + brl(vs.filter((v) => v.status === 'confirmada' && !v.bonificacao).reduce((s, v) => s + Number(v.total), 0));
+    const conta = vs.filter((v) => v.status === 'confirmada' && !v.bonificacao);
+    $('#somaRot').textContent = `Total confirmado (sem bonificações)${m ? ' em ' + m.split('-').reverse().join('/') : ''} · ${conta.length} ${conta.length === 1 ? 'venda' : 'vendas'}`;
+    $('#soma').textContent = brl(conta.reduce((s, v) => s + Number(v.total), 0));
   };
   let t; $('#busca').oninput = () => { clearTimeout(t); t = setTimeout(carregar, 300); }; $('#mes').onchange = carregar; carregar();
 }
+// Valor principal da venda, grande no alto da tela: o que falta receber ou o que já entrou.
+const heroiVenda = (v) => { if (v.status !== 'confirmada' || v.bonificacao) return ''; const pago = v.payment_status === 'recebido', atr = !pago && diasAtraso(v.due_date) > 0, forma = v.payment_method ? ' · ' + esc(v.payment_method) : '';
+  return `<div class="vd-heroi ${pago ? 'recebido' : atr ? 'atrasado' : 'receber'}"><small>${pago ? 'Recebido' : 'Falta receber'}${forma}</small><b>${brl(v.total)}</b><small>${pago ? (v.received_at ? 'em ' + dataBR(v.received_at) : '') : v.due_date ? (atr ? 'venceu em ' : 'vence em ') + dataBR(v.due_date) : 'sem vencimento'}</small></div>`; };
 async function telaVenda(id) {
   const [v, itens] = await Promise.all([ok(sb.from('sales').select('*').eq('id', id).single()), ok(sb.from('sale_items').select('*').eq('sale_id', id).order('description'))]);
   app.innerHTML = `${barraVoltar('Venda nº ' + esc(v.number) + ' ' + statusSelo(v.status), '#/vendas')}
+  ${heroiVenda(v)}
   <div class="acoes topo"><button class="btn azul" id="pdf">PDF da venda</button><button class="btn" id="obsBtn" title="Informação adicional que sai no PDF">📝 Informação adicional</button><button class="btn" id="clonarVenda" title="Cria um orçamento novo com os mesmos itens, para outro cliente">📋 Clonar para outro cliente</button>${v.status === 'confirmada' ? '<button class="btn" id="reciboVenda">🧾 Recibo</button><button class="btn" id="etqVenda">🏷️ Etiqueta de envio</button>' : ''}${v.status === 'confirmada' && pode('emitir_nfe') ? '<button class="btn azul" id="emitirNfe">🧾 Emitir NF-e</button><button class="btn azul" id="enviarME">📦 Enviar pelo Melhor Envio</button>' : ''}${v.status === 'confirmada' ? '<button class="btn perigo" id="devolver">Registrar devolução</button>' : ''}<button class="btn" id="sacVenda">📣 Reclamação</button>${botaoHistorico('histVenda')}</div>
   <div id="nfesVenda"></div><div id="enviosVenda"></div>
   <div class="card">${v.client_code ? `<span class="selo">cliente ${v.client_code}</span> ` : ""}${v.freight_type ? `<span class="selo" title="${esc(FRETES[v.freight_type] || '')}">${freteSelo(v.freight_type)}</span> ` : ''}<b>${esc(v.client_name)}</b> ${v.client_doc ? '· ' + esc(v.client_doc) : ''}<br>${esc(v.client_phone || '')} ${esc(v.client_email || '')}<br><small style="color:var(--muted)">${dataBR(v.date)} ${esc(v.time)} · por ${esc(v.employee_name || '')} · orçamento nº <a href="#/orcamento/${v.quote_id}">${esc(v.quote_number)}</a></small>
